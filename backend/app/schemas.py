@@ -56,6 +56,11 @@ class CreateMatch(BaseModel):
     judge_version: Literal["v0", "v1"] | None = None
 
 
+class DraftPrompt(BaseModel):
+    # May be empty (the player cleared it); the per-task budget is checked in the route.
+    prompt: str = Field(max_length=settings.max_prompt_chars)
+
+
 class SubmitPrompt(BaseModel):
     prompt: str = Field(min_length=1, max_length=settings.max_prompt_chars)
 
@@ -82,6 +87,8 @@ class CaseResultOut(BaseModel):
     score: float
     error: str | None
     latency_ms: int | None
+    # The opponent's result on the same case, after the match (their prompt is never shown before then).
+    opponent_score: float | None = None
     # Creative mode only.
     opponent_output: str | None = None
     verdict: str | None = None
@@ -93,6 +100,7 @@ class CaseResultOut(BaseModel):
 class Opponent(BaseModel):
     username: str
     is_bot: bool
+    rating: int | None = None
 
 
 class MatchOut(BaseModel):
@@ -106,8 +114,85 @@ class MatchOut(BaseModel):
     prompt_chars: int | None
     final_score: float | None
     result: str | None
+    opponent_score: float | None = None
+    # The opponent's prompt, only once the match is over (plans/03: replays; plans/13 T5: never before).
+    opponent_prompt: str | None = None
+    # Ranked: the rating change applied for this match and the rating after it (plans/09).
+    elo_delta: int | None = None
+    new_rating: int | None = None
+    # Scored two-player matches: "accuracy", "length" (shorter prompt by ≥ 5%), or "draw" (plans/05).
+    decided_by: str | None = None
     opponent: Opponent | None
     results: list[CaseResultOut]
+    # Lifecycle (plans/07). The client counts down from deadline − server_time, never its own clock.
+    deadline: datetime | None = None
+    server_time: datetime
+    submitted: bool
+    auto_submitted: bool = False
+    opponent_submitted: bool | None = None
+
+
+class LeaderboardRow(BaseModel):
+    rank: int
+    username: str
+    rating: int
+    games_played: int
+    wins: int
+    draws: int
+    losses: int
+
+
+class BotLine(BaseModel):
+    username: str
+    rating: int
+    level: str | None
+
+
+class LeaderboardOut(BaseModel):
+    players: list[LeaderboardRow]
+    bots: list[BotLine]
+    next_cursor: int | None
+    min_games: int
+
+
+class RatingPoint(BaseModel):
+    match_id: int
+    rating: int
+    at: datetime
+
+
+class MatchSummary(BaseModel):
+    id: int
+    mode: str
+    status: str
+    task_title: str
+    started_at: datetime
+    result: str | None
+    final_score: float | None
+    elo_delta: int | None
+    opponent: str | None
+    opponent_is_bot: bool | None
+
+
+class Profile(BaseModel):
+    username: str
+    rating: int
+    games_played: int
+    is_bot: bool
+    rank: int | None
+    wins: int
+    draws: int
+    losses: int
+    history: list[RatingPoint]
+    recent: list[MatchSummary]
+
+
+class QueueStatus(BaseModel):
+    queued: bool
+    waited_s: float | None = None
+    window: int | None = None  # current ± rating window
+    bot_in_s: float | None = None  # seconds until a bot is offered
+    match_id: int | None = None  # set once the matchmaker has paired you
 
 
 class InjectionFlagOut(BaseModel):

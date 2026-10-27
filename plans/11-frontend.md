@@ -2,6 +2,15 @@
 
 Parent: [00](00-high-level-plan.md) decision D7 · API: [01](completed/01-m2-vertical-slice.md), [07](07-match-lifecycle.md), [08](08-matchmaking-ghosts-bots.md), [09](09-elo.md) · Live: [10](10-realtime.md)
 
+> **Status 2026-10-27: implemented.**
+> - **Pages:** a three-column arena (your prompt · the task · the opponent's live masked prompt) with a server-time countdown, a queue screen, the leaderboard (with bot reference lines), a profile with a rating chart, history, results with both scores, the reason, the Elo change, both prompts after the match, and live judging marks, plus forfeit, void and waiting states.
+> - **Verified:** 37 Vitest tests, and a live browser run of a full human-vs-human match.
+> - **Deviations:**
+>   - Below `lg` the arena stacks vertically instead of using tabs.
+>   - `api/types.ts` is still hand-written, not generated from OpenAPI.
+>   - No shared `<QueryState>` wrapper; each page handles its loading, error and empty states inline.
+> - **Not yet:** the Playwright end-to-end suite in CI (`15`).
+
 ## Stack
 
 Vite + React + TypeScript (strict), shadcn/ui + Tailwind, React Router, TanStack Query, `react-hook-form` + `zod` (shadcn's form pattern). The API is always reached through `/api` (Vite dev proxy locally, nginx in Docker) — the frontend never talks to NRP.

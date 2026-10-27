@@ -57,7 +57,7 @@ def test_task_detail_shows_rubric_but_not_bot_prompt(client: TestClient, auth: d
 def test_better_prompt_beats_house_bot(client: TestClient, auth: dict, fake_llm: FakeLLMClient) -> None:
     match = _play(client, auth, "good prompt")
     assert match["status"] == "complete"
-    assert match["opponent"] == {"username": "house_bot", "is_bot": True}
+    assert (match["opponent"]["username"], match["opponent"]["is_bot"]) == ("house_bot", True)
     assert (match["result"], match["final_score"], match["judge_version"]) == ("win", 1.0, "v1")
     for case in match["results"]:
         assert (case["verdict"], case["decided_by"], case["opponent_output"]) == ("win", "judge", BOT)

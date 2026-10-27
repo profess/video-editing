@@ -1,23 +1,23 @@
-"""Migrations round-trip on real Postgres (skipped without TEST_DATABASE_URL)."""
+"""Migrations round-trip on real MariaDB (skipped without TEST_DATABASE_URL)."""
 
 import os
 
 import pytest
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import inspect
 
 from alembic import command
 from alembic.config import Config
-from app.db import Base
+from app.db import Base, make_engine
 
 URL = os.environ.get("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="needs Postgres (TEST_DATABASE_URL)")
+pytestmark = pytest.mark.skipif(not URL, reason="needs MariaDB (TEST_DATABASE_URL)")
 
 
 def test_upgrade_downgrade_upgrade(monkeypatch: pytest.MonkeyPatch) -> None:
     from app import config
 
     monkeypatch.setattr(config.settings, "database_url", URL)
-    engine = create_engine(URL)
+    engine = make_engine(URL)
     Base.metadata.drop_all(engine)
     with engine.begin() as conn:
         conn.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")

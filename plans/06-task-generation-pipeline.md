@@ -2,6 +2,28 @@
 
 Parent: [00](00-high-level-plan.md) decisions D2, D4 · Uses: [04](04-llm-provider-nrp.md), [05](05-executor-and-scoring.md) · Schema: [02](02-database-schema.md)
 
+> **Status 2026-10-27: implemented** (`app/generation/`, `sandbox/`, migration `0008`, admin `POST /api/admin/generate` and `GET /api/admin/generation-runs`, `scripts/generate_tasks.py`).
+> - **Agent:** a tool-calling loop on `gpt-oss` with the 6 tools, at most 12 calls. The agent writes the spec; `submit_task` hands it to code, which:
+>   1. runs the reference solution in the sandbox;
+>   2. compares it with an independent solver (≥ 10 agreeing cases needed);
+>   3. applies the `17` three-tier gate with the 400-character budget (D13);
+>   4. checks duplicates with MariaDB `VEC_DISTANCE_COSINE` (< 0.90);
+>   5. saves the task as valid, with bot prompts, or as rejected with its reason.
+> - **Sandbox:** isolation verified live (see `13` T7).
+> - **Live results:**
+>   - Prompt v1 (`results/generation-2026-10-27.md`): 0/3 accepted. One task failed only `solvable` (gold 0.71 vs 0.8). The other two runs got "invalid spec" back and then answered in prose instead of resubmitting.
+>   - Prompt v2 fixes that loop failure: `results/generation-2026-10-27-v2.md`.
+> - **Deviations:**
+>   - The generator and solver run on `gpt-oss`, not `qwen3`, which was too slow (D8).
+>   - The gate is the `17` three-tier gate, not the strong/lazy pair above, and it adds the budget.
+>   - 12–16 inputs, not 10, so that ≥ 10 can survive the cross-check.
+>   - The sandbox talks internal HTTP over a no-internet Docker network.
+>   - The pool isn't topped up automatically yet. Generation is started by an admin or the script, because unattended runs would spend NRP capacity during matches.
+> - **Not yet:**
+>   - The automatic top-up worker.
+>   - Pausing while matches are judging.
+>   - The manual audit of accepted tasks (`14` E3).
+
 Runs **offline in the background**, never during a match. Fills a pool of validated ranked tasks. This is the project's main agentic component and where the §6.5 tools live.
 
 ## Pipeline

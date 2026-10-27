@@ -2,6 +2,12 @@
 
 Parent: [00-high-level-plan.md](00-high-level-plan.md) · M2 subset in [01](completed/01-m2-vertical-slice.md)
 
+> **Status 2026-10-27: MariaDB switch implemented** (D12). One squashed migration, `0001_initial_schema`, generated against MariaDB 11.8, replaces the three Postgres migrations. It uses the PyMySQL driver, a strict `UTCDateTime` type (it rejects naive datetimes), case-insensitive usernames enforced in the app as well as by the collation, and MariaDB in Compose and CI. 196 tests pass on MariaDB. Deviations from the checklist below:
+> - **Timestamp defaults are Python-side** (`default=utcnow`), not `CURRENT_TIMESTAMP(6)`. This keeps them identical on MariaDB and SQLite and avoids MariaDB's rule that a `DATETIME(6)` default must have matching precision.
+> - **Score columns are `Double`, not `Float`.** SQLAlchemy's `Float` becomes MariaDB's 4-byte `FLOAT`, which stored 2/3 as 0.666667. A test now checks the round-trip.
+> - **The downgrade drops tables only.** MariaDB refuses to drop an index that a foreign key still needs.
+> - **Isolation is READ COMMITTED, not MariaDB's default REPEATABLE READ** (`make_engine`). In MariaDB 11.6+, `innodb_snapshot_isolation` is on by default. A conditional `UPDATE` or a `FOR UPDATE` that races another transaction then fails with error 1020 ("Record has changed since last read") instead of matching 0 rows or waiting. That breaks every race guard in `07`, `08` and `09`. A concurrent rating test found it, and a script reproduced it: one racer crashes under REPEATABLE READ, while under READ COMMITTED the results are 1 row and 0 rows. Postgres also defaults to READ COMMITTED.
+
 **MariaDB 11.8 LTS** (D12; was PostgreSQL 16 through migration 0002), SQLAlchemy 2 models, Alembic migrations, driver `PyMySQL`. Task embeddings use MariaDB's native `VECTOR(n)` column + `VECTOR INDEX` (HNSW) — no extension needed.
 
 ## Conventions

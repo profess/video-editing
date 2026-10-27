@@ -16,15 +16,21 @@ export function Layout() {
             Prompt Arena
           </Link>
           <div className="flex items-center gap-3 text-sm">
+            <Link to="/leaderboard" className="text-muted-foreground hover:text-foreground">
+              Leaderboard
+            </Link>
+            <Link to="/history" className="text-muted-foreground hover:text-foreground">
+              History
+            </Link>
             {me.data?.is_admin && (
               <Link to="/admin" className="text-muted-foreground hover:text-foreground">
                 Admin
               </Link>
             )}
             {me.data && (
-              <span className="text-muted-foreground">
+              <Link to={`/u/${me.data.username}`} className="text-muted-foreground hover:text-foreground">
                 {me.data.username} · <span className="tabular-nums">{me.data.rating}</span>
-              </span>
+              </Link>
             )}
             <Button variant="ghost" size="sm" onClick={signOut}>
               Sign out

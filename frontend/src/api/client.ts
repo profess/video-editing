@@ -13,7 +13,7 @@ export type TaskDetail = TaskSummary & {
   // Ranked tasks allow fewer characters than their instructions, so they can't be pasted (plans/00 D13).
   max_prompt_chars: number
 }
-export type MatchStatus = 'writing' | 'judging' | 'complete' | 'judge_failed'
+export type MatchStatus = 'writing' | 'judging' | 'complete' | 'judge_failed' | 'forfeit' | 'void'
 export type JudgeVersion = 'v0' | 'v1'
 export type Verdict = 'win' | 'loss' | 'tie' | 'void'
 export type DecidedBy = 'judge' | 'position_bias' | 'canary' | 'constraint' | 'error'
@@ -32,6 +32,7 @@ export type CaseResult = {
   score: number
   error: string | null
   latency_ms: number | null
+  opponent_score: number | null
   opponent_output: string | null
   verdict: Verdict | null
   decided_by: DecidedBy | null
@@ -49,10 +50,79 @@ export type Match = {
   prompt_chars: number | null
   final_score: number | null
   result: 'win' | 'loss' | 'draw' | null
-  opponent: { username: string; is_bot: boolean } | null
+  opponent_score: number | null
+  opponent_prompt: string | null
+  // Scored two-player matches: what settled it (plans/05).
+  decided_by: 'accuracy' | 'length' | 'draw' | null
+  opponent: { username: string; is_bot: boolean; rating: number | null } | null
+  elo_delta: number | null
+  new_rating: number | null
   results: CaseResult[]
+  // Lifecycle (plans/07): count down from deadline − server_time, never the local clock.
+  deadline: string | null
+  server_time: string
+  submitted: boolean
+  auto_submitted: boolean
+  opponent_submitted: boolean | null
 }
 export type Me = { id: number; username: string; rating: number; is_admin: boolean }
+export type LeaderboardRow = {
+  rank: number
+  username: string
+  rating: number
+  games_played: number
+  wins: number
+  draws: number
+  losses: number
+}
+export type BotLine = { username: string; rating: number; level: string | null }
+export type Leaderboard = { players: LeaderboardRow[]; bots: BotLine[]; next_cursor: number | null; min_games: number }
+export type RatingPoint = { match_id: number; rating: number; at: string }
+export type MatchSummary = {
+  id: number
+  mode: string
+  status: MatchStatus
+  task_title: string
+  started_at: string
+  result: 'win' | 'loss' | 'draw' | null
+  final_score: number | null
+  elo_delta: number | null
+  opponent: string | null
+  opponent_is_bot: boolean | null
+}
+export type Profile = {
+  username: string
+  rating: number
+  games_played: number
+  is_bot: boolean
+  rank: number | null
+  wins: number
+  draws: number
+  losses: number
+  history: RatingPoint[]
+}
+export type LabelItem =
+  | { done: true }
+  | {
+      done: false
+      kind: 'ranked' | 'creative'
+      match_id: number
+      case_id: number
+      a_user_id: number
+      b_user_id: number
+      task_title: string
+      instructions: string
+      case_input: string | null
+      a: string | null
+      b: string | null
+    }
+export type QueueStatus = {
+  queued: boolean
+  waited_s: number | null
+  window: number | null
+  bot_in_s: number | null
+  match_id: number | null
+}
 export type InjectionFlag = {
   id: number
   match_id: number
@@ -134,6 +204,22 @@ export const api = {
   match: (id: number) => request<Match>('GET', `/matches/${id}`),
   submit: (id: number, prompt: string) =>
     request<{ id: number; status: MatchStatus }>('POST', `/matches/${id}/submit`, { prompt }),
+  saveDraft: (id: number, prompt: string) => request<void>('PUT', `/matches/${id}/draft`, { prompt }),
+  leaderboard: (cursor = 0) => request<Leaderboard>('GET', `/leaderboard?cursor=${cursor}`),
+  profile: (username: string) => request<Profile>('GET', `/users/${encodeURIComponent(username)}`),
+  myMatches: (cursor = 0) => request<MatchSummary[]>('GET', `/me/matches?cursor=${cursor}`),
+  nextLabel: (kind: 'ranked' | 'creative') => request<LabelItem>('GET', `/admin/labels/next?kind=${kind}`),
+  saveLabel: (body: {
+    kind: string
+    match_id: number
+    case_id: number
+    a_user_id: number
+    b_user_id: number
+    winner: 'A' | 'B' | 'tie'
+  }) => request<{ ok: boolean }>('POST', '/admin/labels', body),
+  joinQueue: () => request<QueueStatus>('POST', '/queue'),
+  pollQueue: () => request<QueueStatus>('GET', '/queue'),
+  leaveQueue: () => request<void>('DELETE', '/queue'),
   injectionFlags: () => request<InjectionFlag[]>('GET', '/admin/injection-flags'),
   reviewFlag: (id: number) => request<void>('POST', `/admin/injection-flags/${id}/review`),
 }

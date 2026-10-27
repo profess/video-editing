@@ -55,3 +55,9 @@ def test_protected_routes_require_token(client: TestClient, method: str, path: s
     assert getattr(client, method)(path).status_code == 401
     bad = {"Authorization": "Bearer not-a-jwt"}
     assert getattr(client, method)(path, headers=bad).status_code == 401
+
+
+def test_health_checks_the_database_and_optionally_the_provider(client: TestClient) -> None:
+    assert client.get("/api/health").json()["status"] == "ok"
+    deep = client.get("/api/health?deep=1").json()
+    assert deep["llm"] == "fake" and deep["status"] == "ok"  # tests never reach the real provider

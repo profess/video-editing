@@ -12,6 +12,7 @@ const caseResult = (overrides: Partial<CaseResult>): CaseResult => ({
   score: 1,
   error: null,
   latency_ms: 800,
+  opponent_score: null,
   opponent_output: null,
   verdict: null,
   decided_by: null,
@@ -39,6 +40,16 @@ const base: Match = {
     constraints: null,
     max_prompt_chars: 400,
   },
+  deadline: null,
+  server_time: '2026-10-27T12:00:00Z',
+  submitted: true,
+  auto_submitted: false,
+  opponent_submitted: null,
+  opponent_score: null,
+  opponent_prompt: null,
+  decided_by: null,
+  elo_delta: null,
+  new_rating: null,
   prompt: 'my prompt',
   prompt_chars: 9,
   final_score: 0.5,
@@ -56,7 +67,7 @@ const creative: Match = {
   judge_version: 'v1',
   task: { ...base.task, mode: 'creative', title: 'Cold email', rubric: [{ criterion: 'Clear', weight: 2 }] },
   result: 'win',
-  opponent: { username: 'house_bot', is_bot: true },
+  opponent: { username: 'house_bot', is_bot: true, rating: null },
   results: [
     caseResult({
       case_number: 1,
@@ -136,5 +147,75 @@ describe('MatchResults (creative)', () => {
   it('labels matches run on the naive judge', () => {
     renderMatch({ ...creative, judge_version: 'v0' })
     expect(screen.getByText(/naive judge \(v0\)/)).toBeInTheDocument()
+  })
+})
+
+describe('MatchResults (lifecycle)', () => {
+  const opponent = { username: 'bob', is_bot: false, rating: 1200 }
+
+  it('shows a waiting state after you submit and before your opponent does', () => {
+    renderMatch({ ...base, status: 'writing', submitted: true, opponent, final_score: null, results: [] })
+    expect(screen.getByText(/submitted — waiting for bob/i)).toBeInTheDocument()
+  })
+
+  it('explains a forfeit win and a forfeit loss', () => {
+    const forfeit = { ...base, status: 'forfeit' as const, opponent, final_score: null, results: [] }
+    const { unmount } = renderMatch({ ...forfeit, result: 'win' })
+    expect(screen.getByText(/you win by forfeit/i)).toBeInTheDocument()
+    unmount()
+    renderMatch({ ...forfeit, result: 'loss', submitted: false })
+    expect(screen.getByText(/forfeit — you lose/i)).toBeInTheDocument()
+  })
+
+  it('explains a match nobody submitted to', () => {
+    renderMatch({ ...base, status: 'void', submitted: false, final_score: null, results: [] })
+    expect(screen.getByText(/nobody submitted a prompt/i)).toBeInTheDocument()
+  })
+
+  it('says when your draft was submitted for you', () => {
+    renderMatch({ ...base, auto_submitted: true })
+    expect(screen.getByText(/submitted automatically when time ran out/i)).toBeInTheDocument()
+  })
+})
+
+describe('MatchResults (scored, two players)', () => {
+  const versus = {
+    ...base,
+    opponent: { username: 'bob', is_bot: false, rating: 1200 },
+    final_score: 0.7,
+    opponent_score: 0.7,
+    result: 'loss' as const,
+    decided_by: 'length' as const,
+    results: [caseResult({ case_number: 1, score: 0.75, opponent_score: 1 })],
+  }
+
+  it('shows both scores, the result, and why', () => {
+    renderMatch(versus)
+    expect(screen.getByText('You lost')).toBeInTheDocument()
+    expect(screen.getByText(/you 70% · bob 70%/i)).toBeInTheDocument()
+    expect(screen.getByText(/at least 5% shorter won/i)).toBeInTheDocument()
+  })
+
+  it('shows partial credit instead of calling it a fail, and the opponent per case', () => {
+    renderMatch(versus)
+    expect(screen.getByText('75%')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'bob' })).toBeInTheDocument()
+    expect(screen.getByText('pass')).toBeInTheDocument()
+  })
+})
+
+describe('MatchResults (live judging)', () => {
+  it('shows per-case marks for both sides while judging', () => {
+    render(
+      <MemoryRouter>
+        <MatchResults
+          match={{ ...base, status: 'judging', final_score: null, results: [], opponent: { username: 'bob', is_bot: false, rating: 1200 } }}
+          progress={{ you: [{ position: 2, passed: true }], opponent: [{ position: 2, passed: false }], done: 2, total: 20 }}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('2 of 20 runs finished')).toBeInTheDocument()
+    expect(screen.getByLabelText('passed')).toBeInTheDocument()
+    expect(screen.getByLabelText('failed')).toBeInTheDocument()
   })
 })

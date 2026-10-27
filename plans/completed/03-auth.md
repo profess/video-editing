@@ -1,5 +1,7 @@
 # 03 — Authentication & Authorization
 
+> **Status 2026-10-27:** accounts, JWT, and the authorization rules are implemented. After a match ends, either player sees both prompts (`opponent_prompt` on `GET /api/matches/{id}`). Before then, only *whether* the opponent has submitted is visible, never what they wrote. Logins are case-insensitive. Not done: password reset and public replays (both `OPEN`).
+
 Parent: [00-high-level-plan.md](00-high-level-plan.md) · Related: [13-security](13-security-prompt-injection.md)
 
 ## Scope

@@ -46,13 +46,17 @@ plans/
     - use concrete numbers, endpoints, table names, and test descriptions over prose;
     - explain any abbreviation the first time it appears in a plan.
 
-## Current state (2026-10-27)
+## Current state (2026-10-27, after the M3 build)
+
+Built and verified on `user/mseelige/poc`, not merged yet. Per rule 6, plans move to `completed/` once merged.
 
 | Plan | State |
 | --- | --- |
 | [01 M2 slice](completed/01-m2-vertical-slice.md) | completed. One box is still unticked: CI hasn't been confirmed green on GitLab. |
-| [12 Creative judge](completed/12-creative-mode-judge.md) | completed. Human-vs-human creative matches are handed to `08` and `16`. |
-| [13 Security](13-security-prompt-injection.md) | partly done (see its status block) |
-| [16 M3 live battle](16-m3-live-battle.md) | next up, the build plan for queue, bots, live arena, and Elo |
-| [17 Ranked task bank](17-ranked-task-bank.md) | implemented: 6/10 tasks playable; the rest are rejected with measured reasons. Stays active: the human timing check and the `bot_prompts` table are still open. |
-| everything else | design only |
+| [12 Creative judge](completed/12-creative-mode-judge.md) | completed |
+| 02, 03, 04, 05, 07, 08, 09, 10, 11, 13 | implemented. Each has a status block listing its deviations and anything left. |
+| [06 Task generation](06-task-generation-pipeline.md) | implemented. Live runs are in `results/generation-2026-10-27.md`. |
+| [14 Evaluation](14-evaluation.md) | harness and blind labeling built. E4–E6 need human labels and E9 needs real human games. |
+| [15 Testing/CI/deploy](15-testing-ci-deploy.md) | CI, Compose smoke test, and the prod override are built. Running it on the UMD VM needs access. A Playwright suite in CI is not built. |
+| [16 M3 live battle](16-m3-live-battle.md) | steps 0–6 done. Step 7 has everything except the Playwright suite in CI. |
+| [17 Ranked task bank](17-ranked-task-bank.md) | implemented, with 6/10 tasks playable. The human 5:00 timing check is still open. |

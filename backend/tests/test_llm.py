@@ -129,3 +129,109 @@ def test_judge_uses_json_mode_but_executor_never_does() -> None:
 )
 def test_extract_json(text, parsed) -> None:
     assert llm.extract_json(text) == parsed
+
+
+# --- plans/04 leftovers: tool calls, embeddings, call logging ---------------------------------------------------
+
+
+class _ToolCompletion:
+    def __init__(self) -> None:
+        fn = type("F", (), {"name": "get_pool_stats", "arguments": "{}"})
+        call = type("T", (), {"id": "call_1", "function": fn})
+        message = type("M", (), {"content": None, "tool_calls": [call]})
+        self.choices = [type("C", (), {"message": message})]
+        self.usage = type("U", (), {"prompt_tokens": 20, "completion_tokens": 5})
+
+
+def test_tool_call_turn_is_not_an_empty_error() -> None:
+    client, calls = _client_with([_ToolCompletion()])
+    tools = [{"type": "function", "function": {"name": "get_pool_stats", "parameters": {"type": "object"}}}]
+    messages = [{"role": "user", "content": "go"}]
+    result = asyncio.run(client.complete(Role.GENERATOR, messages, llm.generator_settings(), tools))
+    assert result.error is None and result.text is None
+    assert result.tool_calls == [{"id": "call_1", "name": "get_pool_stats", "arguments": "{}"}]
+    assert calls[0]["tools"] == tools
+
+
+def test_embeddings_are_returned_and_retried() -> None:
+    client = NRPClient()
+    outcomes = [
+        _status_error(openai.InternalServerError, 503),
+        type("E", (), {"data": [type("D", (), {"embedding": [0.1, 0.2]})], "usage": None}),
+    ]
+
+    async def create(**kwargs):
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    client._client.embeddings.create = create  # type: ignore[method-assign]
+    assert asyncio.run(client.embed(["a"])) == [[0.1, 0.2]]
+
+
+def test_calls_are_logged_with_their_match(db) -> None:
+    from app.jobs import flush_call_log
+    from app.models import LLMCall
+
+    llm.CALL_LOG.clear()
+    client, _ = _client_with([_Completion("ok"), _status_error(openai.BadRequestError, 400)])
+
+    async def judge_like() -> None:
+        token = llm.call_context.set({"match_id": 42})
+        try:
+            await client.chat(Role.EXECUTOR, "s", "u", executor_settings())
+            await client.chat(Role.EXECUTOR, "s", "u", executor_settings())
+        finally:
+            llm.call_context.reset(token)
+
+    asyncio.run(judge_like())
+    assert flush_call_log(db) == 2
+    rows = db.query(LLMCall).order_by(LLMCall.id).all()
+    assert [(r.role, r.match_id, r.error, r.input_tokens) for r in rows] == [
+        ("executor", 42, None, 11),
+        ("executor", 42, "api_error_400", None),
+    ]
+    assert flush_call_log(db) == 0
+
+
+def test_admin_stats_summarise_the_last_hour(client, db) -> None:
+    from app.config import settings
+    from app.models import LLMCall
+    from tests.conftest import register
+
+    db.add_all(
+        [
+            LLMCall(role="executor", model="m", latency_ms=1000, input_tokens=10, output_tokens=5),
+            LLMCall(role="executor", model="m", latency_ms=3000, error="timeout"),
+        ]
+    )
+    db.commit()
+    admin = register(client, "boss")
+    settings.admin_usernames = "boss"
+    try:
+        stats = client.get("/api/admin/stats", headers=admin).json()
+    finally:
+        settings.admin_usernames = ""
+    assert stats["llm_last_hour"] == [
+        {
+            "role": "executor",
+            "calls": 2,
+            "errors": 1,
+            "error_rate": 0.5,
+            "avg_latency_ms": 2000,
+            "input_tokens": 10,
+            "output_tokens": 5,
+        }
+    ]
+    assert stats["queue_length"] == 0
+
+
+def test_generator_calls_get_the_long_timeout() -> None:
+    from app.config import settings
+
+    client, calls = _client_with([_Completion("ok"), _Completion("ok")])
+    asyncio.run(client.complete(Role.GENERATOR, [{"role": "user", "content": "go"}], llm.generator_settings()))
+    asyncio.run(client.chat(Role.EXECUTOR, "s", "u", executor_settings()))
+    assert calls[0]["timeout"] == settings.llm_generator_timeout_s
+    assert "timeout" not in calls[1]  # the executor keeps the client's 45s default

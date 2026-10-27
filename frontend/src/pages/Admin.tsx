@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate } from 'react-router-dom'
 import { api } from '@/api/client'
 import { ErrorAlert } from '@/components/ErrorAlert'
+import { LabelPanel } from '@/components/LabelPanel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,6 +23,7 @@ export function AdminPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <LabelPanel />
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Prompt-injection flags</h1>
         <p className="text-muted-foreground">

@@ -2,6 +2,13 @@
 
 Parent: [00](00-high-level-plan.md) decisions D2, D3 · Uses: [04 LLM client](04-llm-provider-nrp.md) · Called by: [07 match lifecycle](07-match-lifecycle.md)
 
+> **Status 2026-10-27: two-player winner implemented** (`app/scoring.py`, migration `0003` adds `matches.decided_by`).
+> - **What's built:** accuracy first, then the shorter prompt if it is at least 5% shorter (measured against the longer prompt), otherwise a draw. A case that errored for both players is left out of both averages. Results show both scores, why the match was decided, and the opponent's score on each case.
+> - **Deviations:**
+>   - The shared-failure exclusion only applies when there are two or more players. Solo practice keeps "an errored case scores 0", as the error table says.
+>   - The per-case badge shows partial credit (for example 75%) instead of "fail", for the `json_fields` checker (`17`).
+>   - The `OPEN` on the 5% threshold stays open until there is data from real matches.
+
 ## What "running a prompt" means
 
 For each player and each **active hidden** case of the task:

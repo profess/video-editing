@@ -46,14 +46,14 @@ Each step ends in a working app.
 
 | Step | Deliverable | Plans |
 | --- | --- | --- |
-| 0 | **Switch to MariaDB** (D12): driver, `UTCDateTime`, portable defaults, squashed migration, compose + CI service; all existing tests green on MariaDB before anything else lands | `02` §Switching to MariaDB, `15` |
+| 0 | ✅ *done 2026-10-27* **Switch to MariaDB** (D12): driver, `UTCDateTime`, portable defaults, squashed migration, compose + CI service; all existing tests green on MariaDB before anything else lands | `02` §Switching to MariaDB, `15` |
 | 1 | ✅ *done 2026-10-27: 6/10 pass (`17`)* **Task bank (`17`):** 10 handwritten ranked tasks (≥ 6 must pass) that each pass the gate (strong prompt ≥ 0.8, lazy prompt ≤ 0.6), plus hand-written bronze/silver/gold bot prompts per task. Measured with the existing executor and recorded in `results/`. | `06` §Handwritten |
-| 2 | **Lifecycle:** `kind` (practice\|ranked), `started_at`, `deadline`, drafts, deadline sweeper, auto-submit, forfeit/void. Practice is unchanged. | `07` |
-| 3 | **Queue + bots:** `queue_entries`, a matchmaker loop, human pairing, and a bot fallback after `BOT_WAIT_S`. Bots "type" on a schedule and submit. | `08` |
-| 4 | **WebSocket:** `/api/ws`, auth, a match room, draft streaming, a masked opponent view, a server clock, and judging events. Polling still works. | `10`, `13` |
-| 5 | **Arena UI:** the three-column Play page, a queue screen, and the countdown. Optionally a "Test on sample" button (3 tries per match). | `11` |
-| 6 | **Elo:** `rating_history`, atomic idempotent updates, half K against bots, the Elo delta on the results page, `/leaderboard`, `/u/:username`, and history. | `09` |
-| 7 | **Hardening and eval:** a concurrency test against MariaDB, WS abuse limits, a Playwright run of queue → bot → result, and a bot-calibration report. | `13`, `14`, `15` |
+| 2 | ✅ *done 2026-10-27* **Lifecycle:** `kind` (practice\|ranked), `started_at`, `deadline`, drafts, deadline sweeper, auto-submit, forfeit/void. Practice is unchanged. | `07` |
+| 3 | ✅ *done 2026-10-27* **Queue + bots:** `queue_entries`, a matchmaker loop, human pairing, and a bot fallback after `BOT_WAIT_S`. Bots "type" on a schedule and submit. | `08` |
+| 4 | ✅ *done 2026-10-27* **WebSocket:** `/api/ws`, auth, a match room, draft streaming, a masked opponent view, a server clock, and judging events. Polling still works. | `10`, `13` |
+| 5 | ✅ *done 2026-10-27* **Arena UI:** the three-column Play page, a queue screen, and the countdown. Optionally a "Test on sample" button (3 tries per match). | `11` |
+| 6 | ✅ *done 2026-10-27* **Elo:** `rating_history`, atomic idempotent updates, half K against bots, the Elo delta on the results page, `/leaderboard`, `/u/:username`, and history. | `09` |
+| 7 | ✅ *done 2026-10-27 (Playwright runs locally, not in CI; bot calibration needs human games)* **Hardening and eval:** a concurrency test against MariaDB, WS abuse limits, a Playwright run of queue → bot → result, and a bot-calibration report. | `13`, `14`, `15` |
 
 Steps 2–3 can be built in parallel with step 4. Step 5 needs both.
 

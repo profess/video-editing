@@ -46,6 +46,21 @@ export function TasksPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">Ranked</CardTitle>
+          <CardDescription>
+            Get matched with a player near your rating (or a bot if nobody's around), same task, 5 minutes. Your
+            rating is {me.data?.rating ?? '…'}.
+          </CardDescription>
+          <CardAction>
+            <Button size="lg" onClick={() => navigate('/queue')}>
+              Play ranked
+            </Button>
+          </CardAction>
+        </CardHeader>
+      </Card>
+
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Practice</h1>
         <p className="text-muted-foreground">

@@ -1,4 +1,4 @@
-"""per-task prompt budget for ranked tasks (plans/17, plans/00 D13)
+"""two-player winner: record what decided a scored match (plans/05)
 
 Revision ID: 0003
 Revises: 0002
@@ -18,8 +18,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("tasks", sa.Column("max_prompt_chars", sa.Integer(), nullable=True))
+    op.add_column("matches", sa.Column("decided_by", sa.String(length=16), nullable=True))
 
 
 def downgrade() -> None:
-    op.drop_column("tasks", "max_prompt_chars")
+    op.drop_column("matches", "decided_by")

@@ -2,6 +2,24 @@
 
 Parent: [00](00-high-level-plan.md) · Uses: [05 scoring](05-executor-and-scoring.md), [09 Elo](09-elo.md) · Fed by: [08 matchmaking](08-matchmaking-ghosts-bots.md)
 
+> **Status 2026-10-27: implemented** (`app/lifecycle.py`, migration `0002`).
+> - **What's built:**
+>   - The state machine with conditional transitions, including `forfeit` and `void`.
+>   - Server-side deadlines with a 3s grace period.
+>   - `PUT /draft` autosave, with the draft restored on reload.
+>   - A sweeper running every 2s that auto-submits drafts (`auto_submitted`), then judges, forfeits, or voids.
+>   - Recovery for matches stuck in `judging` for more than 120s that aren't running in this process.
+>   - A countdown driven by server time that submits the editor at 0:00.
+> - **Verified:** 17 tests on SQLite and MariaDB, plus a live run: a draft auto-submitted at the deadline was judged, and a match with no draft was voided.
+> - **Deviations:**
+>   - Drafts autosave over REST every 10s, because the WebSocket draft stream arrives with `10`.
+>   - Submit re-checks for "everyone submitted" in a fresh transaction after committing. Two players submitting at the same moment could otherwise each miss the other's submission and leave the match sitting in WRITING until the deadline.
+>   - Judging now picks players by `submitted_at`, not `prompt_text`, because drafts live in `prompt_text`.
+>   - The job queue is in-process `asyncio` tasks with no "N matches ahead of you" position; a queue position needs a shared backlog (`10`).
+> - **Not yet:**
+>   - Timed matches are only created by matchmaking (`08`). Practice stays untimed.
+>   - The ranked reveal policy (no expected outputs), because there are no ranked matches before `08`.
+
 ## State machine
 
 ```text

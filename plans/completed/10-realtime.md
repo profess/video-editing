@@ -2,6 +2,18 @@
 
 Parent: [00](00-high-level-plan.md) decision D9 · Build plan: [16](16-m3-live-battle.md) · Used by: [07](07-match-lifecycle.md), [08](08-matchmaking-ghosts-bots.md), [11](11-frontend.md) · Security: [13](13-security-prompt-injection.md) T5, T12
 
+> **Status 2026-10-27: implemented** (`app/realtime.py`, `app/routers/ws.py`, `frontend/src/lib/ws.ts`, `useMatchRoom`).
+> - **Protocol:** auth as the first message (4401 otherwise), room joins, masked draft streaming (10/s token bucket, a 400-character cap, stale revisions ignored), and at most 5 sockets per user (4429).
+> - **Events:** `match_snapshot`, `opponent_draft`, `opponent_submitted`, `status`, `case_progress`, `match_complete`, `match_found`. Bots' typing is pushed each tick.
+> - **Delivery:** events are queued on the DB session and sent only after commit (a SQLAlchemy `after_commit` hook). Drafts are written to the DB every 3s and on disconnect, so the deadline sweeper can auto-submit them.
+> - **Verified:**
+>   - 15 tests, including a frame-recording test showing no 8-character run of the opponent's prompt reaches the other player before the end, and a 500-sample mask property test.
+>   - Live: a browser user against a WebSocket client. The other player saw only masked dots and received every event in order, and the plaintext appeared 0 times in their frames.
+> - **Deviations:**
+>   - `queue_status` isn't pushed. The client polls `GET /api/queue` every second, because the poll doubles as the queue heartbeat (`08`).
+>   - The bot draft ticker runs every 1s in the shared loop, not every 250–500ms.
+>   - There is no server-initiated ping. The client pings every 20s, and the server closes after 45s of silence.
+
 ## Decision (revised 2026-10-27)
 
 - **M2** used polling only, through `GET /api/matches/{id}` every 1.5s.

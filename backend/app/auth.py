@@ -35,21 +35,26 @@ def create_token(user_id: int) -> str:
     return jwt.encode({"sub": str(user_id), "exp": exp}, settings.jwt_secret, algorithm="HS256")
 
 
+def user_from_token(db: Session, token: str | None) -> User | None:
+    """The human a valid token belongs to, or None (bad signature, expired, unknown user, or a bot)."""
+    if not token:
+        return None
+    try:
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return None
+    user = db.get(User, user_id)
+    return None if user is None or user.is_bot else user
+
+
 def current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> User:
-    unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "not authenticated")
-    if creds is None:
-        raise unauthorized
-    try:
-        payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
-        user_id = int(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError):
-        raise unauthorized from None
-    user = db.get(User, user_id)
-    if user is None or user.is_bot:
-        raise unauthorized
+    user = user_from_token(db, creds.credentials if creds else None)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not authenticated")
     return user
 
 

@@ -6,11 +6,14 @@ so judging can turn them into per-case errors.
 """
 
 import asyncio
+import collections
+import contextvars
 import enum
 import json
 import random
 import re
 import time
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
@@ -24,6 +27,31 @@ class Role(enum.StrEnum):
     EXECUTOR = "executor"
     JUDGE = "judge"
     CLASSIFIER = "classifier"
+    # Task generation (plans/06): the agent, its independent cross-check solver, and duplicate-detection embeddings.
+    GENERATOR = "generator"
+    SOLVER = "solver"
+    EMBED = "embed"
+
+
+# Which match or generation run a call belongs to, for the llm_calls log (plans/04). A ContextVar so it follows
+# the asyncio tasks a judge or generator run spawns without being threaded through every signature.
+call_context: contextvars.ContextVar[dict | None] = contextvars.ContextVar("llm_call_context", default=None)
+# Calls waiting to be written to llm_calls by the background loop. deque.append is thread-safe.
+CALL_LOG: collections.deque[dict] = collections.deque(maxlen=10_000)
+
+
+def record_call(role: Role, model: str, latency_ms: int, input_tokens, output_tokens, error: str | None) -> None:
+    CALL_LOG.append(
+        {
+            "role": str(role),
+            "model": model,
+            "latency_ms": latency_ms,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "error": error,
+            **(call_context.get() or {}),
+        }
+    )
 
 
 @dataclass
@@ -34,10 +62,18 @@ class LLMResult:
     latency_ms: int
     input_tokens: int | None = None
     output_tokens: int | None = None
+    # Tool-calling turns (generator agent): [{"id", "name", "arguments": <json string>}].
+    tool_calls: list[dict] | None = None
 
 
 class LLMClient(Protocol):
     async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult: ...
+
+    async def complete(
+        self, role: Role, messages: list[dict], call_settings: dict, tools: list[dict] | None = None
+    ) -> LLMResult: ...
+
+    async def embed(self, texts: list[str]) -> list[list[float]] | None: ...
 
 
 def executor_settings() -> dict:
@@ -71,6 +107,30 @@ def classifier_settings() -> dict:
         "seed": settings.llm_executor_seed,
         "enable_thinking": False,
         "json": True,
+    }
+
+
+def generator_settings() -> dict:
+    """The task-generation agent (plans/06): a different model family from the executor, so the cross-check
+    is more independent (D4). Low reasoning effort keeps agent turns fast."""
+    return {
+        "model": settings.llm_generator_model,
+        "max_tokens": 8192,
+        "temperature": 0.7,
+        "seed": settings.llm_executor_seed,
+        "reasoning_effort": "low",
+    }
+
+
+def solver_settings() -> dict:
+    """Independent solver for the cross-check: sees only instructions + one input, never the reference code."""
+    return {
+        "model": settings.llm_generator_model,
+        "max_tokens": 4096,
+        "temperature": 0,
+        "seed": settings.llm_executor_seed,
+        # More effort than the agent: the solver's answer is half of the answer-key cross-check.
+        "reasoning_effort": "medium",
     }
 
 
@@ -113,16 +173,23 @@ class NRPClient:
         return self._semaphores[model]
 
     async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult:
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        return await self.complete(role, messages, call_settings)
+
+    async def complete(
+        self, role: Role, messages: list[dict], call_settings: dict, tools: list[dict] | None = None
+    ) -> LLMResult:
         model = call_settings["model"]
         start = time.perf_counter()
         error = "unknown"
+        extra = {"tools": tools} if tools else {}
+        if role in (Role.GENERATOR, Role.SOLVER):
+            extra["timeout"] = settings.llm_generator_timeout_s  # per-request override of the client default
         async with self._sem(model):
             for attempt in range(len(_RETRY_DELAYS_S) + 1):
                 try:
                     response = await self._client.chat.completions.create(
-                        model=model,
-                        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                        **_request_kwargs(call_settings),
+                        model=model, messages=messages, **_request_kwargs(call_settings), **extra
                     )
                 except openai.RateLimitError:
                     error = "rate_limited"
@@ -135,19 +202,59 @@ class NRPClient:
                     if e.status_code < 500:
                         break  # our request is wrong; retrying won't help
                 else:
-                    text = response.choices[0].message.content if response.choices else None
+                    message = response.choices[0].message if response.choices else None
+                    text = message.content if message else None
+                    calls = (
+                        [
+                            {"id": c.id, "name": c.function.name, "arguments": c.function.arguments}
+                            for c in (getattr(message, "tool_calls", None) or [])
+                        ]
+                        if message
+                        else []
+                    )
                     usage = response.usage
-                    return LLMResult(
+                    result = LLMResult(
                         text=text if text else None,
-                        error=None if text else "empty",
+                        error=None if (text or calls) else "empty",
                         model=model,
                         latency_ms=_ms(start),
                         input_tokens=usage.prompt_tokens if usage else None,
                         output_tokens=usage.completion_tokens if usage else None,
+                        tool_calls=calls or None,
                     )
+                    record_call(role, model, result.latency_ms, result.input_tokens, result.output_tokens, result.error)
+                    return result
                 if attempt < len(_RETRY_DELAYS_S):
                     await asyncio.sleep(_RETRY_DELAYS_S[attempt] + random.uniform(0, 0.5))
+        record_call(role, model, _ms(start), None, None, error)
         return LLMResult(text=None, error=error, model=model, latency_ms=_ms(start))
+
+    async def embed(self, texts: list[str]) -> list[list[float]] | None:
+        model = settings.llm_embed_model
+        start = time.perf_counter()
+        async with self._sem(model):
+            for attempt in range(len(_RETRY_DELAYS_S) + 1):
+                try:
+                    response = await self._client.embeddings.create(model=model, input=texts)
+                except (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError):
+                    pass
+                except openai.APIStatusError as e:
+                    if e.status_code < 500:
+                        break
+                else:
+                    record_call(
+                        Role.EMBED,
+                        model,
+                        _ms(start),
+                        response.usage.prompt_tokens if response.usage else None,
+                        None,
+                        None,
+                    )
+                    return [d.embedding for d in response.data]
+                if attempt < len(_RETRY_DELAYS_S):
+                    await asyncio.sleep(_RETRY_DELAYS_S[attempt] + random.uniform(0, 0.5))
+        record_call(Role.EMBED, model, _ms(start), None, None, "embed_failed")
+        return None
 
 
 class FakeLLMClient:
@@ -168,6 +275,27 @@ class FakeLLMClient:
         self.default = default
         self.handler = handler
         self.calls: list[dict] = []
+        self.script: list = []
+
+    async def complete(
+        self, role: Role, messages: list[dict], call_settings: dict, tools: list[dict] | None = None
+    ) -> LLMResult:
+        """Agent turns: `script` is a list of LLMResults (or callables taking the messages) returned in order."""
+        self.calls.append({"role": role, "messages": messages, "settings": call_settings, "tools": tools})
+        step = self.script.pop(0) if self.script else LLMResult(text="done", error=None, model="fake", latency_ms=1)
+        return step(messages) if callable(step) else step
+
+    async def embed(self, texts: list[str]) -> list[list[float]] | None:
+        # Hashed bag of words: near-identical texts get near-identical vectors and different topics don't, which
+        # is all the duplicate check needs. crc32 keeps it stable across processes.
+        vectors = []
+        for t in texts:
+            # Same width as the real model, since MariaDB's VECTOR(n) column rejects any other size.
+            vec = [0.0] * settings.llm_embed_dims
+            for word in re.findall(r"[a-z]+", t.lower()):
+                vec[zlib.crc32(word.encode()) % settings.llm_embed_dims] += 1.0
+            vectors.append(vec)
+        return vectors
 
     async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult:
         self.calls.append({"role": role, "system": system, "user": user, "settings": call_settings})
@@ -209,3 +337,15 @@ def get_llm() -> LLMClient:
     if _client is None:
         _client = FakeLLMClient() if settings.llm_fake else NRPClient()
     return _client
+
+
+def provider_status(llm: "LLMClient") -> str:
+    """Cheap reachability check for /api/health?deep=1: lists models, never runs one (plans/15)."""
+    if isinstance(llm, FakeLLMClient):
+        return "fake"
+    client = openai.OpenAI(base_url=settings.nrp_base_url, api_key=settings.nrp_api_key, max_retries=0, timeout=5.0)
+    try:
+        models = {m.id for m in client.models.list()}
+    except openai.APIError as e:
+        return f"error: {type(e).__name__}"
+    return "ok" if settings.llm_executor_model in models else f"error: {settings.llm_executor_model} not offered"

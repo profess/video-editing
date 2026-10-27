@@ -41,16 +41,17 @@ backend-test:
   extends: .backend
   stage: test
   services:
-    - name: postgres:16-alpine
-      alias: postgres
+    - name: mariadb:11.8
+      alias: mariadb
   variables:
-    POSTGRES_USER: arena
-    POSTGRES_PASSWORD: arena
-    POSTGRES_DB: arena_test
-    TEST_DATABASE_URL: postgresql+psycopg://arena:arena@postgres:5432/arena_test
-    DATABASE_URL: postgresql+psycopg://arena:arena@postgres:5432/arena_test
+    MARIADB_USER: arena
+    MARIADB_PASSWORD: arena
+    MARIADB_DATABASE: arena_test
+    MARIADB_ROOT_PASSWORD: ci-only
+    TEST_DATABASE_URL: mysql+pymysql://arena:arena@mariadb:3306/arena_test?charset=utf8mb4
+    DATABASE_URL: mysql+pymysql://arena:arena@mariadb:3306/arena_test?charset=utf8mb4
   script:
-    - pytest -q
+    - pytest -q  # includes tests/test_sandbox.py, which imports ../sandbox/runner.py
 
 frontend-test:
   extends: .frontend
@@ -65,6 +66,21 @@ build-images:
   script:
     - docker build -t arena-backend ./backend
     - docker build -t arena-frontend ./frontend
+    - docker build -t arena-sandbox ./sandbox
+
+# The grading path (plans/15): a clean `docker compose up` must start db + backend + frontend and pass health.
+compose-smoke:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  variables:
+    LLM_FAKE: "1"
+  script:
+    - docker compose up -d --build
+    - for i in $(seq 1 60); do wget -qO- http://docker:8080/api/health && break; sleep 3; done
+    - wget -qO- "http://docker:8080/api/health?deep=1" | grep '"status":"ok"'
+  after_script:
+    - docker compose logs --tail 50 backend
 
 secret-scan:
   stage: security
@@ -79,7 +95,7 @@ bandit:
   extends: .backend
   stage: security
   script:
-    - bandit -q -r app scripts -ll
+    - bandit -q -r app scripts ../sandbox -ll
 
 npm-audit:
   extends: .frontend

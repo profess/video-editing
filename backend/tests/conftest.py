@@ -1,4 +1,4 @@
-"""Test setup. Uses TEST_DATABASE_URL (Postgres in CI) or falls back to in-memory SQLite.
+"""Test setup. Uses TEST_DATABASE_URL (MariaDB in CI) or falls back to in-memory SQLite.
 
 The LLM is always the FakeLLMClient — tests never call NRP.
 """
@@ -12,13 +12,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db import Base, get_db, get_session_factory
+from app.db import Base, get_db, get_session_factory, make_engine
 from app.llm import FakeLLMClient, get_llm
 from app.main import app
 from app.security.ratelimit import login_throttle
 from app.seed import seed
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def no_background_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "background_jobs", False)
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +38,7 @@ def reset_login_throttle() -> Iterator[None]:
 @pytest.fixture
 def session_factory() -> Iterator[sessionmaker]:
     if TEST_DATABASE_URL:
-        engine = create_engine(TEST_DATABASE_URL)
+        engine = make_engine(TEST_DATABASE_URL)
     else:
         engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.drop_all(engine)

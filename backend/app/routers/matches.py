@@ -1,17 +1,27 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import lifecycle, realtime
 from app.auth import current_user
 from app.config import settings
-from app.db import get_db, get_session_factory
+from app.db import get_db, get_session_factory, utcnow
 from app.judging import judge_match
 from app.llm import LLMClient, executor_settings, get_llm
 from app.models import CaseResult, InjectionFlag, JudgeCall, Match, MatchPlayer, Task, User
 from app.routers.tasks import prompt_limit, task_detail
-from app.schemas import CaseResultOut, CreateMatch, JudgeCallOut, MatchCreated, MatchOut, Opponent, SubmitPrompt
+from app.schemas import (
+    CaseResultOut,
+    CreateMatch,
+    DraftPrompt,
+    JudgeCallOut,
+    MatchCreated,
+    MatchOut,
+    Opponent,
+    SubmitPrompt,
+)
 from app.seed import HOUSE_BOT
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
@@ -56,7 +66,7 @@ def create_match(body: CreateMatch, user: User = Depends(current_user), db: Sess
                 user_id=bot.id,
                 prompt_text=task.baseline_prompt,
                 prompt_chars=len(task.baseline_prompt or ""),
-                submitted_at=datetime.now(UTC),
+                submitted_at=utcnow(),
             )
         )
     db.commit()
@@ -76,9 +86,11 @@ def submit(
     match, player = _player_match(db, match_id, user)
     if player.submitted_at is not None or match.status != "writing":
         raise HTTPException(status.HTTP_409_CONFLICT, "already submitted")
+    if lifecycle.past_deadline(match):
+        raise HTTPException(status.HTTP_409_CONFLICT, "the deadline has passed")
 
     # Every submit spends shared NRP capacity, so cap it per user (plans/13 T6). Counted in the DB, not memory.
-    hour_ago = datetime.now(UTC) - timedelta(hours=1)
+    hour_ago = utcnow() - timedelta(hours=1)
     recent = db.scalar(
         select(func.count())
         .select_from(MatchPlayer)
@@ -90,19 +102,50 @@ def submit(
     if len(body.prompt) > limit:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"prompt is over this task's {limit}-character limit")
 
-    player.prompt_text = body.prompt
-    player.prompt_chars = len(body.prompt)
-    player.submitted_at = datetime.now(UTC)
-    # Solo practice and house-bot matches move straight to judging once the human submits.
-    moved = db.execute(
-        update(Match).where(Match.id == match_id, Match.status == "writing").values(status="judging")
+    # Conditional on "not yet submitted", so a double click can't overwrite the first submission.
+    saved = db.execute(
+        update(MatchPlayer)
+        .where(MatchPlayer.match_id == match_id, MatchPlayer.user_id == user.id, MatchPlayer.submitted_at.is_(None))
+        .values(prompt_text=body.prompt, prompt_chars=len(body.prompt), submitted_at=utcnow())
     ).rowcount
-    if not moved:
+    if not saved:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "already submitted")
+    # Only *that* they submitted, never what (plans/13 T5).
+    others = [u for u in lifecycle.human_ids(db, match_id) if u != user.id]
+    realtime.emit(db, others, {"type": "opponent_submitted", "match_id": match_id})
     db.commit()
-    background.add_task(judge_match, match_id, session_factory, llm)
-    return MatchCreated(id=match_id, status="judging")
+
+    # Re-check in a fresh transaction: if two players submit at once, whoever sees both submissions moves the
+    # match to judging, and the conditional transition means only one of them does (plans/07).
+    if lifecycle.start_judging_if_ready(db, match_id):
+        db.commit()
+        background.add_task(judge_match, match_id, session_factory, llm)
+        return MatchCreated(id=match_id, status="judging")
+    db.commit()
+    return MatchCreated(id=match_id, status="writing")
+
+
+@router.put("/{match_id}/draft", status_code=status.HTTP_204_NO_CONTENT)
+def save_draft(
+    match_id: int, body: DraftPrompt, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> None:
+    """Autosave (plans/07). The deadline sweeper auto-submits the latest draft, so closing the tab at 4:59
+    is not a forfeit."""
+    match, player = _player_match(db, match_id, user)
+    if player.submitted_at is not None or match.status != "writing":
+        raise HTTPException(status.HTTP_409_CONFLICT, "already submitted")
+    if lifecycle.past_deadline(match):
+        raise HTTPException(status.HTTP_409_CONFLICT, "the deadline has passed")
+    limit = prompt_limit(match.task)
+    if len(body.prompt) > limit:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"prompt is over this task's {limit}-character limit")
+    db.execute(
+        update(MatchPlayer)
+        .where(MatchPlayer.match_id == match_id, MatchPlayer.user_id == user.id, MatchPlayer.submitted_at.is_(None))
+        .values(prompt_text=body.prompt)
+    )
+    db.commit()
 
 
 @router.get("/{match_id}", response_model=MatchOut)
@@ -126,16 +169,19 @@ def get_match(match_id: int, user: User = Depends(current_user), db: Session = D
         for c in db.query(JudgeCall).filter_by(match_id=match_id).order_by(JudgeCall.id):
             calls.setdefault(c.case_id, []).append(c)
 
-        # Practice and creative modes reveal hidden cases after judging (plans/07); ranked will not.
+        # Practice and creative reveal expected outputs after judging; ranked does not, so the bank stays
+        # usable for later matches (plans/07).
+        reveal = match.mode != "ranked"
         results = [
             CaseResultOut(
                 case_number=i + 1,
                 input=r.case.input,
-                expected=r.case.expected,
+                expected=r.case.expected if reveal else "",
                 output=r.executor_output,
                 score=r.score,
                 error=r.error,
                 latency_ms=r.latency_ms,
+                opponent_score=opponent_rows[r.case_id].score if r.case_id in opponent_rows else None,
                 opponent_output=opponent_rows[r.case_id].executor_output if r.case_id in opponent_rows else None,
                 verdict=r.verdict,
                 decided_by=r.decided_by,
@@ -156,8 +202,21 @@ def get_match(match_id: int, user: User = Depends(current_user), db: Session = D
         prompt_chars=player.prompt_chars,
         final_score=player.final_score,
         result=player.result,
-        opponent=Opponent(username=opponent.user.username, is_bot=opponent.user.is_bot) if opponent else None,
+        opponent_score=opponent.final_score if opponent and done else None,
+        opponent_prompt=opponent.prompt_text if opponent and match.status in lifecycle.FINAL else None,
+        decided_by=match.decided_by,
+        elo_delta=player.elo_delta,
+        new_rating=player.rating_before + player.elo_delta if player.elo_delta is not None else None,
+        opponent=Opponent(username=opponent.user.username, is_bot=opponent.user.is_bot, rating=opponent.user.rating)
+        if opponent
+        else None,
         results=results,
+        deadline=match.deadline,
+        server_time=utcnow(),
+        submitted=player.submitted_at is not None,
+        auto_submitted=player.auto_submitted,
+        # Only whether they submitted, never what (plans/13 T5).
+        opponent_submitted=opponent.submitted_at is not None if opponent else None,
     )
 
 

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.models import CaseResult, Task, TaskCase, User
+from app.models import BotPrompt, CaseResult, Task, TaskCase, User
 from app.task_bank import TASKS
 
 # Creative tasks (plans/12): no expected output; the judge compares against the house bot. Its prompt is
@@ -82,6 +82,9 @@ CREATIVE_TASKS = [
 ]
 
 HOUSE_BOT = "house_bot"
+# Ranked bots (plans/08): fixed ratings until calibrated against real players (plans/14). Their prompts are the
+# bronze/silver/gold prompts measured by the task gate (plans/17).
+RANKED_BOTS = {"bot_bronze": ("bronze", 1000), "bot_silver": ("silver", 1200), "bot_gold": ("gold", 1400)}
 
 
 # The M2 task separated prompts by formatting only (plans/17); kept for old matches, no longer playable.
@@ -167,10 +170,32 @@ def _seed_bot(db: Session) -> None:
     db.add(User(username=HOUSE_BOT, password_hash="!", is_bot=True))
 
 
+def _seed_ranked_bots(db: Session) -> None:
+    bots = {}
+    for username, (level, rating) in RANKED_BOTS.items():
+        bot = db.scalar(select(User).where(User.username == username))
+        if bot is None:
+            bot = User(username=username, password_hash="!", is_bot=True, bot_level=level, rating=rating)
+            db.add(bot)
+            db.flush()
+        bots[level] = bot
+    for spec in TASKS:
+        task = db.scalar(select(Task).where(Task.slug == spec.slug))
+        for level, text in (("bronze", spec.bronze), ("silver", spec.silver), ("gold", spec.gold)):
+            bot_id = bots[level].id
+            row = db.scalar(select(BotPrompt).where(BotPrompt.task_id == task.id, BotPrompt.bot_user_id == bot_id))
+            if row is None:
+                db.add(BotPrompt(task_id=task.id, bot_user_id=bot_id, prompt_text=text, source="handwritten"))
+            else:
+                row.prompt_text = text  # the task bank is the source of truth
+
+
 def seed(db: Session) -> None:
     _seed_ranked(db)
     _seed_creative(db)
     _seed_bot(db)
+    db.flush()
+    _seed_ranked_bots(db)
     db.commit()
 
 

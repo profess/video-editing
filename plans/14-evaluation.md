@@ -2,6 +2,22 @@
 
 Parent: [00](00-high-level-plan.md) §10 · Course requirement §6.7
 
+> **Status 2026-10-27: harness implemented** (`app/evaluation.py`, `scripts/evaluate.py`, blind labeling at `/admin` backed by `eval_labels`, migration `0009`).
+> - **Measured live:**
+>   - E1/E2: task gate, 3 runs per prompt (`results/task-bank-2026-10-27.md`).
+>   - E3: generation runs (`results/generation-2026-10-27.md`).
+>   - E8: injection eval.
+>   - E7, E9 and E10 are computed from recorded matches (`results/evaluation-2026-10-27.md`).
+> - **Pending, because they need people or time:**
+>   - E3's manual audit of accepted answer keys.
+>   - E4, a review of dropped cases.
+>   - E5 and E6, blind labels from both teammates (the labeling page randomizes the sides and hides names and verdicts).
+>   - E9 with real human games against bots.
+> - **Deviations:**
+>   - There's no `backend/eval/prompts/` folder: the E1 prompt tiers are the bot prompts in `app/task_bank/`.
+>   - The harness is `scripts/*.py` rather than `python -m app.eval`.
+>   - E1's "lazy" prompt is a one-line prompt, not the pasted instructions (D13).
+
 The Elo ladder is only as good as the system that decides winners, so we evaluate **the evaluator**: task quality, scoring fairness, judge reliability, injection resistance.
 
 ## Metrics

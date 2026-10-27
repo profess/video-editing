@@ -1,5 +1,16 @@
 # 04 — LLM Provider: NRP Client Wrapper
 
+> **Status 2026-10-27: implemented** (`app/llm.py`, migration `0007`).
+> - **What's built:**
+>   - Executor, judge, and classifier roles, plus generator and solver (`qwen3`) and embeddings (`qwen3-embedding`, 4096 dimensions; both were probed live on 2026-10-27).
+>   - A multi-turn `complete()` with tool calls for the generation agent, and `embed()`.
+>   - Every call is logged to `llm_calls` (role, model, latency, tokens, error), tagged with its match or generation run through a ContextVar.
+>   - `/api/admin/stats` summarises the last hour by role.
+> - **Deviations:**
+>   - Calls are buffered in memory and written by the background loop every second, so logging never blocks a call. A crash can lose up to 1s of log rows.
+>   - The executor bake-off section below was superseded by the `17` task-bank gate, which measures what matters: separation on this executor.
+>   - On 2026-10-27, `qwen3` took 29s for a one-word reply, so generation runs offline only.
+
 Parent: [00-high-level-plan.md](00-high-level-plan.md) (decision D8) · Used by: `01`, `05`, `06`, `08`, `12`
 
 ## Facts about NRP (checked 2026-10-26)

@@ -2,6 +2,22 @@
 
 Parent: [00](00-high-level-plan.md) decision D5 · Creates matches for: [07](07-match-lifecycle.md) · Ratings: [09](09-elo.md)
 
+> **Status 2026-10-27: queue and bots implemented** (`app/matchmaking.py`, `app/jobs.py`, `/api/queue`, migrations `0004`–`0005`).
+> - **Pairing:** humans are paired within a rating window that starts at ±100, widens by 50 every 5s, and caps at ±400. Queue rows are locked with `FOR UPDATE SKIP LOCKED`. Back-to-back rematches are not allowed.
+> - **Bot fallback:** after `BOT_WAIT_S` (default 8s), you get the closest-rated bot (bronze 1000, silver 1200, gold 1400). Bots play the prompts measured in `17` and submit at a random point between 35% and 80% of the timer.
+> - **Task choice:** unseen tasks first, then the right difficulty band, then the least recently seen.
+> - **Housekeeping:** stale queue entries are dropped after 120s without a poll. Ranked results hide expected outputs (`07`).
+> - **Verified:**
+>   - 13 tests, including a two-thread test on MariaDB showing concurrent ticks never double-pair.
+>   - A live run against a bot: matched in 4.2s with bot_silver, gold prompt 1.00 vs the bot's 0.67, win on accuracy.
+>   - A live human-vs-human run: two queued players were paired with each other, not with bots.
+> - **Deviations:**
+>   - There is no `opponent_kind` column; it is derived from `users.is_bot`.
+>   - The matchmaker runs inside the single 1s background loop, not a separate one.
+>   - `match_found` is learned by polling `GET /api/queue`, which also acts as the queue heartbeat. The WebSocket push comes with `10`.
+>   - The difficulty bands are a preference, not a filter. Every playable task is difficulty 3–4, so a strict 1–2 band for ratings under 1100 would leave nothing.
+> - **Not yet:** ghosts (deferred by D11); bot calibration, which needs about 50 human games (`14`).
+
 ## Flow
 
 > **Revised 2026-10-27 for M3 (`16`):** ghosts are deferred. The queue is **human first, then a bot** after `BOT_WAIT_S` (default 8s; set it to 0 for demos). Bot prompts are hand-written per task for now.

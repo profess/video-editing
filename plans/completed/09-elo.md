@@ -2,6 +2,21 @@
 
 Parent: [00](00-high-level-plan.md) · Called by: [07](07-match-lifecycle.md) on `COMPLETE` / `FORFEIT`
 
+> **Status 2026-10-27: implemented** (`app/ratings.py`, `app/routers/players.py`, migration `0006`).
+> - **Ratings:** Elo exactly as below, applied right after judging, plus a catch-up pass in the background loop for forfeits and any match whose post-judging step didn't run.
+> - **Exactly once:** a conditional `matches.rated_at` stamp, `UNIQUE(user_id, match_id)` on `rating_history`, and users locked `FOR UPDATE` in id order.
+> - **Endpoints:** `GET /api/leaderboard` (cursor paging, bots as reference lines), `GET /api/users/{username}`, `GET /api/me/matches`.
+> - **UI:** leaderboard, profile with a rating chart, history, and the Elo change on results.
+> - **Verified:**
+>   - 18 tests, including the known values (+K/2 for equal ratings; about +0.91·K for a 400-point underdog).
+>   - A two-thread test on MariaDB: two matches sharing a player lose no update.
+>   - A live run: beating bot_silver at half K gave exactly +10 (1200 → 1210), and the bot didn't move.
+> - **Deviations:**
+>   - The concurrency test found that MariaDB's default snapshot isolation turns a contended `FOR UPDATE` into error 1020. The engine now runs at READ COMMITTED (`02` status).
+>   - The rating update is a separate transaction from judging, so a failure can't undo a result. The catch-up pass retries it.
+>   - Profiles show other players' ratings and records but not their match lists. Only your own history is listed.
+> - **Not yet:** the WebSocket `match_complete` push (`10`).
+
 ## Formula
 
 Standard Elo:
@@ -46,10 +61,10 @@ The `UNIQUE` constraint makes rating application idempotent even if judging is r
 ## Leaderboard
 
 - `GET /api/leaderboard?cursor=` → top players by rating, excluding bots and players with < 5 games. Bots are returned separately as reference lines (`{bots: [{username, rating}]}`) so the UI can show "you're above bot_silver".
+- `GET /api/users/{username}` → rating, games, W/D/L, rating history series for a chart.
 - After `COMPLETE`/`FORFEIT`, the rating service's result is pushed as WS `match_complete {result, elo_delta, new_rating}` (`10`).
 
-Status for M3: confirmed as-is by D11 (`00`, `16` §7).
-- `GET /api/users/{username}` → rating, games, W/D/L, rating history series for a chart.
+Status for M3: confirmed as-is by D11 (`00`, `16` §7). Blocked by `05` two-player winner and `08` queue + bots (dependency graph in `00`).
 
 ## Tests
 

@@ -7,13 +7,12 @@ Creative: executor for both contestants, then per case: injection canary → cod
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app import checkers, creative
-from app.llm import LLMClient, LLMResult, Role
+from app import checkers, creative, lifecycle, ratings, realtime, scoring
+from app.llm import LLMClient, LLMResult, Role, call_context
 from app.models import CaseResult, InjectionFlag, JudgeCall, Match, MatchPlayer, TaskCase
 from app.security import canary
 
@@ -23,29 +22,65 @@ log = logging.getLogger(__name__)
 FAILED_SHARE = 0.5
 
 
+# Matches with a judge task running in this process; the recovery sweep (plans/07) skips them.
+INFLIGHT: set[int] = set()
+
+
 async def judge_match(match_id: int, session_factory: sessionmaker, llm: LLMClient) -> None:
-    with session_factory() as db:
-        match = db.get(Match, match_id)
-        if match is None or match.status != "judging":
-            return
-        is_creative = match.mode == "creative"
-    if is_creative:
-        await _judge_creative(match_id, session_factory, llm)
-    else:
-        await _judge_ranked(match_id, session_factory, llm)
+    if match_id in INFLIGHT:
+        return
+    INFLIGHT.add(match_id)
+    token = call_context.set({"match_id": match_id})  # tags this run's LLM calls (plans/04)
+    try:
+        with session_factory() as db:
+            match = db.get(Match, match_id)
+            if match is None or match.status != "judging":
+                return
+            is_creative = match.mode == "creative"
+        if is_creative:
+            await _judge_creative(match_id, session_factory, llm)
+        else:
+            await _judge_ranked(match_id, session_factory, llm)
+    finally:
+        call_context.reset(token)
+        INFLIGHT.discard(match_id)
 
 
 async def _judge_ranked(match_id: int, session_factory: sessionmaker, llm: LLMClient) -> None:
     with session_factory() as db:
         match = db.get(Match, match_id)
-        players = [p for p in match.players if p.prompt_text is not None]
+        players = [p for p in match.players if p.submitted_at is not None]
         cases = list(db.scalars(select(TaskCase).where(TaskCase.task_id == match.task_id, TaskCase.is_hidden)))
         done = {(r.user_id, r.case_id) for r in db.scalars(select(CaseResult).where(CaseResult.match_id == match_id))}
         settings = match.executor_settings
+        humans = [p.user_id for p in players if not p.user.is_bot]
 
     # Skip cases already scored, so re-running a half-finished match doesn't duplicate work.
     jobs = [(p, c) for c in cases for p in players if (p.user_id, c.id) not in done]
-    results = await asyncio.gather(*(llm.chat(Role.EXECUTOR, p.prompt_text, c.input, settings) for p, c in jobs))
+    progress = {"done": len(done)}
+    total = len(cases) * len(players)
+
+    async def run(player: MatchPlayer, case: TaskCase) -> LLMResult:
+        res = await llm.chat(Role.EXECUTOR, player.prompt_text, case.input, settings)
+        progress["done"] += 1
+        passed = res.text is not None and checkers.score(case.checker, res.text, case.expected) == 1.0
+        # Live judging progress (plans/10): pass/fail per case only; outputs come over REST at the end.
+        for uid in humans:
+            realtime.hub.publish(
+                [uid],
+                {
+                    "type": "case_progress",
+                    "match_id": match_id,
+                    "side": "you" if player.user_id == uid else "opponent",
+                    "position": case.position,
+                    "passed": passed,
+                    "done": progress["done"],
+                    "total": total,
+                },
+            )
+        return res
+
+    results = await asyncio.gather(*(run(p, c) for p, c in jobs))
 
     with session_factory() as db:
         for (player, case), res in zip(jobs, results, strict=True):
@@ -65,6 +100,9 @@ async def _judge_ranked(match_id: int, session_factory: sessionmaker, llm: LLMCl
         db.flush()
         _finalize_ranked(db, match_id)
         db.commit()
+    # Separate transaction: a failure here leaves the result intact and the background loop retries (plans/09).
+    with session_factory() as db:
+        ratings.apply(db, match_id)
 
 
 def _finalize_ranked(db: Session, match_id: int) -> None:
@@ -74,16 +112,22 @@ def _finalize_ranked(db: Session, match_id: int) -> None:
         by_user.setdefault(r.user_id, []).append(r)
 
     failed = any(sum(r.error is not None for r in rs) >= FAILED_SHARE * len(rs) for rs in by_user.values())
-    new_status = "judge_failed" if failed or not by_user else "complete"
+    if failed or not by_user:
+        _transition(db, match_id, "judge_failed")
+        return
 
-    for user_id, rs in by_user.items():
-        mean = sum(r.score for r in rs) / len(rs)
-        db.execute(
-            update(MatchPlayer)
-            .where(MatchPlayer.match_id == match_id, MatchPlayer.user_id == user_id)
-            .values(final_score=None if new_status == "judge_failed" else mean)
-        )
-    _transition(db, match_id, new_status)
+    means = scoring.mean_scores({u: {r.case_id: None if r.error else r.score for r in rs} for u, rs in by_user.items()})
+    players = {p.user_id: p for p in db.get(Match, match_id).players}
+    for user_id, mean in means.items():
+        players[user_id].final_score = mean
+    if len(means) == 2:
+        a, b = (scoring.Side(u, means[u], players[u].prompt_chars or 0) for u in means)
+        outcome = scoring.decide(a, b)
+        for user_id, result in outcome.results.items():
+            players[user_id].result = result
+        db.get(Match, match_id).decided_by = outcome.decided_by
+    db.flush()
+    _transition(db, match_id, "complete")
 
 
 @dataclass
@@ -133,7 +177,7 @@ async def _judge_creative(match_id: int, session_factory: sessionmaker, llm: LLM
     with session_factory() as db:
         match = db.get(Match, match_id)
         task = match.task
-        players = sorted((p for p in match.players if p.prompt_text is not None), key=lambda p: p.user.is_bot)
+        players = sorted((p for p in match.players if p.submitted_at is not None), key=lambda p: p.user.is_bot)
         cases = list(db.scalars(select(TaskCase).where(TaskCase.task_id == task.id, TaskCase.is_hidden)))
         settings, version = match.executor_settings, match.judge_version or "v1"
         db.expunge(task)
@@ -218,10 +262,5 @@ async def _judge_creative(match_id: int, session_factory: sessionmaker, llm: LLM
 
 
 def _transition(db: Session, match_id: int, new_status: str) -> None:
-    # Conditional update: only the first finisher transitions the match.
-    db.execute(
-        update(Match)
-        .where(Match.id == match_id, Match.status == "judging")
-        .values(status=new_status, completed_at=datetime.now(UTC))
-    )
-    log.info("match %s -> %s", match_id, new_status)
+    # Conditional update (plans/07): only the first finisher transitions the match.
+    lifecycle.transition(db, match_id, "judging", new_status)

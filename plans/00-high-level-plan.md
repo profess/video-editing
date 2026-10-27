@@ -12,7 +12,7 @@ Status: **locked 2026-10-26 after grilling.** Anything still marked `OPEN` below
 | D2 | **Hybrid scoring**: ranked = deterministic tasks only; unranked "creative" mode = LLM-judged, post-M3 | Two scoring paths; creative mode is where the judge-injection demo lives |
 | D3 | Skill levers: **small fixed executor model** + **hidden edge-case inputs** + **accuracy first, shorter prompt breaks ties** | Executor choice validated by a bake-off (see `04`) |
 | D7 | Stack: **Vite + React + TS + shadcn/ui + Tailwind**, React Router, TanStack Query; **FastAPI**, SQLAlchemy 2 + Alembic, ~~PostgreSQL 16~~ **MariaDB 11.8 LTS** (D12; vector search built in); `openai` SDK against NRP | Vite over Next.js — no second server layer, cleaner "frontend never calls LLM" story |
-| D8 | LLM provider: **NRP managed LLMs** (OpenAI-compatible, `https://ellm.nrp-nautilus.io/v1`). Roles: executor **`qwen3-small`** (switched from `gemma`, which timed out on every call in the 2026-10-26 probe; reasoning off), generator/cross-check `qwen3`, bots/judge `gpt-oss`, embeddings `qwen3-embedding`. Never use the `service` alias for the executor | Per-token concurrency (qwen3-small: 8) and 48K output tok/min are **app-wide** — needs a global limiter + queued judging. No documented JSON mode → validate everything ourselves |
+| D8 | LLM provider: **NRP managed LLMs** (OpenAI-compatible, `https://ellm.nrp-nautilus.io/v1`). Roles: executor **`qwen3-small`** (switched from `gemma`, which timed out on every call in the 2026-10-26 probe; reasoning off), generator/cross-check ~~`qwen3`~~ **`gpt-oss`** (changed 2026-10-27: `qwen3` took 10s for a trivial tool call and stalled for more than 200s on the agent's first turn, while `gpt-oss` answered in 0.9s; it is also a different family from the executor, as D4 wants), judge `gpt-oss`, embeddings `qwen3-embedding`. Never use the `service` alias for the executor | Per-token concurrency (qwen3-small: 8) and 48K output tok/min are **app-wide** — needs a global limiter + queued judging. No documented JSON mode → validate everything ourselves |
 | D4 | Answer keys: **cross-check** — expected outputs computed by running an agent-written Python reference solution, cross-checked against an independent LLM solve from the description alone; disagreeing cases dropped, task rejected if > N dropped | More generation calls per accepted task (background, not in-match); needs a sandbox for generated reference code |
 | D5 | Low population: **ghost matches first** (stored past submissions near your rating), **bot fallback**; bots also seed ghost data | Real-time human-vs-human becomes the showcase, not the only path |
 | D6 | M2 slice as in §13: one hand-written task, solo practice match, no queue/Elo/generation | — |
@@ -30,6 +30,89 @@ Still open: **D10 masked vs plaintext live view** (confirm); Elo weighting/tiebr
 Rules for editing, numbering, and moving plans: [AGENTS.md](AGENTS.md). Fully implemented plans live in [completed/](completed/).
 
 [01 M2 slice](completed/01-m2-vertical-slice.md) · [02 DB schema](02-database-schema.md) · [03 Auth](03-auth.md) · [04 NRP client](04-llm-provider-nrp.md) · [05 Executor & scoring](05-executor-and-scoring.md) · [06 Task generation](06-task-generation-pipeline.md) · [07 Match lifecycle](07-match-lifecycle.md) · [08 Matchmaking/ghosts/bots](08-matchmaking-ghosts-bots.md) · [09 Elo](09-elo.md) · [10 Realtime](10-realtime.md) · [11 Frontend](11-frontend.md) · [12 Creative judge](completed/12-creative-mode-judge.md) · [13 Security](13-security-prompt-injection.md) · [14 Evaluation](14-evaluation.md) · [15 Testing/CI/deploy](15-testing-ci-deploy.md) · **[16 M3 live battle — build plan](16-m3-live-battle.md)** · [17 Ranked task bank](17-ranked-task-bank.md)
+
+## Remaining work: dependency graph (2026-10-27, updated after the M3 build)
+
+**Status:** every box is built and verified. What's left needs people or access: running the deploy on the UMD VM (`15`), the human 5:00 timing check (`17`), human labels for E5/E6 and a manual audit for E3/E4 (`14`), and real human games for bot calibration (E9).
+
+Each box is the **unbuilt** part of a plan. An arrow `A --> B` means A must land before B. Done work is grey, the critical path (the longest chain to a playable ranked game) is bold red, and dashed arrows mean B can start without A but needs A before it means anything. Update this graph whenever a box lands.
+
+```mermaid
+flowchart TD
+    classDef done fill:#e5e7eb,stroke:#9ca3af,color:#4b5563
+    classDef crit fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#111827
+    classDef todo fill:#ffffff,stroke:#6b7280,color:#111827
+
+    M2["01 M2 slice ✅"]:::done
+    CR["12 creative judge ✅<br/>13 T1/T5/T6/T8/T11 ✅"]:::done
+    BANK["17 task bank: 6 tasks + bot prompts ✅"]:::done
+
+    DB["02 MariaDB switch ✅"]:::done
+    DEP["15 deploy setup ✅<br/>(Caddy override, tested locally)<br/>VM run needs access"]:::todo
+    LC["07 lifecycle ✅"]:::done
+    WIN["05 two-player winner ✅"]:::done
+    BP["17 bot_prompts ✅<br/>human 5:00 timing check pending"]:::todo
+    Q["08 queue + bots ✅"]:::done
+    ELO["09 Elo + leaderboard ✅"]:::done
+    WS["10 WebSocket ✅"]:::done
+    UI["11 arena UI ✅"]:::done
+    AU["03 replays ✅"]:::done
+    LOG["04 logging + roles ✅"]:::done
+    GEN["06 task generator ✅<br/>(see results/generation)"]:::done
+    SEC["13 leftovers ✅"]:::done
+    EV["14 evaluation harness ✅<br/>human labels pending"]:::todo
+
+    M2 --> DB
+    BANK --> BP
+    DB --> DEP
+    DB --> LC
+    DB --> BP
+    DB --> LOG
+    LC --> WIN
+    LC --> Q
+    BP --> Q
+    WIN --> ELO
+    Q --> ELO
+    LC --> WS
+    Q --> WS
+    Q --> AU
+    ELO --> UI
+    WS --> UI
+    LOG --> GEN
+    BANK --> GEN
+    GEN --> SEC
+    ELO --> SEC
+    WS --> SEC
+    Q -.-> EV
+    ELO --> EV
+    GEN --> EV
+    CR -.-> EV
+    DB -.-> ELO
+```
+
+**How to read it**
+
+- **Critical path:** `02 MariaDB` → `07 lifecycle` → `08 queue + bots` (together with `05 winner`) → `09 Elo` → `11 arena UI`. A slip anywhere on it delays the playable ranked game.
+- **Parallel track for a second person:** `04 logging` → `06 task generator` → `13 T4/T7`. It needs only `02`, so it can start the moment the MariaDB switch lands.
+- **Start early:** `15 deploy` depends only on `02`. Deploy as soon as the switch is green, then redeploy after each box, so deployment problems show up early.
+- **Last by nature:** `14 evaluation` needs real data. That means rated games for bot calibration, generated tasks for the validity rate, and human labels for judge agreement.
+
+| Box | Blocked by | Unblocks |
+| --- | --- | --- |
+| 02 MariaDB switch | — | everything below |
+| 15 deploy | 02 | — (redeploy after each box) |
+| 07 lifecycle | 02 | 05 winner, 08, 10 |
+| 05 two-player winner | 07 | 09 |
+| 17 leftovers (bot_prompts table) | 02 | 08 |
+| 08 queue + bots | 07, 17 leftovers | 09, 10, 03 leftovers, 14 |
+| 09 Elo + leaderboard | 05, 08 | 11, 13 T9, 14 |
+| 10 WebSocket | 07, 08 | 11, 13 T12 |
+| 11 arena UI | 09, 10 | — |
+| 03 leftovers (replays) | 08 | — |
+| 04 leftovers (logging, roles) | 02 | 06 |
+| 06 task generator | 04, 17 gate | 13 T4/T7, 14 |
+| 13 leftovers | 06, 09, 10 | — |
+| 14 evaluation | 08, 09, 06 | — |
 
 ---
 
