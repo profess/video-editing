@@ -8,7 +8,7 @@ Parent: [00](00-high-level-plan.md) · Course requirements §6.8, §6.11–6.13
 | --- | --- | --- | --- |
 | Backend unit | pytest | checkers, Elo math, aggregation, JSON extraction, retry policy | `05`, `09`, `04` |
 | Backend API | pytest + httpx `AsyncClient` | every endpoint's happy path + auth + error codes | `01`, `03`, `07`, `08` |
-| Database | pytest against **real Postgres** (CI service container) | migrations up/down, constraints, concurrency (`FOR UPDATE SKIP LOCKED`, rating idempotency) | `02`, `08`, `09` |
+| Database | pytest against **real MariaDB** (CI service container) | migrations up/down, constraints, concurrency (`FOR UPDATE SKIP LOCKED`, rating idempotency) | `02`, `08`, `09` |
 | AI behavior | pytest with `FakeLLMClient` (CI) + eval harness on real NRP (manual) | judging logic, gate, cross-check, injection suite | `05`, `06`, `12`, `13`, `14` |
 | Frontend | Vitest + Testing Library | components and page states | `11` |
 | End-to-end | Playwright (post-M3) | register → practice → results on compose stack w/ fake LLM | `11` |
@@ -23,7 +23,7 @@ Parent: [00](00-high-level-plan.md) · Course requirements §6.8, §6.11–6.13
 stages: lint → test → build → security
 
 lint:      ruff check + ruff format --check (backend) · eslint + tsc --noEmit (frontend)
-test:      backend pytest (services: postgres:16) · frontend vitest · openapi types diff check
+test:      backend pytest (services: mariadb:11.8) · frontend vitest · openapi types diff check
 build:     docker build backend, frontend, sandbox
 security:  gitleaks · pip-audit · npm audit --audit-level=high · bandit
 ```
@@ -34,7 +34,7 @@ Runs on every push and MR; MRs can't merge red. (Course requires MR review per m
 
 ```text
 services:
-  db        postgres:16 + pgvector image, named volume, healthcheck
+  db        mariadb:11.8 image (`MARIADB_AUTO_UPGRADE=1`), named volume, healthcheck `healthcheck.sh --connect --innodb_initialized`
   backend   FastAPI (1 uvicorn worker — see 04/10), runs `alembic upgrade head && python -m app.seed` on start
   frontend  nginx serving Vite build; proxies /api and /api/ws to backend; sets CSP
   sandbox   no network, read-only, limited (06) — internal network only
@@ -46,10 +46,11 @@ networks: public (frontend↔backend), internal (backend↔db, backend↔sandbox
 `.env.example`:
 
 ```text
-POSTGRES_USER=arena
-POSTGRES_PASSWORD=arena
-POSTGRES_DB=arena
-DATABASE_URL=postgresql+psycopg://arena:arena@db:5432/arena
+MARIADB_USER=arena
+MARIADB_PASSWORD=arena
+MARIADB_DATABASE=arena
+MARIADB_ROOT_PASSWORD=change-me
+DATABASE_URL=mysql+pymysql://arena:arena@db:3306/arena?charset=utf8mb4
 JWT_SECRET=change-me
 ENV=development
 NRP_BASE_URL=https://ellm.nrp-nautilus.io/v1

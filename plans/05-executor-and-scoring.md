@@ -30,11 +30,14 @@ messages = [
 | `json_equal` | `json.loads(output) == json.loads(expected)`; parse error → 0 | extraction |
 | `numeric` | parse first number; `abs(a−b) ≤ tol` (`checker_args.tol`) | math/reasoning |
 | `regex` | `re.fullmatch(pattern, output.strip())` | format tasks |
+| `json_fields` *(built)* | fraction of expected keys whose values match; invalid JSON → 0 (`17`) | extraction with partial credit |
+| `final_answer` *(built)* | last line `^ANSWER: (.+)$`, normalized compare; reasoning above it allowed (`17`) | reasoning tasks |
+| `sql_result` *(built; expected = reference query)* | run output as one `SELECT` on a fixed in-memory SQLite fixture (read-only authorizer, 1s timeout, 200 rows), compare result rows (`17`) | text-to-SQL |
 | `unit_tests` | executor output is code; run in sandbox (`06`) against tests; score = passed/total | code tasks (post-M3, optional) |
 
 Checkers are pure functions with no I/O (except `unit_tests`, which calls the sandbox). Each has table-driven tests.
 
-`OPEN`: partial credit for `json_equal` (fraction of correct fields)? More gradient → fewer ties, but rewards half-right outputs. **Recommend: per-field partial credit**, decided in the bake-off by checking how often matches tie.
+~~`OPEN`: partial credit for `json_equal`?~~ **Resolved (`17`): yes**, as a separate `json_fields` checker; `json_equal` stays all-or-nothing for tasks where a half-right object is worthless.
 
 ## Aggregation & winner
 

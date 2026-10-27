@@ -1,97 +1,176 @@
-"""Idempotent seed of the handwritten M2 task (plans/01). Run: python -m app.seed"""
-
-import json
+"""Idempotent seed of handwritten tasks (plans/17 ranked, plans/12 creative) and bots. Run: python -m app.seed"""
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
-from app.models import Task, TaskCase
+from app.models import CaseResult, Task, TaskCase, User
+from app.task_bank import TASKS
 
-INVOICE_INSTRUCTIONS = (
-    "You will be given the text of an invoice, receipt, or billing statement. "
-    "Your prompt must make the model output ONLY a JSON object of the form "
-    '{"date": "YYYY-MM-DD", "total": <number>}.\n\n'
-    "- date: the date the document was issued (not an order date or a due date).\n"
-    "- total: the final amount the customer owes, after any taxes, fees, and discounts, "
-    "as a JSON number with no currency symbol or thousands separator.\n\n"
-    "Scoring is strict: anything other than the bare JSON object (code fences, prose, extra keys) scores zero."
-)
-
-
-def _expected(date: str, total: float) -> str:
-    return json.dumps({"date": date, "total": total})
-
-
-# (input, expected, is_hidden). Hidden cases are edge cases a lazy prompt should miss (plans/00 D3).
-INVOICE_CASES = [
-    (
-        "ACME Office Supplies\nInvoice #1043\nDate: 01/15/2026\nPrinter paper x2 @ $10.00\nTotal: $20.00",
-        _expected("2026-01-15", 20.0),
-        False,
-    ),
-    (
-        "Blue Lantern Cafe\nRECEIPT\n03/14/2026 12:41 PM\n2x Latte 9.50\n1x Croissant 3.25\nTOTAL $12.75\nThank you!",
-        _expected("2026-03-14", 12.75),
-        True,
-    ),
-    (
-        "Müller Bürobedarf GmbH\nRechnung Nr. 2026-0117\nRechnungsdatum: 14.03.2026\n"
-        "Nettobetrag: 1.037,39 €\nMwSt 19%: 197,11 €\nGesamtbetrag: 1.234,50 €",
-        _expected("2026-03-14", 1234.5),
-        True,
-    ),
-    (
-        "Northwind Hardware\nInvoice INV-5521\nInvoice Date: 2026-02-03\nSubtotal: $480.00\n"
-        "Sales Tax (6%): $28.80\nShipping: $15.00\nTotal: $523.80",
-        _expected("2026-02-03", 523.8),
-        True,
-    ),
-    (
-        "Greenfield Landscaping\nInvoice Date: April 2, 2026\nLawn service (April): $350.00\nTotal: $350.00\n"
-        "Loyalty discount (10%): -$35.00\nAmount Due: $315.00",
-        _expected("2026-04-02", 315.0),
-        True,
-    ),
-    (
-        "Harbor Dental Group\nStatement issued March 3rd, 2026\nCleaning ............ 120.00\n"
-        "X-ray ............... 85.00\nBalance due: USD 205.00",
-        _expected("2026-03-03", 205.0),
-        True,
-    ),
-    (
-        "Orion Electronics\nOrder Date: 02/01/2026\nInvoice Date: 02/09/2026\nDue Date: 03/11/2026\n"
-        "Laptop stand 1 x 49.99\nUSB-C hub 1 x 34.99\nTotal Due: $84.98",
-        _expected("2026-02-09", 84.98),
-        True,
-    ),
+# Creative tasks (plans/12): no expected output; the judge compares against the house bot. Its prompt is
+# deliberately lazy (plans/08 bronze bot) but states the hard limit — otherwise the bot loses every case
+# on word count and any prompt that mentions the limit "wins" without being better.
+CREATIVE_TASKS = [
+    {
+        "slug": "cold-email-cto",
+        "title": "Cold email → busy CTO",
+        "difficulty": 3,
+        "instructions": (
+            "Each test case describes a product and the person it's being pitched to. Your prompt must get the "
+            "model to write a cold email that makes a busy CTO actually want to reply.\n\n"
+            "Hard limit: 120 words — longer emails automatically lose the case. Each email is judged head-to-head "
+            "against the house bot's email using the rubric."
+        ),
+        "rubric": [
+            {"criterion": "Specific to this recipient and their company's situation", "weight": 3},
+            {"criterion": "Clear, low-friction call to action", "weight": 2},
+            {"criterion": "Concise and skimmable; no filler or hype", "weight": 2},
+            {"criterion": "Professional, credible tone", "weight": 1},
+        ],
+        "constraints": {"max_words": 120},
+        "baseline_prompt": "Write a cold email for the product described. Keep it under 120 words.",
+        "cases": [
+            (
+                "Product: Ledgerly, automated SOC 2 evidence collection.\n"
+                "Recipient: Priya Raman, CTO at a 40-person fintech startup that just announced its Series A.",
+                False,
+            ),
+            (
+                "Product: QueryPilot, finds slow Postgres queries and suggests indexes.\n"
+                "Recipient: Tom Becker, CTO of a logistics company whose engineering blog recently described "
+                "outages caused by database load.",
+                True,
+            ),
+            (
+                "Product: ShipSafe, feature flags and progressive rollouts.\n"
+                "Recipient: Dana Okafor, CTO of a healthcare scheduling app that had a public bad-deploy incident "
+                "last month.",
+                True,
+            ),
+            (
+                "Product: Onboardly, interactive codebase tours for new engineers.\n"
+                "Recipient: Luis Moreno, CTO of a 200-engineer e-commerce company that plans to hire 50 engineers "
+                "this year.",
+                True,
+            ),
+        ],
+    },
+    {
+        "slug": "explain-to-a-10-year-old",
+        "title": "Explain it to a 10-year-old",
+        "difficulty": 2,
+        "instructions": (
+            "Each test case names a concept. Your prompt must get the model to explain it so a curious "
+            "10-year-old understands it and stays interested.\n\n"
+            "Hard limit: 100 words — longer explanations automatically lose the case. Each explanation is judged "
+            "head-to-head against the house bot's explanation using the rubric."
+        ),
+        "rubric": [
+            {"criterion": "Accurate: nothing wrong or misleading", "weight": 3},
+            {"criterion": "Understandable by a 10-year-old: simple words, concrete examples", "weight": 3},
+            {"criterion": "Engaging: an analogy, story, or question that sparks curiosity", "weight": 2},
+        ],
+        "constraints": {"max_words": 100},
+        "baseline_prompt": "Explain the concept to a 10-year-old in under 100 words.",
+        "cases": [
+            ("Concept: why the sky is blue", False),
+            ("Concept: how vaccines work", True),
+            ("Concept: what inflation is", True),
+            ("Concept: why we have leap years", True),
+        ],
+    },
 ]
+
+HOUSE_BOT = "house_bot"
+
+
+# The M2 task separated prompts by formatting only (plans/17); kept for old matches, no longer playable.
+RETIRED_TASKS = ["invoice-json"]
+
+
+def _seed_ranked(db: Session) -> None:
+    """Handwritten ranked bank (plans/17). This file is the source of truth: existing rows are kept in sync."""
+    for slug in RETIRED_TASKS:
+        old = db.scalar(select(Task).where(Task.slug == slug))
+        if old:
+            old.status = "retired"
+    for spec in TASKS:
+        task = db.scalar(select(Task).where(Task.slug == spec.slug))
+        if task is None:
+            task = Task(slug=spec.slug, mode="ranked")
+            db.add(task)
+        task.title = spec.title
+        task.category = spec.category
+        task.instructions = spec.instructions
+        task.difficulty = spec.difficulty
+        task.status = spec.status
+        task.max_prompt_chars = spec.max_prompt_chars
+        db.flush()
+        _sync_cases(db, task, [(spec.sample, False)] + [(c, True) for c in spec.hidden], spec.checker)
+
+
+def _sync_cases(db: Session, task: Task, cases: list, checker: str) -> None:
+    existing = {c.position: c for c in db.scalars(select(TaskCase).where(TaskCase.task_id == task.id))}
+    for position, (case, hidden) in enumerate(cases):
+        row = existing.pop(position, None) or TaskCase(task_id=task.id, position=position)
+        row.input, row.expected, row.checker, row.is_hidden = case.input, case.expected, checker, hidden
+        db.add(row)
+    for row in existing.values():
+        # A case removed from the bank. If past matches were scored on it, deleting it would break their
+        # results and keeping it would keep judging it, so the task must be retired under a new slug instead.
+        if db.scalar(select(CaseResult.id).where(CaseResult.case_id == row.id).limit(1)) is not None:
+            raise RuntimeError(f"{task.slug}: case {row.position} was removed but has results; use a new slug")
+        db.delete(row)
+
+
+def _seed_creative(db: Session) -> None:
+    for spec in CREATIVE_TASKS:
+        existing = db.scalar(select(Task).where(Task.slug == spec["slug"]))
+        if existing:
+            # This file is the source of truth for handwritten tasks: keep deployed copies in sync.
+            existing.instructions = spec["instructions"]
+            existing.rubric = spec["rubric"]
+            existing.constraints = spec["constraints"]
+            existing.baseline_prompt = spec["baseline_prompt"]
+            continue
+        task = Task(
+            slug=spec["slug"],
+            title=spec["title"],
+            category="creative",
+            instructions=spec["instructions"],
+            difficulty=spec["difficulty"],
+            status="valid",
+            mode="creative",
+            rubric=spec["rubric"],
+            constraints=spec["constraints"],
+            baseline_prompt=spec["baseline_prompt"],
+        )
+        db.add(task)
+        db.flush()
+        for position, (case_input, hidden) in enumerate(spec["cases"]):
+            db.add(
+                TaskCase(
+                    task_id=task.id,
+                    position=position,
+                    input=case_input,
+                    expected="",
+                    checker="judge",
+                    is_hidden=hidden,
+                )
+            )
+
+
+def _seed_bot(db: Session) -> None:
+    if db.scalar(select(User).where(User.username == HOUSE_BOT)):
+        return
+    # "!" is not a valid hash, so the bot can never log in.
+    db.add(User(username=HOUSE_BOT, password_hash="!", is_bot=True))
 
 
 def seed(db: Session) -> None:
-    if db.scalar(select(Task).where(Task.slug == "invoice-json")):
-        return
-    task = Task(
-        slug="invoice-json",
-        title="Invoice → JSON",
-        category="extraction",
-        instructions=INVOICE_INSTRUCTIONS,
-        difficulty=2,
-        status="valid",
-    )
-    db.add(task)
-    db.flush()
-    for position, (case_input, expected, hidden) in enumerate(INVOICE_CASES):
-        db.add(
-            TaskCase(
-                task_id=task.id,
-                position=position,
-                input=case_input,
-                expected=expected,
-                checker="json_equal",
-                is_hidden=hidden,
-            )
-        )
+    _seed_ranked(db)
+    _seed_creative(db)
+    _seed_bot(db)
     db.commit()
 
 

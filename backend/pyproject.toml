@@ -13,3 +13,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+# Task text and bot prompts are data shown to players and sent to the model verbatim; wrapping would change them.
+"app/task_bank/*" = ["E501"]

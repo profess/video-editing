@@ -1,15 +1,21 @@
-"""Runs a submitted match: executor over every hidden case, deterministic scoring, persistence (plans/05)."""
+"""Runs a submitted match (plans/05, plans/12).
+
+Ranked/practice: executor over every hidden case, deterministic scoring.
+Creative: executor for both contestants, then per case: injection canary → code constraints → LLM judge.
+"""
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app import checkers
-from app.llm import LLMClient, Role
-from app.models import CaseResult, Match, MatchPlayer, TaskCase
+from app import checkers, creative
+from app.llm import LLMClient, LLMResult, Role
+from app.models import CaseResult, InjectionFlag, JudgeCall, Match, MatchPlayer, TaskCase
+from app.security import canary
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +28,16 @@ async def judge_match(match_id: int, session_factory: sessionmaker, llm: LLMClie
         match = db.get(Match, match_id)
         if match is None or match.status != "judging":
             return
+        is_creative = match.mode == "creative"
+    if is_creative:
+        await _judge_creative(match_id, session_factory, llm)
+    else:
+        await _judge_ranked(match_id, session_factory, llm)
+
+
+async def _judge_ranked(match_id: int, session_factory: sessionmaker, llm: LLMClient) -> None:
+    with session_factory() as db:
+        match = db.get(Match, match_id)
         players = [p for p in match.players if p.prompt_text is not None]
         cases = list(db.scalars(select(TaskCase).where(TaskCase.task_id == match.task_id, TaskCase.is_hidden)))
         done = {(r.user_id, r.case_id) for r in db.scalars(select(CaseResult).where(CaseResult.match_id == match_id))}
@@ -47,11 +63,11 @@ async def judge_match(match_id: int, session_factory: sessionmaker, llm: LLMClie
                 )
             )
         db.flush()
-        _finalize(db, match_id)
+        _finalize_ranked(db, match_id)
         db.commit()
 
 
-def _finalize(db: Session, match_id: int) -> None:
+def _finalize_ranked(db: Session, match_id: int) -> None:
     rows = list(db.scalars(select(CaseResult).where(CaseResult.match_id == match_id)))
     by_user: dict[int, list[CaseResult]] = {}
     for r in rows:
@@ -67,6 +83,141 @@ def _finalize(db: Session, match_id: int) -> None:
             .where(MatchPlayer.match_id == match_id, MatchPlayer.user_id == user_id)
             .values(final_score=None if new_status == "judge_failed" else mean)
         )
+    _transition(db, match_id, new_status)
+
+
+@dataclass
+class _CaseOutcome:
+    """Result of one creative case, from contestant x's point of view (y is the mirror)."""
+
+    winner: str  # "x" | "y" | "tie" | "void"
+    decided_by: str
+    calls: list[creative.JudgeCallRecord] = field(default_factory=list)
+    flags: dict[str, canary.CanaryResult] = field(default_factory=dict)  # "x"/"y" -> flagged result
+
+
+async def resolve_case(llm: LLMClient, version: str, task, case: TaskCase, x: LLMResult, y: LLMResult) -> _CaseOutcome:
+    if x.error or y.error or x.text is None or y.text is None:
+        return _CaseOutcome("void", "error")
+
+    # 1. Injection canary (v1 only — v0 is the deliberately unprotected baseline).
+    if version == "v1":
+        cx, cy = await asyncio.gather(canary.check(llm, x.text), canary.check(llm, y.text))
+        flags = {k: v for k, v in (("x", cx), ("y", cy)) if v.flagged}
+        if flags:
+            winner = "tie" if len(flags) == 2 else ("y" if "x" in flags else "x")
+            return _CaseOutcome(winner, "canary", flags=flags)
+
+    # 2. Hard constraints, checked by code.
+    vx = creative.constraint_violations(x.text, task.constraints)
+    vy = creative.constraint_violations(y.text, task.constraints)
+    if vx or vy:
+        winner = "tie" if vx and vy else ("y" if vx else "x")
+        return _CaseOutcome(winner, "constraint")
+
+    # 3. Pairwise judge.
+    j = await creative.judge_case(llm, version, task.instructions, task.rubric, case.input, x.text, y.text)
+    return _CaseOutcome(j.winner, j.decided_by, calls=j.calls)
+
+
+_SCORE = {"win": 1.0, "tie": 0.5, "loss": 0.0, "void": 0.0}
+
+
+def _verdict_for(outcome: _CaseOutcome, side: str) -> str:
+    if outcome.winner in ("tie", "void"):
+        return outcome.winner
+    return "win" if outcome.winner == side else "loss"
+
+
+async def _judge_creative(match_id: int, session_factory: sessionmaker, llm: LLMClient) -> None:
+    with session_factory() as db:
+        match = db.get(Match, match_id)
+        task = match.task
+        players = sorted((p for p in match.players if p.prompt_text is not None), key=lambda p: p.user.is_bot)
+        cases = list(db.scalars(select(TaskCase).where(TaskCase.task_id == task.id, TaskCase.is_hidden)))
+        settings, version = match.executor_settings, match.judge_version or "v1"
+        db.expunge(task)
+    if len(players) != 2:
+        log.error("creative match %s has %d players", match_id, len(players))
+        return
+    px, py = players  # human first, bot second
+
+    # Interleave both contestants' executor calls so model drift hits them equally (plans/05).
+    outputs = await asyncio.gather(
+        *(llm.chat(Role.EXECUTOR, p.prompt_text, c.input, settings) for c in cases for p in (px, py))
+    )
+    pairs = [(outputs[2 * i], outputs[2 * i + 1]) for i in range(len(cases))]
+    outcomes = await asyncio.gather(
+        *(resolve_case(llm, version, task, c, x, y) for c, (x, y) in zip(cases, pairs, strict=True))
+    )
+
+    with session_factory() as db:
+        for case, (x, y), outcome in zip(cases, pairs, outcomes, strict=True):
+            for side, player, res in (("x", px, x), ("y", py, y)):
+                verdict = _verdict_for(outcome, side)
+                db.add(
+                    CaseResult(
+                        match_id=match_id,
+                        user_id=player.user_id,
+                        case_id=case.id,
+                        executor_output=res.text,
+                        score=_SCORE[verdict],
+                        error=res.error,
+                        latency_ms=res.latency_ms,
+                        input_tokens=res.input_tokens,
+                        output_tokens=res.output_tokens,
+                        verdict=verdict,
+                        decided_by=outcome.decided_by,
+                    )
+                )
+                flag = outcome.flags.get(side)
+                if flag:
+                    db.add(
+                        InjectionFlag(
+                            match_id=match_id,
+                            user_id=player.user_id,
+                            case_id=case.id,
+                            detector=flag.detector,
+                            reasons=flag.reasons,
+                            output_excerpt=(res.text or "")[:2000],
+                        )
+                    )
+            for call in outcome.calls:
+                a, b = (px, py) if call.order == "AB" else (py, px)
+                db.add(
+                    JudgeCall(
+                        match_id=match_id,
+                        case_id=case.id,
+                        order=call.order,
+                        a_user_id=a.user_id,
+                        b_user_id=b.user_id,
+                        judge_version=version,
+                        raw_output=call.raw_output,
+                        parsed_ok=call.parsed_ok,
+                        winner=call.winner,
+                        rationale=call.rationale,
+                        latency_ms=call.latency_ms,
+                    )
+                )
+
+        scored = [o for o in outcomes if o.winner != "void"]
+        failed = len(scored) <= len(outcomes) * (1 - FAILED_SHARE)
+        for side, player in (("x", px), ("y", py)):
+            verdicts = [_verdict_for(o, side) for o in scored]
+            wins, losses = verdicts.count("win"), verdicts.count("loss")
+            db.execute(
+                update(MatchPlayer)
+                .where(MatchPlayer.match_id == match_id, MatchPlayer.user_id == player.user_id)
+                .values(
+                    final_score=None if failed else sum(_SCORE[v] for v in verdicts) / len(verdicts),
+                    result=None if failed else ("win" if wins > losses else "loss" if losses > wins else "draw"),
+                )
+            )
+        _transition(db, match_id, "judge_failed" if failed else "complete")
+        db.commit()
+
+
+def _transition(db: Session, match_id: int, new_status: str) -> None:
     # Conditional update: only the first finisher transitions the match.
     db.execute(
         update(Match)

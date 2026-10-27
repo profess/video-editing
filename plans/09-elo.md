@@ -45,7 +45,10 @@ The `UNIQUE` constraint makes rating application idempotent even if judging is r
 
 ## Leaderboard
 
-- `GET /api/leaderboard?cursor=` → top players by rating, excluding bots and players with < 5 games.
+- `GET /api/leaderboard?cursor=` → top players by rating, excluding bots and players with < 5 games. Bots are returned separately as reference lines (`{bots: [{username, rating}]}`) so the UI can show "you're above bot_silver".
+- After `COMPLETE`/`FORFEIT`, the rating service's result is pushed as WS `match_complete {result, elo_delta, new_rating}` (`10`).
+
+Status for M3: confirmed as-is by D11 (`00`, `16` §7).
 - `GET /api/users/{username}` → rating, games, W/D/L, rating history series for a chart.
 
 ## Tests

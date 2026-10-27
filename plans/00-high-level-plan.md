@@ -11,17 +11,25 @@ Status: **locked 2026-10-26 after grilling.** Anything still marked `OPEN` below
 | D1 | Switching to this idea; instructor (Anwar) approved | M2 is 3 days out — M2 scope cut hard (see §13) |
 | D2 | **Hybrid scoring**: ranked = deterministic tasks only; unranked "creative" mode = LLM-judged, post-M3 | Two scoring paths; creative mode is where the judge-injection demo lives |
 | D3 | Skill levers: **small fixed executor model** + **hidden edge-case inputs** + **accuracy first, shorter prompt breaks ties** | Executor choice validated by a bake-off (see `04`) |
-| D7 | Stack: **Vite + React + TS + shadcn/ui + Tailwind**, React Router, TanStack Query; **FastAPI**, SQLAlchemy 2 + Alembic, PostgreSQL 16 (+pgvector later); `openai` SDK against NRP | Vite over Next.js — no second server layer, cleaner "frontend never calls LLM" story |
+| D7 | Stack: **Vite + React + TS + shadcn/ui + Tailwind**, React Router, TanStack Query; **FastAPI**, SQLAlchemy 2 + Alembic, ~~PostgreSQL 16~~ **MariaDB 11.8 LTS** (D12; vector search built in); `openai` SDK against NRP | Vite over Next.js — no second server layer, cleaner "frontend never calls LLM" story |
 | D8 | LLM provider: **NRP managed LLMs** (OpenAI-compatible, `https://ellm.nrp-nautilus.io/v1`). Roles: executor **`qwen3-small`** (switched from `gemma`, which timed out on every call in the 2026-10-26 probe; reasoning off), generator/cross-check `qwen3`, bots/judge `gpt-oss`, embeddings `qwen3-embedding`. Never use the `service` alias for the executor | Per-token concurrency (qwen3-small: 8) and 48K output tok/min are **app-wide** — needs a global limiter + queued judging. No documented JSON mode → validate everything ourselves |
 | D4 | Answer keys: **cross-check** — expected outputs computed by running an agent-written Python reference solution, cross-checked against an independent LLM solve from the description alone; disagreeing cases dropped, task rejected if > N dropped | More generation calls per accepted task (background, not in-match); needs a sandbox for generated reference code |
 | D5 | Low population: **ghost matches first** (stored past submissions near your rating), **bot fallback**; bots also seed ghost data | Real-time human-vs-human becomes the showcase, not the only path |
 | D6 | M2 slice as in §13: one hand-written task, solo practice match, no queue/Elo/generation | — |
 
-Still open: Elo weighting for ghost/bot matches (recommend: only human's rating moves, half K); logging of rejected tasks (recommend: store with reason); **ownership split between the two teammates**; prompt as system vs. `{input}` template (M2 uses system prompt).
+| D9 | **Live arena over WebSocket** (revised 2026-10-27): three columns — your prompt / task / opponent's prompt — with drafts streamed live; polling kept as fallback | WS now carries one game action (drafts); everything else stays REST (`10`) |
+| D10 | **Opponent's live prompt is masked** (`•` per character, shape + length visible) until the match completes; full reveal on the results page | Less spectacle than plaintext, but plaintext makes copying the winning strategy — especially against bots (`16` §5) |
+| D12 | **Database: MariaDB 11.8 LTS instead of PostgreSQL 16** (2026-10-27; course allows PostgreSQL or MySQL). Switch happens before migration 0003 — see `02` §Switching to MariaDB | Lose transactional DDL (a failed migration can leave a half-applied schema) and LISTEN/NOTIFY (multi-process WS fan-out → Redis); MariaDB over MySQL because its native `VECTOR` + HNSW index replaces pgvector, which MySQL Community lacks |
+| D13 | **Ranked prompts have a per-task budget (400 chars) smaller than the task's instructions; the lazy baseline is a one-line prompt** (2026-10-27, measured in `17`) | Pasting complete instructions made every prompt score ~0.95 on `qwen3-small` (0/10 tasks separated prompts); with the budget, 6/10 do. Cost: prompts get terse, and 'what the model gets wrong by default' becomes the skill, which shifts as the executor model changes |
+| D11 | **M3 queue = human first, bot fallback after 8s; ghosts deferred.** Elo per `09`: binary outcome, half K vs bots, only the human's rating moves, 5% length tiebreak | Bot games are farmable; half K + fixed bot ratings limit it (`08`, `09`) |
+
+Still open: **D10 masked vs plaintext live view** (confirm); Elo weighting/tiebreak numbers above are adopted defaults pending real-match data; logging of rejected tasks (recommend: store with reason); **ownership split between the two teammates**; prompt as system vs. `{input}` template (M2 uses system prompt).
 
 ## Low-level plans
 
-[01 M2 slice](01-m2-vertical-slice.md) · [02 DB schema](02-database-schema.md) · [03 Auth](03-auth.md) · [04 NRP client](04-llm-provider-nrp.md) · [05 Executor & scoring](05-executor-and-scoring.md) · [06 Task generation](06-task-generation-pipeline.md) · [07 Match lifecycle](07-match-lifecycle.md) · [08 Matchmaking/ghosts/bots](08-matchmaking-ghosts-bots.md) · [09 Elo](09-elo.md) · [10 Realtime](10-realtime.md) · [11 Frontend](11-frontend.md) · [12 Creative judge](12-creative-mode-judge.md) · [13 Security](13-security-prompt-injection.md) · [14 Evaluation](14-evaluation.md) · [15 Testing/CI/deploy](15-testing-ci-deploy.md)
+Rules for editing, numbering, and moving plans: [AGENTS.md](AGENTS.md). Fully implemented plans live in [completed/](completed/).
+
+[01 M2 slice](completed/01-m2-vertical-slice.md) · [02 DB schema](02-database-schema.md) · [03 Auth](03-auth.md) · [04 NRP client](04-llm-provider-nrp.md) · [05 Executor & scoring](05-executor-and-scoring.md) · [06 Task generation](06-task-generation-pipeline.md) · [07 Match lifecycle](07-match-lifecycle.md) · [08 Matchmaking/ghosts/bots](08-matchmaking-ghosts-bots.md) · [09 Elo](09-elo.md) · [10 Realtime](10-realtime.md) · [11 Frontend](11-frontend.md) · [12 Creative judge](completed/12-creative-mode-judge.md) · [13 Security](13-security-prompt-injection.md) · [14 Evaluation](14-evaluation.md) · [15 Testing/CI/deploy](15-testing-ci-deploy.md) · **[16 M3 live battle — build plan](16-m3-live-battle.md)** · [17 Ranked task bank](17-ranked-task-bank.md)
 
 ---
 
@@ -78,7 +86,7 @@ Login → Lobby → Join queue → Matched → Task revealed → Write prompt (t
             └──┬────────┬───────┬──┘
                │        │       │
                ▼        ▼       ▼
-         PostgreSQL  Task-Gen  Judge pipeline ──► Executor LLM (runs player prompts)
+          MariaDB    Task-Gen  Judge pipeline ──► Executor LLM (runs player prompts)
                       agent        │          └─► Code sandbox (for code tasks)
                         │          └────────────► Judge LLM (rubric tasks only)
                         ▼
@@ -89,7 +97,7 @@ Login → Lobby → Join queue → Matched → Task revealed → Write prompt (t
 - **Judge LLM**: separate call, only for tasks that cannot be scored deterministically.
 - **Task bank**: tasks are generated and validated **ahead of time** in the background, so a match never waits on generation. Matchmaker pulls from the pool.
 
-`OPEN`: WebSockets vs. polling. WebSockets is nicer; polling is simpler for M2.
+~~`OPEN`: WebSockets vs. polling.~~ Resolved by D9: polling for M2, WebSocket-first live arena for M3 with polling fallback (`10`, `16`).
 
 ## 5. Match lifecycle (state machine)
 
@@ -125,8 +133,8 @@ Produces a **task spec** as structured output:
 Tools:
 | Tool | What it does | Why meaningful |
 | --- | --- | --- |
-| `search_task_bank(category, difficulty)` | Queries existing tasks in Postgres | Avoids duplicates; picks underfilled categories |
-| `check_similarity(task_text)` | Embedding similarity vs. existing tasks (pgvector) | Prevents near-duplicate tasks |
+| `search_task_bank(category, difficulty)` | Queries existing tasks in MariaDB | Avoids duplicates; picks underfilled categories |
+| `check_similarity(task_text)` | Embedding similarity vs. existing tasks (MariaDB `VECTOR` + `VEC_DISTANCE_COSINE`) | Prevents near-duplicate tasks |
 | `run_prompt(prompt, input)` | Runs a prompt through the executor model | Used to test a reference solution |
 | `run_checker(output, expected, checker)` | Deterministic scoring / sandboxed code tests | Verifies cases are actually checkable |
 | `save_task(spec)` | Writes validated task to DB with status | Changes system state |
@@ -160,7 +168,7 @@ Per-case results are stored, so the results screen shows exactly why someone won
 
 ### 6.4 Matchmaking
 
-- Queue table in Postgres; background loop pairs players within a rating window that widens with wait time (±100 → ±300 after 30s…).
+- Queue table in MariaDB; background loop pairs players within a rating window that widens with wait time (±100 → ±300 after 30s…).
 - `OPEN`: bot opponent after N seconds of no match (important for demos with few users — could be a stored past prompt from a similar-rated player = "ghost match").
 
 ## 7. Reliability — "what happens when the AI is wrong"
@@ -242,7 +250,7 @@ See D7/D8. Live updates: polling for M2, WebSockets once real matches exist. Tes
 | Milestone | Target |
 | --- | --- |
 | **M2 — Oct 29 (3 days!)** | Thin vertical slice: login → hardcoded task → submit prompt → one executor call → deterministic score → stored in DB → shown in UI. Matchmaking can be "two browser tabs, first two in queue." |
-| Week of Nov 2 | Real matchmaking + match state machine + Elo; task schema + 10 hand-written tasks |
+| Week of Nov 2 | **`16` steps 1–6:** hand-written task bank + bot prompts, lifecycle/timer, queue + bots, WebSocket live arena, Elo + leaderboard |
 | Week of Nov 9 | Task-gen agent + validation gate; judge pipeline incl. rubric + swap |
 | **M3 — Nov 19** | Feature complete: leaderboard, history, practice mode; deployment up |
 | Nov 20–24 | Eval dataset + human labels, injection suite, tests in CI |

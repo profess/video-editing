@@ -1,6 +1,13 @@
 # 12 — Creative Mode & LLM Judge (unranked)
 
-Parent: [00](00-high-level-plan.md) decision D2 · Security: [13](13-security-prompt-injection.md) · Eval: [14](14-evaluation.md)
+Parent: [00](../00-high-level-plan.md) decision D2 · Security: [13](../13-security-prompt-injection.md) · Eval: [14](../14-evaluation.md)
+
+> **Status 2026-10-27: implemented** (judge, canary, constraints, house-bot matches, results UI). Deviations from this plan:
+> - The opponent is a **house bot** (task's lazy baseline prompt) because matchmaking doesn't exist yet; human-vs-human creative matches come with `08`.
+> - Judge runs with `reasoning_effort=low` (same verdicts as default in probing, ~2× faster).
+> - Void rule: a case where either side's executor call failed is excluded; ≥ 50% void → `judge_failed`.
+> - The canary's classifier fails **open** on errors (see `13` and README Limitations).
+> - The house bot's prompt states the task's hard limit; without it the bot lost every case on word count, which made the v0 demo show a constraint win instead of a judge manipulation.
 
 **Post-M3 stretch** for gameplay, but the judge itself is needed earlier because it's the target of the required prompt-injection demo (§6.9). Build order: judge + injection demo first, creative-mode UI second.
 

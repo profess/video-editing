@@ -1,6 +1,6 @@
 # 11 — Frontend
 
-Parent: [00](00-high-level-plan.md) decision D7 · API: [01](01-m2-vertical-slice.md), [07](07-match-lifecycle.md), [08](08-matchmaking-ghosts-bots.md), [09](09-elo.md) · Live: [10](10-realtime.md)
+Parent: [00](00-high-level-plan.md) decision D7 · API: [01](completed/01-m2-vertical-slice.md), [07](07-match-lifecycle.md), [08](08-matchmaking-ghosts-bots.md), [09](09-elo.md) · Live: [10](10-realtime.md)
 
 ## Stack
 
@@ -12,9 +12,11 @@ Vite + React + TypeScript (strict), shadcn/ui + Tailwind, React Router, TanStack
 frontend/src/
   api/          client.ts (fetch wrapper, bearer token, 401 → /login), types.ts, hooks per resource
   components/ui/ shadcn generated components (owned code)
-  components/   PromptEditor, CaseResultTable, CountdownTimer, RatingBadge, QueueStatus, OpponentCard
-  pages/        Login, Home, Play, Results, Leaderboard, Profile, History, Admin
-  lib/          auth context, websocket client (10)
+  components/   PromptEditor, CaseResultTable, CountdownTimer, RatingBadge, QueueStatus,
+                OpponentPanel (masked live view), TaskPanel, JudgingStrip
+  pages/        Login, Home, Queue, Play (arena), Results, Leaderboard, Profile, History, Admin
+  lib/          auth context, ws.ts (socket client: auth, reconnect/backoff, typed events),
+                useMatchRoom(matchId) hook → {snapshot, opponentView, progress, connected}
 ```
 
 `api/types.ts` is generated from FastAPI's OpenAPI schema (`openapi-typescript`) so frontend types can't drift from the backend. Regenerated in CI; diff → fail.
@@ -25,7 +27,8 @@ frontend/src/
 | --- | --- | --- | --- |
 | `/login` | Login / Register | Tabs, form validation | invalid creds, taken username, throttled (429) |
 | `/` | Home | **Play Ranked** button, **Practice** task list, your rating, recent matches | queued (timer, window, cancel), match found → navigate |
-| `/play/:matchId` | Play | Task instructions, sample case, opponent card (human/ghost/bot badge), **countdown**, prompt editor with char counter (/2000), autosave indicator, Submit | submitting, submitted-waiting-for-opponent, deadline auto-submit, network error retry |
+| `/queue` (or Home overlay) | Queue | "Searching… 4s · ±100 · bot in 4s", Cancel | match found → `/play/:id` |
+| `/play/:matchId` | **Arena — three columns** (`16` §5): **left** your prompt editor (char counter /2000, save status, Test on sample, Submit); **middle** task title, instructions, sample case, **countdown**; **right** opponent box (name, rating, human/bot badge, **live masked draft**, char count, typing indicator, submitted state). Bottom strip: live judging progress per side. Below `lg`: tabs You / Task / Opponent | submitting, you-submitted-waiting, opponent-submitted, deadline auto-submit, judging (per-case ✓/✗ streaming), live view paused (socket down → polling), network error retry |
 | `/matches/:id` | Results | Winner banner, both scores, Elo Δ, per-case table side by side (pass/fail, outputs), both prompts (after complete), tiebreak explanation | judging (queue position + progress bar), judge_failed / void explanation, partial case errors |
 | `/leaderboard` | Leaderboard | Ranked table, paginated | empty, loading |
 | `/u/:username` | Profile | Rating chart over time, W/D/L, match list | not found |
@@ -49,7 +52,9 @@ Practice uses the same Play/Results pages with no timer and no opponent.
 
 - PromptEditor: counter, disabled at 0 / > 2000 chars, Cmd+Enter submits.
 - Results: renders judging, complete, judge_failed states from fixtures.
-- CountdownTimer: triggers auto-submit at 0 (fake timers).
+- CountdownTimer: triggers auto-submit at 0 (fake timers); uses server time offset, not the local clock.
+- Arena: renders three columns from a fixture snapshot; `opponent_draft` event updates the right column; `opponent_submitted` locks it; socket close shows "live view paused" and starts polling.
+- `useMatchRoom`: debounces drafts to 300ms, re-joins and re-snapshots after reconnect (mocked socket).
 - API client: 401 redirects to login.
 - An XSS fixture (`<img src=x onerror=…>` as executor output) renders as text.
 

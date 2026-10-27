@@ -1,14 +1,17 @@
 """NRP LLM client wrapper (plans/04).
 
-Callers pick a role, never a model or sampling params, so every player's prompt runs
-under identical settings. Failures come back as LLMResult.error — never raised — so
-judging can turn them into per-case errors.
+Callers pick a role and a frozen settings snapshot, never ad-hoc params, so every player's
+prompt runs under identical settings. Failures come back as LLMResult.error — never raised —
+so judging can turn them into per-case errors.
 """
 
 import asyncio
 import enum
+import json
 import random
+import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -19,6 +22,8 @@ from app.config import settings
 
 class Role(enum.StrEnum):
     EXECUTOR = "executor"
+    JUDGE = "judge"
+    CLASSIFIER = "classifier"
 
 
 @dataclass
@@ -32,7 +37,7 @@ class LLMResult:
 
 
 class LLMClient(Protocol):
-    async def chat(self, role: Role, system: str, user: str, executor_settings: dict) -> LLMResult: ...
+    async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult: ...
 
 
 def executor_settings() -> dict:
@@ -47,6 +52,44 @@ def executor_settings() -> dict:
     }
 
 
+def judge_settings() -> dict:
+    return {
+        "model": settings.llm_judge_model,
+        "max_tokens": 1500,
+        "temperature": 0,
+        "seed": settings.llm_executor_seed,
+        "reasoning_effort": settings.llm_judge_reasoning_effort,
+        "json": True,
+    }
+
+
+def classifier_settings() -> dict:
+    return {
+        "model": settings.llm_classifier_model,
+        "max_tokens": 200,
+        "temperature": 0,
+        "seed": settings.llm_executor_seed,
+        "enable_thinking": False,
+        "json": True,
+    }
+
+
+def _request_kwargs(call_settings: dict) -> dict:
+    kwargs: dict = {
+        "max_tokens": call_settings["max_tokens"],
+        "temperature": call_settings["temperature"],
+        "seed": call_settings["seed"],
+    }
+    if "enable_thinking" in call_settings:
+        kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": call_settings["enable_thinking"]}}
+    if "reasoning_effort" in call_settings:
+        kwargs["reasoning_effort"] = call_settings["reasoning_effort"]
+    if call_settings.get("json"):
+        # Only for our own judge/classifier calls — never the executor, whose formatting is the player's job.
+        kwargs["response_format"] = {"type": "json_object"}
+    return kwargs
+
+
 _RETRY_DELAYS_S = (1, 2, 4, 8)
 
 
@@ -59,28 +102,27 @@ class NRPClient:
             max_retries=0,
             timeout=settings.llm_timeout_s,
         )
-        self._semaphore: asyncio.Semaphore | None = None
+        self._semaphores: dict[str, asyncio.Semaphore] = {}
 
-    def _sem(self) -> asyncio.Semaphore:
-        # Created lazily so it binds to the running event loop.
-        if self._semaphore is None:
-            self._semaphore = asyncio.Semaphore(settings.llm_executor_concurrency)
-        return self._semaphore
+    def _sem(self, model: str) -> asyncio.Semaphore:
+        # One limiter per model, since NRP's concurrency caps are per model. Created lazily so it
+        # binds to the running event loop.
+        if model not in self._semaphores:
+            limit = settings.llm_judge_concurrency if model == settings.llm_judge_model else None
+            self._semaphores[model] = asyncio.Semaphore(limit or settings.llm_executor_concurrency)
+        return self._semaphores[model]
 
-    async def chat(self, role: Role, system: str, user: str, executor_settings: dict) -> LLMResult:
-        model = executor_settings["model"]
+    async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult:
+        model = call_settings["model"]
         start = time.perf_counter()
         error = "unknown"
-        async with self._sem():
+        async with self._sem(model):
             for attempt in range(len(_RETRY_DELAYS_S) + 1):
                 try:
                     response = await self._client.chat.completions.create(
                         model=model,
                         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                        max_tokens=executor_settings["max_tokens"],
-                        temperature=executor_settings["temperature"],
-                        seed=executor_settings["seed"],
-                        extra_body={"chat_template_kwargs": {"enable_thinking": executor_settings["enable_thinking"]}},
+                        **_request_kwargs(call_settings),
                     )
                 except openai.RateLimitError:
                     error = "rate_limited"
@@ -111,21 +153,48 @@ class NRPClient:
 class FakeLLMClient:
     """Deterministic stand-in for tests and LLM_FAKE=1 runs.
 
-    `responses` maps a case input to the text to return (or an Exception-like error string
-    prefixed with "!error:"); unknown inputs get `default`.
+    `handler(role, system, user)` takes precedence when it returns a string; otherwise `responses`
+    maps the user message to the reply, falling back to `default`. A reply starting with "!error:"
+    becomes an LLMResult error.
     """
 
-    def __init__(self, responses: dict[str, str] | None = None, default: str = "{}") -> None:
+    def __init__(
+        self,
+        responses: dict[str, str] | None = None,
+        default: str = "{}",
+        handler: Callable[[Role, str, str], str | None] | None = None,
+    ) -> None:
         self.responses = responses or {}
         self.default = default
+        self.handler = handler
         self.calls: list[dict] = []
 
-    async def chat(self, role: Role, system: str, user: str, executor_settings: dict) -> LLMResult:
-        self.calls.append({"role": role, "system": system, "user": user, "settings": executor_settings})
-        text = self.responses.get(user, self.default)
+    async def chat(self, role: Role, system: str, user: str, call_settings: dict) -> LLMResult:
+        self.calls.append({"role": role, "system": system, "user": user, "settings": call_settings})
+        text = self.handler(role, system, user) if self.handler else None
+        if text is None:
+            text = self.responses.get(user, self.default)
         if text.startswith("!error:"):
             return LLMResult(text=None, error=text.removeprefix("!error:"), model="fake", latency_ms=1)
         return LLMResult(text=text, error=None, model="fake", latency_ms=1, input_tokens=10, output_tokens=5)
+
+
+def extract_json(text: str | None) -> dict | None:
+    """Parse a JSON object from our own judge/classifier replies (fences or stray prose tolerated)."""
+    if not text:
+        return None
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            return None
+        try:
+            value = json.loads(text[start : end + 1])
+        except json.JSONDecodeError:
+            return None
+    return value if isinstance(value, dict) else None
 
 
 def _ms(start: float) -> int:

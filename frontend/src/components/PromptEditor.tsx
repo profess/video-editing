@@ -1,4 +1,3 @@
-import { MAX_PROMPT_CHARS } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -9,11 +8,12 @@ type Props = {
   onChange: (value: string) => void
   onSubmit: () => void
   submitting: boolean
+  maxChars: number
 }
 
-export function PromptEditor({ value, onChange, onSubmit, submitting }: Props) {
+export function PromptEditor({ value, onChange, onSubmit, submitting, maxChars }: Props) {
   const length = value.length
-  const tooLong = length > MAX_PROMPT_CHARS
+  const tooLong = length > maxChars
   const canSubmit = value.trim().length > 0 && !tooLong && !submitting
 
   return (
@@ -32,7 +32,7 @@ export function PromptEditor({ value, onChange, onSubmit, submitting }: Props) {
       />
       <div className="flex items-center justify-between gap-3">
         <span className={cn('text-sm tabular-nums', tooLong ? 'text-destructive' : 'text-muted-foreground')}>
-          {length} / {MAX_PROMPT_CHARS} characters
+          {length} / {maxChars} characters
         </span>
         <Button onClick={onSubmit} disabled={!canSubmit}>
           {submitting ? 'Submitting…' : 'Submit prompt'}

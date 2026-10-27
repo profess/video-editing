@@ -11,7 +11,7 @@ def test_register_login_me(client: TestClient) -> None:
     res = client.post("/api/auth/login", json={"username": "bob", "password": "password123"})
     assert res.status_code == 200
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {res.json()['token']}"}).json()
-    assert me == {"id": me["id"], "username": "bob", "rating": 1200}
+    assert me == {"id": me["id"], "username": "bob", "rating": 1200, "is_admin": False}
 
 
 def test_duplicate_username_conflicts(client: TestClient) -> None:

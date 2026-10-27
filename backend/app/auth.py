@@ -23,6 +23,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored: str) -> bool:
+    if "$" not in stored:  # bots and disabled accounts have no usable hash
+        return False
     salt_hex, digest_hex = stored.split("$")
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt_hex), _ITERATIONS)
     return hmac.compare_digest(digest.hex(), digest_hex)
@@ -46,6 +48,13 @@ def current_user(
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.is_bot:
         raise unauthorized
+    return user
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    # 404, not 403: admin routes shouldn't be discoverable.
+    if not settings.is_admin(user.username):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not found")
     return user

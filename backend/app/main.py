@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.config import DEFAULT_JWT_SECRET, settings
 from app.db import engine
-from app.routers import auth, matches, tasks
+from app.routers import admin, auth, matches, tasks
 
 logging.basicConfig(level=logging.INFO)
 
@@ -27,6 +27,7 @@ if settings.env == "development":
 app.include_router(auth.router)
 app.include_router(tasks.router)
 app.include_router(matches.router)
+app.include_router(admin.router)
 
 
 @app.get("/api/health")

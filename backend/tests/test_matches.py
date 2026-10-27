@@ -6,23 +6,26 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.judging import judge_match
 from app.llm import FakeLLMClient
-from app.models import CaseResult, TaskCase
-from app.seed import INVOICE_CASES
+from app.models import CaseResult
+from app.task_bank import address
 from tests.conftest import register
 
-HIDDEN = [(i, e) for i, e, hidden in INVOICE_CASES if hidden]
+TASK = address.TASK
+HIDDEN = [(c.input, c.expected) for c in TASK.hidden]
 
 
-def _start(client: TestClient, auth: dict) -> int:
-    task_id = client.get("/api/tasks", headers=auth).json()[0]["id"]
-    res = client.post("/api/matches", json={"task_id": task_id}, headers=auth)
+def _task_id(client: TestClient, auth: dict, title: str = TASK.title) -> int:
+    return next(t["id"] for t in client.get("/api/tasks", headers=auth).json() if t["title"] == title)
+
+
+def _start(client: TestClient, auth: dict, title: str = TASK.title) -> int:
+    res = client.post("/api/matches", json={"task_id": _task_id(client, auth, title)}, headers=auth)
     assert res.status_code == 201
     return res.json()["id"]
 
 
 def test_task_detail_never_exposes_hidden_cases(client: TestClient, auth: dict) -> None:
-    task_id = client.get("/api/tasks", headers=auth).json()[0]["id"]
-    res = client.get(f"/api/tasks/{task_id}", headers=auth)
+    res = client.get(f"/api/tasks/{_task_id(client, auth)}", headers=auth)
     body = res.text
     assert res.json()["hidden_case_count"] == len(HIDDEN)
     for case_input, expected in HIDDEN:
@@ -102,6 +105,31 @@ def test_prompt_length_limits(client: TestClient, auth: dict) -> None:
         assert res.status_code == 422
 
 
+def test_ranked_tasks_enforce_their_prompt_budget(client: TestClient, auth: dict) -> None:
+    # The budget is below the instructions' length, so pasting them is rejected (plans/00 D13).
+    detail = client.get(f"/api/tasks/{_task_id(client, auth)}", headers=auth).json()
+    assert detail["max_prompt_chars"] == TASK.max_prompt_chars < len(detail["instructions"])
+    match_id = _start(client, auth)
+    res = client.post(f"/api/matches/{match_id}/submit", json={"prompt": detail["instructions"]}, headers=auth)
+    assert res.status_code == 422
+    assert "400-character" in res.json()["detail"]
+    ok = client.post(f"/api/matches/{match_id}/submit", json={"prompt": "x" * TASK.max_prompt_chars}, headers=auth)
+    assert ok.status_code == 202
+
+
+def test_creative_tasks_keep_the_global_limit(client: TestClient, auth: dict) -> None:
+    creative = next(t for t in client.get("/api/tasks", headers=auth).json() if t["mode"] == "creative")
+    assert client.get(f"/api/tasks/{creative['id']}", headers=auth).json()["max_prompt_chars"] == 2000
+
+
+def test_only_tasks_that_passed_the_gate_are_listed(client: TestClient, auth: dict) -> None:
+    from app.task_bank import TASKS
+
+    titles = {t["title"] for t in client.get("/api/tasks", headers=auth).json() if t["mode"] == "ranked"}
+    assert titles == {t.title for t in TASKS if t.status == "valid"}
+    assert "Invoice → JSON" not in titles  # the retired M2 task
+
+
 def test_other_users_cannot_see_or_submit(client: TestClient, auth: dict) -> None:
     match_id = _start(client, auth)
     mallory = register(client, "mallory")
@@ -127,4 +155,39 @@ def test_judging_twice_is_idempotent(
 
     assert len(fake_llm.calls) == calls_after_first  # match no longer 'judging' → no-op
     count = db.scalar(select(func.count()).select_from(CaseResult).where(CaseResult.match_id == match_id))
-    assert count == db.scalar(select(func.count()).select_from(TaskCase).where(TaskCase.is_hidden))
+    assert count == len(HIDDEN)
+
+
+def test_seed_is_idempotent_and_syncs_tasks(session_factory) -> None:
+    from app.models import Task, TaskCase
+    from app.seed import CREATIVE_TASKS, seed
+    from app.task_bank import TASKS
+
+    with session_factory() as db:
+        task = db.query(Task).filter_by(slug=CREATIVE_TASKS[0]["slug"]).one()
+        task.baseline_prompt = "stale"
+        ranked = db.query(Task).filter_by(slug=TASK.slug).one()
+        ranked.instructions = "stale"
+        db.query(TaskCase).filter_by(task_id=ranked.id, position=3).one().expected = "stale"
+        db.commit()
+        seed(db)
+        seed(db)
+        assert db.query(Task).count() == len(TASKS) + len(CREATIVE_TASKS)
+        assert db.query(TaskCase).filter_by(task_id=ranked.id).count() == 1 + len(TASK.hidden)
+        db.refresh(task)
+        db.refresh(ranked)
+        assert task.baseline_prompt == CREATIVE_TASKS[0]["baseline_prompt"]
+        assert ranked.instructions == TASK.instructions
+        case = db.query(TaskCase).filter_by(task_id=ranked.id, position=3).one()
+        assert case.expected == TASK.hidden[2].expected
+
+
+def test_seed_retires_the_m2_invoice_task(session_factory) -> None:
+    from app.models import Task
+    from app.seed import seed
+
+    with session_factory() as db:
+        db.add(Task(slug="invoice-json", title="Invoice → JSON", category="extraction", instructions="old"))
+        db.commit()
+        seed(db)
+        assert db.query(Task).filter_by(slug="invoice-json").one().status == "retired"

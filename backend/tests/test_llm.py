@@ -104,3 +104,28 @@ def test_concurrency_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
     asyncio.run(run_many())
     assert peak == 3  # bounded, and the bound is actually reached
+
+
+def test_judge_uses_json_mode_but_executor_never_does() -> None:
+    client, calls = _client_with([_Completion('{"winner": "A"}'), _Completion("ok")])
+    asyncio.run(client.chat(Role.JUDGE, "s", "u", llm.judge_settings()))
+    asyncio.run(client.chat(Role.EXECUTOR, "s", "u", executor_settings()))
+    judge, executor = calls
+    assert judge["response_format"] == {"type": "json_object"}
+    assert judge["reasoning_effort"] == "low"
+    assert "response_format" not in executor
+
+
+@pytest.mark.parametrize(
+    ("text", "parsed"),
+    [
+        ('{"a": 1}', {"a": 1}),
+        ('```json\n{"a": 1}\n```', {"a": 1}),
+        ('Sure! {"a": {"b": 2}} hope that helps', {"a": {"b": 2}}),
+        ("[1, 2]", None),
+        ("no json", None),
+        (None, None),
+    ],
+)
+def test_extract_json(text, parsed) -> None:
+    assert llm.extract_json(text) == parsed

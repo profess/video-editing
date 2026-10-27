@@ -1,6 +1,6 @@
 # 01 — M2 Vertical Slice (due Thu Oct 29, 2026)
 
-Parent: [00-high-level-plan.md](00-high-level-plan.md) · Depends on: [04-llm-provider-nrp.md](04-llm-provider-nrp.md)
+Parent: [00-high-level-plan.md](../00-high-level-plan.md) · Depends on: [04-llm-provider-nrp.md](../04-llm-provider-nrp.md)
 
 ## Goal
 

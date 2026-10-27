@@ -23,7 +23,7 @@ The generator is a tool-calling loop on `qwen3` (tool calling is supported per N
 | Tool | Does | Why meaningful (§6.5) |
 | --- | --- | --- |
 | `get_pool_stats()` | Counts valid tasks by category × difficulty | Reads live DB state to decide what to generate |
-| `search_similar_tasks(text)` | Embeds text with `qwen3-embedding`, pgvector nearest neighbours | Prevents duplicates; can't be replaced by prompt context |
+| `search_similar_tasks(text)` | Embeds text with `qwen3-embedding`, MariaDB `VEC_DISTANCE_COSINE` nearest neighbours over the `VECTOR INDEX` | Prevents duplicates; can't be replaced by prompt context |
 | `run_reference(code, inputs)` | Executes Python in the sandbox, returns outputs/errors | Computation the model can't do reliably in its head |
 | `solve_independently(instructions, input)` | Separate LLM call with no access to the code | Independent second answer source |
 | `test_prompt(prompt, inputs)` | Runs a prompt through the **executor** and scores it | Measures solvability/discrimination against the real game model |
@@ -91,6 +91,9 @@ Thresholds are starting values; tune them from pool data and report the acceptan
 - Admin endpoint `POST /api/admin/generate?count=n` for manual runs; `GET /api/admin/generation-runs` to inspect rejects.
 
 ## Handwritten tasks
+
+> The concrete handwritten bank, its three-tier gate (bronze/silver/gold, which adds a **tier-spread** check to the table above), and the gate script live in [`17`](17-ranked-task-bank.md). The gate code (`app/task_bank/gate.py`) is shared with this pipeline. **Lesson from `17`:** a generated task must also define a prompt budget below its instructions (D13), otherwise pasting the instructions solves it.
+
 
 Until the pipeline works, the pool is 10–15 handwritten tasks (`source=handwritten`) whose expected outputs are written by hand and run through the **same gate** (solvable / discriminating) — this also tests the gate itself.
 

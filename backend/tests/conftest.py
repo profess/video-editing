@@ -15,9 +15,17 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db, get_session_factory
 from app.llm import FakeLLMClient, get_llm
 from app.main import app
+from app.security.ratelimit import login_throttle
 from app.seed import seed
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+
+
+@pytest.fixture(autouse=True)
+def reset_login_throttle() -> Iterator[None]:
+    login_throttle.clear()
+    yield
+    login_throttle.clear()
 
 
 @pytest.fixture

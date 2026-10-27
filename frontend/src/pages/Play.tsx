@@ -40,22 +40,54 @@ export function PlayPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="whitespace-pre-wrap text-sm leading-relaxed">{task.instructions}</p>
+          {task.rubric && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">Rubric</h3>
+              <ul className="flex flex-col gap-1 text-sm">
+                {task.rubric.map((r) => (
+                  <li key={r.criterion} className="flex justify-between gap-4">
+                    <span>{r.criterion}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">×{r.weight}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {task.samples.map((sample, i) => (
             <div key={i} className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Sample input</h3>
-              <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{sample.input}</pre>
-              <h3 className="text-sm font-medium">Expected output</h3>
-              <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{sample.expected}</pre>
+              <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs">{sample.input}</pre>
+              {sample.expected && (
+                <>
+                  <h3 className="text-sm font-medium">Expected output</h3>
+                  <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs">{sample.expected}</pre>
+                </>
+              )}
             </div>
           ))}
           <p className="text-xs text-muted-foreground">
-            Runs on <code>{match.data.executor_model}</code>. Hidden cases include edge cases the sample doesn't show.
+            Runs on <code>{match.data.executor_model}</code>.{' '}
+            {match.data.opponent
+              ? `Your outputs are compared with ${match.data.opponent.username}'s on each hidden case.`
+              : "Hidden cases include edge cases the sample doesn't show."}
           </p>
         </CardContent>
       </Card>
 
       <div className="flex flex-col gap-4">
-        <PromptEditor value={prompt} onChange={setPrompt} onSubmit={() => submit.mutate()} submitting={submit.isPending} />
+        <PromptEditor
+          value={prompt}
+          onChange={setPrompt}
+          onSubmit={() => submit.mutate()}
+          submitting={submit.isPending}
+          maxChars={match.data.task.max_prompt_chars}
+        />
+        {match.data.task.max_prompt_chars < match.data.task.instructions.length && (
+          <p className="text-xs text-muted-foreground">
+            The instructions are longer than your {match.data.task.max_prompt_chars}-character budget, so you can't
+            paste them. Tell the model only what it would otherwise get wrong.
+          </p>
+        )}
         {submit.isError && <ErrorAlert error={submit.error} />}
       </div>
     </div>

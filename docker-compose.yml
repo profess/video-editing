@@ -23,6 +23,10 @@ services:
       LLM_FAKE: ${LLM_FAKE:-0}
       LLM_EXECUTOR_MODEL: ${LLM_EXECUTOR_MODEL:-qwen3-small}
       LLM_EXECUTOR_CONCURRENCY: ${LLM_EXECUTOR_CONCURRENCY:-6}
+      LLM_JUDGE_MODEL: ${LLM_JUDGE_MODEL:-gpt-oss}
+      LLM_CLASSIFIER_MODEL: ${LLM_CLASSIFIER_MODEL:-qwen3-small}
+      JUDGE_VERSION: ${JUDGE_VERSION:-v1}
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
     depends_on:
       db:
         condition: service_healthy

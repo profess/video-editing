@@ -4,9 +4,9 @@ import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { PromptEditor } from './PromptEditor'
 
-function Harness({ initial = '', onSubmit = vi.fn() }: { initial?: string; onSubmit?: () => void }) {
+function Harness({ initial = '', onSubmit = vi.fn(), maxChars = 400 }: { initial?: string; onSubmit?: () => void; maxChars?: number }) {
   const [value, setValue] = useState(initial)
-  return <PromptEditor value={value} onChange={setValue} onSubmit={onSubmit} submitting={false} />
+  return <PromptEditor value={value} onChange={setValue} onSubmit={onSubmit} submitting={false} maxChars={maxChars} />
 }
 
 describe('PromptEditor', () => {
@@ -18,12 +18,12 @@ describe('PromptEditor', () => {
   it('shows the character count and enables submit for a valid prompt', async () => {
     render(<Harness />)
     await userEvent.type(screen.getByLabelText(/your prompt/i), 'Extract it')
-    expect(screen.getByText('10 / 2000 characters')).toBeInTheDocument()
+    expect(screen.getByText('10 / 400 characters')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /submit/i })).toBeEnabled()
   })
 
-  it('blocks prompts over the limit', () => {
-    render(<Harness initial={'x'.repeat(2001)} />)
+  it("blocks prompts over the task's budget", () => {
+    render(<Harness initial={'x'.repeat(401)} />)
     expect(screen.getByRole('button', { name: /submit/i })).toBeDisabled()
     expect(screen.getByLabelText(/your prompt/i)).toHaveAttribute('aria-invalid', 'true')
   })

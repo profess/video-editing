@@ -74,6 +74,19 @@ secret-scan:
   script:
     - gitleaks detect --source . --no-banner --redact
 
+# Static analysis for common Python security bugs (plans/13); medium severity and up fails the build.
+bandit:
+  extends: .backend
+  stage: security
+  script:
+    - bandit -q -r app scripts -ll
+
+npm-audit:
+  extends: .frontend
+  stage: security
+  script:
+    - npm audit --audit-level=high --omit=dev
+
 dependency-audit:
   stage: security
   image: python:3.12-slim
