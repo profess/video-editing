@@ -1,0 +1,83 @@
+# CI never calls the LLM provider: backend tests use FakeLLMClient.
+stages: [lint, test, build, security]
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  npm_config_cache: "$CI_PROJECT_DIR/.cache/npm"
+
+.backend:
+  image: python:3.12-slim
+  before_script:
+    - cd backend
+    - pip install -r requirements-dev.txt
+  cache:
+    key: pip
+    paths: [.cache/pip]
+
+.frontend:
+  image: node:22-alpine
+  before_script:
+    - cd frontend
+    - npm ci
+  cache:
+    key: npm
+    paths: [.cache/npm]
+
+backend-lint:
+  extends: .backend
+  stage: lint
+  script:
+    - ruff check .
+    - ruff format --check .
+
+frontend-lint:
+  extends: .frontend
+  stage: lint
+  script:
+    - npx eslint . --max-warnings 0
+    - npm run typecheck
+
+backend-test:
+  extends: .backend
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: arena
+    POSTGRES_PASSWORD: arena
+    POSTGRES_DB: arena_test
+    TEST_DATABASE_URL: postgresql+psycopg://arena:arena@postgres:5432/arena_test
+    DATABASE_URL: postgresql+psycopg://arena:arena@postgres:5432/arena_test
+  script:
+    - pytest -q
+
+frontend-test:
+  extends: .frontend
+  stage: test
+  script:
+    - npm test
+
+build-images:
+  stage: build
+  image: docker:27
+  services: [docker:27-dind]
+  script:
+    - docker build -t arena-backend ./backend
+    - docker build -t arena-frontend ./frontend
+
+secret-scan:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:v8.21.2
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --no-banner --redact
+
+dependency-audit:
+  stage: security
+  image: python:3.12-slim
+  script:
+    - pip install pip-audit
+    - pip-audit -r backend/requirements.txt
+  allow_failure: true

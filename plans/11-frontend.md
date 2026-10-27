@@ -1,0 +1,56 @@
+# 11 — Frontend
+
+Parent: [00](00-high-level-plan.md) decision D7 · API: [01](01-m2-vertical-slice.md), [07](07-match-lifecycle.md), [08](08-matchmaking-ghosts-bots.md), [09](09-elo.md) · Live: [10](10-realtime.md)
+
+## Stack
+
+Vite + React + TypeScript (strict), shadcn/ui + Tailwind, React Router, TanStack Query, `react-hook-form` + `zod` (shadcn's form pattern). The API is always reached through `/api` (Vite dev proxy locally, nginx in Docker) — the frontend never talks to NRP.
+
+## Structure
+
+```text
+frontend/src/
+  api/          client.ts (fetch wrapper, bearer token, 401 → /login), types.ts, hooks per resource
+  components/ui/ shadcn generated components (owned code)
+  components/   PromptEditor, CaseResultTable, CountdownTimer, RatingBadge, QueueStatus, OpponentCard
+  pages/        Login, Home, Play, Results, Leaderboard, Profile, History, Admin
+  lib/          auth context, websocket client (10)
+```
+
+`api/types.ts` is generated from FastAPI's OpenAPI schema (`openapi-typescript`) so frontend types can't drift from the backend. Regenerated in CI; diff → fail.
+
+## Views
+
+| Route | Page | Key UI | States |
+| --- | --- | --- | --- |
+| `/login` | Login / Register | Tabs, form validation | invalid creds, taken username, throttled (429) |
+| `/` | Home | **Play Ranked** button, **Practice** task list, your rating, recent matches | queued (timer, window, cancel), match found → navigate |
+| `/play/:matchId` | Play | Task instructions, sample case, opponent card (human/ghost/bot badge), **countdown**, prompt editor with char counter (/2000), autosave indicator, Submit | submitting, submitted-waiting-for-opponent, deadline auto-submit, network error retry |
+| `/matches/:id` | Results | Winner banner, both scores, Elo Δ, per-case table side by side (pass/fail, outputs), both prompts (after complete), tiebreak explanation | judging (queue position + progress bar), judge_failed / void explanation, partial case errors |
+| `/leaderboard` | Leaderboard | Ranked table, paginated | empty, loading |
+| `/u/:username` | Profile | Rating chart over time, W/D/L, match list | not found |
+| `/admin` | Admin (is_admin only) | Generation runs + reject reasons, injection flags | — |
+
+Practice uses the same Play/Results pages with no timer and no opponent.
+
+## UX rules (§6.1: loading, error, partial-result states)
+
+- Every query has explicit loading (shadcn `Skeleton`), error (message + retry), and empty states — enforced by a shared `<QueryState>` wrapper.
+- Judging is slow (several seconds to minutes when queued) → always show *what* is happening ("Running case 4/6", "2 matches ahead of you").
+- Toasts (`sonner`) for transient errors; inline messages for form errors.
+- Prompt editor: monospace, `Ctrl/Cmd+Enter` to submit, warns before leaving the page with an unsubmitted draft.
+
+## Security on the client
+
+- Never render user/LLM text as HTML. Executor outputs and opponent prompts are shown in `<pre>` with React escaping; no `dangerouslySetInnerHTML`, no markdown renderer for untrusted text.
+- nginx sends a CSP: `default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'`.
+
+## Tests (Vitest + Testing Library)
+
+- PromptEditor: counter, disabled at 0 / > 2000 chars, Cmd+Enter submits.
+- Results: renders judging, complete, judge_failed states from fixtures.
+- CountdownTimer: triggers auto-submit at 0 (fake timers).
+- API client: 401 redirects to login.
+- An XSS fixture (`<img src=x onerror=…>` as executor output) renders as text.
+
+Playwright end-to-end (post-M3): register → practice match → results, against the compose stack with `FakeLLMClient` enabled via env flag.

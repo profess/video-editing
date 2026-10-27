@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-arena}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arena}
+      POSTGRES_DB: ${POSTGRES_DB:-arena}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arena}"]
+      interval: 2s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      ENV: ${ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-arena}:${POSTGRES_PASSWORD:-arena}@db:5432/${POSTGRES_DB:-arena}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+      NRP_BASE_URL: ${NRP_BASE_URL:-https://ellm.nrp-nautilus.io/v1}
+      NRP_API_KEY: ${NRP_API_KEY:-}
+      LLM_FAKE: ${LLM_FAKE:-0}
+      LLM_EXECUTOR_MODEL: ${LLM_EXECUTOR_MODEL:-qwen3-small}
+      LLM_EXECUTOR_CONCURRENCY: ${LLM_EXECUTOR_CONCURRENCY:-6}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${APP_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
