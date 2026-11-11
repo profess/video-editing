@@ -1,7 +1,0 @@
-# HTTPS front door for the UMD VM (plans/15). Caddy gets and renews a Let's Encrypt certificate for $DOMAIN;
-# with DOMAIN=localhost it uses its own local CA, which is how this file is tested before deploying.
-{$DOMAIN} {
-	encode gzip
-	# Caddy replaces any client-supplied X-Forwarded-For with the real client IP; nginx trusts only this hop.
-	reverse_proxy frontend:80
-}
