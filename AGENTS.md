@@ -79,7 +79,7 @@ backend/
     operations/      # one module per edit operation + registry
     agent/           # LLM client, prompts, tool-call → operation mapping
     render/          # document → FFmpeg compilation and job runner
-    media/           # probing (ffprobe), thumbnails, waveforms
+    media/           # probing (ffprobe), frames, footage index analyzers; later thumbnails, waveforms
     storage/         # storage interface + local implementation
     db/              # MySQL models and migrations (when added)
   tests/

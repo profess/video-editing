@@ -92,6 +92,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/{asset_id}/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Asset Index */
+        get: operations["get_asset_index_assets__asset_id__index_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{asset_id}/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyze Asset */
+        post: operations["analyze_asset_assets__asset_id__analyze_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/assets/{asset_id}/file": {
         parameters: {
             query?: never;
@@ -268,8 +302,11 @@ export interface components {
     schemas: {
         /**
          * AddClipParams
-         * @description Place a range of an uploaded asset on the video track. Fails if it would overlap
-         *     an existing clip. Returns the new clip's id.
+         * @description Place a range of an uploaded asset on the video track. Returns the new clip's id.
+         *     With make_room=false it fails if it would overlap an existing clip. With make_room=true
+         *     it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest
+         *     edge and everything after moves right; placed in a gap that is too short, later clips
+         *     move right just enough.
          */
         AddClipParams: {
             /**
@@ -293,6 +330,12 @@ export interface components {
              * @description End of the used range within the asset (ms). Omit for the asset's end.
              */
             source_out_ms?: number | null;
+            /**
+             * Make Room
+             * @description Move other clips to make room instead of failing.
+             * @default false
+             */
+            make_room?: boolean;
         };
         /** AddClipRequest */
         AddClipRequest: {
@@ -343,6 +386,32 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** AnalyzeRequest */
+        AnalyzeRequest: {
+            /**
+             * Layers
+             * @description Layers to re-run; default: every failed or missing layer.
+             */
+            layers?: ("silences" | "transcript" | "shots" | "captions")[] | null;
+            /**
+             * Force
+             * @description Re-run all layers.
+             * @default false
+             */
+            force?: boolean;
+        };
+        /**
+         * AssetIndexOut
+         * @description An asset's footage index in source time (positions in the file), per layer.
+         */
+        AssetIndexOut: {
+            /** Asset Id */
+            asset_id: string;
+            /** Layers */
+            layers: {
+                [key: string]: components["schemas"]["LayerIndexOut"];
+            };
+        };
         /** AssetOut */
         AssetOut: {
             /** Id */
@@ -368,6 +437,13 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Analysis
+             * @description Footage index status per layer (silences, transcript, shots, captions).
+             */
+            analysis: {
+                [key: string]: "pending" | "running" | "ready" | "failed" | "skipped";
+            };
         };
         /** Body_upload_asset_projects__project_id__assets_post */
         Body_upload_asset_projects__project_id__assets_post: {
@@ -470,7 +546,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "agent" | "export";
+            kind: "agent" | "export" | "analyze";
             /**
              * Status
              * @enum {string}
@@ -496,13 +572,32 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** LayerIndexOut */
+        LayerIndexOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "ready" | "failed" | "skipped";
+            /** Error */
+            error: string | null;
+            /**
+             * Data
+             * @description The layer's data in source ms when ready (see app/domain/footage.py).
+             */
+            data: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * MoveClipParams
-         * @description Move a clip to a new start time. With insert=false the clip must not overlap any
-         *     other clip. With insert=true the clip is lifted out (later items move left to close
-         *     its slot), then inserted at timeline_start_ms (measured after lifting), and every clip
-         *     and text item starting at or after that point moves right by the clip's duration.
-         *     Use insert=true to reorder clips, e.g. timeline_start_ms=0 to move a clip to the beginning.
+         * @description Move a clip to a new start time, measured on the timeline as it is now. With
+         *     make_room=false the clip must not overlap any other clip. With make_room=true it never
+         *     fails on overlap: placed inside another clip it is inserted at that clip's nearest edge
+         *     (a reorder: its old slot closes, and everything after the insert point moves right);
+         *     placed in empty space it lands exactly there and later clips move right just enough.
+         *     Use make_room=true to reorder clips, e.g. timeline_start_ms=0 to move a clip to the
+         *     beginning.
          */
         MoveClipParams: {
             /**
@@ -516,11 +611,11 @@ export interface components {
              */
             timeline_start_ms: number;
             /**
-             * Insert
-             * @description Insert-move (reorder) instead of a plain move.
+             * Make Room
+             * @description Move other clips to make room instead of failing.
              * @default false
              */
-            insert?: boolean;
+            make_room?: boolean;
         };
         /** MoveClipRequest */
         MoveClipRequest: {
@@ -543,7 +638,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Operations */
-            operations: (components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
+            operations: (components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["RemoveRangesRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
         };
         /** OperationsResponse */
         OperationsResponse: {
@@ -639,6 +734,37 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * RemoveRangesParams
+         * @description Remove one or more time ranges of the timeline in a single step. Clips are trimmed or
+         *     split at the range edges and the video inside each range is removed. With ripple=true
+         *     (default) the timeline closes up: everything starting at or after a range's end moves left
+         *     by the range's length (text that starts inside a range stays where it is). All ranges are
+         *     timeline times of the project as it is before this call; overlapping or touching ranges
+         *     are merged. Use it for cutting silences, filler words, or any list of time ranges.
+         */
+        RemoveRangesParams: {
+            /**
+             * Ranges
+             * @description Timeline ranges to remove.
+             */
+            ranges: components["schemas"]["TimeRange"][];
+            /**
+             * Ripple
+             * @description Close the gaps left by the removed ranges.
+             * @default true
+             */
+            ripple?: boolean;
+        };
+        /** RemoveRangesRequest */
+        RemoveRangesRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "remove_ranges";
+            params: components["schemas"]["RemoveRangesParams"];
         };
         /**
          * SplitClipParams
@@ -742,6 +868,19 @@ export interface components {
             kind: "text";
             /** Items */
             items: components["schemas"]["TextItem"][];
+        };
+        /** TimeRange */
+        TimeRange: {
+            /**
+             * Start Ms
+             * @description Timeline start (ms), inclusive.
+             */
+            start_ms: number;
+            /**
+             * End Ms
+             * @description Timeline end (ms), exclusive; greater than start_ms.
+             */
+            end_ms: number;
         };
         /**
          * TrimClipParams
@@ -1094,6 +1233,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_asset_index_assets__asset_id__index_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetIndexOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analyze_asset_assets__asset_id__analyze_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AnalyzeRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
                 };
             };
             /** @description Validation Error */

@@ -15,12 +15,23 @@ class Settings(BaseSettings):
     nrp_base_url: str = "https://ellm.nrp-nautilus.io/v1"
     nrp_api_key: str = ""
     llm_agent_model: str = "qwen3-small"
+    llm_vision_model: str = "gemma4-12b"
     llm_request_timeout_s: float = 90.0
 
-    agent_max_llm_calls: int = 10
-    agent_timeout_s: float = 180.0
+    agent_max_llm_calls: int = 16
+    agent_timeout_s: float = 300.0
+    agent_max_view_calls: int = 6
     agent_concurrency: int = 2
     export_concurrency: int = 1
+
+    # Footage index (plan 03): analysis jobs, Whisper on CPU, captions by the vision model.
+    analyze_concurrency: int = 1
+    whisper_model: str = "small"
+    whisper_compute_type: str = "int8"
+    whisper_cpu_threads: int = 4
+    whisper_model_dir: Path = Path("/models/whisper")
+    caption_concurrency: int = 4
+    caption_max_shots: int = 200
 
     max_upload_bytes: int = 2 * 1024**3
     font_file: Path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")

@@ -4,18 +4,18 @@
 The FastAPI backend: project documents, edit operations, the editing agent, media probing, rendering, and background jobs.
 
 ## Contents
-- `main.py`: `create_app()` factory and lifespan (DB engine, storage, LLM client, job runner, startup job recovery). `app` is the uvicorn entry point.
+- `main.py`: `create_app()` factory and lifespan (DB engine, storage, agent and vision LLM clients, Whisper transcriber, job runner, startup job and analysis recovery). `app` is the uvicorn entry point.
 - `config.py`: `Settings` from environment / `.env` (plan §10).
-- `deps.py`: `AppDeps` (shared dependencies on `app.state.deps`) and FastAPI dependency helpers.
+- `deps.py`: `AppDeps` (shared dependencies on `app.state.deps`, incl. `vision_llm` and `transcriber`) and FastAPI dependency helpers.
 - `errors.py`: `AppError` hierarchy with stable codes, rendered as `{"error": {code, message, details}}`.
 - `domain/`: the project document model, invariants, readable notation.
 - `operations/`: the registry and every edit operation (pure functions).
 - `services/`: database-backed workflows: saving edit groups, undo/redo, projects, asset upload.
 - `api/`: HTTP routes and request/response schemas (thin).
-- `agent/`: LLM client, tool generation, prompt, agent loop.
-- `jobs/`: background job runner and the agent/export job handlers.
+- `agent/`: LLM client, tool generation, prompt, agent loop, footage log, perception tools (`get_transcript`, `find_in_transcript`, `view_frames`).
+- `jobs/`: background job runner and the agent/export/analyze job handlers.
 - `render/`: document -> FFmpeg compiler and FFmpeg runner.
-- `media/`: ffprobe parsing.
+- `media/`: ffprobe parsing, frame grabs, and the footage index analyzers (silences, Whisper transcript, shots, captions).
 - `storage/`: storage interface and local-disk implementation.
 - `db/`: SQLAlchemy models and session factory.
 

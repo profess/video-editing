@@ -187,3 +187,49 @@ def assert_video(
     assert round(facts.fps) == fps
     assert facts.video_codec == "h264" and facts.audio_codec == "aac", facts
     return facts
+
+
+def make_footage(path: Path) -> Path:
+    """6 s of 'footage' with known content: red 0-2 s, blue 2-4 s, green 4-6 s (cuts at 2 s
+    and 4 s), and a tone that is silent from 1.0-2.2 s and 4.0-5.0 s."""
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=320x240:r=30:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=320x240:r=30:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=green:s=320x240:r=30:d=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "aevalsrc=0.5*sin(2*PI*440*t)*(1-between(t\\,1\\,2.2))*(1-between(t\\,4\\,5))"
+            ":s=48000:d=6",
+            "-filter_complex",
+            "[0][1][2]concat=n=3:v=1:a=0[v]",
+            "-map",
+            "[v]",
+            "-map",
+            "3:a",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            str(path),
+        ],
+        check=True,
+    )
+    return path

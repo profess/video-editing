@@ -32,6 +32,7 @@ services:
       DATA_DIR: /data
     volumes:
       - ./data:/data
+      - whisper-models:/models # Whisper model cache: downloaded on first transcription
     ports:
       - "8000:8000"
     depends_on:
@@ -55,3 +56,4 @@ services:
 volumes:
   mysql-data:
   frontend-node-modules:
+  whisper-models:

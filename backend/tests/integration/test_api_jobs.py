@@ -83,7 +83,8 @@ async def test_agent_that_changes_nothing_succeeds_without_a_new_version(harness
 
 async def test_agent_failure_saves_nothing(harness: Harness) -> None:
     pid, (c1, _) = await project_with_two_clips(harness)
-    harness.llm.script = [LLMResponse(tool_calls=[tool_call("delete_clip", clip_id=c1)])] * 10
+    limit = harness.app.state.deps.settings.agent_max_llm_calls
+    harness.llm.script = [LLMResponse(tool_calls=[tool_call("delete_clip", clip_id=c1)])] * limit
     job = await run_agent(harness, pid, 2)
     assert job["status"] == "failed"
     assert job["error"]["code"] == "step_limit"  # type: ignore[index]

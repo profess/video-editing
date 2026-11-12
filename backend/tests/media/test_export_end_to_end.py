@@ -96,7 +96,7 @@ async def test_edit_and_export_end_to_end(harness: Harness, tmp_path: Path) -> N
             3,
             op("delete_clip", clip_id=red_tail, ripple=True),  # red 0-1, blue 1-4, green 4-7
             op(
-                "move_clip", clip_id=green_id, timeline_start_ms=0, insert=True
+                "move_clip", clip_id=green_id, timeline_start_ms=0, make_room=True
             ),  # green 0-3, red 3-4, blue 4-7
             op("trim_clip", clip_id=blue_id, source_out_ms=2000, ripple=True),  # blue 4-6
             op(

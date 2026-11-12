@@ -36,7 +36,7 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
     if (!drag.moved && Math.abs(dx) < CLICK_TOLERANCE_PX) return
     drag.moved = true
     const pxPerSecond = useEditorStore.getState().pxPerSecond
-    drag.last = compute(drag.kind, pxToMs(dx, pxPerSecond), { insert: event.altKey, ripple: event.shiftKey })
+    drag.last = compute(drag.kind, pxToMs(dx, pxPerSecond), { ripple: event.shiftKey })
     useEditorStore.getState().setDragPreview(drag.last.preview)
   }
 

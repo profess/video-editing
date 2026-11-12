@@ -1,4 +1,6 @@
-"""SQLAlchemy models for the four sprint 1 tables (plan §4.1). MySQL only."""
+"""SQLAlchemy models: the sprint 1 tables (plan 01 §4.1) and asset_analyses (plan 03 §4.2).
+
+MySQL only."""
 
 from datetime import UTC, datetime
 from typing import Any
@@ -88,7 +90,7 @@ class JobRow(Base):
     project_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("projects.id", ondelete="CASCADE")
     )
-    kind: Mapped[str] = mapped_column(Enum("agent", "export", name="job_kind"))
+    kind: Mapped[str] = mapped_column(Enum("agent", "export", "analyze", name="job_kind"))
     status: Mapped[str] = mapped_column(
         Enum("queued", "running", "succeeded", "failed", name="job_status"), default="queued"
     )
@@ -100,3 +102,24 @@ class JobRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime6, default=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime6, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime6, nullable=True)
+
+
+class AnalysisRow(Base):
+    """One layer of one asset's footage index (plan 03 §4.2). `data` is set only when ready."""
+
+    __tablename__ = "asset_analyses"
+
+    asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True
+    )
+    layer: Mapped[str] = mapped_column(
+        Enum("silences", "transcript", "shots", "captions", name="analysis_layer"),
+        primary_key=True,
+    )
+    status: Mapped[str] = mapped_column(
+        Enum("pending", "running", "ready", "failed", "skipped", name="analysis_status")
+    )
+    analyzer_version: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime6, default=utcnow, onupdate=utcnow)

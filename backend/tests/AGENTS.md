@@ -4,10 +4,10 @@
 The backend test suite, following the testing philosophy in `backend/AGENTS.md`.
 
 ## Contents
-- `conftest.py`: `database_url` (recreates the test DB with Alembic once per session; skips without `TEST_DATABASE_URL`), table cleanup, and the `harness` fixture (app with a `FakeLLMClient`, httpx client, session factory, temp data dir).
-- `unit/`: no DB, no FFmpeg: operations, domain, render compiler, agent loop (fake LLM), probe parsing, storage.
-- `integration/`: real MySQL through the API: edit groups, conflicts, undo/redo, history, agent and export jobs. `helpers.py` has API helpers (`create_project`, `insert_asset`, `edit`, `op`).
-- `media/`: real FFmpeg: probing generated files and upload -> edit -> export end to end with frame-colour checks.
+- `conftest.py`: `database_url` (recreates the test DB with Alembic once per session; skips without `TEST_DATABASE_URL`), table cleanup, and the `harness` fixture (app with a `FakeLLMClient` agent, a vision `FakeLLMClient` that captions every shot "a test shot", a `FakeTranscriber`, httpx client, session factory, temp data dir).
+- `unit/`: no DB, no FFmpeg: operations (incl. `test_remove_ranges.py`, `test_make_room.py` with plan 04's canonical cases R1-R16), domain, footage mapping and log (`test_footage.py`), analyzer parsers, perception tools and image messages (`test_perception.py`), render compiler, agent loop (fake LLM), probe parsing, storage.
+- `integration/`: real MySQL through the API: edit groups, conflicts, undo/redo, history, agent and export jobs, analysis statuses/retry/recovery and the agent reading the index (`test_api_analysis.py`). `helpers.py` has API helpers (`create_project`, `insert_asset`, `edit`, `op`).
+- `media/`: real FFmpeg: probing generated files, upload -> edit -> export end to end with frame-colour checks, and upload -> footage index (`test_analysis_end_to_end.py`, fake Whisper and vision model).
 - `support/`: the test DSL, domain assertions, and media fixtures.
 
 ## How it fits in
@@ -15,4 +15,4 @@ The backend test suite, following the testing philosophy in `backend/AGENTS.md`.
 
 ## Gotchas
 - pytest-asyncio uses one session-scoped event loop (pyproject) so async fixtures and engines share it.
-- No test may touch the network or a real LLM.
+- No test may touch the network, a real LLM, or a Whisper model download.

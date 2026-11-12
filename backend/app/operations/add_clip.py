@@ -1,4 +1,5 @@
-"""The `add_clip` operation (plan §3.3). Docstrings are the agent's tool description."""
+"""The `add_clip` operation (plan 01 §3.3, `make_room` plan 04). Docstrings are the agent's
+tool description."""
 
 from pydantic import BaseModel, Field
 
@@ -9,12 +10,16 @@ from app.operations.common import (
     check_not_negative,
     check_overlap,
 )
+from app.operations.placement import make_room
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 
 
 class AddClipParams(BaseModel):
-    """Place a range of an uploaded asset on the video track. Fails if it would overlap
-    an existing clip. Returns the new clip's id."""
+    """Place a range of an uploaded asset on the video track. Returns the new clip's id.
+    With make_room=false it fails if it would overlap an existing clip. With make_room=true
+    it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest
+    edge and everything after moves right; placed in a gap that is too short, later clips
+    move right just enough."""
 
     asset_id: AssetId = Field(description="Id of the asset to place.")
     timeline_start_ms: Ms | None = Field(
@@ -29,6 +34,9 @@ class AddClipParams(BaseModel):
     source_out_ms: Ms | None = Field(
         default=None,
         description="End of the used range within the asset (ms). Omit for the asset's end.",
+    )
+    make_room: bool = Field(
+        default=False, description="Move other clips to make room instead of failing."
     )
 
 
@@ -54,6 +62,8 @@ def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> Operat
     else:
         start = p.timeline_start_ms
     check_not_negative(op, start, "timeline_start_ms")
+    if p.make_room and p.timeline_start_ms is not None:
+        start = make_room(doc, op, start, Ms(source_out - p.source_in_ms))
     clip = VideoClip(
         id=ClipId(ctx.new_id()),
         asset_id=p.asset_id,
@@ -61,6 +71,7 @@ def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> Operat
         source_in_ms=p.source_in_ms,
         source_out_ms=Ms(source_out),
     )
-    check_overlap(doc, op, clip, "timeline_start_ms")
+    if not p.make_room:
+        check_overlap(doc, op, clip, "timeline_start_ms")
     doc.video_track.clips.append(clip)
     return OperationResult(doc, [clip.id])

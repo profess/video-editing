@@ -1,4 +1,4 @@
-"""FastAPI application factory and lifespan (DB, storage, LLM, job runner, job recovery)."""
+"""FastAPI application factory and lifespan (DB, storage, LLMs, job runner, recovery)."""
 
 import logging
 from collections.abc import AsyncIterator
@@ -14,6 +14,8 @@ from app.db.session import make_engine, make_session_factory
 from app.deps import AppDeps
 from app.jobs.handlers import make_handlers
 from app.jobs.runner import InProcessJobRunner, fail_interrupted_jobs
+from app.media.analysis.transcript import Transcriber, WhisperTranscriber
+from app.services.analysis import fail_interrupted_analyses
 from app.storage.base import Storage
 from app.storage.local import LocalStorage
 
@@ -24,9 +26,12 @@ def create_app(
     settings: Settings | None = None,
     *,
     llm: LLMClient | None = None,
+    vision_llm: LLMClient | None = None,
+    transcriber: Transcriber | None = None,
     storage: Storage | None = None,
 ) -> FastAPI:
-    """Build the app. Tests pass their own settings, a fake LLM, and temp storage."""
+    """Build the app. Tests pass their own settings, fake LLMs and transcriber, and temp
+    storage."""
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level)
 
@@ -41,6 +46,7 @@ def create_app(
             concurrency={
                 "agent": settings.agent_concurrency,
                 "export": settings.export_concurrency,
+                "analyze": settings.analyze_concurrency,
             },
         )
         deps = AppDeps(
@@ -55,12 +61,29 @@ def create_app(
                 settings.llm_request_timeout_s,
             ),
             runner=runner,
+            vision_llm=vision_llm
+            or NRPClient(
+                settings.nrp_base_url,
+                settings.nrp_api_key,
+                settings.llm_vision_model,
+                settings.llm_request_timeout_s,
+            ),
+            transcriber=transcriber
+            or WhisperTranscriber(
+                settings.whisper_model,
+                settings.whisper_compute_type,
+                settings.whisper_cpu_threads,
+                settings.whisper_model_dir,
+            ),
         )
         deps_holder.append(deps)
         app.state.deps = deps
         interrupted = await fail_interrupted_jobs(session_factory)
         if interrupted:
             log.warning("marked %d interrupted job(s) as failed", interrupted)
+        layers = await fail_interrupted_analyses(session_factory)
+        if layers:
+            log.warning("marked %d interrupted analysis layer(s) as failed", layers)
         yield
         await engine.dispose()
 

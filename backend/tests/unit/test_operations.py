@@ -93,27 +93,6 @@ HAPPY = [
         {"clip_id": "c3", "timeline_start_ms": 50000},
         video="[c1 0s-15s a1@0s] [c2 15s-35s a2@0s] [gap 35s-50s] [c3 50s-60s a3@0s]",
     ),
-    Case(
-        "move_clip insert to the beginning reorders",
-        three_clips(),
-        "move_clip",
-        {"clip_id": "c3", "timeline_start_ms": 0, "insert": True},
-        video="[c3 0s-10s a3@0s] [c1 10s-25s a1@0s] [c2 25s-45s a2@0s]",
-    ),
-    Case(
-        "move_clip insert between clips",
-        three_clips(),
-        "move_clip",
-        {"clip_id": "c1", "timeline_start_ms": 20000, "insert": True},
-        video="[c2 0s-20s a2@0s] [c1 20s-35s a1@0s] [c3 35s-45s a3@0s]",
-    ),
-    Case(
-        "move_clip insert shifts later text right",
-        three_clips().text("t1", "Intro", at=s(0), dur=s(3)),
-        "move_clip",
-        {"clip_id": "c3", "timeline_start_ms": 0, "insert": True},
-        text='[t1 10s-13s "Intro" bottom]',
-    ),
     # --- trim_clip ---
     Case(
         "trim_clip head with ripple (trim first 5s)",
@@ -296,13 +275,6 @@ REJECTIONS = [
         "move_clip",
         {"clip_id": "c3", "timeline_start_ms": 0},
         "overlap",
-    ),
-    Rejection(
-        "move_clip insert inside a clip",
-        three_clips(),
-        "move_clip",
-        {"clip_id": "c3", "timeline_start_ms": 5000, "insert": True},
-        "inside_clip",
     ),
     Rejection(
         "move_clip negative",

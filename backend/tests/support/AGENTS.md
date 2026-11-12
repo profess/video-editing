@@ -5,8 +5,10 @@ Shared test helpers (not data): the scenario DSL, domain assertions, media fixtu
 
 ## Contents
 - `dsl.py`: `ms`, `s`, `mmss` time helpers; `a()` asset builder; `project()` fluent builder (`.clip()`, `.gap()`, `.text()`, `.asset()`, `.build()`) whose context yields ids `n1`, `n2`, ...
+- `dsl.py` (cont.): `index(asset_id)` footage index builder (`.said(start, end, text)` spreads words evenly, `.silence()`, `.shot(start, end, caption)`, `.pending(*layers)`) and `indexes(*builders)`.
+- `fakes.py`: `FakeFrames` (frame source returning `b"<asset>@<ms>"`, records requests) and `FakeTranscriber` (fixed result or error; checks the WAV exists).
 - `assertions.py`: `assert_timeline` (notation), `assert_no_overlaps`, `assert_rejected` (rule/field/op).
-- `media.py`: `make_clip` / `make_audio_only` (lavfi-generated), `video_facts`, `sample_rgb`, `assert_frame_color`, `assert_video`, `needs_ffmpeg`.
+- `media.py`: `make_clip` / `make_audio_only` / `make_footage` (red/blue/green shots cut at 2 s and 4 s, silent at 1.0-2.2 s and 4.0-5.0 s; lavfi-generated), `video_facts`, `sample_rgb`, `assert_frame_color`, `assert_video`, `needs_ffmpeg`.
 
 ## How it fits in
 Used by all test layers and by `scripts/eval_agent.py`. Tested in `tests/unit/test_domain.py`.

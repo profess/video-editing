@@ -17,6 +17,7 @@ from app.agent.llm import (
     tool_call,
 )
 from app.agent.loop import AgentFailed, AgentResult, run_agent
+from app.agent.perception import PERCEPTION_TOOLS
 from app.agent.tools import tool_definitions
 from app.operations import REGISTRY
 from tests.support.assertions import assert_timeline
@@ -185,9 +186,9 @@ async def test_prompt_contains_project_ids_and_assets() -> None:
     assert llm.requests[0][1] == {"role": "user", "content": "edit please"}
 
 
-def test_every_registered_operation_is_a_tool_with_a_flat_schema() -> None:
+def test_every_operation_and_perception_tool_is_a_tool_with_a_flat_schema() -> None:
     tools = {t["function"]["name"]: t["function"] for t in tool_definitions()}
-    assert set(tools) == set(REGISTRY)
+    assert set(tools) == set(REGISTRY) | set(PERCEPTION_TOOLS)
     for name, function in tools.items():
         text = json.dumps(function["parameters"])
         assert "$ref" not in text and "$defs" not in text, name

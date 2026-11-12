@@ -4,12 +4,16 @@
 The timeline: rendering, selection, drag/trim gestures, snapping, and timeline commands.
 
 ## Contents
-- `geometry.ts` (pure, tested): ms↔px, snap targets and snapping (8 px threshold, frame snapping always), ruler tick steps, `clipDrag`/`textDrag` (gesture → preview + operation group), `clipAt`, `assetHue`.
+- `geometry.ts` (pure, tested): ms↔px, snap targets and snapping (8 px threshold, frame snapping always), ruler tick steps, `makeRoom` (plan 04: preview of the make-room rule, mirroring the backend), `scrubTime` (plan 05: clamp to [0, duration], then snap to edges or frames), `clipDrag`/`textDrag` (gesture → preview + operation group), `clipAt`, `assetHue`.
 - `useDragGesture.ts`: pointer capture, click-vs-drag (3 px), live `dragPreview`, one commit on release (preview kept until the server answers).
-- `TimelineItems.tsx`: `ClipBlock`/`TextBlock` (memoized, accessible buttons with trim handles).
-- `Timeline.tsx`: scroll container, ruler, tracks, playhead, asset drop target (`ASSET_DRAG_TYPE`), Ctrl/⌘-wheel zoom (native non-passive listener), toolbar.
+- `useScrub.ts` (plan 05): playhead scrubbing: press on the ruler (jump, then follow) or on the head (follow from the current position), pointer capture, one playhead update per animation frame, release flushes the last position; pauses playback.
+- `TimelineItems.tsx`: `ClipBlock`/`TextBlock` (memoized, accessible buttons with trim handles; `ClipBlock` renders at `shiftedStartMs` while a drag pushes it, with a short slide transition), `GhostClip` (dashed outline of a library asset being dropped; `data-start-ms`).
+- `Timeline.tsx`: scroll container, ruler (scrub on press-and-drag), tracks (click empty space = one seek), playhead (click-through line; the head is a draggable, focusable `role="slider"`: ←/→ frame, Shift second, Home/End), asset drop target (`ASSET_DRAG_TYPE`; on drag-over it runs `makeRoom` with the duration from the store's `assetDrag` and shows the ghost plus pushed clips), Ctrl/⌘-wheel zoom (native non-passive listener), toolbar.
 - `actions.ts`: `useTimelineActions` (split at playhead, delete/ripple delete, add text, add clip) shared by toolbar, shortcuts, and the library.
 
 ## Gotchas
-- Gesture → operations mapping: drag = `move_clip`; Alt-drag = `move_clip insert=true` to the nearest clip boundary (converted to the backend's "after lifting" coordinates); edge drags = `trim_clip` (Shift = ripple). A plain head trim is `trim_clip` + `move_clip` in one group, ordered so no intermediate state overlaps.
-- The client does not pre-validate overlaps; the server is authoritative and a rejected drop snaps back with its message.
+- Gesture → operations mapping (plan 04): drag = `move_clip make_room=true` with the **drop** time (the server applies the rule; the preview shows `makeRoom`'s result); library drop = `add_clip make_room=true`; edge drags = `trim_clip` (Shift = ripple). No Alt behaviour. A plain head trim is `trim_clip` + `move_clip` in one group, ordered so no intermediate state overlaps.
+- `makeRoom` must match `backend/app/operations/placement.py`: both test plan 04's cases R1-R15; change them together. The server stays authoritative and its response replaces the preview.
+- The playhead line is deliberately `pointer-events-none` so it never steals clip clicks; only the head (in the ruler row) is grabbable. Drag on empty track space is left free for a future marquee selection.
+- Playhead snap targets exclude the playhead itself (`snapTargets(doc, null)`).
+- jsdom has no `DragEvent`: tests set `clientX` on drag events by hand (`fireDrag` in `Timeline.test.tsx`).

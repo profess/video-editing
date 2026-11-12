@@ -31,7 +31,7 @@ def main() -> None:
         pid,
         body["version"],
         op("delete_clip", clip_id=tail, ripple=True),
-        op("move_clip", clip_id=c_silent, timeline_start_ms=0, insert=True),
+        op("move_clip", clip_id=c_silent, timeline_start_ms=0, make_room=True),
         op("trim_clip", clip_id=c_vert, source_in_ms=1000, ripple=True),
         op(
             "add_text",

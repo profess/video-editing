@@ -46,6 +46,8 @@ interface ClipBlockProps {
   pxPerSecond: number
   selected: boolean
   preview: Extract<DragPreview, { kind: 'clip' }> | null
+  /** Where this clip would be pushed by the drag in progress (make room, plan 04). */
+  shiftedStartMs?: number
 }
 
 export const ClipBlock = memo(function ClipBlock({
@@ -57,10 +59,12 @@ export const ClipBlock = memo(function ClipBlock({
   pxPerSecond,
   selected,
   preview,
+  shiftedStartMs,
 }: ClipBlockProps) {
   const { commit } = useEditProject(projectId)
   const select = useEditorStore((s) => s.select)
-  const shown = preview ?? clip
+  const shown =
+    preview ?? (shiftedStartMs === undefined ? clip : { ...clip, timeline_start_ms: shiftedStartMs })
   const duration = clipDuration(shown)
   const gesture = useDragGesture({
     compute: (kind, deltaMs, modifiers) =>
@@ -71,45 +75,64 @@ export const ClipBlock = memo(function ClipBlock({
   const hue = assetHue(clip.asset_id)
 
   return (
-    <>
-      {preview?.insertAt !== undefined && (
-        <div
-          className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-amber-400"
-          style={{ left: msToPx(preview.insertAt, pxPerSecond) }}
-        />
+    <button
+      type="button"
+      aria-label={`Clip ${label}, ${formatShort(shown.timeline_start_ms)} to ${formatShort(shown.timeline_start_ms + duration)}`}
+      aria-pressed={selected}
+      onPointerDown={gesture.onPointerDown('move')}
+      onPointerMove={gesture.onPointerMove}
+      onPointerUp={gesture.onPointerUp}
+      onPointerCancel={gesture.onPointerCancel}
+      onFocus={() => select({ kind: 'clip', id: clip.id })}
+      className={cn(
+        'group absolute inset-y-1 overflow-hidden rounded-md border text-left text-xs shadow-sm outline-none select-none',
+        'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
+        selected ? 'ring-2 ring-primary' : '',
+        preview ? 'opacity-80' : '',
+        // Clips pushed aside by a drag slide instead of jumping.
+        preview ? '' : 'transition-[left] duration-150 ease-out',
       )}
-      <button
-        type="button"
-        aria-label={`Clip ${label}, ${formatShort(shown.timeline_start_ms)} to ${formatShort(shown.timeline_start_ms + duration)}`}
-        aria-pressed={selected}
-        onPointerDown={gesture.onPointerDown('move')}
-        onPointerMove={gesture.onPointerMove}
-        onPointerUp={gesture.onPointerUp}
-        onPointerCancel={gesture.onPointerCancel}
-        onFocus={() => select({ kind: 'clip', id: clip.id })}
-        className={cn(
-          'group absolute inset-y-1 overflow-hidden rounded-md border text-left text-xs shadow-sm outline-none select-none',
-          'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
-          selected ? 'ring-2 ring-primary' : '',
-          preview ? 'opacity-80' : '',
-        )}
-        style={{
-          left: msToPx(shown.timeline_start_ms, pxPerSecond),
-          width: Math.max(2, msToPx(duration, pxPerSecond)),
-          background: `hsl(${hue} 55% 32%)`,
-          borderColor: `hsl(${hue} 60% 45%)`,
-        }}
-      >
-        <TrimHandle side="start" onPointerDown={gesture.onPointerDown('trim-start')} />
-        <span className="pointer-events-none block truncate px-2 pt-1.5 font-medium text-white">{label}</span>
-        <span className="pointer-events-none block truncate px-2 text-[10px] text-white/70">
-          {formatShort(shown.source_in_ms)}–{formatShort(shown.source_out_ms)}
-        </span>
-        <TrimHandle side="end" onPointerDown={gesture.onPointerDown('trim-end')} />
-      </button>
-    </>
+      style={{
+        left: msToPx(shown.timeline_start_ms, pxPerSecond),
+        width: Math.max(2, msToPx(duration, pxPerSecond)),
+        background: `hsl(${hue} 55% 32%)`,
+        borderColor: `hsl(${hue} 60% 45%)`,
+      }}
+    >
+      <TrimHandle side="start" onPointerDown={gesture.onPointerDown('trim-start')} />
+      <span className="pointer-events-none block truncate px-2 pt-1.5 font-medium text-white">{label}</span>
+      <span className="pointer-events-none block truncate px-2 text-[10px] text-white/70">
+        {formatShort(shown.source_in_ms)}–{formatShort(shown.source_out_ms)}
+      </span>
+      <TrimHandle side="end" onPointerDown={gesture.onPointerDown('trim-end')} />
+    </button>
   )
 })
+
+/** Where a library asset being dragged over the timeline would land. */
+export function GhostClip({
+  label,
+  startMs,
+  durationMs,
+  pxPerSecond,
+}: {
+  label: string
+  startMs: number
+  durationMs: number
+  pxPerSecond: number
+}) {
+  return (
+    <div
+      aria-hidden
+      data-testid="ghost-clip"
+      data-start-ms={startMs}
+      className="pointer-events-none absolute inset-y-1 z-20 truncate rounded-md border-2 border-dashed border-emerald-400 bg-emerald-400/10 px-2 pt-1.5 text-xs font-medium text-emerald-200"
+      style={{ left: msToPx(startMs, pxPerSecond), width: Math.max(2, msToPx(durationMs, pxPerSecond)) }}
+    >
+      {label}
+    </div>
+  )
+}
 
 interface TextBlockProps {
   projectId: string

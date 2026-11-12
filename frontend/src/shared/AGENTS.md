@@ -12,7 +12,7 @@ Code with no feature knowledge: API access, domain types, utilities, hooks, and 
 - `lib/time.ts`: `Ms`, frame maths mirroring the backend renderer (`frameAt`, `snapToFrame`, `minDuration`), `formatTime`/`formatShort`/`parseTime`.
 - `lib/describe.ts`: human-readable operation summaries (agent panel, history).
 - `lib/utils.ts`: `cn()`.
-- `hooks/useHotkeys.ts`: global shortcuts (`mod` = ⌘/Ctrl), ignored while typing or in dialogs.
+- `hooks/useHotkeys.ts`: global shortcuts (`mod` = ⌘/Ctrl), ignored while typing, in dialogs, and on focused sliders (`isTyping`, tested), so a slider's own arrow keys never also step frames.
 - `hooks/useElementSize.ts`: ResizeObserver size.
 - `ui/`: **generated** shadcn components (radix-nova). Avoid hand edits; the one intentional edit is `sonner.tsx` using a fixed dark theme (no next-themes).
 

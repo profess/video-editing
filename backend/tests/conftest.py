@@ -16,13 +16,14 @@ from fastapi import FastAPI
 from sqlalchemy import create_engine, text
 
 from alembic import command
-from app.agent.llm import FakeLLMClient
+from app.agent.llm import FakeLLMClient, LLMResponse
 from app.config import Settings
 from app.db.session import SessionFactory, make_engine, make_session_factory, sync_url
 from app.main import create_app
+from tests.support.fakes import FakeTranscriber
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TABLES = ["project_history", "jobs", "assets", "projects"]
+TABLES = ["asset_analyses", "project_history", "jobs", "assets", "projects"]
 
 
 @pytest.fixture(scope="session")
@@ -62,6 +63,9 @@ class Harness:
     app: FastAPI
     client: httpx.AsyncClient
     llm: FakeLLMClient
+    vision_llm: FakeLLMClient
+    """Captions every shot "a test shot" unless a test scripts it."""
+    transcriber: FakeTranscriber
     session_factory: SessionFactory
     data_dir: Path
 
@@ -70,10 +74,20 @@ class Harness:
 async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
     settings = Settings(database_url=database_url, data_dir=tmp_path / "data", agent_timeout_s=10)
     llm = FakeLLMClient([])
-    app = create_app(settings, llm=llm)
+    vision_llm = FakeLLMClient([], fallback=LLMResponse(content="a test shot"))
+    transcriber = FakeTranscriber()
+    app = create_app(settings, llm=llm, vision_llm=vision_llm, transcriber=transcriber)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             engine = make_engine(database_url)
-            yield Harness(app, client, llm, make_session_factory(engine), settings.data_dir)
+            yield Harness(
+                app,
+                client,
+                llm,
+                vision_llm,
+                transcriber,
+                make_session_factory(engine),
+                settings.data_dir,
+            )
             await engine.dispose()

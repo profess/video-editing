@@ -10,6 +10,7 @@ from app.agent.llm import LLMClient
 from app.config import Settings
 from app.db.session import SessionFactory
 from app.jobs.runner import JobRunner
+from app.media.analysis.transcript import Transcriber
 from app.storage.base import Storage
 
 
@@ -20,6 +21,9 @@ class AppDeps:
     storage: Storage
     llm: LLMClient
     runner: JobRunner
+    vision_llm: LLMClient
+    """Captions shots in the footage index (plan 03)."""
+    transcriber: Transcriber
 
 
 def get_deps(request: Request) -> AppDeps:

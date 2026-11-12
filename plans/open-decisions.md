@@ -18,6 +18,9 @@ One place for every decision we have deferred. Each row says what we are doing *
 | B4 | Full sync-lock across tracks | **Simple sync-lock** (ripple moves text that starts at/after the edit point) | Full sync-lock: overlapping text trimmed/deleted, text travels with its clip | 01 §3.2 | Audio tracks (v2) need the same logic |
 | B5 | Agent beyond the POC | **Stateless, all-or-nothing, apply immediately** | Proposals, conversation threads, partial results | 01 §16 | Users want follow-ups ("no, make it 3 s") |
 | B6 | Proposed backend details P1–P3, P5–P12 | Implemented as proposed | See [01 §14](01-sprint-1-backend.md#14-proposed-choices-to-review) | 01 §14 | Any of them causes friction |
+| B7 | Footage index re-analysis | **Manual only** (`POST /assets/{id}/analyze` with `force`); an analyzer `VERSION` bump does not re-run old assets | Automatic re-analysis on version change; index retention limits | [03 §5](03-sprint-3-footage-index.md#5-risks-and-open-points) | An analyzer improves enough that old indexes matter |
+| D7 | Transcript UI | **None** (status badges only) | Read-only transcript/shot panel with click-to-seek; transcript-based editing | [03 §2](03-sprint-3-footage-index.md#2-technical-plan) | After sprint 3, or when debugging the index needs it |
+| D8 | Overwrite drop | **None** (every drop makes room; plan 04) | Modifier that replaces what is under the dropped clip (trims/removes overlapped clips) | [04 §6](04-make-room-drag.md#6-decisions) | Users need to replace footage in place |
 
 ## Decided
 

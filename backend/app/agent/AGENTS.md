@@ -1,19 +1,23 @@
 # app/agent/
 
 ## Purpose
-The editing agent: an LLM plans tool calls; every call is validated and applied in memory; the caller saves the result as one undo group (plan §6).
+The editing agent: an LLM plans tool calls; edits are validated and applied in memory; perception tools let it read the footage index and look at frames; the caller saves the result as one undo group (plan 01 §6, plan 03 §4.6-4.7).
 
 ## Contents
-- `llm.py`: `LLMClient` protocol, `NRPClient` (OpenAI SDK against NRP, temperature 0), `FakeLLMClient` (scripted, for tests), `LLMResponse`, `ToolCall`, `tool_call()` helper.
-- `tools.py`: tool definitions generated from the registry with flattened schemas (no `$ref`).
-- `prompts/system_v1.md`: the system prompt template (`{project}`, `{assets}`).
-- `loop.py`: `run_agent()`: up to N LLM calls within a timeout; tool errors go back to the model; raises `AgentFailed(code)` on `step_limit`, `timeout`, `llm_error`.
+- `llm.py`: `LLMClient` protocol (`complete(messages, tools=())`; without tools the request carries no tool fields), `NRPClient` (OpenAI SDK against NRP, temperature 0), `FakeLLMClient` (scripted; optional `fallback` answers every request after the script), `LLMResponse`, `ToolCall`, `tool_call()` helper.
+- `tools.py`: tool definitions for every registered operation and read tool plus the perception tools, with flattened schemas (no `$ref`).
+- `perception.py`: `PerceptionContext` (indexes, `FrameSource`, `view_calls_left`), `PerceptionResult` (JSON data + labeled JPEGs), and the tools `get_transcript`, `find_in_transcript`, `view_frames` (`PERCEPTION_TOOLS`, `run_perception_tool`). Errors are `OperationError`s, like operations.
+- `footage_log.py`: pure `format_footage_log()`: SHOT / SAID / SILENCE lines in timeline order with exact ms, within a 12 000-char budget (drops speech first, then truncates), plus "Still indexing" lines.
+- `prompts/system_v2.md`: the system prompt (`{project}`, `{assets}`, `{footage}`). `system_v1.md` is kept for history.
+- `loop.py`: `run_agent(..., perception=...)`: up to N LLM calls within a timeout; operations, read tools, and perception tools dispatched by name; tool errors go back to the model; `view_frames` images follow the tool messages as one user message per turn; only the 2 newest image messages are kept; `AgentResult.looked_at`; raises `AgentFailed(code)` on `step_limit`, `timeout`, `llm_error`.
 
 ## How it fits in
-`jobs/handlers.py` runs it inside an agent job and saves via `services/edits.apply_group` with the recorded ids replayed. `scripts/eval_agent.py` runs it directly against the real model.
+`jobs/handlers.py` runs it inside an agent job (with `FfmpegFrameSource` and indexes from `services/analysis.load_indexes`) and saves via `services/edits.apply_group` with the recorded ids replayed. `scripts/eval_agent.py` and `scripts/eval_footage.py` run it directly against the real model.
 
 ## Gotchas
 - Model output is untrusted: unknown tools, bad JSON, and invalid params become `{ok: false, error}` tool results, never exceptions.
 - Every successful edit's tool result includes the full updated project view so the model sees new ids (e.g. after a split).
-- Models confuse **timeline time** with **source time** when they use `trim_clip` for range removals (seen with `qwen3-small` on "remove 0:10–0:20 and add a title"). The prompt states the conversion rule explicitly; keep it when editing the prompt, and re-run `scripts/eval_agent.py` after any prompt change.
-- The model is configured by `LLM_AGENT_MODEL`; the choice and its evaluation are recorded in `backend/AGENTS.md` and `plans/results/`.
+- **The agent never sees source time for footage.** Perception tools recompute `map_to_timeline` from the *current* working document on every call, so their times stay right after edits; the footage log in the prompt is a snapshot of the starting document (the prompt says so).
+- OpenAI-style tool messages can't carry images, so frames go in a user message right after the tool messages. Gemma 4 accepts this order (checked 2026-11-12).
+- Models confuse **timeline time** with **source time** when they use `trim_clip` for range removals (seen with `qwen3-small`). The prompt states the conversion rule and steers range removals to `remove_ranges`; keep both when editing the prompt, and re-run both evals after any prompt, tool, or model change.
+- The model is configured by `LLM_AGENT_MODEL`; the choice and its evaluation are recorded in `backend/AGENTS.md` and `plans/results/`. The agent model must accept images for `view_frames`.

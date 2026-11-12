@@ -1,7 +1,7 @@
 import { FileVideoIcon, PlusIcon, UploadIcon, VolumeXIcon } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 
-import { useAssets } from '@/features/editor/model'
+import { useAssets, useEditorStore } from '@/features/editor/model'
 import { ASSET_DRAG_TYPE, useTimelineActions } from '@/features/timeline'
 import type { Asset } from '@/shared/api/types'
 import { formatShort } from '@/shared/lib/time'
@@ -12,6 +12,7 @@ import { Progress } from '@/shared/ui/progress'
 import { ScrollArea } from '@/shared/ui/scroll-area'
 import { Skeleton } from '@/shared/ui/skeleton'
 
+import { IndexBadge } from './IndexBadge'
 import { useUploads } from './useUploads'
 
 const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files')
@@ -99,6 +100,12 @@ function AssetRow({ projectId, asset }: { projectId: string; asset: Asset }) {
       onDragStart={(event) => {
         event.dataTransfer.setData(ASSET_DRAG_TYPE, asset.id)
         event.dataTransfer.effectAllowed = 'copy'
+        useEditorStore.getState().setAssetDrag({ assetId: asset.id, durationMs: asset.duration_ms })
+      }}
+      onDragEnd={() => {
+        const { dragPreview, setDragPreview, setAssetDrag } = useEditorStore.getState()
+        setAssetDrag(null)
+        if (dragPreview?.kind === 'asset') setDragPreview(null)
       }}
       className="group flex cursor-grab items-center gap-2 rounded-md border bg-card p-2 text-xs active:cursor-grabbing"
       aria-label={`Asset ${asset.original_filename}`}
@@ -113,6 +120,9 @@ function AssetRow({ projectId, asset }: { projectId: string; asset: Asset }) {
               <VolumeXIcon className="size-2.5" /> silent
             </Badge>
           )}
+        </p>
+        <p className="mt-1">
+          <IndexBadge projectId={projectId} asset={asset} />
         </p>
       </div>
       <Button

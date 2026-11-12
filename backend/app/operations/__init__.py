@@ -7,6 +7,7 @@ from app.operations import (  # noqa: F401  (importing registers each operation)
     delete_text,
     move_clip,
     read_tools,
+    remove_ranges,
     split_clip,
     trim_clip,
     update_text,

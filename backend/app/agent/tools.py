@@ -1,10 +1,12 @@
-"""Tool definitions for the LLM, generated from the operation registry (plan §6.2)."""
+"""Tool definitions for the LLM: every registered operation and read tool (plan 01 §6.2),
+plus the perception tools (plan 03 §4.7)."""
 
 from typing import Any
 
 import app.operations  # noqa: F401  (registers operations)
 from app.agent.llm import ToolDef
-from app.operations.registry import REGISTRY
+from app.agent.perception import PERCEPTION_TOOLS, PerceptionSpec
+from app.operations.registry import REGISTRY, OperationSpec
 
 
 def _inline_refs(node: Any, defs: dict[str, Any]) -> Any:
@@ -37,6 +39,7 @@ def flat_schema(model: type) -> dict[str, Any]:
 
 
 def tool_definitions() -> list[ToolDef]:
+    specs: list[OperationSpec | PerceptionSpec] = [*REGISTRY.values(), *PERCEPTION_TOOLS.values()]
     return [
         {
             "type": "function",
@@ -46,5 +49,5 @@ def tool_definitions() -> list[ToolDef]:
                 "parameters": flat_schema(spec.params_model),
             },
         }
-        for spec in REGISTRY.values()
+        for spec in specs
     ]

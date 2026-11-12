@@ -46,8 +46,10 @@ class LLMResponse:
 
 class LLMClient(Protocol):
     async def complete(
-        self, messages: Sequence[Message], tools: Sequence[ToolDef]
-    ) -> LLMResponse: ...
+        self, messages: Sequence[Message], tools: Sequence[ToolDef] = ()
+    ) -> LLMResponse:
+        """One chat completion. With no tools, the request carries no tool fields at all."""
+        ...
 
 
 class NRPClient:
@@ -59,15 +61,18 @@ class NRPClient:
             base_url=base_url, api_key=api_key or "missing", timeout=timeout_s, max_retries=2
         )
 
-    async def complete(self, messages: Sequence[Message], tools: Sequence[ToolDef]) -> LLMResponse:
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDef] = ()
+    ) -> LLMResponse:
+        request: dict[str, Any] = {
+            "model": self.model,
+            "messages": list(messages),
+            "temperature": 0,
+        }
+        if tools:  # a request without tools must not carry tool fields at all
+            request |= {"tools": list(tools), "tool_choice": "auto"}
         try:
-            response = await self._client.chat.completions.create(  # type: ignore[call-overload]
-                model=self.model,
-                messages=list(messages),
-                tools=list(tools),
-                tool_choice="auto",
-                temperature=0,
-            )
+            response: Any = await self._client.chat.completions.create(**request)
         except openai.OpenAIError as err:
             raise LLMError(f"{type(err).__name__}: {err}") from err
         if not response.choices:
@@ -86,17 +91,22 @@ ScriptStep = LLMResponse | Exception | Callable[[Sequence[Message]], LLMResponse
 
 
 class FakeLLMClient:
-    """Plays back a script of responses. Records every request for assertions."""
+    """Plays back a script of responses. Records every request for assertions.
+    When the script is exhausted, `fallback` (if given) answers every further request."""
 
-    def __init__(self, script: Sequence[ScriptStep]):
+    def __init__(self, script: Sequence[ScriptStep], fallback: ScriptStep | None = None):
         self.script = list(script)
+        self.fallback = fallback
         self.requests: list[list[Message]] = []
 
-    async def complete(self, messages: Sequence[Message], tools: Sequence[ToolDef]) -> LLMResponse:
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDef] = ()
+    ) -> LLMResponse:
         self.requests.append(copy.deepcopy(list(messages)))
-        if not self.script:
+        if not self.script and self.fallback is None:
             raise LLMError("fake LLM script exhausted")
-        step = self.script.pop(0)
+        step = self.script.pop(0) if self.script else self.fallback
+        assert step is not None
         if isinstance(step, Exception):
             raise step
         if callable(step):

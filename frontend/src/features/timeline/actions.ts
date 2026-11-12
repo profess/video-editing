@@ -55,12 +55,14 @@ export function useTimelineActions(projectId: string) {
     if (id) useEditorStore.getState().select({ kind: 'text', id })
   }
 
-  /** Place an asset at `startMs`, or append after the last clip when omitted. */
+  /** Place an asset at `startMs`, making room if needed (plan 04), or append after the last clip. */
   const addClip = async (assetId: string, startMs?: Ms) => {
     const result = await commit([
       op(
         'add_clip',
-        startMs === undefined ? { asset_id: assetId } : { asset_id: assetId, timeline_start_ms: startMs },
+        startMs === undefined
+          ? { asset_id: assetId }
+          : { asset_id: assetId, timeline_start_ms: startMs, make_room: true },
       ),
     ])
     const id = result?.results[0]?.created_ids[0]

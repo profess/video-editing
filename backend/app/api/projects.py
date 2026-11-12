@@ -1,15 +1,25 @@
 """Projects and assets routes (plan §5.2)."""
 
-from fastapi import APIRouter, Depends, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import AssetOut, ProjectCreate, ProjectOut, ProjectSummary
+from app.api.schemas import (
+    AnalyzeRequest,
+    AssetIndexOut,
+    AssetOut,
+    JobAccepted,
+    ProjectCreate,
+    ProjectOut,
+    ProjectSummary,
+)
 from app.deps import AppDeps, get_deps, get_session
 from app.domain.document import ProjectSettings
+from app.domain.footage import LAYERS
 from app.errors import FileTooLarge, NotFound, Unprocessable
+from app.services import analysis as analysis_service
 from app.services import projects as project_service
 from app.services.assets import ingest_upload
 
@@ -66,6 +76,7 @@ async def upload_asset(
     project_id: str,
     file: UploadFile,
     request: Request,
+    background: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
     deps: AppDeps = Depends(get_deps),
 ) -> AssetOut:
@@ -76,7 +87,9 @@ async def upload_asset(
     row = await ingest_upload(
         session, deps.storage, project_id, file, limit, deps.settings.ffprobe_bin
     )
-    return AssetOut.of(row)
+    job = await analysis_service.start_analysis(session, row, LAYERS)
+    background.add_task(deps.runner.run, job.id)
+    return AssetOut.of(row, dict.fromkeys(LAYERS, "pending"))
 
 
 @router.get("/projects/{project_id}/assets")
@@ -84,12 +97,37 @@ async def list_assets(
     project_id: str, session: AsyncSession = Depends(get_session)
 ) -> list[AssetOut]:
     await project_service.get_project(session, project_id)
-    return [AssetOut.of(r) for r in await project_service.list_assets(session, project_id)]
+    rows = await project_service.list_assets(session, project_id)
+    statuses = await analysis_service.analysis_statuses(session, [r.id for r in rows])
+    return [AssetOut.of(r, statuses[r.id]) for r in rows]
 
 
 @router.get("/assets/{asset_id}")
 async def get_asset(asset_id: str, session: AsyncSession = Depends(get_session)) -> AssetOut:
-    return AssetOut.of(await project_service.get_asset(session, asset_id))
+    row = await project_service.get_asset(session, asset_id)
+    statuses = await analysis_service.analysis_statuses(session, [row.id])
+    return AssetOut.of(row, statuses[row.id])
+
+
+@router.get("/assets/{asset_id}/index")
+async def get_asset_index(
+    asset_id: str, session: AsyncSession = Depends(get_session)
+) -> AssetIndexOut:
+    return AssetIndexOut.model_validate(await analysis_service.asset_index(session, asset_id))
+
+
+@router.post("/assets/{asset_id}/analyze", status_code=202)
+async def analyze_asset(
+    asset_id: str,
+    background: BackgroundTasks,
+    body: AnalyzeRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> JobAccepted:
+    body = body or AnalyzeRequest()
+    job = await analysis_service.request_analysis(session, asset_id, body.layers, body.force)
+    background.add_task(deps.runner.run, job.id)
+    return JobAccepted(job_id=job.id)
 
 
 @router.get("/assets/{asset_id}/file")

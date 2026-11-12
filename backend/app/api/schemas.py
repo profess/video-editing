@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, create_model
 import app.operations  # noqa: F401  (registers operations before the union is built)
 from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
 from app.domain.document import ProjectDocument
+from app.domain.footage import LayerName, LayerStatus
 from app.operations.registry import mutating_operations
 
 
@@ -56,9 +57,12 @@ class AssetOut(BaseModel):
     fps: float
     has_audio: bool
     created_at: datetime
+    analysis: dict[LayerName, LayerStatus] = Field(
+        description="Footage index status per layer (silences, transcript, shots, captions)."
+    )
 
     @classmethod
-    def of(cls, row: AssetRow) -> "AssetOut":
+    def of(cls, row: AssetRow, analysis: dict[LayerName, LayerStatus]) -> "AssetOut":
         return cls(
             id=row.id,
             project_id=row.project_id,
@@ -70,7 +74,30 @@ class AssetOut(BaseModel):
             fps=round(row.fps_num / row.fps_den, 3) if row.fps_den else 0.0,
             has_audio=row.has_audio,
             created_at=row.created_at,
+            analysis=analysis,
         )
+
+
+class LayerIndexOut(BaseModel):
+    status: LayerStatus
+    error: str | None
+    data: dict[str, Any] | None = Field(
+        description="The layer's data in source ms when ready (see app/domain/footage.py)."
+    )
+
+
+class AssetIndexOut(BaseModel):
+    """An asset's footage index in source time (positions in the file), per layer."""
+
+    asset_id: str
+    layers: dict[LayerName, LayerIndexOut]
+
+
+class AnalyzeRequest(BaseModel):
+    layers: list[LayerName] | None = Field(
+        default=None, description="Layers to re-run; default: every failed or missing layer."
+    )
+    force: bool = Field(default=False, description="Re-run all layers.")
 
 
 def _operation_union() -> Any:
@@ -158,7 +185,7 @@ class JobAccepted(BaseModel):
 class JobOut(BaseModel):
     id: str
     project_id: str
-    kind: Literal["agent", "export"]
+    kind: Literal["agent", "export", "analyze"]
     status: Literal["queued", "running", "succeeded", "failed"]
     progress: float | None
     result: dict[str, Any] | None

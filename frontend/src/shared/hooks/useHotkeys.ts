@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 /**
  * Global keyboard shortcuts. Keys use `mod` for ⌘ (macOS) / Ctrl (others), e.g.
  * `{ "mod+z": undo, "shift+mod+z": redo, " ": togglePlay, "s": split }`.
- * Shortcuts are ignored while typing in inputs, textareas, selects, or contenteditable.
+ * Shortcuts are ignored while typing in inputs, textareas, selects, or contenteditable, inside
+ * dialogs, and on focused sliders (they handle their own arrow keys).
  */
 export type HotkeyMap = Record<string, (event: KeyboardEvent) => void>
 
@@ -18,12 +19,13 @@ export function hotkeyOf(event: KeyboardEvent): string {
   return parts.join('+')
 }
 
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return (
     target.isContentEditable ||
     ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
-    target.closest('[role="dialog"]') !== null
+    target.closest('[role="dialog"]') !== null ||
+    target.closest('[role="slider"]') !== null
   )
 }
 

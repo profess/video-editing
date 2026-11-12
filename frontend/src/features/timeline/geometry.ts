@@ -1,6 +1,6 @@
 /**
- * Pure timeline maths: pixel/ms conversion, snapping, ruler ticks, and turning a drag
- * gesture into (a) a preview of the item and (b) the operation group to commit.
+ * Pure timeline maths: pixel/ms conversion, snapping, ruler ticks, the make-room rule, and
+ * turning a drag gesture into (a) a preview of the item and (b) the operation group to commit.
  * No React, no store: everything here is unit-tested in geometry.test.ts.
  */
 import {
@@ -24,9 +24,11 @@ export const SNAP_THRESHOLD_PX = 8
 export const msToPx = (ms: Ms, pxPerSecond: number): number => (ms * pxPerSecond) / 1000
 export const pxToMs = (px: number, pxPerSecond: number): Ms => (px * 1000) / pxPerSecond
 
-/** Edges an item can snap to: 0, every clip/text edge (except the dragged item's), the playhead. */
-export function snapTargets(doc: ProjectDocument, playheadMs: Ms, excludeId?: string): Ms[] {
-  const targets = new Set<Ms>([0, playheadMs])
+/** Edges an item can snap to: 0, every clip/text edge (except the dragged item's), and the
+ * playhead (pass `null` when the playhead itself is what moves). */
+export function snapTargets(doc: ProjectDocument, playheadMs: Ms | null, excludeId?: string): Ms[] {
+  const targets = new Set<Ms>([0])
+  if (playheadMs !== null) targets.add(playheadMs)
   for (const clip of videoClips(doc)) {
     if (clip.id === excludeId) continue
     targets.add(clip.timeline_start_ms)
@@ -64,6 +66,15 @@ export function snapEdge(ms: Ms, ctx: SnapContext): Ms {
 }
 
 /**
+ * Playhead position for a seek or scrub to `rawMs` (plan 05): clamped to [0, durationMs], then
+ * snapped to a target when close (snapping on) or else to the nearest frame.
+ */
+export function scrubTime(rawMs: Ms, durationMs: Ms, ctx: SnapContext): Ms {
+  const clamped = Math.min(Math.max(rawMs, 0), durationMs)
+  return Math.min(Math.max(snapEdge(clamped, ctx), 0), durationMs)
+}
+
+/**
  * Snap a block that moves as a whole: whichever of its two edges is closer to a target
  * wins; otherwise the start snaps to a frame.
  */
@@ -89,10 +100,62 @@ export function tickStep(pxPerSecond: number, minPx = 72): Ms {
 export type DragKind = 'move' | 'trim-start' | 'trim-end'
 
 export interface DragModifiers {
-  /** Alt: insert-move (reorder) for clips. */
-  insert: boolean
   /** Shift: ripple for trims. */
   ripple: boolean
+}
+
+export interface RoomPlan {
+  /** Start of the placed clip in the resulting timeline. */
+  start: Ms
+  /** True when dropped onto a clip (inserted at its nearest edge; a move closes its old slot). */
+  reorder: boolean
+  /** Resulting start of every *other* clip whose start changes (clip id → ms). */
+  moved: Record<string, Ms>
+}
+
+/**
+ * The make-room rule (plan 04 §2.1), mirroring the backend's `operations/placement.py` for
+ * the live drag preview. `dropMs` is measured on the timeline as it is now.
+ * - Dropped inside another clip: insert at its nearest edge (ties go to the start); a moved
+ *   clip's old slot closes first; everything from the insert point moves right.
+ * - Dropped in empty space: land exactly there; later clips move right by the shortfall.
+ * Text is not previewed (it follows on commit).
+ */
+export function makeRoom(clips: VideoClip[], dropMs: Ms, durationMs: Ms, movingId?: string): RoomPlan {
+  const moving = movingId === undefined ? undefined : clips.find((c) => c.id === movingId)
+  const others = clips.filter((c) => c.id !== movingId)
+  const starts = new Map(others.map((c) => [c.id, c.timeline_start_ms]))
+  const shift = (from: Ms, delta: Ms) => {
+    for (const [id, start] of starts) if (start >= from) starts.set(id, start + delta)
+  }
+  const target = others.find((c) => c.timeline_start_ms <= dropMs && dropMs < clipEnd(c))
+
+  let start: Ms
+  if (target) {
+    const [from, to] = [target.timeline_start_ms, clipEnd(target)]
+    start = dropMs - from <= to - dropMs ? from : to
+    if (moving) {
+      const [oldEnd, length] = [clipEnd(moving), clipDuration(moving)]
+      shift(oldEnd, -length) // close the moved clip's old slot
+      if (start >= oldEnd) start -= length
+    }
+    shift(start, durationMs)
+  } else {
+    const following = others.map((c) => c.timeline_start_ms).filter((s) => s >= dropMs)
+    if (following.length > 0) {
+      const nearest = Math.min(...following)
+      const shortfall = dropMs + durationMs - nearest
+      if (shortfall > 0) shift(nearest, shortfall)
+    }
+    start = dropMs
+  }
+
+  const moved: Record<string, Ms> = {}
+  for (const clip of others) {
+    const next = starts.get(clip.id)!
+    if (next !== clip.timeline_start_ms) moved[clip.id] = next
+  }
+  return { start, reorder: target !== undefined, moved }
 }
 
 export interface DragResult {
@@ -120,35 +183,17 @@ export function clipDrag(
     source_out_ms: clip.source_out_ms,
   }
 
-  if (kind === 'move' && modifiers.insert) {
-    // Insert-move: drop at the nearest clip boundary (or 0) in the current timeline.
-    const raw = clip.timeline_start_ms + deltaMs
-    const boundaries = [
-      0,
-      ...videoClips(doc)
-        .filter((c) => c.id !== clip.id)
-        .flatMap((c) => [c.timeline_start_ms, clipEnd(c)]),
-    ]
-    const insertAt = boundaries.reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a))
-    const preview = { ...base, timeline_start_ms: insertAt, insertAt }
-    if (insertAt === clip.timeline_start_ms || insertAt === clipEnd(clip)) return { preview, operations: [] }
-    // The backend measures the insert point after lifting the clip out of the timeline.
-    const afterLift = insertAt >= clipEnd(clip) ? insertAt - duration : insertAt
-    return {
-      preview,
-      operations: [op('move_clip', { clip_id: clip.id, timeline_start_ms: afterLift, insert: true })],
-    }
-  }
-
   if (kind === 'move') {
-    const start = Math.max(0, snapBlock(clip.timeline_start_ms + deltaMs, duration, ctx))
-    const preview = { ...base, timeline_start_ms: start }
+    // Every move makes room (plan 04): the operation carries the drop time, the preview the result.
+    const drop = Math.max(0, snapBlock(clip.timeline_start_ms + deltaMs, duration, ctx))
+    const plan = makeRoom(videoClips(doc), drop, duration, clip.id)
+    const preview = { ...base, timeline_start_ms: plan.start, others: plan.moved }
+    const unchanged = plan.start === clip.timeline_start_ms && Object.keys(plan.moved).length === 0
     return {
       preview,
-      operations:
-        start === clip.timeline_start_ms
-          ? []
-          : [op('move_clip', { clip_id: clip.id, timeline_start_ms: start })],
+      operations: unchanged
+        ? []
+        : [op('move_clip', { clip_id: clip.id, timeline_start_ms: drop, make_room: true })],
     }
   }
 

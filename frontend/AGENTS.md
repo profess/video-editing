@@ -42,4 +42,5 @@ The browser editor: projects, media library, timeline, preview, inspector, agent
 - Generated files: `src/shared/api/schema.d.ts` (openapi-typescript, run with `--default-non-nullable=false` so request params with defaults are optional) and `src/shared/ui/*` (shadcn CLI; add components with `npx shadcn@latest add <name>`). The CLI once rewrote the `cn` import as `"cn"`; check imports after adding components.
 - The backend marks document fields with defaults as *required in responses* (`json_schema_serialization_defaults_required`), which is why response types have no spurious optionals.
 - openapi-fetch is given `fetch: (r) => globalThis.fetch(r)` so MSW and polyfills that patch `fetch` later still apply.
+- Prettier skips Markdown (`.prettierignore`): AGENTS.md files follow the repo-wide style (no blank line after headings).
 - Effects must not use concise arrow bodies that return a value (`useEffect(() => store.reset(), …)`): React treats the return value as a cleanup function.

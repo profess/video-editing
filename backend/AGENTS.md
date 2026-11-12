@@ -17,6 +17,7 @@ From the repo root, with `.env` holding `NRP_API_KEY`:
 | Demo: normal editing (sub-goal A) | `docker compose exec -e DEMO_DIR=/data/demo backend make demo-manual` |
 | Demo: agentic editing (sub-goal B, real model) | `docker compose exec -e DEMO_DIR=/data/demo backend make demo-agent` |
 | Agent evaluation (real model, on the host) | `cd backend && uv run python -m scripts.eval_agent --model qwen3-small --runs 5` |
+| Footage evaluation (real analyzers + model, in the container) | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.eval_footage --model gemma4-12b` (fixtures: `scripts/make_eval_fixtures.py`) |
 
 Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each directory under `app/`, `tests/`, `scripts/`, and `alembic/` has its own AGENTS.md.
 
@@ -79,11 +80,12 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 
 | Operation | Params (sketch) | Status | Notes |
 |---|---|---|---|
-| `add_clip` | `asset_id`, `track_id`, `timeline_start`, optional `source_in`/`source_out` | v1 | Defaults to the full asset. Must not overlap existing clips on the track. |
+| `add_clip` | `asset_id`, `timeline_start`, optional `source_in`/`source_out`, `make_room` | v1 | Defaults to the full asset. Rejects overlaps unless `make_room=true`, which moves other clips to fit (plan 04). |
 | `delete_clip` | `clip_id`, `ripple: bool` | v1 | `ripple=true` shifts later clips left to close the gap. |
-| `move_clip` | `clip_id`, `timeline_start`, optional `track_id` | v1 | Rejects overlaps; no automatic pushing in v1. |
+| `move_clip` | `clip_id`, `timeline_start`, `make_room` | v1 | Rejects overlaps unless `make_room=true`: dropped on a clip it reorders (its old slot closes), in empty space later clips move by the shortfall (plan 04). |
 | `trim_clip` | `clip_id`, optional `source_in`, optional `source_out` | v1 | Must stay within the asset's duration and keep `source_in < source_out`. |
 | `split_clip` | `clip_id`, `at` (timeline time) | v1 | Produces two clips; the original id is kept for the left half. |
+| `remove_ranges` | `ranges: [{start_ms, end_ms}]`, `ripple` (default true) | v1 (sprint 3) | Cuts many timeline ranges in one step (silences, fillers, sections). See plans/03 §4.14. |
 | `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset) | v1 | Text lives on its own overlay track. |
 | `update_text` | `text_id`, any of the `add_text` fields | v1 | |
 | `delete_text` | `text_id` | v1 | |
@@ -105,17 +107,19 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 | `get_media_info` | Asset duration, resolution, frame rate, has-audio | v1 |
 | `list_assets` | Assets in the project's media library | v1 |
 
-### Analysis tools (produce data the agent edits with)
+### Footage index and perception tools (sprint 3, implemented)
 
-These do not change the document. They return facts, and the agent turns those facts into edit operations (e.g. "cut the silences" = `detect_silences` → many `split_clip` + `delete_clip`). They can be slow, so results are cached per asset.
+Analysis runs **once per asset, on upload**, as a background `analyze` job that builds the **footage index**: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper `small` on CPU; NRP has no speech-to-text), shots (FFmpeg `scdet`, 1-10 s), and one caption per shot (vision model `LLM_VISION_MODEL`). Each layer is a row in `asset_analyses` with its own status. Design: [plans/03-sprint-3-footage-index.md](../plans/03-sprint-3-footage-index.md).
 
-| Tool | Returns | Status |
-|---|---|---|
-| `detect_silences` | Time ranges below a loudness threshold | v2 |
-| `transcribe` | Words/segments with timestamps | v2 |
-| `detect_scenes` | Scene-change timestamps | later |
+The agent sees the index **in timeline time** (never source time): a footage log in its prompt, plus perception tools that never change the document:
 
-Captions-from-transcript, "remove filler words", and similar features are agent behaviors built on these tools, not new operations.
+| Tool | Returns |
+|---|---|
+| `get_transcript(start_ms, end_ms)` | Words with exact timeline times |
+| `find_in_transcript(query)` | Where a phrase is said |
+| `view_frames(start_ms, end_ms, count)` | Labeled frames as images, for coarse-to-fine visual search (at most 6 calls per request) |
+
+"Cut the silences" = footage log or `get_transcript` → one `remove_ranges` call. Filler removal and "cut where I say X" work the same way. Captions-from-transcript is an agent behavior on top of the transcript, not a new operation.
 
 ### Not operations
 
@@ -181,7 +185,8 @@ Rollout: v1 previews a single video track by switching between proxy clips in on
 | `projects` | `id`, `name`, `document` (JSON, includes settings: width, height, fps), `version`, `history_head`, timestamps |
 | `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (proxy columns added with proxies) |
 | `project_history` | `id`, `project_id`, `seq`, `actor` (user / agent), `agent_job_id`, `operations` (JSON), `document_before` (JSON), `document_after` (JSON), `created_at` |
-| `jobs` | `id`, `project_id`, `kind` (sprint 1: agent / export; later proxy / analysis), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
+| `asset_analyses` | `asset_id`, `layer` (silences / transcript / shots / captions), `status` (pending / running / ready / failed / skipped), `analyzer_version`, `data` (JSON, source ms), `error`, `updated_at` (sprint 3) |
+| `jobs` | `id`, `project_id`, `kind` (agent / export / analyze; later proxy), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
 
 Exact column types and the save / undo / redo algorithms are in [plans/01-sprint-1-backend.md](../plans/01-sprint-1-backend.md#4-persistence).
 
@@ -212,7 +217,8 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
 - Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
 - Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
-- Concurrency: at most **1 export** and **2 agent jobs** at once; others wait as `queued`.
+- Concurrency: at most **1 export**, **2 agent jobs**, and **1 analyze job** at once; others wait as `queued`.
+- Whisper's model (~460 MB for `small`) downloads on the first transcription into the `whisper-models` Docker volume and is reused after that.
 - Exports are kept until the project is deleted.
 
 ### Normal editing API
@@ -232,7 +238,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 - **Stateless**: no conversation memory in sprint 1.
 - **Apply immediately:** the agent loop runs tool calls against an **in-memory copy** of the document. Validation errors are returned to the model so it can correct itself.
 - **All or nothing:** only a normally finished run is saved, as **one undo group** (`actor = agent`), with the `version` check. Users reject an agent edit with undo.
-- **Limits:** at most **10 LLM calls** per request and a **180 s** overall timeout. Hitting either, or an LLM error, saves nothing and reports why and what was attempted.
+- **Limits:** at most **16 LLM calls** per request (10 in sprint 1), **6 `view_frames` calls**, and a **300 s** overall timeout (180 s in sprint 1). Hitting either, or an LLM error, saves nothing and reports why and what was attempted.
 - The agent starts from the document at `base_version` (stale on submit → 409 immediately). Project changed during the run → the job **fails with a conflict** and saves nothing; the agent is not re-run automatically.
 - **No clarifying questions:** the agent picks a reasonable interpretation and states its assumptions in its reply. Unsupported requests change nothing and say why.
 - Expected to need more work after the POC (proposals, conversation threads, partial results).

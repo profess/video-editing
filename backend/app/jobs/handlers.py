@@ -1,5 +1,6 @@
-"""Job handlers: the agent job (plan §6.1) and the export job (plan §8.2)."""
+"""Job handlers: agent (plan 01 §6.1), export (plan 01 §8.2), analyze (plan 03 §4.4)."""
 
+import logging
 import tempfile
 from collections.abc import Callable
 from contextlib import AsyncExitStack
@@ -7,19 +8,34 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.agent.loop import AgentFailed, run_agent
+from app.agent.perception import PerceptionContext
 from app.domain.document import ProjectDocument
-from app.domain.types import new_uuid
-from app.errors import OperationInvalid, VersionConflict
+from app.domain.footage import LayerName, ShotsData
+from app.domain.types import AssetId, Ms, new_uuid
+from app.errors import NotFound, OperationInvalid, VersionConflict
 from app.jobs.runner import Handler, JobContext, JobFailed, JobOutcome
+from app.media.analysis import captions, shots, silences, transcript
+from app.media.analysis.base import AnalysisAsset, AnalysisError, LayerOutcome
+from app.media.ffmpeg import FfmpegError
+from app.media.frames import FfmpegFrameSource
 from app.media.probe import probe
 from app.operations import EditContext
 from app.render.compiler import RenderError, compile_export
 from app.render.runner import FfmpegFailed, run_ffmpeg
+from app.services import analysis
 from app.services.edits import OperationRequest, apply_group
-from app.services.projects import document_of, get_project, list_assets, load_asset_infos
+from app.services.projects import (
+    document_of,
+    get_asset,
+    get_project,
+    list_assets,
+    load_asset_infos,
+)
 
 if TYPE_CHECKING:
     from app.deps import AppDeps
+
+log = logging.getLogger(__name__)
 
 
 def make_handlers(deps_ref: Callable[[], "AppDeps"]) -> dict[str, Handler]:
@@ -31,7 +47,10 @@ def make_handlers(deps_ref: Callable[[], "AppDeps"]) -> dict[str, Handler]:
     async def export(ctx: JobContext) -> JobOutcome:
         return await run_export_job(deps_ref(), ctx)
 
-    return {"agent": agent, "export": export}
+    async def analyze(ctx: JobContext) -> JobOutcome:
+        return await run_analyze_job(deps_ref(), ctx)
+
+    return {"agent": agent, "export": export, "analyze": analyze}
 
 
 async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
@@ -45,14 +64,26 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
                 {"current_version": row.version},
             )
         doc = document_of(row)
+        asset_rows = await list_assets(session, ctx.project_id)
         assets = await load_asset_infos(session, ctx.project_id)
+        indexes = await analysis.load_indexes(session, asset_rows)
 
+    perception = PerceptionContext(
+        indexes=indexes,
+        frames=FfmpegFrameSource(
+            deps.storage,
+            {AssetId(a.id): a.original_key for a in asset_rows},
+            deps.settings.ffmpeg_bin,
+        ),
+        view_calls_left=deps.settings.agent_max_view_calls,
+    )
     try:
         result = await run_agent(
             ctx.input["prompt"],
             doc,
             EditContext(assets=assets, new_id=new_uuid),
             deps.llm,
+            perception=perception,
             max_llm_calls=deps.settings.agent_max_llm_calls,
             timeout_s=deps.settings.agent_timeout_s,
         )
@@ -95,6 +126,7 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
             "operations": [a.to_dict() for a in result.applied],
             "version": version,
             "llm_calls": result.llm_calls,
+            "looked_at": result.looked_at,
         }
     )
 
@@ -151,3 +183,95 @@ async def run_export_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
         },
         output_key=output_key,
     )
+
+
+ANALYZER_VERSIONS: dict[LayerName, int] = {
+    "silences": silences.VERSION,
+    "transcript": transcript.VERSION,
+    "shots": shots.VERSION,
+    "captions": captions.VERSION,
+}
+
+
+def _public_error(err: Exception, path: Path) -> str:
+    """A short, user-visible failure reason without file system paths."""
+    text = str(err) or type(err).__name__
+    if not isinstance(err, AnalysisError | FfmpegError):
+        text = f"{type(err).__name__}: {text}"
+    return text.replace(str(path), "<file>")
+
+
+async def _run_layer(deps: "AppDeps", layer: LayerName, asset: AnalysisAsset) -> LayerOutcome:
+    ffmpeg = deps.settings.ffmpeg_bin
+    if layer == "silences":
+        return await silences.detect_silences(ffmpeg, asset)
+    if layer == "transcript":
+        return await transcript.transcribe_asset(ffmpeg, deps.transcriber, asset)
+    if layer == "shots":
+        return await shots.detect_shots(ffmpeg, asset)
+    shots_data: ShotsData | None = await analysis.load_layer_data(
+        deps.session_factory, asset.asset_id, "shots", ShotsData
+    )
+    if shots_data is None:
+        return LayerOutcome.skipped("shots not available")
+    return await captions.caption_shots(
+        ffmpeg,
+        deps.vision_llm,
+        asset,
+        shots_data.items,
+        deps.settings.caption_concurrency,
+        deps.settings.caption_max_shots,
+    )
+
+
+async def run_analyze_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
+    """Run the requested index layers in order; one layer failing doesn't stop the others."""
+    asset_id: str = ctx.input["asset_id"]
+    layers = analysis.ordered(ctx.input.get("layers", []))
+    async with deps.session_factory() as session:
+        try:
+            row = await get_asset(session, asset_id)
+        except NotFound as err:
+            raise JobFailed("asset_missing", f"asset {asset_id} no longer exists") from err
+        key, duration_ms, has_audio = row.original_key, row.duration_ms, row.has_audio
+
+    results: dict[str, str] = {}
+    failures: list[str] = []
+    try:
+        async with deps.storage.local_path(key) as path:
+            asset = AnalysisAsset(AssetId(asset_id), path, Ms(duration_ms), has_audio)
+            for done, layer in enumerate(layers):
+                await analysis.set_layer(deps.session_factory, asset_id, layer, "running")
+                try:
+                    outcome = await _run_layer(deps, layer, asset)
+                except Exception as err:  # any analyzer failure fails only this layer
+                    log.warning("analysis %s of %s failed", layer, asset_id, exc_info=True)
+                    message = _public_error(err, path)
+                    await analysis.set_layer(
+                        deps.session_factory, asset_id, layer, "failed", error=message
+                    )
+                    results[layer] = "failed"
+                    failures.append(f"{layer} failed: {message}")
+                else:
+                    await analysis.set_layer(
+                        deps.session_factory,
+                        asset_id,
+                        layer,
+                        outcome.status,
+                        data=outcome.data,
+                        error=outcome.reason,
+                        version=ANALYZER_VERSIONS[layer],
+                    )
+                    results[layer] = outcome.status
+                await ctx.report_progress((done + 1) / len(layers))
+    except FileNotFoundError as err:
+        for layer in layers:
+            if layer not in results:
+                await analysis.set_layer(
+                    deps.session_factory, asset_id, layer, "failed", error="the file is missing"
+                )
+        raise JobFailed("asset_missing", "the asset file is missing") from err
+
+    if failures:
+        raise JobFailed("analysis_failed", "; ".join(failures)[:1000], {"layers": results})
+    return JobOutcome({"asset_id": asset_id, "layers": results})
