@@ -1,0 +1,183 @@
+"""Request and response models for the HTTP API (plan §5)."""
+
+from datetime import datetime
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, create_model
+
+import app.operations  # noqa: F401  (registers operations before the union is built)
+from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
+from app.domain.document import ProjectDocument
+from app.operations.registry import mutating_operations
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    width: int = 1920
+    height: int = 1080
+    fps: int = 60
+
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    version: int
+    document: ProjectDocument
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def of(cls, row: ProjectRow) -> "ProjectOut":
+        return cls(
+            id=row.id,
+            name=row.name,
+            version=row.version,
+            document=ProjectDocument.model_validate(row.document),
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+
+
+class ProjectSummary(BaseModel):
+    id: str
+    name: str
+    version: int
+    updated_at: datetime
+
+
+class AssetOut(BaseModel):
+    id: str
+    project_id: str
+    original_filename: str
+    size_bytes: int
+    duration_ms: int
+    width: int
+    height: int
+    fps: float
+    has_audio: bool
+    created_at: datetime
+
+    @classmethod
+    def of(cls, row: AssetRow) -> "AssetOut":
+        return cls(
+            id=row.id,
+            project_id=row.project_id,
+            original_filename=row.original_filename,
+            size_bytes=row.size_bytes,
+            duration_ms=row.duration_ms,
+            width=row.width,
+            height=row.height,
+            fps=round(row.fps_num / row.fps_den, 3) if row.fps_den else 0.0,
+            has_audio=row.has_audio,
+            created_at=row.created_at,
+        )
+
+
+def _operation_union() -> Any:
+    """Discriminated union of {op, params} request models, generated from the registry."""
+    models = [
+        create_model(
+            "".join(part.title() for part in spec.name.split("_")) + "Request",
+            op=(Literal[spec.name], ...),  # type: ignore[arg-type]
+            params=(spec.params_model, ...),
+        )
+        for spec in mutating_operations()
+    ]
+    return Annotated[
+        next(iter(models)) if len(models) == 1 else _union(models), Field(discriminator="op")
+    ]
+
+
+def _union(models: list[type[BaseModel]]) -> Any:
+    from functools import reduce
+    from operator import or_
+
+    return reduce(or_, models)
+
+
+if TYPE_CHECKING:
+    OperationItem = Any
+else:
+    OperationItem = _operation_union()
+
+
+class OperationsRequest(BaseModel):
+    base_version: int
+    operations: list[OperationItem]
+
+
+class OperationResultOut(BaseModel):
+    op: str
+    created_ids: list[str]
+
+
+class OperationsResponse(BaseModel):
+    version: int
+    document: ProjectDocument
+    results: list[OperationResultOut]
+
+
+class VersionedRequest(BaseModel):
+    base_version: int
+
+
+class DocumentResponse(BaseModel):
+    version: int
+    document: ProjectDocument
+
+
+class HistoryEntryOut(BaseModel):
+    seq: int
+    actor: Literal["user", "agent"]
+    agent_job_id: str | None
+    operations: list[dict[str, Any]]
+    created_at: datetime
+    applied: bool
+
+    @classmethod
+    def of(cls, row: HistoryRow, head: int) -> "HistoryEntryOut":
+        return cls(
+            seq=row.seq,
+            actor=row.actor,
+            agent_job_id=row.agent_job_id,
+            operations=row.operations,
+            created_at=row.created_at,
+            applied=row.seq <= head,
+        )
+
+
+class AgentRequest(BaseModel):
+    base_version: int
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+class JobAccepted(BaseModel):
+    job_id: str
+
+
+class JobOut(BaseModel):
+    id: str
+    project_id: str
+    kind: Literal["agent", "export"]
+    status: Literal["queued", "running", "succeeded", "failed"]
+    progress: float | None
+    result: dict[str, Any] | None
+    error: dict[str, Any] | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+    @classmethod
+    def of(cls, row: JobRow) -> "JobOut":
+        return cls(
+            id=row.id,
+            project_id=row.project_id,
+            kind=row.kind,
+            status=row.status,
+            progress=row.progress,
+            result=row.result,
+            error=row.error,
+            created_at=row.created_at,
+            started_at=row.started_at,
+            finished_at=row.finished_at,
+        )

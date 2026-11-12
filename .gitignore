@@ -1,0 +1,9 @@
+.env
+data/
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.playwright-mcp/
+node_modules/

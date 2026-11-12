@@ -1,0 +1,63 @@
+/**
+ * Pointer-driven drag for timeline items. While dragging, the item renders from the store's
+ * dragPreview; on release the computed operation group is committed once. A press without
+ * movement is a click (selection only).
+ */
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+
+import { useEditorStore } from '@/features/editor/model'
+import type { Operation, OperationsResponse } from '@/shared/api/types'
+
+import { pxToMs, type DragKind, type DragModifiers, type DragResult } from './geometry'
+
+const CLICK_TOLERANCE_PX = 3
+
+export interface DragHandlers {
+  /** Compute the preview and operations for the current pointer delta. */
+  compute: (kind: DragKind, deltaMs: number, modifiers: DragModifiers) => DragResult
+  commit: (operations: Operation[]) => Promise<OperationsResponse | null>
+  onClick: () => void
+}
+
+export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
+  const state = useRef<{ kind: DragKind; startX: number; moved: boolean; last?: DragResult } | null>(null)
+
+  const onPointerDown = (kind: DragKind) => (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    state.current = { kind, startX: event.clientX, moved: false }
+  }
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const drag = state.current
+    if (!drag) return
+    const dx = event.clientX - drag.startX
+    if (!drag.moved && Math.abs(dx) < CLICK_TOLERANCE_PX) return
+    drag.moved = true
+    const pxPerSecond = useEditorStore.getState().pxPerSecond
+    drag.last = compute(drag.kind, pxToMs(dx, pxPerSecond), { insert: event.altKey, ripple: event.shiftKey })
+    useEditorStore.getState().setDragPreview(drag.last.preview)
+  }
+
+  // Pointer capture (taken on the pressed handle) is released by the browser on pointerup.
+  const finish = async (cancelled: boolean) => {
+    const drag = state.current
+    state.current = null
+    if (!drag) return
+    if (!drag.moved) {
+      if (!cancelled) onClick()
+      return
+    }
+    // Keep the preview until the server answers, so the item does not jump back and forth.
+    if (!cancelled && drag.last && drag.last.operations.length > 0) await commit(drag.last.operations)
+    useEditorStore.getState().setDragPreview(null)
+  }
+
+  return {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: () => void finish(false),
+    onPointerCancel: () => void finish(true),
+  }
+}

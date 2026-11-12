@@ -1,0 +1,16 @@
+# alembic/
+
+## Purpose
+Database migrations (Alembic, synchronous PyMySQL against `DATABASE_URL`).
+
+## Contents
+- `env.py`: runs migrations; the URL comes from `config.attributes["database_url"]` (tests) or `Settings.database_url`.
+- `versions/0001_initial.py`: `projects`, `assets`, `project_history`, `jobs` (plan §4.1).
+- `script.py.mako`: template for new revisions.
+
+## How it fits in
+The container runs `alembic upgrade head` on start; tests run it against a fresh test database.
+
+## Gotchas
+- `alembic.ini` sets `prepend_sys_path = .` so `env.py` can import `app`.
+- Keep migrations in sync with `app/db/models.py` by hand (no autogenerate step yet).

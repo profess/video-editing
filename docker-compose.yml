@@ -1,0 +1,57 @@
+# Local development: the frontend (Vite dev server), the backend (with FFmpeg), and MySQL.
+# Media lives in ./data.
+#   docker compose up --build            -> app on http://localhost:5173, API on :8000 (docs at /docs)
+#   docker compose run --rm backend make test
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: editor
+      MYSQL_USER: editor
+      MYSQL_PASSWORD: editor
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: mysql+asyncmy://editor:editor@mysql:3306/editor
+      TEST_DATABASE_URL: mysql+asyncmy://root:root@mysql:3306/editor_test
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  frontend:
+    image: node:26-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  mysql-data:
+  frontend-node-modules:

@@ -1,0 +1,132 @@
+"""ffprobe output parsing and local storage."""
+
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.errors import FileTooLarge, UnsupportedMedia
+from app.media.probe import ProbeResult, parse_probe
+from app.storage.base import InvalidKey, validate_key
+from app.storage.local import LocalStorage
+
+
+def video(**overrides: Any) -> dict[str, Any]:
+    return {
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "avg_frame_rate": "30/1",
+        **overrides,
+    }
+
+
+AUDIO = {"codec_type": "audio"}
+
+
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        (
+            {"streams": [video(), AUDIO], "format": {"duration": "12.3456"}},
+            ProbeResult(12345, 1920, 1080, 30, 1, True),
+        ),
+        (
+            {"streams": [video(avg_frame_rate="30000/1001")], "format": {"duration": "1"}},
+            ProbeResult(1000, 1920, 1080, 30000, 1001, False),
+        ),
+        (
+            {
+                "streams": [video(avg_frame_rate="0/0", r_frame_rate="25/1")],
+                "format": {"duration": "2"},
+            },
+            ProbeResult(2000, 1920, 1080, 25, 1, False),
+        ),
+        (
+            {"streams": [video(tags={"rotate": "90"})], "format": {"duration": "1"}},
+            ProbeResult(1000, 1080, 1920, 30, 1, False),
+        ),
+        (
+            {"streams": [video(side_data_list=[{"rotation": -90}])], "format": {"duration": "1"}},
+            ProbeResult(1000, 1080, 1920, 30, 1, False),
+        ),
+        (
+            {"streams": [video(duration="3.5")], "format": {}},
+            ProbeResult(3500, 1920, 1080, 30, 1, False),
+        ),
+    ],
+    ids=[
+        "landscape with audio",
+        "ntsc rate",
+        "fallback rate",
+        "rotate tag",
+        "display matrix",
+        "stream duration",
+    ],
+)
+def test_parse_probe(data: dict[str, Any], expected: ProbeResult) -> None:
+    assert parse_probe(data) == expected
+
+
+@pytest.mark.parametrize(
+    "data, message",
+    [
+        ({"streams": [AUDIO], "format": {"duration": "1"}}, "no video stream"),
+        (
+            {
+                "streams": [video(disposition={"attached_pic": 1}), AUDIO],
+                "format": {"duration": "1"},
+            },
+            "no video stream",
+        ),
+        ({"streams": [video()], "format": {"duration": "0"}}, "positive duration"),
+        ({"streams": [video(avg_frame_rate="0/0")], "format": {"duration": "1"}}, "frame rate"),
+    ],
+    ids=["audio only", "cover art only", "zero duration", "no rate"],
+)
+def test_parse_probe_rejects(data: dict[str, Any], message: str) -> None:
+    with pytest.raises(UnsupportedMedia, match=message):
+        parse_probe(data)
+
+
+@pytest.mark.parametrize("key", ["media/a/original.mp4", "exports/x.mp4", "tmp/abc"])
+def test_valid_keys(key: str) -> None:
+    assert validate_key(key) == key
+
+
+@pytest.mark.parametrize("key", ["", "/etc/passwd", "media/../x", "a//b", "a/./b", "a\\b"])
+def test_invalid_keys(key: str) -> None:
+    with pytest.raises(InvalidKey):
+        validate_key(key)
+
+
+async def chunks(*parts: bytes) -> AsyncIterator[bytes]:
+    for part in parts:
+        yield part
+
+
+async def test_local_storage_write_move_delete(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path)
+    assert await storage.write_stream("tmp/x", chunks(b"ab", b"cd"), max_bytes=10) == 4
+    await storage.move("tmp/x", "media/a/original.mp4")
+    async with storage.local_path("media/a/original.mp4") as path:
+        assert path.read_bytes() == b"abcd"
+    await storage.delete_prefix("media/a")
+    assert not await storage.exists("media/a/original.mp4")
+
+
+async def test_local_storage_rejects_oversized_writes_and_leaves_nothing(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path)
+    with pytest.raises(FileTooLarge):
+        await storage.write_stream("tmp/x", chunks(b"abc", b"def"), max_bytes=4)
+    assert not await storage.exists("tmp/x")
+
+
+async def test_new_local_file_is_removed_on_error(tmp_path: Path) -> None:
+    storage = LocalStorage(tmp_path)
+    with pytest.raises(RuntimeError):
+        async with storage.new_local_file("exports/x.mp4") as path:
+            path.write_bytes(b"partial")
+            raise RuntimeError
+    assert not await storage.exists("exports/x.mp4")
