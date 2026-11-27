@@ -69,6 +69,7 @@ class ProjectBuilder {
   text(id: string, text: string, options: { at: Ms; dur: Ms } & Partial<TextStyle>): this {
     const { at, dur, ...style } = options
     this.texts.push({
+      kind: 'text',
       id,
       text,
       timeline_start_ms: at,
@@ -81,11 +82,25 @@ class ProjectBuilder {
   build(): { doc: ProjectDocument; assets: Asset[] } {
     return {
       doc: {
-        schema_version: 1,
+        schema_version: 2,
         settings: this.settings,
         tracks: [
-          { id: 'video', kind: 'video', clips: byStart(this.clips) },
-          { id: 'text', kind: 'text', items: byStart(this.texts) },
+          {
+            id: 'video',
+            kind: 'video',
+            name: 'Main',
+            locked: false,
+            sync_lock: true,
+            clips: byStart(this.clips),
+          },
+          {
+            id: 'text',
+            kind: 'overlay',
+            name: 'Text',
+            locked: false,
+            sync_lock: true,
+            items: byStart(this.texts),
+          },
         ],
       },
       assets: [...this.assets.values()],

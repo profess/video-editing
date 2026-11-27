@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.document import ProjectDocument
 from app.domain.types import TextId
-from app.operations.common import find_text
+from app.operations.common import check_unlocked, find_text
 from app.operations.registry import EditContext, OperationResult, operation
 
 
@@ -16,6 +16,8 @@ class DeleteTextParams(BaseModel):
 
 @operation("delete_text", DeleteTextParams)
 def delete_text(doc: ProjectDocument, p: DeleteTextParams, ctx: EditContext) -> OperationResult:
-    item = find_text(doc, "delete_text", p.text_id)
-    doc.text_track.items.remove(item)
+    op = "delete_text"
+    track, item = find_text(doc, op, p.text_id)
+    check_unlocked(op, track)
+    track.items.remove(item)
     return OperationResult(doc)

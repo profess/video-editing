@@ -4,7 +4,12 @@ from pydantic import BaseModel, Field
 
 from app.domain.document import ProjectDocument
 from app.domain.types import Ms, TextId
-from app.operations.common import check_min_duration, check_not_negative, find_text
+from app.operations.common import (
+    check_min_duration,
+    check_not_negative,
+    check_unlocked,
+    find_text,
+)
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 from app.operations.text_common import TextStylePatch, check_text
 
@@ -23,7 +28,8 @@ class UpdateTextParams(BaseModel):
 @operation("update_text", UpdateTextParams)
 def update_text(doc: ProjectDocument, p: UpdateTextParams, ctx: EditContext) -> OperationResult:
     op = "update_text"
-    item = find_text(doc, op, p.text_id)
+    track, item = find_text(doc, op, p.text_id)
+    check_unlocked(op, track)
     style_changes = p.style.model_dump(exclude_none=True) if p.style else {}
     if (
         p.text is None

@@ -48,8 +48,19 @@ class ProjectSettings(DocumentModel):
         return self
 
 
+class TrackBase(DocumentModel):
+    """Fields shared by every track. `tracks` order is the visual stacking order, bottom to top."""
+
+    id: TrackId
+    name: str = Field(min_length=1, max_length=64)
+    locked: bool = Field(default=False, description="No operation may change this track's items.")
+    sync_lock: bool = Field(
+        default=True, description="Moves with ripple edits made on other tracks."
+    )
+
+
 class VideoClip(DocumentModel):
-    """A range of a source asset placed on the video track."""
+    """A range of a source asset placed on a video track."""
 
     id: ClipId
     asset_id: AssetId
@@ -66,8 +77,7 @@ class VideoClip(DocumentModel):
         return Ms(self.timeline_start_ms + self.duration_ms)
 
 
-class VideoTrack(DocumentModel):
-    id: TrackId
+class VideoTrack(TrackBase):
     kind: Literal["video"] = "video"
     clips: list[VideoClip] = Field(default_factory=list)
 
@@ -80,6 +90,9 @@ class TextStyle(DocumentModel):
 
 
 class TextItem(DocumentModel):
+    """A text overlay. `kind` discriminates overlay items once a second item kind exists (G18)."""
+
+    kind: Literal["text"] = "text"
     id: TextId
     text: str
     timeline_start_ms: Ms
@@ -91,35 +104,64 @@ class TextItem(DocumentModel):
         return Ms(self.timeline_start_ms + self.duration_ms)
 
 
-class TextTrack(DocumentModel):
-    id: TrackId
-    kind: Literal["text"] = "text"
+class OverlayTrack(TrackBase):
+    """Items drawn over the tracks below it: text now; shapes, stickers, captions later."""
+
+    kind: Literal["overlay"] = "overlay"
     items: list[TextItem] = Field(default_factory=list)
 
 
-Track = Annotated[VideoTrack | TextTrack, Field(discriminator="kind")]
+Track = Annotated[VideoTrack | OverlayTrack, Field(discriminator="kind")]
 
 
 class ProjectDocument(DocumentModel):
-    schema_version: Literal[1] = 1
+    """Schema v2 (plans/07-a1). Older stored documents are upgraded by Alembic 0003."""
+
+    schema_version: Literal[2] = 2
     settings: ProjectSettings
     tracks: list[Track]
 
-    # --- accessors (sprint 1: exactly one video and one text track) ---
+    # --- accessors ---
 
     @property
-    def video_track(self) -> VideoTrack:
+    def video_tracks(self) -> list[VideoTrack]:
+        return [t for t in self.tracks if isinstance(t, VideoTrack)]
+
+    @property
+    def overlay_tracks(self) -> list[OverlayTrack]:
+        return [t for t in self.tracks if isinstance(t, OverlayTrack)]
+
+    @property
+    def main_track(self) -> VideoTrack:
+        """The first video track in list order (the bottom one). Operations that omit
+        `track_id` place clips here."""
         for track in self.tracks:
             if isinstance(track, VideoTrack):
                 return track
         raise LookupError("document has no video track")
 
     @property
-    def text_track(self) -> TextTrack:
-        for track in self.tracks:
-            if isinstance(track, TextTrack):
-                return track
-        raise LookupError("document has no text track")
+    def default_overlay_track(self) -> OverlayTrack | None:
+        """The last (topmost) overlay track: where `add_text` without `track_id` goes."""
+        overlays = self.overlay_tracks
+        return overlays[-1] if overlays else None
+
+    def track(self, track_id: str) -> VideoTrack | OverlayTrack | None:
+        return next((t for t in self.tracks if t.id == track_id), None)
+
+    def clip_track(self, clip_id: str) -> tuple[VideoTrack, VideoClip] | None:
+        for track in self.video_tracks:
+            for clip in track.clips:
+                if clip.id == clip_id:
+                    return track, clip
+        return None
+
+    def text_track_of(self, text_id: str) -> tuple[OverlayTrack, TextItem] | None:
+        for track in self.overlay_tracks:
+            for item in track.items:
+                if item.id == text_id:
+                    return track, item
+        return None
 
     @property
     def min_duration_ms(self) -> Ms:
@@ -128,26 +170,29 @@ class ProjectDocument(DocumentModel):
 
     @property
     def duration_ms(self) -> Ms:
-        """End of the last clip or text item; 0 for an empty project."""
-        ends = [c.timeline_end_ms for c in self.video_track.clips]
-        ends += [t.timeline_end_ms for t in self.text_track.items]
+        """End of the last clip or item on any track; 0 for an empty project."""
+        ends = [c.timeline_end_ms for t in self.video_tracks for c in t.clips]
+        ends += [i.timeline_end_ms for t in self.overlay_tracks for i in t.items]
         return Ms(max(ends, default=0))
 
     def sort(self) -> None:
-        """Keep clips and text items ordered by start time (then id, for stability)."""
-        self.video_track.clips.sort(key=lambda c: (c.timeline_start_ms, c.id))
-        self.text_track.items.sort(key=lambda t: (t.timeline_start_ms, t.id))
+        """Keep each track's clips and items ordered by start time (then id, for stability)."""
+        for track in self.tracks:
+            if isinstance(track, VideoTrack):
+                track.clips.sort(key=lambda c: (c.timeline_start_ms, c.id))
+            else:
+                track.items.sort(key=lambda t: (t.timeline_start_ms, t.id))
 
 
 def new_document(
-    settings: ProjectSettings, video_track_id: str, text_track_id: str
+    settings: ProjectSettings, main_track_id: str, overlay_track_id: str
 ) -> ProjectDocument:
-    """Create an empty document with the fixed sprint 1 tracks."""
+    """Create an empty document: video track "Main" under overlay track "Text"."""
     return ProjectDocument(
         settings=settings,
         tracks=[
-            VideoTrack(id=TrackId(video_track_id)),
-            TextTrack(id=TrackId(text_track_id)),
+            VideoTrack(id=TrackId(main_track_id), name="Main"),
+            OverlayTrack(id=TrackId(overlay_track_id), name="Text"),
         ],
     )
 

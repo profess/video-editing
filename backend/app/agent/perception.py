@@ -166,7 +166,7 @@ def sample_times(start_ms: int, end_ms: int, count: int) -> list[Ms]:
 def clip_at(doc: ProjectDocument, at_ms: int) -> VideoClip | None:
     """The clip on screen at `at_ms` (the project's last instant counts as its last frame)."""
     probe = at_ms - 1 if at_ms == doc.duration_ms and at_ms > 0 else at_ms
-    for clip in doc.video_track.clips:
+    for clip in doc.main_track.clips:
         if clip.timeline_start_ms <= probe < clip.timeline_end_ms:
             return clip
     return None

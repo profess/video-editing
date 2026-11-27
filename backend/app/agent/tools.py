@@ -39,7 +39,10 @@ def flat_schema(model: type) -> dict[str, Any]:
 
 
 def tool_definitions() -> list[ToolDef]:
-    specs: list[OperationSpec | PerceptionSpec] = [*REGISTRY.values(), *PERCEPTION_TOOLS.values()]
+    specs: list[OperationSpec | PerceptionSpec] = [
+        *(spec for spec in REGISTRY.values() if spec.agent),
+        *PERCEPTION_TOOLS.values(),
+    ]
     return [
         {
             "type": "function",

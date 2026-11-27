@@ -187,7 +187,7 @@ describe('textDrag', () => {
   const doc = project()
     .text('t1', 'Intro', { at: s(2), dur: s(3) })
     .build().doc
-  const item = doc.tracks[1]!.kind === 'text' ? doc.tracks[1]!.items![0]! : undefined!
+  const item = doc.tracks[1]!.kind === 'overlay' ? doc.tracks[1]!.items![0]! : undefined!
 
   it.each([
     ['move', s(1), op('update_text', { text_id: 't1', timeline_start_ms: s(3) })],

@@ -1,0 +1,9 @@
+{
+  "name": "headless-export-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mp4box": "0.5.3",
+    "playwright": "1.65.0"
+  }
+}

@@ -38,7 +38,7 @@ def segments(doc: ProjectDocument) -> Segments:
     """Clips as (start, end, asset, source_in), ignoring ids (the agent may create new ones)."""
     return [
         (c.timeline_start_ms, c.timeline_end_ms, c.asset_id, c.source_in_ms)
-        for c in doc.video_track.clips
+        for c in doc.main_track.clips
     ]
 
 
@@ -48,7 +48,7 @@ ORIGINAL: Segments = [(0, 15000, "a1", 0), (15000, 35000, "a2", 0), (35000, 4500
 def texts(doc: ProjectDocument) -> list[tuple[str, int, int]]:
     return [
         (t.text.strip().strip("'\"").lower(), t.timeline_start_ms, t.duration_ms)
-        for t in doc.text_track.items
+        for t in doc.overlay_tracks[-1].items
     ]
 
 

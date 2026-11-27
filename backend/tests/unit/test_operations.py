@@ -188,7 +188,7 @@ def test_update_text_keeps_unchanged_style_fields() -> None:
     result = apply_operation(
         doc, "update_text", {"text_id": "t1", "style": {"background": True}}, ctx
     )
-    style = result.document.text_track.items[0].style
+    style = result.document.overlay_tracks[-1].items[0].style
     assert (style.color, style.font_size, style.background) == ("#FF0000", 90, True)
 
 

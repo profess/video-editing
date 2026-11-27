@@ -73,7 +73,9 @@ class _Session:
         self.looked_at: list[dict[str, Any]] = []
 
     async def execute(self, call: ToolCall) -> _ToolOutcome:
-        known = call.name in REGISTRY or call.name in PERCEPTION_TOOLS
+        known = (
+            call.name in REGISTRY and REGISTRY[call.name].agent
+        ) or call.name in PERCEPTION_TOOLS
         if not known:
             return _ToolOutcome(_error(call.name, "unknown_tool", f"no tool named {call.name!r}"))
         try:

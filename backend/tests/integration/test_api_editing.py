@@ -21,7 +21,7 @@ async def test_create_project_defaults(harness: Harness) -> None:
     project = await create_project(harness)
     assert project["version"] == 1
     assert project["document"]["settings"] == {"width": 1920, "height": 1080, "fps": 60}
-    assert [t["kind"] for t in project["document"]["tracks"]] == ["video", "text"]
+    assert [t["kind"] for t in project["document"]["tracks"]] == ["video", "overlay"]
 
 
 @pytest.mark.parametrize(

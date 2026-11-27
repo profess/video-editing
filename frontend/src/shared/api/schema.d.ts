@@ -302,11 +302,11 @@ export interface components {
     schemas: {
         /**
          * AddClipParams
-         * @description Place a range of an uploaded asset on the video track. Returns the new clip's id.
+         * @description Place a range of an uploaded asset on a video track. Returns the new clip's id.
          *     With make_room=false it fails if it would overlap an existing clip. With make_room=true
          *     it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest
-         *     edge and everything after moves right; placed in a gap that is too short, later clips
-         *     move right just enough.
+         *     edge and everything after moves right (on this track and every sync-locked track);
+         *     placed in a gap that is too short, later clips move right just enough.
          */
         AddClipParams: {
             /**
@@ -336,6 +336,11 @@ export interface components {
              * @default false
              */
             make_room?: boolean;
+            /**
+             * Track Id
+             * @description Video track to place it on. Omit for the main track (the bottom video track).
+             */
+            track_id?: string | null;
         };
         /** AddClipRequest */
         AddClipRequest: {
@@ -369,6 +374,11 @@ export interface components {
             duration_ms: number;
             /** @description Optional styling. */
             style?: components["schemas"]["TextStylePatch"];
+            /**
+             * Track Id
+             * @description Overlay track to add it to. Omit for the topmost one.
+             */
+            track_id?: string | null;
         };
         /** AddTextRequest */
         AddTextRequest: {
@@ -378,6 +388,44 @@ export interface components {
              */
             op: "add_text";
             params: components["schemas"]["AddTextParams"];
+        };
+        /**
+         * AddTrackParams
+         * @description Add an empty track. A video track goes directly above the topmost video track (below
+         *     overlay tracks) unless index is given; an overlay track goes on top. Returns its id.
+         */
+        AddTrackParams: {
+            /**
+             * Kind
+             * @description video (clips) or overlay (text).
+             * @enum {string}
+             */
+            kind: "video" | "overlay";
+            /**
+             * Name
+             * @description Defaults to "Video N".
+             */
+            name?: string | null;
+            /**
+             * Index
+             * @description Position in the track list (0 = bottom).
+             */
+            index?: number | null;
+            /**
+             * Sync Lock
+             * @description Move with ripple edits on other tracks.
+             * @default true
+             */
+            sync_lock?: boolean;
+        };
+        /** AddTrackRequest */
+        AddTrackRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "add_track";
+            params: components["schemas"]["AddTrackParams"];
         };
         /** AgentRequest */
         AgentRequest: {
@@ -452,8 +500,9 @@ export interface components {
         };
         /**
          * DeleteClipParams
-         * @description Remove a clip from the video track. With ripple=true, every clip and text item that
-         *     starts at or after the deleted clip's end moves left by its duration, closing the gap.
+         * @description Remove a clip from its track. With ripple=true, everything that starts at or after the
+         *     deleted clip's end, on its track and on every sync-locked track, moves left by its
+         *     duration, closing the gap.
          */
         DeleteClipParams: {
             /**
@@ -496,6 +545,33 @@ export interface components {
              */
             op: "delete_text";
             params: components["schemas"]["DeleteTextParams"];
+        };
+        /**
+         * DeleteTrackParams
+         * @description Delete a track. A track with clips or items needs force=true. The last video track
+         *     cannot be deleted; deleting the main track makes the next video track the main track.
+         */
+        DeleteTrackParams: {
+            /**
+             * Track Id
+             * @description Id of the track to delete.
+             */
+            track_id: string;
+            /**
+             * Force
+             * @description Delete even if the track is not empty.
+             * @default false
+             */
+            force?: boolean;
+        };
+        /** DeleteTrackRequest */
+        DeleteTrackRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "delete_track";
+            params: components["schemas"]["DeleteTrackParams"];
         };
         /** DocumentResponse */
         DocumentResponse: {
@@ -616,6 +692,11 @@ export interface components {
              * @default false
              */
             make_room?: boolean;
+            /**
+             * Track Id
+             * @description Video track to move it to. Omit to keep it on its current track. Moving to another track leaves a gap where it was.
+             */
+            track_id?: string | null;
         };
         /** MoveClipRequest */
         MoveClipRequest: {
@@ -625,6 +706,32 @@ export interface components {
              */
             op: "move_clip";
             params: components["schemas"]["MoveClipParams"];
+        };
+        /**
+         * MoveTrackParams
+         * @description Move a track to a new position in the stacking order (0 = bottom). Moving a video
+         *     track below the current main track makes it the main track.
+         */
+        MoveTrackParams: {
+            /**
+             * Track Id
+             * @description Id of the track to move.
+             */
+            track_id: string;
+            /**
+             * Index
+             * @description Final position in the track list.
+             */
+            index: number;
+        };
+        /** MoveTrackRequest */
+        MoveTrackRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "move_track";
+            params: components["schemas"]["MoveTrackParams"];
         };
         /** OperationResultOut */
         OperationResultOut: {
@@ -638,7 +745,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Operations */
-            operations: (components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["RemoveRangesRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
+            operations: (components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["RemoveRangesRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["AddTrackRequest"] | components["schemas"]["DeleteTrackRequest"] | components["schemas"]["UpdateTrackRequest"] | components["schemas"]["MoveTrackRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
         };
         /** OperationsResponse */
         OperationsResponse: {
@@ -647,6 +754,35 @@ export interface components {
             document: components["schemas"]["ProjectDocument"];
             /** Results */
             results: components["schemas"]["OperationResultOut"][];
+        };
+        /**
+         * OverlayTrack
+         * @description Items drawn over the tracks below it: text now; shapes, stickers, captions later.
+         */
+        OverlayTrack: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Locked
+             * @description No operation may change this track's items.
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Sync Lock
+             * @description Moves with ripple edits made on other tracks.
+             * @default true
+             */
+            sync_lock: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "overlay";
+            /** Items */
+            items: components["schemas"]["TextItem"][];
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -668,17 +804,20 @@ export interface components {
              */
             fps?: number;
         };
-        /** ProjectDocument */
+        /**
+         * ProjectDocument
+         * @description Schema v2 (plans/07-a1). Older stored documents are upgraded by Alembic 0003.
+         */
         ProjectDocument: {
             /**
              * Schema Version
-             * @default 1
+             * @default 2
              * @constant
              */
-            schema_version: 1;
+            schema_version: 2;
             settings: components["schemas"]["ProjectSettings"];
             /** Tracks */
-            tracks: (components["schemas"]["VideoTrack"] | components["schemas"]["TextTrack"])[];
+            tracks: (components["schemas"]["VideoTrack"] | components["schemas"]["OverlayTrack"])[];
         };
         /** ProjectOut */
         ProjectOut: {
@@ -738,11 +877,13 @@ export interface components {
         /**
          * RemoveRangesParams
          * @description Remove one or more time ranges of the timeline in a single step. Clips are trimmed or
-         *     split at the range edges and the video inside each range is removed. With ripple=true
-         *     (default) the timeline closes up: everything starting at or after a range's end moves left
-         *     by the range's length (text that starts inside a range stays where it is). All ranges are
-         *     timeline times of the project as it is before this call; overlapping or touching ranges
-         *     are merged. Use it for cutting silences, filler words, or any list of time ranges.
+         *     split at the range edges and the video inside each range is removed. Without track_id
+         *     the ranges are cut from the main track and from every sync-locked video track, so the
+         *     time disappears from the whole timeline. With ripple=true (default) the timeline closes
+         *     up: everything starting at or after a range's end moves left by the range's length (text
+         *     that starts inside a range stays where it is). All ranges are timeline times of the
+         *     project as it is before this call; overlapping or touching ranges are merged. Use it for
+         *     cutting silences, filler words, or any list of time ranges.
          */
         RemoveRangesParams: {
             /**
@@ -756,6 +897,11 @@ export interface components {
              * @default true
              */
             ripple?: boolean;
+            /**
+             * Track Id
+             * @description Cut only this video track. Omit to cut the main track and every sync-locked video track.
+             */
+            track_id?: string | null;
         };
         /** RemoveRangesRequest */
         RemoveRangesRequest: {
@@ -792,8 +938,17 @@ export interface components {
             op: "split_clip";
             params: components["schemas"]["SplitClipParams"];
         };
-        /** TextItem */
+        /**
+         * TextItem
+         * @description A text overlay. `kind` discriminates overlay items once a second item kind exists (G18).
+         */
         TextItem: {
+            /**
+             * Kind
+             * @default text
+             * @constant
+             */
+            kind: "text";
             /** Id */
             id: string;
             /** Text */
@@ -857,18 +1012,6 @@ export interface components {
              */
             background?: boolean | null;
         };
-        /** TextTrack */
-        TextTrack: {
-            /** Id */
-            id: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "text";
-            /** Items */
-            items: components["schemas"]["TextItem"][];
-        };
         /** TimeRange */
         TimeRange: {
             /**
@@ -885,8 +1028,9 @@ export interface components {
         /**
          * TrimClipParams
          * @description Change which part of the source a clip uses. The clip keeps its timeline start;
-         *     its duration changes. With ripple=true, every clip and text item starting at or after
-         *     the clip's old end shifts by the change in duration (left when shorter). Example:
+         *     its duration changes. With ripple=true, everything starting at or after the clip's old
+         *     end, on its track and on every sync-locked track, shifts by the change in duration
+         *     (left when shorter). Example:
          *     trimming the first 5 s off a clip = source_in_ms + 5000 with ripple=true.
          */
         TrimClipParams: {
@@ -959,6 +1103,39 @@ export interface components {
             op: "update_text";
             params: components["schemas"]["UpdateTextParams"];
         };
+        /**
+         * UpdateTrackParams
+         * @description Rename a track, lock or unlock it, or turn its sync-lock on or off. Only the given
+         *     fields change. Works on locked tracks (that is how they are unlocked).
+         */
+        UpdateTrackParams: {
+            /**
+             * Track Id
+             * @description Id of the track to change.
+             */
+            track_id: string;
+            /** Name */
+            name?: string | null;
+            /**
+             * Locked
+             * @description Locked tracks cannot be edited.
+             */
+            locked?: boolean | null;
+            /**
+             * Sync Lock
+             * @description Move with ripple edits made on other tracks.
+             */
+            sync_lock?: boolean | null;
+        };
+        /** UpdateTrackRequest */
+        UpdateTrackRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "update_track";
+            params: components["schemas"]["UpdateTrackParams"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -979,7 +1156,7 @@ export interface components {
         };
         /**
          * VideoClip
-         * @description A range of a source asset placed on the video track.
+         * @description A range of a source asset placed on a video track.
          */
         VideoClip: {
             /** Id */
@@ -997,6 +1174,20 @@ export interface components {
         VideoTrack: {
             /** Id */
             id: string;
+            /** Name */
+            name: string;
+            /**
+             * Locked
+             * @description No operation may change this track's items.
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Sync Lock
+             * @description Moves with ripple edits made on other tracks.
+             * @default true
+             */
+            sync_lock: boolean;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}

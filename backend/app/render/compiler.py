@@ -47,7 +47,7 @@ def timeline_segments(doc: ProjectDocument) -> list[Segment]:
     """Clips in order with explicit gaps, extended to the project duration (text past the end)."""
     segments: list[Segment] = []
     cursor = 0
-    for clip in doc.video_track.clips:
+    for clip in doc.main_track.clips:
         if clip.timeline_start_ms > cursor:
             segments.append(Segment(cursor, clip.timeline_start_ms, None))
         segments.append(Segment(clip.timeline_start_ms, clip.timeline_end_ms, clip))
@@ -98,7 +98,15 @@ def compile_export(
     text_dir: str,
     font_file: str,
 ) -> RenderPlan:
-    """Build the FFmpeg arguments that render `doc` to `output` (MP4, H.264 + AAC)."""
+    """Build the FFmpeg arguments that render `doc` to `output` (MP4, H.264 + AAC).
+
+    Renders the main track and the text of every overlay track. Clips on other video tracks
+    need compositing, which only the renderer service (plans/07 phase A) can do."""
+    for track in doc.video_tracks[1:]:
+        if track.clips:
+            raise RenderError(
+                f"multi-track export is not supported yet: track {track.name} has clips"
+            )
     fps = doc.settings.fps
     width, height = doc.settings.width, doc.settings.height
     segments = [
@@ -163,7 +171,8 @@ def compile_export(
 
     text_files: dict[str, str] = {}
     drawtexts: list[str] = []
-    for i, item in enumerate(doc.text_track.items):
+    items = [item for track in doc.overlay_tracks for item in track.items]
+    for i, item in enumerate(items):
         name = f"text{i}.txt"
         text_files[name] = item.text
         drawtexts.append(_drawtext(item, f"{text_dir.rstrip('/')}/{name}", font_file, fps))

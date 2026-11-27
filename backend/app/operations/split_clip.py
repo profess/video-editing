@@ -6,6 +6,7 @@ from app.domain.document import ProjectDocument, VideoClip
 from app.domain.types import ClipId, Ms
 from app.operations.common import (
     check_min_duration,
+    check_unlocked,
     find_clip,
 )
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
@@ -22,7 +23,8 @@ class SplitClipParams(BaseModel):
 @operation("split_clip", SplitClipParams)
 def split_clip(doc: ProjectDocument, p: SplitClipParams, ctx: EditContext) -> OperationResult:
     op = "split_clip"
-    clip = find_clip(doc, op, p.clip_id)
+    track, clip = find_clip(doc, op, p.clip_id)
+    check_unlocked(op, track)
     if not clip.timeline_start_ms < p.at_ms < clip.timeline_end_ms:
         raise OperationError(
             op,
@@ -42,5 +44,5 @@ def split_clip(doc: ProjectDocument, p: SplitClipParams, ctx: EditContext) -> Op
         source_out_ms=clip.source_out_ms,
     )
     clip.source_out_ms = Ms(clip.source_in_ms + offset)
-    doc.video_track.clips.append(right)
+    track.clips.append(right)
     return OperationResult(doc, [right.id])

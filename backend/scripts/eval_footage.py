@@ -142,7 +142,7 @@ class LocalFrames:
 def remaining(doc: ProjectDocument, lo: int, hi: int) -> int:
     """How much of the source range [lo, hi) is still on the timeline."""
     return sum(
-        max(0, min(hi, c.source_out_ms) - max(lo, c.source_in_ms)) for c in doc.video_track.clips
+        max(0, min(hi, c.source_out_ms) - max(lo, c.source_in_ms)) for c in doc.main_track.clips
     )
 
 
@@ -173,7 +173,7 @@ def check_fillers(doc: ProjectDocument, t: Truth) -> str | None:
 
 def check_before_phrase(doc: ProjectDocument, t: Truth) -> str | None:
     phrase = next(s for s in t["talk"]["segments"] if s["kind"] == "phrase")
-    clips = doc.video_track.clips
+    clips = doc.main_track.clips
     if not clips or clips[0].timeline_start_ms != 0:
         return "the timeline does not start at 0"
     if abs(clips[0].source_in_ms - phrase["start_ms"]) > 300:
@@ -197,7 +197,7 @@ def check_delete_shot(doc: ProjectDocument, t: Truth) -> str | None:
 
 def check_split_at_event(doc: ProjectDocument, t: Truth) -> str | None:
     ev = t["event"]
-    cuts = [c.source_out_ms for c in doc.video_track.clips[:-1]]
+    cuts = [c.source_out_ms for c in doc.main_track.clips[:-1]]
     if not any(abs(cut - ev["event"][0]) <= 300 for cut in cuts):
         return f"no cut within 300 ms of {ev['event'][0]} (cuts at {cuts})"
     if remaining(doc, 0, ev["duration_ms"]) < ev["duration_ms"] - 50:
@@ -207,7 +207,7 @@ def check_split_at_event(doc: ProjectDocument, t: Truth) -> str | None:
 
 def check_title(doc: ProjectDocument, t: Truth) -> str | None:
     lo, hi = t["event"]["shots"][0]
-    for item in doc.text_track.items:
+    for item in doc.overlay_tracks[-1].items:
         if "intro" in item.text.lower():
             if abs(item.timeline_start_ms - lo) <= 300 and abs(item.timeline_end_ms - hi) <= 300:
                 return None

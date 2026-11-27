@@ -29,14 +29,19 @@ export function op<K extends OperationName>(name: K, params: OperationParams<K>)
   return { op: name, params } as Operation
 }
 
-/** Sprint 1 documents always hold exactly one video track and one text track. */
+/**
+ * Document v2 (plans/07-a1): tracks in stacking order, bottom to top. Until the multi-track
+ * timeline (step A5) the editor shows the main track (first video track) and the default
+ * overlay track (last overlay track), matching where the backend puts clips and text when an
+ * operation omits `track_id`.
+ */
 export function videoClips(doc: ProjectDocument): VideoClip[] {
   const track = doc.tracks.find((t) => t.kind === 'video')
   return track && 'clips' in track ? (track.clips ?? []) : []
 }
 
 export function textItems(doc: ProjectDocument): TextItem[] {
-  const track = doc.tracks.find((t) => t.kind === 'text')
+  const track = doc.tracks.findLast((t) => t.kind === 'overlay')
   return track && 'items' in track ? (track.items ?? []) : []
 }
 
@@ -52,6 +57,10 @@ export function textEnd(item: TextItem): number {
   return item.timeline_start_ms + item.duration_ms
 }
 
+/** End of the last clip or item on any track (matches the backend's `duration_ms`). */
 export function documentDuration(doc: ProjectDocument): number {
-  return Math.max(0, ...videoClips(doc).map(clipEnd), ...textItems(doc).map(textEnd))
+  const ends = doc.tracks.flatMap((track) =>
+    'clips' in track ? (track.clips ?? []).map(clipEnd) : (track.items ?? []).map(textEnd),
+  )
+  return Math.max(0, ...ends)
 }

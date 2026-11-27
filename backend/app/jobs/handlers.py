@@ -140,7 +140,7 @@ async def run_export_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
     output_key = f"exports/{ctx.job_id}.mp4"
     async with AsyncExitStack() as stack:
         inputs: dict[str, str] = {}
-        for clip in doc.video_track.clips:
+        for clip in doc.main_track.clips:
             if clip.asset_id in inputs:
                 continue
             key = keys.get(clip.asset_id)

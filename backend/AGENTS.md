@@ -86,10 +86,10 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 | `trim_clip` | `clip_id`, optional `source_in`, optional `source_out` | v1 | Must stay within the asset's duration and keep `source_in < source_out`. |
 | `split_clip` | `clip_id`, `at` (timeline time) | v1 | Produces two clips; the original id is kept for the left half. |
 | `remove_ranges` | `ranges: [{start_ms, end_ms}]`, `ripple` (default true) | v1 (sprint 3) | Cuts many timeline ranges in one step (silences, fillers, sections). See plans/03 §4.14. |
-| `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset) | v1 | Text lives on its own overlay track. |
+| `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset), `track_id?` | v1 | Text lives on an overlay track (default: the topmost). |
 | `update_text` | `text_id`, any of the `add_text` fields | v1 | |
 | `delete_text` | `text_id` | v1 | |
-| `add_track` / `delete_track` | `kind` (video/audio/text) / `track_id` | v2 | Sprint 1 projects have a fixed video + text track. Deleting a non-empty track requires `force=true`. |
+| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
 | `set_speed` | `clip_id`, `factor` | v2 | Changes the clip's timeline duration; audio pitch handling to be decided. |
 | `set_volume` | `clip_id`, `gain` (0 = mute) | v2 | |
 | `fade` | `clip_id`, `in_duration`, `out_duration` | v2 | Video and/or audio. |
@@ -205,7 +205,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Timeline shape
 
-- Every project has exactly **one video track and one text track**. No `add_track` / `delete_track` in sprint 1.
+- Every project has exactly **one video track and one text track**. No `add_track` / `delete_track` in sprint 1. *(Superseded by document v2, plans/07-a1: any number of video and overlay tracks; the old FFmpeg compiler still renders only the main track plus all overlay text.)*
 - The document still holds a **list of tracks with a `kind`** (`video`, `text`, later `audio`), and the renderer is structured as a per-track-kind stage plus a final compose step, so separate audio tracks and layered video (expected to be needed for a competitive product) are additive changes.
 - Clips play in sequence; gaps render as black video and silence.
 - A source whose resolution or aspect ratio differs from the project is **scaled to fit and letterboxed/pillarboxed** (never cropped).

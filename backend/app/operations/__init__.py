@@ -9,6 +9,7 @@ from app.operations import (  # noqa: F401  (importing registers each operation)
     read_tools,
     remove_ranges,
     split_clip,
+    tracks,
     trim_clip,
     update_text,
 )

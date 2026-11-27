@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.domain.document import AssetInfo, ProjectDocument
-from app.domain.notation import format_timeline
+from app.domain.notation import format_track
 from app.domain.types import AssetId
 from app.operations.registry import EditContext, OperationError, operation
 
@@ -23,11 +23,16 @@ def asset_view(asset: AssetInfo) -> dict[str, Any]:
 
 
 def project_view(doc: ProjectDocument) -> dict[str, Any]:
-    """The agent's view of a project: readable notation plus exact ids and ms values."""
+    """The agent's view of a project: readable notation plus exact ids and ms values.
+    Shows the main track and the default overlay track, as before multi-track (07-a1 §4.8)."""
+    main = doc.main_track
+    overlay = doc.default_overlay_track
+    texts = overlay.items if overlay is not None else []
+    timeline = f"video: {format_track(main)}\ntext: {format_track(overlay) if overlay else ''}"
     return {
         "settings": doc.settings.model_dump(),
         "duration_ms": doc.duration_ms,
-        "timeline": format_timeline(doc),
+        "timeline": timeline.rstrip(),
         "clips": [
             {
                 "clip_id": c.id,
@@ -37,7 +42,7 @@ def project_view(doc: ProjectDocument) -> dict[str, Any]:
                 "source_in_ms": c.source_in_ms,
                 "source_out_ms": c.source_out_ms,
             }
-            for c in doc.video_track.clips
+            for c in main.clips
         ],
         "texts": [
             {
@@ -47,7 +52,7 @@ def project_view(doc: ProjectDocument) -> dict[str, Any]:
                 "timeline_end_ms": t.timeline_end_ms,
                 "style": t.style.model_dump(),
             }
-            for t in doc.text_track.items
+            for t in texts
         ],
     }
 

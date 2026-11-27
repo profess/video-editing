@@ -1,0 +1,53 @@
+# 07-execution: how plan 07 gets built
+
+Status: **active**, created 2026-11-13. The *what* is in [07-foundations.md](07-foundations.md); this file is the *how and in what order*. Update the tracker at the bottom as steps finish. Feature list served: [capability-roadmap.md](capability-roadmap.md).
+
+## 1. Goal
+
+Ship the 07 foundations fast **without** giving up the project's rules: every step is spec'd, goldfish-tested, test-first where rules are shared across languages, reviewed, and leaves the elephant (specs + AGENTS.md) current.
+
+## 2. Step 1: close the schema gaps (before any phase A spec)
+
+The roadmap's † items (things v2 has no place for) are decided in [07 §3.1 and §10](07-foundations.md#31-room-to-grow), each as **in v2**, **later, additive** or **out of v2**.
+
+**Additive-growth rule (07 G17):** a new document field whose default means "today's behavior" needs no migration and no `schema_version` bump, because Pydantic fills the default when an old document loads. So v2 does **not** reserve fields early (root rule: no dead scaffolding). Only reshapes (renames, changed types, changed meaning, new union members without a discriminator) are decided before A1.
+
+## 3. Step 2: phase A is split into five steps
+
+Each step gets its own spec `07-a<N>-<slug>.md`, a goldfish test in a fresh session, then implementation in a fresh session.
+
+| Step | Scope | Depends on | Done when |
+|---|---|---|---|
+| **A1** | Document v2 models, `upgrade_v1_to_v2`, Alembic data migration; track operations with `sync_lock`; existing operations made track-aware (main track keeps today's behavior when `track_id` is omitted); regenerated TS types; frontend compiles against v2 with the **same UI** (one video + one text track shown) | – | All existing backend/frontend tests and agent evals pass on v2; migration table tests pass |
+| **A2** | Thinnest end-to-end slice: `compositor/` package (`sceneAt` plain layers + text, `audioPlan`, canonical case tables), npm workspaces root, `renderer/` service (Playwright Chromium, WebCodecs, `OfflineAudioContext`, FFmpeg mux, streaming), export job calls it **behind a setting**; `/capabilities` skeleton + contract test | A1 | **Parity check:** renderer output matches the old FFmpeg compiler on the existing single-track render test cases (frame colors at times, durations, audio levels), plus 2-video-track and audio-track cases |
+| **A3** | `proxy` and `intermediate` media layers (FFmpeg on upload, phase 0 settings); backfill for existing assets; **re-measure** render speed, size and memory with real footage (07 §11) | A1 (can run in parallel with A2) | Layers built and served through storage; measurements in `plans/results/` |
+| **A4** | Editor preview on the compositor: `<video>` proxy pool during playback, WebCodecs when paused/scrubbing, WebAudio mix from `audioPlan` | A2, A3 | Preview e2e tests pass; the scrubbing behavior from plan 05 still holds |
+| **A5** | N-track timeline UI (headers: mute, hide, lock, sync-lock; add-track menu; drag between tracks); agent tools + eval cases ("b-roll over 0:05-0:10", "music under everything"); switch exports to the renderer and **delete `render/compiler.py`**; fix root AGENTS.md rules 1 and 4 | A2, A4 | New evals pass; old compiler gone; AGENTS.md hierarchy updated |
+
+Phases B–E get the same treatment when they start: small specs, one property/effect/transition per session where possible.
+
+## 4. How we go fast
+
+- **Fixed contracts first, then parallel sessions.** After A1 merges, the generated TS types, `capabilities.json`, and the renderer HTTP contract (07 §5) are the boundaries. A2 and A3 run in parallel sessions in separate git worktrees.
+- **Thin slice before breadth.** A2 proves the whole path with plain layers before any UI or property work.
+- **Registry-shaped work after A.** In B and D, each property, effect or transition is a registry entry + one draw module + case-table rows + an eval case: small, independent sessions.
+
+## 5. Practices every step follows
+
+1. **Spec → goldfish test → implement**, each in a fresh session (root AGENTS.md workflow).
+2. **Tests first for shared rules:** canonical case tables (`sceneAt`, durations with speed, make-room, sync-lock ripple) and the contract test are written before the code they check.
+3. **Strangler, not big bang:** the FFmpeg compiler keeps working until the renderer passes the parity check; then it is deleted in the same change that switches over.
+4. **Eval-gated:** a phase is not done until its agent eval cases pass; existing evals never regress.
+5. **Independent review** (`code-critic` / `mean-review`) of each step before merge.
+6. **Feed the elephant in the same change:** AGENTS.md + CLAUDE.md shims for new directories (`compositor/`, `renderer/`), spec updated if implementation diverged, results in `plans/results/`, roadmap marks updated.
+
+## 6. Tracker
+
+| Step | Spec | Goldfish | Implemented | Notes |
+|---|---|---|---|---|
+| 1. Schema gaps | 07 §3.1, §10 | – | – | done 2026-11-13 (G17–G20 user; G21–G25 rec.) |
+| A1 | [07-a1-document-v2.md](07-a1-document-v2.md) | skipped (user: implement directly) | **done 2026-11-16** | [results](results/07-a1-document-v2-2026-11-16.md): all §5 checks pass; agent eval 50/50 |
+| A2 | – | – | – | |
+| A3 | – | – | – | |
+| A4 | – | – | – | |
+| A5 | – | – | – | |

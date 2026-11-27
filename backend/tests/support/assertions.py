@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from app.domain.document import ProjectDocument
-from app.domain.notation import format_text, format_timeline, format_video
+from app.domain.notation import format_text, format_timeline, format_track, format_video
 from app.operations.registry import OperationError
 
 
@@ -34,11 +34,26 @@ def assert_timeline(
         )
 
 
+def assert_tracks(doc: ProjectDocument, expected: dict[str, str]) -> None:
+    """Compare tracks by id against the notation, e.g.
+    assert_tracks(doc, {"video": "[c1 0s-10s a1@0s]", "v2": "[gap 0s-5s] [b1 5s-8s b@0s]"}).
+    Tracks not named are not checked."""
+    for track_id, notation in expected.items():
+        track = doc.track(track_id)
+        if track is None:
+            pytest.fail(f"no track {track_id}\n\nfull timeline:\n{format_timeline(doc)}")
+        if _normalize(format_track(track)) != _normalize(notation):
+            pytest.fail(
+                f"track {track_id} differs\n  expected: {_normalize(notation)}\n"
+                f"  actual:   {format_track(track)}\n\nfull timeline:\n{format_timeline(doc)}"
+            )
+
+
 def assert_no_overlaps(doc: ProjectDocument) -> None:
-    clips = doc.video_track.clips
-    for left, right in itertools.pairwise(clips):
-        if left.timeline_end_ms > right.timeline_start_ms:
-            pytest.fail(f"{left.id} overlaps {right.id}\n{format_timeline(doc)}")
+    for track in doc.video_tracks:
+        for left, right in itertools.pairwise(track.clips):
+            if left.timeline_end_ms > right.timeline_start_ms:
+                pytest.fail(f"{left.id} overlaps {right.id}\n{format_timeline(doc)}")
 
 
 def assert_rejected(

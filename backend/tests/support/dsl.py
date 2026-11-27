@@ -18,12 +18,13 @@ from dataclasses import dataclass, field
 
 from app.domain.document import (
     AssetInfo,
+    OverlayTrack,
     ProjectDocument,
     ProjectSettings,
     TextItem,
     TextStyle,
     VideoClip,
-    new_document,
+    VideoTrack,
 )
 from app.domain.footage import (
     LAYERS,
@@ -37,7 +38,7 @@ from app.domain.footage import (
     TranscriptData,
     Word,
 )
-from app.domain.types import AssetId, ClipId, Ms, TextId
+from app.domain.types import AssetId, ClipId, Ms, TextId, TrackId
 from app.operations.registry import EditContext
 
 
@@ -79,16 +80,79 @@ def a(
 
 
 @dataclass
-class ProjectBuilder:
-    settings: ProjectSettings = field(default_factory=ProjectSettings)
-    assets: dict[AssetId, AssetInfo] = field(default_factory=dict)
+class _TrackSpec:
+    id: str
+    kind: str  # "video" or "overlay"
+    name: str
+    locked: bool = False
+    sync_lock: bool = True
     clips: list[VideoClip] = field(default_factory=list)
     texts: list[TextItem] = field(default_factory=list)
     cursor: Ms = field(default_factory=lambda: Ms(0))
 
+
+@dataclass
+class ProjectBuilder:
+    """Starts with video track `video` (main, "Main") under overlay track `text` ("Text").
+    `.clip()` adds to the current video track and `.text()` to the current overlay track;
+    `.video_track()` / `.overlay_track()` append a track and make it current."""
+
+    settings: ProjectSettings = field(default_factory=ProjectSettings)
+    assets: dict[AssetId, AssetInfo] = field(default_factory=dict)
+    tracks: list[_TrackSpec] = field(
+        default_factory=lambda: [
+            _TrackSpec("video", "video", "Main"),
+            _TrackSpec("text", "overlay", "Text"),
+        ]
+    )
+    current_video: str = "video"
+    current_overlay: str = "text"
+
+    def _track(self, track_id: str) -> _TrackSpec:
+        return next(t for t in self.tracks if t.id == track_id)
+
     def asset(self, asset: AssetInfo) -> "ProjectBuilder":
         """Add an asset to the library without placing it."""
         self.assets[asset.id] = asset
+        return self
+
+    def video_track(
+        self,
+        track_id: str,
+        *,
+        name: str | None = None,
+        locked: bool = False,
+        sync_lock: bool = True,
+        index: int | None = None,
+    ) -> "ProjectBuilder":
+        spec = _TrackSpec(track_id, "video", name or track_id, locked, sync_lock)
+        self.tracks.insert(len(self.tracks) if index is None else index, spec)
+        self.current_video = track_id
+        return self
+
+    def overlay_track(
+        self,
+        track_id: str,
+        *,
+        name: str | None = None,
+        locked: bool = False,
+        sync_lock: bool = True,
+        index: int | None = None,
+    ) -> "ProjectBuilder":
+        spec = _TrackSpec(track_id, "overlay", name or track_id, locked, sync_lock)
+        self.tracks.insert(len(self.tracks) if index is None else index, spec)
+        self.current_overlay = track_id
+        return self
+
+    def track_flags(
+        self, track_id: str, *, locked: bool | None = None, sync_lock: bool | None = None
+    ) -> "ProjectBuilder":
+        """Change a declared track's flags (e.g. the default `video` or `text` track)."""
+        spec = self._track(track_id)
+        if locked is not None:
+            spec.locked = locked
+        if sync_lock is not None:
+            spec.sync_lock = sync_lock
         return self
 
     def clip(
@@ -100,9 +164,10 @@ class ProjectBuilder:
         at: Ms | None = None,
     ) -> "ProjectBuilder":
         self.assets[asset.id] = asset
+        track = self._track(self.current_video)
         source_in, source_out = src if src is not None else (Ms(0), asset.duration_ms)
-        start = self.cursor if at is None else at
-        self.clips.append(
+        start = track.cursor if at is None else at
+        track.clips.append(
             VideoClip(
                 id=ClipId(clip_id),
                 asset_id=asset.id,
@@ -111,11 +176,12 @@ class ProjectBuilder:
                 source_out_ms=source_out,
             )
         )
-        self.cursor = Ms(start + source_out - source_in)
+        track.cursor = Ms(start + source_out - source_in)
         return self
 
     def gap(self, duration: Ms) -> "ProjectBuilder":
-        self.cursor = Ms(self.cursor + duration)
+        track = self._track(self.current_video)
+        track.cursor = Ms(track.cursor + duration)
         return self
 
     def text(
@@ -128,7 +194,7 @@ class ProjectBuilder:
         position: str = "bottom",
         **style: object,
     ) -> "ProjectBuilder":
-        self.texts.append(
+        self._track(self.current_overlay).texts.append(
             TextItem(
                 id=TextId(text_id),
                 text=text,
@@ -140,9 +206,19 @@ class ProjectBuilder:
         return self
 
     def document(self) -> ProjectDocument:
-        doc = new_document(self.settings, "video", "text")
-        doc.video_track.clips = list(self.clips)
-        doc.text_track.items = list(self.texts)
+        tracks: list[VideoTrack | OverlayTrack] = []
+        for spec in self.tracks:
+            common = {
+                "id": TrackId(spec.id),
+                "name": spec.name,
+                "locked": spec.locked,
+                "sync_lock": spec.sync_lock,
+            }
+            if spec.kind == "video":
+                tracks.append(VideoTrack(**common, clips=list(spec.clips)))
+            else:
+                tracks.append(OverlayTrack(**common, items=list(spec.texts)))
+        doc = ProjectDocument(settings=self.settings, tracks=tracks)
         doc.sort()
         return doc
 

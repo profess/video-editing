@@ -130,7 +130,7 @@ def map_to_timeline(
 ) -> TimelineFootage:
     """Project each clip's slice of its asset's index onto the timeline (plans/03 §4.1)."""
     result = TimelineFootage()
-    for clip in doc.video_track.clips:  # sorted by start
+    for clip in doc.main_track.clips:  # sorted by start
         index = indexes.get(clip.asset_id)
         if index is None:
             continue

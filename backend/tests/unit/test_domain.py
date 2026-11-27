@@ -128,6 +128,66 @@ def _clip(clip_id: str, start: int, end: int, asset: str = "a1") -> VideoClip:
 def test_invariant_violations(clips: list[VideoClip], message: str) -> None:
     builder = project().asset(a("a1", s(10)))
     doc = builder.document()
-    doc.video_track.clips = clips
+    doc.main_track.clips = clips
+    with pytest.raises(InvariantViolation, match=message):
+        validate_document(doc, builder.assets)
+
+
+def test_builder_tracks_stack_in_declaration_order_and_take_their_own_clips() -> None:
+    doc = (
+        project()
+        .clip("c1", asset=a("a1", s(5)))
+        .video_track("v2", sync_lock=False)
+        .clip("b1", asset=a("b", s(3)))
+        .overlay_track("o2")
+        .text("t1", "Hi", at=s(0), dur=s(1))
+        .track_flags("video", locked=True)
+        .document()
+    )
+    assert [(t.id, t.kind) for t in doc.tracks] == [
+        ("video", "video"),
+        ("text", "overlay"),
+        ("v2", "video"),
+        ("o2", "overlay"),
+    ]
+    assert doc.main_track.id == "video" and doc.main_track.locked
+    v2 = doc.track("v2")
+    assert v2 is not None and v2.kind == "video" and not v2.sync_lock
+    assert [c.id for c in v2.clips] == ["b1"]
+    assert doc.default_overlay_track is not None and doc.default_overlay_track.id == "o2"
+    assert format_timeline(doc) == (
+        'video: [c1 0s-5s a1@0s]\ntext:\nv2: [b1 0s-3s b@0s]\no2: [t1 0s-1s "Hi" bottom]'
+    )
+
+
+def test_main_track_is_the_first_video_track_in_list_order() -> None:
+    doc = project().video_track("v0", index=0).document()
+    assert doc.main_track.id == "v0"
+
+
+def test_duration_covers_every_track() -> None:
+    doc = project().video_track("v2").clip("b1", asset=a("b", s(3)), at=s(40)).document()
+    assert doc.duration_ms == s(43)
+
+
+@pytest.mark.parametrize(
+    "mutate, message",
+    [
+        (
+            lambda doc: doc.tracks.__setitem__(slice(None), doc.overlay_tracks),
+            "at least one video track",
+        ),
+        (lambda doc: setattr(doc.tracks[1], "id", "video"), "duplicate track id"),
+        (
+            lambda doc: doc.video_tracks[1].clips.append(_clip("c1", 0, 1000)),
+            "duplicate id c1",
+        ),
+    ],
+    ids=["no video track", "duplicate track id", "clip id shared across tracks"],
+)
+def test_multi_track_invariant_violations(mutate: object, message: str) -> None:
+    builder = project().clip("c1", asset=a("a1", s(10))).video_track("v2")
+    doc = builder.document()
+    mutate(doc)  # type: ignore[operator]
     with pytest.raises(InvariantViolation, match=message):
         validate_document(doc, builder.assets)

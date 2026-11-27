@@ -15,7 +15,6 @@ One place for every decision we have deferred. Each row says what we are doing *
 | B1 | User accounts | **None** (single user, no auth) | Accounts + per-user projects | [01 §16](01-sprint-1-backend.md#16-open-questions) | Before any public deployment |
 | B2 | Undo history retention | **Keep everything** | Cap to last N groups; prune old snapshots | 01 §16 | History tables grow noticeably |
 | B3 | Forward references inside one edit group | **Not supported** (server creates ids; no referring to items created earlier in the same group) | Client-supplied temporary ids | 01 §5.3 | A frontend gesture needs "create then modify" atomically |
-| B4 | Full sync-lock across tracks | **Simple sync-lock** (ripple moves text that starts at/after the edit point) | Full sync-lock: overlapping text trimmed/deleted, text travels with its clip | 01 §3.2 | Audio tracks (v2) need the same logic |
 | B5 | Agent beyond the POC | **Stateless, all-or-nothing, apply immediately** | Proposals, conversation threads, partial results | 01 §16 | Users want follow-ups ("no, make it 3 s") |
 | B6 | Proposed backend details P1–P3, P5–P12 | Implemented as proposed | See [01 §14](01-sprint-1-backend.md#14-proposed-choices-to-review) | 01 §14 | Any of them causes friction |
 | B7 | Footage index re-analysis | **Manual only** (`POST /assets/{id}/analyze` with `force`); an analyzer `VERSION` bump does not re-run old assets | Automatic re-analysis on version change; index retention limits | [03 §5](03-sprint-3-footage-index.md#5-risks-and-open-points) | An analyzer improves enough that old indexes matter |
@@ -27,4 +26,5 @@ One place for every decision we have deferred. Each row says what we are doing *
 | # | Decision | Outcome | Date | Where recorded |
 |---|---|---|---|---|
 | P4 | Ripple behaviour for text | Simple sync-lock | 2026-11-11 | 01 §3.2 |
+| B4 | Sync-lock across tracks | Per-track `sync_lock` (default on); locked tracks never move; a ripple that would overlap clips on another track is rejected (`ripple_blocked`); `remove_ranges` cuts every sync-locked video track | 2026-11-16 | 07 G4, [07-a1 §4.5](07-a1-document-v2.md) |
 | — | Agent model | `qwen3-small` (fallback `minimax-m2`) | 2026-11-11 | backend/AGENTS.md "Model" |

@@ -4,16 +4,14 @@ from pydantic import BaseModel, Field
 
 from app.domain.document import ProjectDocument
 from app.domain.types import ClipId
-from app.operations.common import (
-    find_clip,
-    ripple,
-)
+from app.operations.common import check_unlocked, find_clip, ripple
 from app.operations.registry import EditContext, OperationResult, operation
 
 
 class DeleteClipParams(BaseModel):
-    """Remove a clip from the video track. With ripple=true, every clip and text item that
-    starts at or after the deleted clip's end moves left by its duration, closing the gap."""
+    """Remove a clip from its track. With ripple=true, everything that starts at or after the
+    deleted clip's end, on its track and on every sync-locked track, moves left by its
+    duration, closing the gap."""
 
     clip_id: ClipId = Field(description="Id of the clip to delete.")
     ripple: bool = Field(default=False, description="Close the gap left by the deleted clip.")
@@ -21,8 +19,10 @@ class DeleteClipParams(BaseModel):
 
 @operation("delete_clip", DeleteClipParams)
 def delete_clip(doc: ProjectDocument, p: DeleteClipParams, ctx: EditContext) -> OperationResult:
-    clip = find_clip(doc, "delete_clip", p.clip_id)
-    doc.video_track.clips.remove(clip)
+    op = "delete_clip"
+    track, clip = find_clip(doc, op, p.clip_id)
+    check_unlocked(op, track)
+    track.clips.remove(clip)
     if p.ripple:
-        ripple(doc, clip.timeline_end_ms, -clip.duration_ms)
+        ripple(doc, op, {track.id}, clip.timeline_end_ms, -clip.duration_ms)
     return OperationResult(doc)

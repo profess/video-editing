@@ -55,6 +55,9 @@ class OperationSpec:
     params_model: type[BaseModel]
     fn: Callable[[ProjectDocument, Any, EditContext], Any]
     mutates: bool
+    agent: bool = True
+    """False hides the operation from the agent's tools (HTTP API only), e.g. track
+    operations until the agent's multi-track tools land (plans/07-a1 §4.6)."""
 
     @property
     def description(self) -> str:
@@ -66,14 +69,16 @@ REGISTRY: dict[str, OperationSpec] = {}
 
 
 def operation(
-    name: str, params: type[BaseModel], mutates: bool = True
+    name: str, params: type[BaseModel], mutates: bool = True, agent: bool = True
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Register `fn` as operation `name` whose parameters are validated by `params`."""
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
         if name in REGISTRY:
             raise ValueError(f"operation {name} registered twice")
-        REGISTRY[name] = OperationSpec(name=name, params_model=params, fn=fn, mutates=mutates)
+        REGISTRY[name] = OperationSpec(
+            name=name, params_model=params, fn=fn, mutates=mutates, agent=agent
+        )
         return fn
 
     return decorator

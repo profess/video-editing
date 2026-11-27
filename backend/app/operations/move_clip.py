@@ -1,11 +1,17 @@
-"""The `move_clip` operation (plan 01 §3.3, `make_room` plan 04). Docstrings are the agent's
-tool description."""
+"""The `move_clip` operation (plan 01 §3.3, `make_room` plan 04, tracks 07-a1). Docstrings are
+the agent's tool description."""
 
 from pydantic import BaseModel, Field
 
 from app.domain.document import ProjectDocument
-from app.domain.types import ClipId, Ms
-from app.operations.common import check_not_negative, check_overlap, find_clip
+from app.domain.types import ClipId, Ms, TrackId
+from app.operations.common import (
+    check_not_negative,
+    check_overlap,
+    check_unlocked,
+    find_clip,
+    video_track_for,
+)
 from app.operations.placement import make_room
 from app.operations.registry import EditContext, OperationResult, operation
 
@@ -24,19 +30,35 @@ class MoveClipParams(BaseModel):
     make_room: bool = Field(
         default=False, description="Move other clips to make room instead of failing."
     )
+    track_id: TrackId | None = Field(
+        default=None,
+        description=(
+            "Video track to move it to. Omit to keep it on its current track. Moving to "
+            "another track leaves a gap where it was."
+        ),
+    )
 
 
 @operation("move_clip", MoveClipParams)
 def move_clip(doc: ProjectDocument, p: MoveClipParams, ctx: EditContext) -> OperationResult:
     op = "move_clip"
-    clip = find_clip(doc, op, p.clip_id)
+    source, clip = find_clip(doc, op, p.clip_id)
+    check_unlocked(op, source)
+    target = source if p.track_id is None else video_track_for(doc, op, p.track_id)
+    check_unlocked(op, target)
+    if target is not source:
+        source.clips.remove(clip)
+        target.clips.append(clip)
     if p.make_room:
+        moving = clip if target is source else None
+        if moving is None:
+            target.clips.remove(clip)
         clip.timeline_start_ms = make_room(
-            doc, op, p.timeline_start_ms, clip.duration_ms, moving=clip
+            doc, op, target, p.timeline_start_ms, clip.duration_ms, moving=moving
         )
-        doc.video_track.clips.append(clip)
+        target.clips.append(clip)
         return OperationResult(doc)
     check_not_negative(op, p.timeline_start_ms, "timeline_start_ms")
     clip.timeline_start_ms = p.timeline_start_ms
-    check_overlap(doc, op, clip, "timeline_start_ms")
+    check_overlap(op, target, clip, "timeline_start_ms")
     return OperationResult(doc)

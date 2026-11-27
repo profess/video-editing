@@ -7,6 +7,7 @@ from app.domain.types import ClipId, Ms
 from app.operations.common import (
     check_min_duration,
     check_overlap,
+    check_unlocked,
     find_clip,
     ripple,
 )
@@ -15,8 +16,9 @@ from app.operations.registry import EditContext, OperationError, OperationResult
 
 class TrimClipParams(BaseModel):
     """Change which part of the source a clip uses. The clip keeps its timeline start;
-    its duration changes. With ripple=true, every clip and text item starting at or after
-    the clip's old end shifts by the change in duration (left when shorter). Example:
+    its duration changes. With ripple=true, everything starting at or after the clip's old
+    end, on its track and on every sync-locked track, shifts by the change in duration
+    (left when shorter). Example:
     trimming the first 5 s off a clip = source_in_ms + 5000 with ripple=true."""
 
     clip_id: ClipId = Field(description="Id of the clip to trim.")
@@ -32,7 +34,8 @@ class TrimClipParams(BaseModel):
 @operation("trim_clip", TrimClipParams)
 def trim_clip(doc: ProjectDocument, p: TrimClipParams, ctx: EditContext) -> OperationResult:
     op = "trim_clip"
-    clip = find_clip(doc, op, p.clip_id)
+    track, clip = find_clip(doc, op, p.clip_id)
+    check_unlocked(op, track)
     new_in = clip.source_in_ms if p.source_in_ms is None else p.source_in_ms
     new_out = clip.source_out_ms if p.source_out_ms is None else p.source_out_ms
     if new_in == clip.source_in_ms and new_out == clip.source_out_ms:
@@ -51,9 +54,9 @@ def trim_clip(doc: ProjectDocument, p: TrimClipParams, ctx: EditContext) -> Oper
     old_end = clip.timeline_end_ms
     delta = (new_out - new_in) - clip.duration_ms
     if p.ripple:
-        ripple(doc, old_end, delta)
+        ripple(doc, op, {track.id}, old_end, delta)
     clip.source_in_ms = Ms(new_in)
     clip.source_out_ms = Ms(new_out)
     if not p.ripple:
-        check_overlap(doc, op, clip, "source_out_ms")
+        check_overlap(op, track, clip, "source_out_ms")
     return OperationResult(doc)

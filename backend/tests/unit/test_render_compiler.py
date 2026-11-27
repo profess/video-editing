@@ -153,6 +153,10 @@ def test_segment_frames_sum_without_drift() -> None:
     [
         (project(), "empty"),
         (project().clip("c1", asset=A1), "not available"),
+        (
+            project().clip("c1", asset=A1).video_track("v2", name="B-roll").clip("b1", asset=A1),
+            "multi-track export is not supported yet: track B-roll",
+        ),
     ],
 )
 def test_render_errors(builder: ProjectBuilder, message: str) -> None:
@@ -167,3 +171,21 @@ def test_unsafe_paths_are_rejected() -> None:
         compile_export(
             builder.document(), {}, {}, output="/o.mp4", text_dir="/t", font_file="/f:x.ttf"
         )
+
+
+def test_text_from_every_overlay_track_is_drawn_bottom_to_top() -> None:
+    builder = (
+        project()
+        .clip("c1", asset=A1)
+        .text("t1", "low", at=s(0), dur=s(1))
+        .overlay_track("o2")
+        .text("t2", "high", at=s(0), dur=s(1))
+    )
+    graph, _, text_files = compile_(builder)
+    assert text_files == {"text0.txt": "low", "text1.txt": "high"}
+    assert graph.index("text0.txt") < graph.index("text1.txt")
+
+
+def test_empty_extra_video_tracks_do_not_block_export() -> None:
+    graph, _, _ = compile_(project().clip("c1", asset=A1).video_track("v2"))
+    assert "concat" in graph
