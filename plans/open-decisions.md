@@ -26,5 +26,5 @@ One place for every decision we have deferred. Each row says what we are doing *
 |---|---|---|---|---|
 | P4 | Ripple behaviour for text | Simple sync-lock | 2026-11-11 | 01 §3.2 |
 | B4 | Sync-lock across tracks | Per-track `sync_lock` (default on); locked tracks never move; a ripple that would overlap clips on another track is rejected (`ripple_blocked`); `remove_ranges` cuts every sync-locked video track | 2026-11-16 | 07 G4, [07-a1 §4.5](completed/07-a1-document-v2.md) |
-| D1 | Preview source | **Proxies** (≤ 540p H.264, built on upload) once ready; the original until then | 2026-12-01 | [07-a3](07-a3-media-layers.md) A3-f |
+| D1 | Preview source | **Proxies** (≤ 540p H.264, built on upload) once ready; the original until then | 2026-12-01 | [07-a3](completed/07-a3-media-layers.md) A3-f |
 | — | Agent model | `qwen3-small` (fallback `minimax-m2`) | 2026-11-11 | backend/AGENTS.md "Model" |

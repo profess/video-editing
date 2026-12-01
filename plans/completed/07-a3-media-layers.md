@@ -1,8 +1,8 @@
 # 07-a3: Proxy and intermediate media layers
 
-Status: **spec, goldfish-tested 2026-12-01, decisions confirmed by the user (2026-12-01)**. Step A3 of [07-execution.md](07-execution.md), built **before A2** (user, 2026-12-01: the renderer reads intermediates). Architecture: [07-foundations.md](07-foundations.md) §5 ("Media per asset"), decisions G8, G14.
+Status: **implemented 2026-12-01** ([results](../results/07-a3-media-layers-2026-12-01.md)); goldfish-tested and decisions confirmed by the user the same day. Reasoning: [DECISIONS.md](../../DECISIONS.md) 010-013. Step A3 of [07-execution.md](../07-execution.md), built **before A2** (user, 2026-12-01: the renderer reads intermediates). Architecture: [07-foundations.md](../07-foundations.md) §5 ("Media per asset"), decisions G8, G14.
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/services/AGENTS.md`, `app/jobs/AGENTS.md`, `app/api/AGENTS.md`, `app/db/AGENTS.md`, `app/storage/AGENTS.md`, `backend/alembic/AGENTS.md`, `backend/tests/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md), `frontend/src/features/preview/AGENTS.md`, `frontend/src/shared/AGENTS.md`.
+Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/services/AGENTS.md`, `app/jobs/AGENTS.md`, `app/api/AGENTS.md`, `app/db/AGENTS.md`, `app/storage/AGENTS.md`, `backend/alembic/AGENTS.md`, `backend/tests/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md), `frontend/src/features/preview/AGENTS.md`, `frontend/src/shared/AGENTS.md`.
 
 ## 1. Problem
 

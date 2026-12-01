@@ -1,6 +1,6 @@
 # 07-a2: Compositor package, renderer service, audio tracks
 
-Status: **spec, goldfish-tested 2026-12-01, decisions confirmed by the user (2026-12-01)**. Step A2 of [07-execution.md](07-execution.md), built after A3. Architecture: [07-foundations.md](07-foundations.md) §2-§5, §7, decisions G7, G9, G10, G11b. Phase 0: [results/headless-export-spike-2026-11-12.md](results/headless-export-spike-2026-11-12.md) ("Chosen combination", "Lessons for phase A"). Intermediates: [07-a3-media-layers.md](07-a3-media-layers.md) §2.1 (alignment contract). Reasoning for each decision: [DECISIONS.md](../DECISIONS.md) 014-020. **This spec supersedes** 07-foundations §5's renderer API sketch (`assets: {id: intermediate_url}`) and §4's "`npm run gen:api` also writes `capabilities.json`" (here: `gen:capabilities`).
+Status: **spec, goldfish-tested 2026-12-01, decisions confirmed by the user (2026-12-01)**. Step A2 of [07-execution.md](07-execution.md), built after A3. Architecture: [07-foundations.md](07-foundations.md) §2-§5, §7, decisions G7, G9, G10, G11b. Phase 0: [results/headless-export-spike-2026-11-12.md](results/headless-export-spike-2026-11-12.md) ("Chosen combination", "Lessons for phase A"). Intermediates: [07-a3-media-layers.md](completed/07-a3-media-layers.md) §2.1 (alignment contract). Reasoning for each decision: [DECISIONS.md](../DECISIONS.md) 014-020. **This spec supersedes** 07-foundations §5's renderer API sketch (`assets: {id: intermediate_url}`) and §4's "`npm run gen:api` also writes `capabilities.json`" (here: `gen:capabilities`).
 
 Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/domain/`, `operations/`, `render/`, `jobs/`, `api/`, `media/`, `services/`, `db/` AGENTS.md, `backend/alembic/AGENTS.md`, `backend/tests/AGENTS.md`, `backend/tests/support/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md), `frontend/src/shared/AGENTS.md`, `frontend/src/features/library/AGENTS.md`; `spikes/headless-export/README.md` and its `page/render.js`, `page/lib.js` (the `Reader` and encoder loop reused here).
 
@@ -95,7 +95,7 @@ Pure TypeScript, no framework, used by the renderer now and the editor in A4.
 ```json
 // scene_at.json
 {"id": "clip starting between frames", "fps": 60,
- "tracks": [{"kind": "video", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 8, "source_in_ms": 1000, "source_out_ms": 2000}]}],
+ "tracks": [{"kind": "video", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 9, "source_in_ms": 1000, "source_out_ms": 2000}]}],
  "facts": {"a1": {"rate_num": 30, "rate_den": 1, "frame_count": 90, "width": 1920, "height": 1080, "has_video": true, "has_audio": true}},
  "frames": {"0": [], "1": [{"kind": "video", "clipId": "c1", "sourceFrame": 30}], "2": [{"kind": "video", "clipId": "c1", "sourceFrame": 31}]}}
 ```
