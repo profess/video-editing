@@ -74,7 +74,7 @@ Every operation is a pure function `(document, params) -> document` with a Pydan
 
 Status: **v1** = first milestone, **v2** = next, **later** = planned, not designed.
 
-The params below are sketches. The exact v1 params, names (time fields end in `_ms`), and validation rules are in [plans/01-sprint-1-backend.md §3](../plans/01-sprint-1-backend.md#3-operations-v1).
+The params below are sketches. The exact v1 params, names (time fields end in `_ms`), and validation rules are in [plans/completed/01-sprint-1-backend.md §3](../plans/completed/01-sprint-1-backend.md#3-operations-v1).
 
 ### Edit operations (change the document)
 
@@ -89,7 +89,7 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 | `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset), `track_id?` | v1 | Text lives on an overlay track (default: the topmost). |
 | `update_text` | `text_id`, any of the `add_text` fields | v1 | |
 | `delete_text` | `text_id` | v1 | |
-| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
+| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/completed/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
 | `set_speed` | `clip_id`, `factor` | v2 | Changes the clip's timeline duration; audio pitch handling to be decided. |
 | `set_volume` | `clip_id`, `gain` (0 = mute) | v2 | |
 | `fade` | `clip_id`, `in_duration`, `out_duration` | v2 | Video and/or audio. |
@@ -109,7 +109,7 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 
 ### Footage index and perception tools (sprint 3, implemented)
 
-Analysis runs **once per asset, on upload**, as a background `analyze` job that builds the **footage index**: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper `small` on CPU; NRP has no speech-to-text), shots (FFmpeg `scdet`, 1-10 s), and one caption per shot (vision model `LLM_VISION_MODEL`). Each layer is a row in `asset_analyses` with its own status. Design: [plans/03-sprint-3-footage-index.md](../plans/03-sprint-3-footage-index.md).
+Analysis runs **once per asset, on upload**, as a background `analyze` job that builds the **footage index**: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper `small` on CPU; NRP has no speech-to-text), shots (FFmpeg `scdet`, 1-10 s), and one caption per shot (vision model `LLM_VISION_MODEL`). Each layer is a row in `asset_analyses` with its own status. Design: [plans/completed/03-sprint-3-footage-index.md](../plans/completed/03-sprint-3-footage-index.md).
 
 The agent sees the index **in timeline time** (never source time): a footage log in its prompt, plus perception tools that never change the document:
 
@@ -188,7 +188,7 @@ Rollout: v1 previews a single video track by switching between proxy clips in on
 | `asset_analyses` | `asset_id`, `layer` (silences / transcript / shots / captions), `status` (pending / running / ready / failed / skipped), `analyzer_version`, `data` (JSON, source ms), `error`, `updated_at` (sprint 3) |
 | `jobs` | `id`, `project_id`, `kind` (agent / export / analyze; later proxy), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
 
-Exact column types and the save / undo / redo algorithms are in [plans/01-sprint-1-backend.md](../plans/01-sprint-1-backend.md#4-persistence).
+Exact column types and the save / undo / redo algorithms are in [plans/completed/01-sprint-1-backend.md](../plans/completed/01-sprint-1-backend.md#4-persistence).
 
 ### Rules
 
@@ -199,7 +199,7 @@ Exact column types and the save / undo / redo algorithms are in [plans/01-sprint
 
 ## Sprint 1 scope (decided)
 
-The full implementable design (schemas, every operation's params and rules, endpoints, renderer, tests, acceptance criteria) is [plans/01-sprint-1-backend.md](../plans/01-sprint-1-backend.md). This section summarizes the decisions.
+The full implementable design (schemas, every operation's params and rules, endpoints, renderer, tests, acceptance criteria) is [plans/completed/01-sprint-1-backend.md](../plans/completed/01-sprint-1-backend.md). This section summarizes the decisions.
 
 Goal: edit videos **normally** (operations through the API) and **agentically** (natural language through the agent), and get an **exported MP4** out. Backend only; the frontend is designed next sprint. No proxies, thumbnails, or waveforms yet; every flow must be drivable from a script or API client.
 

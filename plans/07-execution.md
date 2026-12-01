@@ -46,7 +46,7 @@ Phases B–E get the same treatment when they start: small specs, one property/e
 | Step | Spec | Goldfish | Implemented | Notes |
 |---|---|---|---|---|
 | 1. Schema gaps | 07 §3.1, §10 | – | – | done 2026-11-13 (G17–G20 user; G21–G25 rec.) |
-| A1 | [07-a1-document-v2.md](07-a1-document-v2.md) | skipped (user: implement directly) | **done 2026-11-16** | [results](results/07-a1-document-v2-2026-11-16.md): all §5 checks pass; agent eval 50/50 |
+| A1 | [07-a1-document-v2.md](completed/07-a1-document-v2.md) | skipped (user: implement directly) | **done 2026-11-16** | [results](results/07-a1-document-v2-2026-11-16.md): all §5 checks pass; agent eval 50/50 |
 | A2 | – | – | – | |
 | A3 | – | – | – | |
 | A4 | – | – | – | |

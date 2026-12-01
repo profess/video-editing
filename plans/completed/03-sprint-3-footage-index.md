@@ -1,8 +1,8 @@
 # Sprint 3: footage index and look tools
 
-Status: **implemented** (2026-11-12); see §6 for where the implementation differs from the design. Research and measurements: [results/2026-11-12-agent-vision-research.md](results/2026-11-12-agent-vision-research.md).
+Status: **implemented** (2026-11-12); see §6 for where the implementation differs from the design. Research and measurements: [results/2026-11-12-agent-vision-research.md](../results/2026-11-12-agent-vision-research.md).
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/agent/AGENTS.md`, `app/media/AGENTS.md`, `app/jobs/AGENTS.md`, `app/db/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md) and `frontend/src/features/library/AGENTS.md` for step 6.
+Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/agent/AGENTS.md`, `app/media/AGENTS.md`, `app/jobs/AGENTS.md`, `app/db/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md) and `frontend/src/features/library/AGENTS.md` for step 6.
 
 ## 1. Problem
 
@@ -417,7 +417,7 @@ A 60 s talking-head video has 20-40 pauses and fillers. Two splits and a delete 
 | Captions are only as good as 4 frames per shot | `view_frames` exists for verification. The prompt says to verify before visual cuts. |
 | Non-English speech | Whisper auto-detects; `find_in_transcript` normalizes simply (lowercase, strip punctuation). Accented letters are kept. |
 
-New open decisions to add to [open-decisions.md](open-decisions.md):
+New open decisions to add to [open-decisions.md](../open-decisions.md):
 - **B7.** Index retention and re-analysis when an analyzer `VERSION` changes. For now: manual `force` re-analysis only.
 - **D7.** A transcript panel / transcript-based editing UI. For now: none.
 
@@ -450,9 +450,9 @@ Evaluation results: see §7.
 
 | Eval | Model | Result | Report |
 |---|---|---|---|
-| Text regression (10 cases) | `gemma4-12b` | **PASS** 49/50, but slow: case 9 median 129 s, one timeout | [agent-eval-2026-11-12-gemma4-12b.md](results/agent-eval-2026-11-12-gemma4-12b.md) |
-| Text regression (10 cases) | `qwen3-small` | **PASS** 50/50 | [agent-eval-2026-11-12-qwen3-small-sprint3.md](results/agent-eval-2026-11-12-qwen3-small-sprint3.md) |
-| Footage (F1-F6) | `gemma4-12b` | **FAIL**: F3, F4, F6 pass; F1, F2, F5 fail | [footage-eval-2026-11-12-gemma4-12b.md](results/footage-eval-2026-11-12-gemma4-12b.md) |
+| Text regression (10 cases) | `gemma4-12b` | **PASS** 49/50, but slow: case 9 median 129 s, one timeout | [agent-eval-2026-11-12-gemma4-12b.md](../results/agent-eval-2026-11-12-gemma4-12b.md) |
+| Text regression (10 cases) | `qwen3-small` | **PASS** 50/50 | [agent-eval-2026-11-12-qwen3-small-sprint3.md](../results/agent-eval-2026-11-12-qwen3-small-sprint3.md) |
+| Footage (F1-F6) | `gemma4-12b` | **FAIL**: F3, F4, F6 pass; F1, F2, F5 fail | [footage-eval-2026-11-12-gemma4-12b.md](../results/footage-eval-2026-11-12-gemma4-12b.md) |
 
 Per §4.9, `LLM_AGENT_MODEL` stays `qwen3-small`.
 

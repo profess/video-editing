@@ -1,6 +1,6 @@
 # Headless export spike (throwaway)
 
-Phase 0 of [plans/07-foundations.md](../../plans/07-foundations.md). Spec: [plans/07-0-headless-export-spike.md](../../plans/07-0-headless-export-spike.md). Results: `plans/results/headless-export-spike-*.md`.
+Phase 0 of [plans/07-foundations.md](../../plans/07-foundations.md). Spec: [plans/completed/07-0-headless-export-spike.md](../../plans/completed/07-0-headless-export-spike.md). Results: `plans/results/headless-export-spike-*.md`.
 
 Not production code: excluded from CI and lint, and deleted once `renderer/` exists.
 

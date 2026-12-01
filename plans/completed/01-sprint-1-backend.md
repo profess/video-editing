@@ -2,7 +2,7 @@
 
 Status: **implemented** (2026-11-11). Where the implementation differs from the original design, this plan has been updated and the change is listed in [§17](#17-implementation-notes).
 
-Context: [AGENTS.md](../AGENTS.md) and [backend/AGENTS.md](../backend/AGENTS.md) hold the architecture rules and decisions this plan builds on. If this plan and those files disagree, fix whichever is wrong; don't silently pick one.
+Context: [AGENTS.md](../../AGENTS.md) and [backend/AGENTS.md](../../backend/AGENTS.md) hold the architecture rules and decisions this plan builds on. If this plan and those files disagree, fix whichever is wrong; don't silently pick one.
 
 ## 1. Goal
 
@@ -560,7 +560,7 @@ Exports are kept until the project is deleted **[decided]**.
 
 ## 9. Testing
 
-Follows the testing philosophy in [backend/AGENTS.md](../backend/AGENTS.md#testing-philosophy): local scenario data, table-driven, domain types, domain assertions, builder DSL.
+Follows the testing philosophy in [backend/AGENTS.md](../../backend/AGENTS.md#testing-philosophy): local scenario data, table-driven, domain types, domain assertions, builder DSL.
 
 ### 9.1 Test support (`tests/support/`, itself tested)
 
@@ -645,7 +645,7 @@ docker-compose.yml          # backend + mysql:8.4, ./data volume
 .gitlab-ci.yml              # lint, mypy, full test suite with MySQL + FFmpeg
 ```
 
-**Context hierarchy (the elephant).** Every directory above that contains source code (`app/` and each of its subpackages, `tests/`, `tests/support/`, `scripts/`, `alembic/`) gets an `AGENTS.md` with Purpose / Contents / How it fits in / Gotchas, plus a `CLAUDE.md` containing only `@AGENTS.md`, created in the same step that creates the directory. `backend/AGENTS.md` stays the parent summary. See [root AGENTS.md: development workflow](../AGENTS.md#development-workflow-the-elephant-and-the-goldfish).
+**Context hierarchy (the elephant).** Every directory above that contains source code (`app/` and each of its subpackages, `tests/`, `tests/support/`, `scripts/`, `alembic/`) gets an `AGENTS.md` with Purpose / Contents / How it fits in / Gotchas, plus a `CLAUDE.md` containing only `@AGENTS.md`, created in the same step that creates the directory. `backend/AGENTS.md` stays the parent summary. See [root AGENTS.md: development workflow](../../AGENTS.md#development-workflow-the-elephant-and-the-goldfish).
 
 ## 12. Implementation order and acceptance criteria
 

@@ -1,8 +1,8 @@
 # 07-A1: Document v2, migration, track operations
 
-Status: **implemented 2026-11-16** ([results](results/07-a1-document-v2-2026-11-16.md)); no goldfish test was run (the user asked to implement directly). Step A1 of [07-execution.md](07-execution.md); architecture in [07-foundations.md](07-foundations.md) (§3, §3.1, §4, decisions G4, G15, G17, G18). Rows marked *(rec.)* in §6 are recommendations the user has not confirmed.
+Status: **implemented 2026-11-16** ([results](../results/07-a1-document-v2-2026-11-16.md)); no goldfish test was run (the user asked to implement directly). Step A1 of [07-execution.md](../07-execution.md); architecture in [07-foundations.md](../07-foundations.md) (§3, §3.1, §4, decisions G4, G15, G17, G18). Rows marked *(rec.)* in §6 are recommendations the user has not confirmed.
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/domain/AGENTS.md`; `backend/app/operations/AGENTS.md`; `backend/alembic/` and `backend/tests/` AGENTS.md; [frontend/AGENTS.md](../frontend/AGENTS.md); plan 04 §4.1 (make-room cases R1-R16).
+Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/domain/AGENTS.md`; `backend/app/operations/AGENTS.md`; `backend/alembic/` and `backend/tests/` AGENTS.md; [frontend/AGENTS.md](../../frontend/AGENTS.md); plan 04 §4.1 (make-room cases R1-R16).
 
 ## 1. Problem
 
@@ -245,8 +245,8 @@ Track-operation cases (`tests/unit/test_track_operations.py`, one table): defaul
 - `backend/app/operations/AGENTS.md`: `tracks.py`; the ripple rule and `ripple_blocked`; `agent=False`; `remove_ranges` target tracks.
 - `backend/alembic/AGENTS.md`: 0003 is a data migration that imports `app.domain.migrations`.
 - `backend/AGENTS.md` operation catalog: `add_track` / `delete_track` / `update_track` / `move_track` → status A1 (kind `video` / `overlay`).
-- [open-decisions.md](open-decisions.md): move **B4** to Decided ("per-track sync-lock with `ripple_blocked`; 07 G4, 07-a1 §4.5").
-- [07-execution.md](07-execution.md) tracker: A1 row.
+- [open-decisions.md](../open-decisions.md): move **B4** to Decided ("per-track sync-lock with `ripple_blocked`; 07 G4, 07-a1 §4.5").
+- [07-execution.md](../07-execution.md) tracker: A1 row.
 
 ## 5. Acceptance
 

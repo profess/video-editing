@@ -1,7 +1,7 @@
 """The project document: the single source of truth for a project's timeline.
 
 Plain, serializable data. Stored as JSON in `projects.document`. Operations transform it;
-the renderer reads it. See plans/01-sprint-1-backend.md §2.
+the renderer reads it. See plans/completed/01-sprint-1-backend.md §2.
 """
 
 import math

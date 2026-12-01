@@ -2,7 +2,7 @@
 
 Status: **implemented** (2026-11-12); see §7. Frontend only; no backend or API change. Rows marked *(rec.)* in §6 are recommendations the user has not confirmed yet.
 
-Read first: [frontend/AGENTS.md](../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/preview/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.
+Read first: [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/preview/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.
 
 ## 1. Problem
 

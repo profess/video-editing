@@ -91,7 +91,7 @@ frontend/
                      # timeline, preview, inspector, agent, history, export
     test/            # test DSL, MSW fake backend, render helpers
   e2e/               # Playwright tests against the running stack
-plans/               # design docs and decisions
+plans/               # design docs and decisions; completed/ holds fully implemented specs
 ```
 
 ## Conventions
@@ -127,7 +127,7 @@ This is the established way we build features in this project. It applies to hum
    - **Gotchas:** invariants, TODOs, anything easy to assume away.
 
    The root and `backend/`/`frontend/` files also hold project-wide rules and decisions (as they do now).
-2. **Specs.** `plans/NN-<feature-slug>.md`, one file per feature, numbered in order, **kept forever** (never overwritten by the next feature). Each spec has: **Problem**, **Technical plan**, **Alternatives** (what was considered and why it lost), and **Detailed implementation** (precise enough to name what changes and how). Results of evaluations and experiments go in `plans/results/`.
+2. **Specs.** `plans/NN-<feature-slug>.md`, one file per feature, numbered in order, **kept forever** (never overwritten by the next feature). Each spec has: **Problem**, **Technical plan**, **Alternatives** (what was considered and why it lost), and **Detailed implementation** (precise enough to name what changes and how). Results of evaluations and experiments go in `plans/results/`. Once a spec is **fully implemented** (and its results recorded), it moves to `plans/completed/` under the same name, and every link to it is updated in the same change. Specs still in progress, master plans with open phases (e.g. `07-foundations.md`), trackers, and `open-decisions.md` stay in `plans/`.
 3. **`CLAUDE.md` shims.** Every directory with an `AGENTS.md` also has a `CLAUDE.md` containing only `@AGENTS.md`, so Claude Code loads the hierarchy automatically while other agents read `AGENTS.md` directly. Always edit `AGENTS.md`, never the shim.
 
 ### The workflow for every non-trivial feature
