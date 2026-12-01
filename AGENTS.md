@@ -128,7 +128,8 @@ This is the established way we build features in this project. It applies to hum
 
    The root and `backend/`/`frontend/` files also hold project-wide rules and decisions (as they do now).
 2. **Specs.** `plans/NN-<feature-slug>.md`, one file per feature, numbered in order, **kept forever** (never overwritten by the next feature). Each spec has: **Problem**, **Technical plan**, **Alternatives** (what was considered and why it lost), and **Detailed implementation** (precise enough to name what changes and how). Results of evaluations and experiments go in `plans/results/`. Once a spec is **fully implemented** (and its results recorded), it moves to `plans/completed/` under the same name, and every link to it is updated in the same change. Specs still in progress, master plans with open phases (e.g. `07-foundations.md`), trackers, and `open-decisions.md` stay in `plans/`.
-3. **`CLAUDE.md` shims.** Every directory with an `AGENTS.md` also has a `CLAUDE.md` containing only `@AGENTS.md`, so Claude Code loads the hierarchy automatically while other agents read `AGENTS.md` directly. Always edit `AGENTS.md`, never the shim.
+3. **Decision log.** [`DECISIONS.md`](DECISIONS.md) at the repo root records **why** each design or process decision was made (options, reasoning, accepted downsides, when to revisit), one numbered entry per decision, append-only (skill: `decision-implications`). Specs keep their own decision tables; the log holds the reasoning.
+4. **`CLAUDE.md` shims.** Every directory with an `AGENTS.md` also has a `CLAUDE.md` containing only `@AGENTS.md`, so Claude Code loads the hierarchy automatically while other agents read `AGENTS.md` directly. Always edit `AGENTS.md`, never the shim.
 
 ### The workflow for every non-trivial feature
 
@@ -136,6 +137,6 @@ This is the established way we build features in this project. It applies to hum
 2. **Write the spec** into `plans/` (skill: `write-spec`). Test it against the question: could someone with zero memory of the discussion implement this correctly from the spec and the context hierarchy alone?
 3. **Goldfish test** in a genuinely fresh session (skill: `goldfish-test`), loading only the spec and its relevant AGENTS.md chain. Three checks: **comprehension** (explain it back; does it match what was agreed?), **critic** (holes, ambiguities, unstated assumptions), **readiness** (could implementation start right now with no follow-up questions?). Every gap goes back into the spec before implementation starts.
 4. **Implement** in fresh sessions from the spec. Large specs are split into steps; each step can be its own goldfish session.
-5. **Feed the elephant.** In the same change as the code: create or update the AGENTS.md (and CLAUDE.md shim) of every directory the change created or altered, updating ancestors only if their summary changes; update the spec if the implementation diverged from it; record results in `plans/results/`.
+5. **Feed the elephant.** In the same change as the code: log new decisions in `DECISIONS.md`; create or update the AGENTS.md (and CLAUDE.md shim) of every directory the change created or altered, updating ancestors only if their summary changes; update the spec if the implementation diverged from it; record results in `plans/results/`.
 
 Small fixes that change no design decisions skip steps 1 to 3 but never step 5.
