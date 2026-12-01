@@ -8,8 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.agent.perception import normalize_tokens
 from app.domain.footage import Shot
 from app.domain.types import Ms
+from app.media.analysis import transcript
 from app.media.analysis.captions import clean_caption, sample_times
 from app.media.analysis.shots import build_shots, parse_cuts
 from app.media.analysis.silences import parse_silences
@@ -131,3 +133,9 @@ def test_read_wav_returns_float_samples(tmp_path: Path) -> None:
     samples = read_wav(path)
     assert samples.dtype.name == "float32"
     assert samples.tolist() == [0.0, 0.5, -1.0]
+
+
+def test_whisper_is_prompted_to_keep_fillers() -> None:
+    """Guards the agreed behaviour (plan 06), not Whisper itself."""
+    assert transcript.VERSION == 2
+    assert {"umm", "uh"} <= set(normalize_tokens(transcript.INITIAL_PROMPT))

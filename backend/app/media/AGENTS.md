@@ -10,7 +10,7 @@ Facts about uploaded media: probing, single frames, and the footage index analyz
 - `analysis/`: one analyzer per index layer (silences, transcript, shots, captions). See its AGENTS.md.
 
 ## How it fits in
-`services/assets.py` probes on upload; the export job probes its output. The analyze job runs `analysis/`; the agent job gives the agent an `FfmpegFrameSource` for `view_frames`. Proxies, thumbnails, and waveforms will also live here.
+`services/assets.py` probes on upload; the export job probes its output. The analyze job runs `analysis/`; the agent job gives the agent an `FfmpegFrameSource` for `view_frames` when `LLM_AGENT_VISION=true`. Proxies, thumbnails, and waveforms will also live here.
 
 ## Gotchas
 - Cover-art streams (`attached_pic`) do not count as video.

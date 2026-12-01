@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     nrp_api_key: str = ""
     llm_agent_model: str = "qwen3-small"
     llm_vision_model: str = "gemma4-12b"
+    llm_agent_vision: bool = False
+    """True only if llm_agent_model accepts images; enables view_frames (plan 06)."""
     llm_request_timeout_s: float = 90.0
 
     agent_max_llm_calls: int = 16

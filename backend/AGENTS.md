@@ -117,9 +117,11 @@ The agent sees the index **in timeline time** (never source time): a footage log
 |---|---|
 | `get_transcript(start_ms, end_ms)` | Words with exact timeline times |
 | `find_in_transcript(query)` | Where a phrase is said |
-| `view_frames(start_ms, end_ms, count)` | Labeled frames as images, for coarse-to-fine visual search (at most 6 calls per request) |
+| `get_silences(start_ms?, end_ms?, min_ms=500)` | Silent ranges, clamped to the range |
+| `find_fillers()` | Every filler word (um, uh, ah, er, hmm, any spelling) |
+| `view_frames(start_ms, end_ms, count)` | Labeled frames as images, for coarse-to-fine visual search (at most 6 calls per request). **Only with `LLM_AGENT_VISION=true`** |
 
-"Cut the silences" = footage log or `get_transcript` → one `remove_ranges` call. Filler removal and "cut where I say X" work the same way. Captions-from-transcript is an agent behavior on top of the transcript, not a new operation.
+"Cut the silences" = the SILENCE ranges (footage log or `get_silences`) → one `remove_ranges` call. "Remove the fillers" = `find_fillers` → one `remove_ranges` call. "Cut where I say X" = `find_in_transcript` → `remove_ranges`. Captions-from-transcript is an agent behavior on top of the transcript, not a new operation.
 
 ### Not operations
 
@@ -245,7 +247,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Model
 
-- Configured with `LLM_AGENT_MODEL` (never hard-coded). **Starting default: `qwen3-small`** (Qwen3.8-27B on NRP). Fallback candidates: `minimax-m2`, `agents` (currently Kimi K2.7).
+- Configured with `LLM_AGENT_MODEL` (never hard-coded). `LLM_AGENT_VISION` (default `false`) says whether that model accepts images; only then does the agent get frames and `view_frames` (plan 06). Set both together when switching models. **Starting default: `qwen3-small`** (Qwen3.8-27B on NRP). Fallback candidates: `minimax-m2`, `agents` (currently Kimi K2.7).
 - Basis (probe on 2026-11-11, one multi-step request, "remove everything between 0:10 and 0:20"): `qwen3-small`, `minimax-m2`, `agents`, and `kimi` planned both splits in the first turn; `gpt-oss`, `qwen3`, `deepseek-v4-flash` made one split per turn; `glm-5` timed out. `qwen3-small` was among the fastest correct planners (~13 s) and explained its plan.
 - **Chosen: `qwen3-small`** (evaluation 2026-11-11, 5 runs per case). Both `qwen3-small` and `minimax-m2` passed all 10 cases 5/5; `qwen3-small` was about twice as fast (median 2–20 s per request vs 6–35 s). `minimax-m2` is the fallback. Reports: [plans/results/agent-eval-2026-11-11-qwen3-small.md](../plans/results/agent-eval-2026-11-11-qwen3-small.md), [plans/results/agent-eval-2026-11-11-minimax-m2.md](../plans/results/agent-eval-2026-11-11-minimax-m2.md). Re-run `make eval-agent` (on the host: `uv run python -m scripts.eval_agent --model <name>`) after any prompt, tool, or model change.
 - Prefer concrete model names over NRP's aliases (`agents`, `general`), which can be repointed to a different model without notice.

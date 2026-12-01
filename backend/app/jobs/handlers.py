@@ -68,14 +68,17 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
         assets = await load_asset_infos(session, ctx.project_id)
         indexes = await analysis.load_indexes(session, asset_rows)
 
+    vision = deps.settings.llm_agent_vision  # a text-only model must never get frames (plan 06)
     perception = PerceptionContext(
         indexes=indexes,
         frames=FfmpegFrameSource(
             deps.storage,
             {AssetId(a.id): a.original_key for a in asset_rows},
             deps.settings.ffmpeg_bin,
-        ),
-        view_calls_left=deps.settings.agent_max_view_calls,
+        )
+        if vision
+        else None,
+        view_calls_left=deps.settings.agent_max_view_calls if vision else 0,
     )
     try:
         result = await run_agent(

@@ -27,6 +27,18 @@ KEEP_IMAGE_MESSAGES = 2
 """Only the most recent view_frames image batches stay in the conversation."""
 OMITTED_FRAMES = "[frames from an earlier view_frames call omitted]"
 
+SEEING_WITH_FRAMES = (
+    "- For anything visual, find the candidate SHOT in the log, then call view_frames on it. "
+    "Narrow the range with more view_frames calls until neighbouring frames are at most 500 ms "
+    "apart before you cut on a visual event.\n"
+    "- view_frames shows the source video only, without the project's text overlays."
+)
+SEEING_WITHOUT_FRAMES = (
+    "- You cannot look at frames. For visual requests, use the SHOT captions; if they are not "
+    "specific enough, make your best guess and say exactly what you assumed."
+)
+"""The two variants of the prompt's {seeing} placeholder (plan 06 §4.1)."""
+
 
 class AgentFailed(Exception):
     def __init__(self, code: str, message: str, details: dict[str, Any] | None = None):
@@ -49,8 +61,10 @@ class AgentResult:
 def system_prompt(doc: ProjectDocument, ctx: EditContext, perception: PerceptionContext) -> str:
     template = PROMPT_PATH.read_text(encoding="utf-8")
     footage = format_footage_log(map_to_timeline(doc, perception.indexes))
+    seeing = SEEING_WITH_FRAMES if perception.frames is not None else SEEING_WITHOUT_FRAMES
     return (
-        template.replace("{project}", json.dumps(project_view(doc), indent=1))
+        template.replace("{seeing}", seeing)  # first, so later values can't inject placeholders
+        .replace("{project}", json.dumps(project_view(doc), indent=1))
         .replace("{assets}", json.dumps([asset_view(a) for a in ctx.assets.values()], indent=1))
         .replace("{footage}", footage)
     )
@@ -69,13 +83,15 @@ class _Session:
         self.doc = doc
         self.ctx = ctx
         self.perception = perception
+        self.vision = perception.frames is not None
         self.applied: list[AppliedOperation] = []
         self.looked_at: list[dict[str, Any]] = []
 
     async def execute(self, call: ToolCall) -> _ToolOutcome:
-        known = (
-            call.name in REGISTRY and REGISTRY[call.name].agent
-        ) or call.name in PERCEPTION_TOOLS
+        known = (call.name in REGISTRY and REGISTRY[call.name].agent) or (
+            call.name in PERCEPTION_TOOLS
+            and (self.vision or not PERCEPTION_TOOLS[call.name].needs_vision)
+        )
         if not known:
             return _ToolOutcome(_error(call.name, "unknown_tool", f"no tool named {call.name!r}"))
         try:
@@ -153,7 +169,7 @@ async def run_agent(
     """Run the agent to completion. All or nothing: raises AgentFailed on any abnormal end."""
     perception = perception or PerceptionContext()
     session = _Session(doc, ctx, perception)
-    tools = tool_definitions()
+    tools = tool_definitions(vision=session.vision)
     messages: list[Message] = [
         {"role": "system", "content": system_prompt(doc, ctx, perception)},
         {"role": "user", "content": prompt},

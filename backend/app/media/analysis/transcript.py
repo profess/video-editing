@@ -16,7 +16,9 @@ from app.domain.footage import Sentence, TranscriptData, Word
 from app.media.analysis.base import AnalysisAsset, LayerOutcome, seconds_to_ms
 from app.media.ffmpeg import run_capture
 
-VERSION = 1
+VERSION = 2
+INITIAL_PROMPT = "Umm, let me think, uh, like, hmm... okay, so, er, here's what I mean."
+"""Written with disfluencies so Whisper keeps fillers instead of cleaning them up (plan 06)."""
 
 
 class Transcriber(Protocol):
@@ -104,7 +106,11 @@ class WhisperTranscriber:
 
     def _run(self, wav: Path) -> TranscriptData:
         segments, info = self._load().transcribe(
-            read_wav(wav), word_timestamps=True, vad_filter=True, beam_size=5
+            read_wav(wav),
+            word_timestamps=True,
+            vad_filter=True,
+            beam_size=5,
+            initial_prompt=INITIAL_PROMPT,
         )
         return to_transcript(segments, info.language)  # consumes the lazy generator
 

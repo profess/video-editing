@@ -72,7 +72,12 @@ class Harness:
 
 @pytest.fixture
 async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
-    settings = Settings(database_url=database_url, data_dir=tmp_path / "data", agent_timeout_s=10)
+    settings = Settings(
+        database_url=database_url,
+        data_dir=tmp_path / "data",
+        agent_timeout_s=10,
+        llm_agent_vision=False,  # pinned, so a developer's .env can't change the tests
+    )
     llm = FakeLLMClient([])
     vision_llm = FakeLLMClient([], fallback=LLMResponse(content="a test shot"))
     transcriber = FakeTranscriber()

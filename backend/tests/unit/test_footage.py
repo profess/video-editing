@@ -147,6 +147,7 @@ def test_log_drops_speech_first_then_truncates_with_a_note() -> None:
     truncated = log_of(builder, idx, budget=len(first_line) + 1)
     assert truncated.splitlines()[0] == first_line
     assert "Log truncated at 00:10.000 = 10000" in truncated
+    assert "get_silences" in truncated and "view_frames" not in truncated
 
 
 def test_log_lists_files_still_indexing() -> None:

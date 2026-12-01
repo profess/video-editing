@@ -12,7 +12,7 @@ The FastAPI backend: project documents, edit operations, the editing agent, medi
 - `operations/`: the registry and every edit operation (pure functions).
 - `services/`: database-backed workflows: saving edit groups, undo/redo, projects, asset upload.
 - `api/`: HTTP routes and request/response schemas (thin).
-- `agent/`: LLM client, tool generation, prompt, agent loop, footage log, perception tools (`get_transcript`, `find_in_transcript`, `view_frames`).
+- `agent/`: LLM client, tool generation, prompt, agent loop, footage log, perception tools (`get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`, and `view_frames` only with `LLM_AGENT_VISION`).
 - `jobs/`: background job runner and the agent/export/analyze job handlers.
 - `render/`: document -> FFmpeg compiler and FFmpeg runner.
 - `media/`: ffprobe parsing, frame grabs, and the footage index analyzers (silences, Whisper transcript, shots, captions).
