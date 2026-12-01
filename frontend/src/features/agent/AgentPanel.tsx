@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { isJobActive, useEditorStore, useJob, useProject, useUndoRedo } from '@/features/editor/model'
+import { useHistory } from '@/features/history'
 import { api, unwrap } from '@/shared/api/client'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { describeOperation } from '@/shared/lib/describe'
+import { cn } from '@/shared/lib/utils'
+import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Kbd } from '@/shared/ui/kbd'
 import { ScrollArea } from '@/shared/ui/scroll-area'
@@ -148,6 +151,7 @@ function AgentTurn({ projectId, turn, onRetry }: { projectId: string; turn: Turn
   const result = job?.status === 'succeeded' ? (job.result as unknown as AgentResult) : null
   // One-click undo is offered only while the agent's edit is still the latest change.
   const canUndo = result !== null && result.operations.length > 0 && project?.version === result.version
+  const undone = useAgentEditUndone(projectId, turn.jobId)
 
   return (
     <div className="flex flex-col gap-2">
@@ -161,9 +165,19 @@ function AgentTurn({ projectId, turn, onRetry }: { projectId: string; turn: Turn
           </p>
         ) : result ? (
           <>
-            <p className="whitespace-pre-wrap">{result.reply}</p>
+            {undone && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant="secondary">Undone</Badge> This edit is no longer on the timeline.
+              </p>
+            )}
+            <p className={cn('whitespace-pre-wrap', undone && 'text-muted-foreground')}>{result.reply}</p>
             {result.operations.length > 0 && (
-              <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+              <ul
+                className={cn(
+                  'list-disc space-y-0.5 pl-4 text-xs text-muted-foreground',
+                  undone && 'line-through',
+                )}
+              >
                 {result.operations.map((operation, index) => (
                   <li key={index}>{describeOperation(operation.op, operation.params)}</li>
                 ))}
@@ -186,6 +200,18 @@ function AgentTurn({ projectId, turn, onRetry }: { projectId: string; turn: Turn
       </div>
     </div>
   )
+}
+
+/**
+ * Whether the agent's edit group was undone (BUG-001). The history entry is matched by job id:
+ * `applied: false` means undone; an entry that was seen and then disappeared was undone and its
+ * redo branch discarded by a later edit. Redo makes it applied again.
+ */
+function useAgentEditUndone(projectId: string, jobId: string): boolean {
+  const entry = useHistory(projectId).data?.find((e) => e.agent_job_id === jobId)
+  const [seen, setSeen] = useState(false)
+  if (entry && !seen) setSeen(true) // adjust state while rendering, not in an effect
+  return entry ? !entry.applied : seen
 }
 
 interface AgentResult {
