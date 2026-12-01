@@ -23,7 +23,7 @@ from app.main import create_app
 from tests.support.fakes import FakeTranscriber
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TABLES = ["asset_analyses", "project_history", "jobs", "assets", "projects"]
+TABLES = ["asset_media", "asset_analyses", "project_history", "jobs", "assets", "projects"]
 
 
 @pytest.fixture(scope="session")
@@ -77,6 +77,7 @@ async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
         data_dir=tmp_path / "data",
         agent_timeout_s=10,
         llm_agent_vision=False,  # pinned, so a developer's .env can't change the tests
+        media_min_free_bytes=0,
     )
     llm = FakeLLMClient([])
     vision_llm = FakeLLMClient([], fallback=LLMResponse(content="a test shot"))

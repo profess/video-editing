@@ -9,6 +9,7 @@ import app.operations  # noqa: F401  (registers operations before the union is b
 from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
 from app.domain.document import ProjectDocument
 from app.domain.footage import LayerName, LayerStatus
+from app.domain.media import MediaLayerName, MediaStatus
 from app.operations.registry import mutating_operations
 
 
@@ -60,9 +61,17 @@ class AssetOut(BaseModel):
     analysis: dict[LayerName, LayerStatus] = Field(
         description="Footage index status per layer (silences, transcript, shots, captions)."
     )
+    media: dict[MediaLayerName, MediaStatus] = Field(
+        description="Derived media status: proxy for the preview, intermediate for exports."
+    )
 
     @classmethod
-    def of(cls, row: AssetRow, analysis: dict[LayerName, LayerStatus]) -> "AssetOut":
+    def of(
+        cls,
+        row: AssetRow,
+        analysis: dict[LayerName, LayerStatus],
+        media: dict[MediaLayerName, MediaStatus],
+    ) -> "AssetOut":
         return cls(
             id=row.id,
             project_id=row.project_id,
@@ -75,6 +84,7 @@ class AssetOut(BaseModel):
             has_audio=row.has_audio,
             created_at=row.created_at,
             analysis=analysis,
+            media=media,
         )
 
 
@@ -91,6 +101,12 @@ class AssetIndexOut(BaseModel):
 
     asset_id: str
     layers: dict[LayerName, LayerIndexOut]
+
+
+class MediaRequest(BaseModel):
+    layers: list[MediaLayerName] | None = Field(
+        default=None, description="Layers to rebuild; default: both."
+    )
 
 
 class AnalyzeRequest(BaseModel):
@@ -185,7 +201,7 @@ class JobAccepted(BaseModel):
 class JobOut(BaseModel):
     id: str
     project_id: str
-    kind: Literal["agent", "export", "analyze"]
+    kind: Literal["agent", "export", "analyze", "media"]
     status: Literal["queued", "running", "succeeded", "failed"]
     progress: float | None
     result: dict[str, Any] | None

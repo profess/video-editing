@@ -162,9 +162,9 @@ How the user sees the edited timeline while editing, before exporting. We consid
 
 What this means for the backend:
 
-- **On upload**, `app/media/` runs a background job per asset that probes it (ffprobe), then generates a proxy (low-res H.264/AAC MP4, short keyframe interval), thumbnails, and a waveform. All outputs go through the storage interface.
+- **On upload**, the asset is probed (ffprobe), then a `media` job (plan 07-a3) generates a **proxy** (≤ 540p H.264/AAC MP4, 0.5 s keyframes) and an **intermediate** for exports (full-resolution CFR H.264 + WAV). Thumbnails and a waveform come later. All outputs go through the storage interface; existing assets are backfilled at startup.
 - Assets expose their **proxy status** (pending / ready / failed) so the frontend knows when an asset can be previewed. An asset can be placed on the timeline before its proxy is ready.
-- **Exports always render from the original files**, never from proxies.
+- **Exports never render from proxies.** Today they render from the original files with FFmpeg; from step A2 they render from the intermediates (G8).
 - The backend does **not** render per-edit previews. An exact "render this range" preview (option B) may be added later for complex effects.
 
 Rollout: v1 previews a single video track by switching between proxy clips in one player, with text as DOM overlays. Multi-track compositing (canvas / WebCodecs) comes with v2 transitions and transforms.
@@ -185,10 +185,11 @@ Rollout: v1 previews a single video track by switching between proxy clips in on
 | Table | Columns (sketch) |
 |---|---|
 | `projects` | `id`, `name`, `document` (JSON, includes settings: width, height, fps), `version`, `history_head`, timestamps |
-| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (proxy columns added with proxies) |
+| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (derived media status in `asset_media`) |
 | `project_history` | `id`, `project_id`, `seq`, `actor` (user / agent), `agent_job_id`, `operations` (JSON), `document_before` (JSON), `document_after` (JSON), `created_at` |
 | `asset_analyses` | `asset_id`, `layer` (silences / transcript / shots / captions), `status` (pending / running / ready / failed / skipped), `analyzer_version`, `data` (JSON, source ms), `error`, `updated_at` (sprint 3) |
-| `jobs` | `id`, `project_id`, `kind` (agent / export / analyze; later proxy), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
+| `asset_media` | `asset_id`, `layer` (proxy / intermediate), `status` (pending / running / ready / failed), `version`, `data` (JSON: storage keys, size, frame count), `error`, `updated_at` (plan 07-a3) |
+| `jobs` | `id`, `project_id`, `kind` (agent / export / analyze / media), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
 
 Exact column types and the save / undo / redo algorithms are in [plans/completed/01-sprint-1-backend.md](../plans/completed/01-sprint-1-backend.md#4-persistence).
 
@@ -219,7 +220,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
 - Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
 - Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
-- Concurrency: at most **1 export**, **2 agent jobs**, and **1 analyze job** at once; others wait as `queued`.
+- Concurrency: at most **1 export**, **2 agent jobs**, **1 analyze job**, and **1 media job** (plan 07-a3) at once; others wait as `queued`.
 - Whisper's model (~460 MB for `small`) downloads on the first transcription into the `whisper-models` Docker volume and is reused after that.
 - Exports are kept until the project is deleted.
 

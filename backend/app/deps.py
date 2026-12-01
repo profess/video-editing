@@ -1,7 +1,9 @@
 """The application's shared dependencies, built once in the lifespan and stored on app.state."""
 
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
+import asyncio
+from collections.abc import AsyncIterator, Coroutine
+from dataclasses import dataclass, field
+from typing import Any
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +26,18 @@ class AppDeps:
     vision_llm: LLMClient
     """Captions shots in the footage index (plan 03)."""
     transcriber: Transcriber
+    background: set["asyncio.Task[Any]"] = field(default_factory=set)
+    """Tasks started outside a request (startup backfill), kept so they aren't collected."""
+
+    def start_background(self, work: Coroutine[Any, Any, Any]) -> None:
+        task = asyncio.create_task(work)
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
+
+    async def cancel_background(self) -> None:
+        for task in list(self.background):
+            task.cancel()
+        await asyncio.gather(*self.background, return_exceptions=True)
 
 
 def get_deps(request: Request) -> AppDeps:

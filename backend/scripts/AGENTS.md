@@ -11,6 +11,8 @@ End-to-end demos and the agent evaluation harness.
 - `make_eval_fixtures.py`: synthetic footage-eval fixtures with exact ground truth: `speak` (host, macOS `say`) then `assemble` (container, FFmpeg) -> `data/eval/talk.mp4`, `event.mp4`, `truth.json`. Stdlib only.
 - `eval_footage.py`: the 6-case footage evaluation (plan 03 §4.9): real analyzers (index cached in `data/eval/<name>.index.json`), real agent, checks against `truth.json`; writes `plans/results/footage-eval-<date>-<model>.md`. `--vision/--no-vision` (default `LLM_AGENT_VISION`): without vision there are no frames, the report is `...-<model>-novision.md`, and F4/F5 are reported but not gated.
 
+- `measure_media.py`: encode time, size and FFmpeg peak memory of the proxy and intermediate for every `/data/media/*/original.*` plus a generated 4K60 clip; writes `plans/results/07-a3-media-layers-<date>.md` (plan 07-a3 §4.6). Same container command as the evals.
+
 ## How it fits in
 `make demo-manual` / `make demo-agent` inside the backend container (`API_URL`, `DEMO_DIR` env vars); `make eval-agent MODEL=... RUNS=...` (runs on the host with uv, needs `NRP_API_KEY`).
 

@@ -28,6 +28,9 @@ class Settings(BaseSettings):
 
     # Footage index (plan 03): analysis jobs, Whisper on CPU, captions by the vision model.
     analyze_concurrency: int = 1
+    media_concurrency: int = 1
+    media_min_free_bytes: int = 5 * 1024**3
+    """A derived media layer is not attempted with less free disk space (plan 07-a3)."""
     whisper_model: str = "small"
     whisper_compute_type: str = "int8"
     whisper_cpu_threads: int = 4

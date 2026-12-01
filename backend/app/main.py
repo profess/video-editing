@@ -16,6 +16,7 @@ from app.jobs.handlers import make_handlers
 from app.jobs.runner import InProcessJobRunner, fail_interrupted_jobs
 from app.media.analysis.transcript import Transcriber, WhisperTranscriber
 from app.services.analysis import fail_interrupted_analyses
+from app.services.media import queue_missing_media
 from app.storage.base import Storage
 from app.storage.local import LocalStorage
 
@@ -47,6 +48,7 @@ def create_app(
                 "agent": settings.agent_concurrency,
                 "export": settings.export_concurrency,
                 "analyze": settings.analyze_concurrency,
+                "media": settings.media_concurrency,
             },
         )
         deps = AppDeps(
@@ -84,7 +86,13 @@ def create_app(
         layers = await fail_interrupted_analyses(session_factory)
         if layers:
             log.warning("marked %d interrupted analysis layer(s) as failed", layers)
+        backfill = await queue_missing_media(session_factory)
+        for job_id in backfill:
+            deps.start_background(runner.run(job_id))
+        if backfill:
+            log.info("queued derived media for %d asset(s)", len(backfill))
         yield
+        await deps.cancel_background()
         await engine.dispose()
 
     app = FastAPI(title="Agentic Video Editor", version="0.1.0", lifespan=lifespan)

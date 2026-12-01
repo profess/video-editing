@@ -6,7 +6,6 @@ One place for every decision we have deferred. Each row says what we are doing *
 
 | # | Decision | Current default (implemented) | Alternatives | Source | Revisit when |
 |---|---|---|---|---|---|
-| D1 | Preview source | Preview plays **original files** via `/assets/{id}/file`; non-browser codecs show "Preview unavailable" | Build backend proxies first | [02 §11](completed/02-sprint-2-frontend.md#11-decisions-to-confirm) | Users upload HEVC/ProRes/MKV, or 4K previews stutter |
 | D2 | Optimistic edits | **None**: drags preview locally, commit on release; server response replaces the document | Port operations to TypeScript for full optimistic updates | 02 §11 | Edit latency becomes noticeable (remote deployment) |
 | D3 | Editing while the agent runs | **Soft lock**: warning banner, edits allowed (agent save then fails with a conflict) | Hard lock the timeline; no warning | 02 §11 | Users lose agent results by accident |
 | D4 | Router | **React Router v7** (library mode) | TanStack Router | 02 §11 | Routes grow beyond a handful |
@@ -27,4 +26,5 @@ One place for every decision we have deferred. Each row says what we are doing *
 |---|---|---|---|---|
 | P4 | Ripple behaviour for text | Simple sync-lock | 2026-11-11 | 01 §3.2 |
 | B4 | Sync-lock across tracks | Per-track `sync_lock` (default on); locked tracks never move; a ripple that would overlap clips on another track is rejected (`ripple_blocked`); `remove_ranges` cuts every sync-locked video track | 2026-11-16 | 07 G4, [07-a1 §4.5](completed/07-a1-document-v2.md) |
+| D1 | Preview source | **Proxies** (≤ 540p H.264, built on upload) once ready; the original until then | 2026-12-01 | [07-a3](07-a3-media-layers.md) A3-f |
 | — | Agent model | `qwen3-small` (fallback `minimax-m2`) | 2026-11-11 | backend/AGENTS.md "Model" |

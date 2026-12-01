@@ -1,4 +1,5 @@
-"""Job handlers: agent (plan 01 §6.1), export (plan 01 §8.2), analyze (plan 03 §4.4)."""
+"""Job handlers: agent (plan 01 §6.1), export (plan 01 §8.2), analyze (plan 03 §4.4),
+media (plan 07-a3 §4.3)."""
 
 import logging
 import tempfile
@@ -19,10 +20,12 @@ from app.media.analysis.base import AnalysisAsset, AnalysisError, LayerOutcome
 from app.media.ffmpeg import FfmpegError
 from app.media.frames import FfmpegFrameSource
 from app.media.probe import probe
+from app.media.transcode import VERSIONS as MEDIA_VERSIONS
+from app.media.transcode import MediaAsset, NotEnoughSpace, build_layer
 from app.operations import EditContext
 from app.render.compiler import RenderError, compile_export
 from app.render.runner import FfmpegFailed, run_ffmpeg
-from app.services import analysis
+from app.services import analysis, media
 from app.services.edits import OperationRequest, apply_group
 from app.services.projects import (
     document_of,
@@ -50,7 +53,10 @@ def make_handlers(deps_ref: Callable[[], "AppDeps"]) -> dict[str, Handler]:
     async def analyze(ctx: JobContext) -> JobOutcome:
         return await run_analyze_job(deps_ref(), ctx)
 
-    return {"agent": agent, "export": export, "analyze": analyze}
+    async def media_job(ctx: JobContext) -> JobOutcome:
+        return await run_media_job(deps_ref(), ctx)
+
+    return {"agent": agent, "export": export, "analyze": analyze, "media": media_job}
 
 
 async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
@@ -199,7 +205,7 @@ ANALYZER_VERSIONS: dict[LayerName, int] = {
 def _public_error(err: Exception, path: Path) -> str:
     """A short, user-visible failure reason without file system paths."""
     text = str(err) or type(err).__name__
-    if not isinstance(err, AnalysisError | FfmpegError):
+    if not isinstance(err, AnalysisError | FfmpegError | NotEnoughSpace):
         text = f"{type(err).__name__}: {text}"
     return text.replace(str(path), "<file>")
 
@@ -277,4 +283,66 @@ async def run_analyze_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
 
     if failures:
         raise JobFailed("analysis_failed", "; ".join(failures)[:1000], {"layers": results})
+    return JobOutcome({"asset_id": asset_id, "layers": results})
+
+
+async def run_media_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
+    """Build the requested derived media layers in order; one failing doesn't stop the other."""
+    asset_id: str = ctx.input["asset_id"]
+    layers = media.ordered(ctx.input.get("layers", []))
+    async with deps.session_factory() as session:
+        try:
+            row = await get_asset(session, asset_id)
+        except NotFound as err:
+            raise JobFailed("asset_missing", f"asset {asset_id} no longer exists") from err
+        key = row.original_key
+        facts = (row.width, row.height, row.fps_num, row.fps_den, row.has_audio)
+
+    results: dict[str, str] = {}
+    failures: list[str] = []
+    try:
+        async with deps.storage.local_path(key) as path:
+            asset = MediaAsset(asset_id, path, *facts)
+            for done, layer in enumerate(layers):
+                await media.set_media(deps.session_factory, asset_id, layer, "running")
+                try:
+                    data = await build_layer(
+                        layer,
+                        asset,
+                        deps.storage,
+                        ffmpeg_bin=deps.settings.ffmpeg_bin,
+                        ffprobe_bin=deps.settings.ffprobe_bin,
+                        min_free_bytes=deps.settings.media_min_free_bytes,
+                    )
+                except Exception as err:  # a failing layer fails alone
+                    log.warning("media %s of %s failed", layer, asset_id, exc_info=True)
+                    message = _public_error(err, path).replace(
+                        str(deps.settings.data_dir.resolve()), "<data>"
+                    )
+                    await media.set_media(
+                        deps.session_factory, asset_id, layer, "failed", error=message
+                    )
+                    results[layer] = "failed"
+                    failures.append(f"{layer} failed: {message}")
+                else:
+                    await media.set_media(
+                        deps.session_factory,
+                        asset_id,
+                        layer,
+                        "ready",
+                        data=data,
+                        version=MEDIA_VERSIONS[layer],
+                    )
+                    results[layer] = "ready"
+                await ctx.report_progress((done + 1) / len(layers))
+    except FileNotFoundError as err:
+        for layer in layers:
+            if layer not in results:
+                await media.set_media(
+                    deps.session_factory, asset_id, layer, "failed", error="the file is missing"
+                )
+        raise JobFailed("asset_missing", "the asset file is missing") from err
+
+    if failures:
+        raise JobFailed("media_failed", "; ".join(failures)[:1000], {"layers": results})
     return JobOutcome({"asset_id": asset_id, "layers": results})

@@ -24,6 +24,8 @@ Each step gets its own spec `07-a<N>-<slug>.md`, a goldfish test in a fresh sess
 | **A4** | Editor preview on the compositor: `<video>` proxy pool during playback, WebCodecs when paused/scrubbing, WebAudio mix from `audioPlan` | A2, A3 | Preview e2e tests pass; the scrubbing behavior from plan 05 still holds |
 | **A5** | N-track timeline UI (headers: mute, hide, lock, sync-lock; add-track menu; drag between tracks); agent tools + eval cases ("b-roll over 0:05-0:10", "music under everything"); switch exports to the renderer and **delete `render/compiler.py`**; fix root AGENTS.md rules 1 and 4 | A2, A4 | New evals pass; old compiler gone; AGENTS.md hierarchy updated |
 
+**Order change (user, 2026-12-01):** **A3 is built before A2**, because the renderer reads intermediates (originals are never decoded in a browser), so A2 would otherwise need a throwaway stopgap. A2 also **adds audio tracks to the document** (an `audio` track kind with audio clips, HTTP only; the agent gets them in A5). Build order: A3 → A2 → **plan 08 (accepted upload formats: shown in the drop zone, picker filter, pre-upload checks, specific rejection reasons; own spec, user 2026-12-01)** → A4 → A5.
+
 Phases B–E get the same treatment when they start: small specs, one property/effect/transition per session where possible.
 
 ## 4. How we go fast
@@ -47,7 +49,7 @@ Phases B–E get the same treatment when they start: small specs, one property/e
 |---|---|---|---|---|
 | 1. Schema gaps | 07 §3.1, §10 | – | – | done 2026-11-13 (G17–G20 user; G21–G25 rec.) |
 | A1 | [07-a1-document-v2.md](completed/07-a1-document-v2.md) | skipped (user: implement directly) | **done 2026-11-16** | [results](results/07-a1-document-v2-2026-11-16.md): all §5 checks pass; agent eval 50/50 |
-| A2 | – | – | – | |
-| A3 | – | – | – | |
+| A2 | [07-a2-compositor-renderer.md](07-a2-compositor-renderer.md) | 2026-12-01: NOT READY → 21 gaps fixed, decisions confirmed | in progress | built after A3 |
+| A3 | [07-a3-media-layers.md](07-a3-media-layers.md) | 2026-12-01: NOT READY → fixed, decisions confirmed | **done 2026-12-01** | 396 backend + 156 frontend tests; live backfill and HEVC proxy checked; measurements in results |
 | A4 | – | – | – | |
 | A5 | – | – | – | |

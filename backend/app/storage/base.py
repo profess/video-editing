@@ -45,6 +45,10 @@ class Storage(Protocol):
 
     async def delete_prefix(self, prefix: str) -> None: ...
 
+    def free_bytes(self) -> int:
+        """Free space where new files are written (for guards before large writes)."""
+        ...
+
     def response_path(self, key: str) -> Path:
         """Path to serve with a range-capable FileResponse (local storage only for now)."""
         ...

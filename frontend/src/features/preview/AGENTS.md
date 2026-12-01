@@ -1,11 +1,12 @@
 # src/features/preview/
 
 ## Purpose
-Live preview of the timeline from original asset files (no proxies yet: open decision D1).
+Live preview of the timeline from each asset's **proxy** once ready (plan 07-a3), else its original file.
 
 ## Contents
 - `scheduler.ts` (pure, tested): `slotAt` (clip + source time, or gap), `frameSlotAt` (paused: last frame at the very end), `nextClip`, `activeTexts`, `textBoxStyle` (mirrors the renderer: top 8 %, centre, bottom edge 92 %, font scaled by stage/project height).
-- `usePlaybackEngine.ts`: two `<video>` elements, double-buffered (active plays, standby preloads the next clip and swaps at the boundary). The clock follows the video's `currentTime` inside clips and wall time in gaps; user seeks during playback are picked up each frame; decode errors mark an asset "preview unavailable".
+- `source.ts` (pure, tested): `previewSrc(asset, id)`: proxy URL when `media.proxy === 'ready'`, else the original.
+- `usePlaybackEngine.ts(doc, videos, srcFor)`: two `<video>` elements, double-buffered (active plays, standby preloads the next clip and swaps at the boundary). The clock follows the video's `currentTime` inside clips and wall time in gaps; user seeks during playback are picked up each frame; elements cache by URL (a newly ready proxy is picked up at the next load of that asset's clip, never mid-clip); decode errors mark the **URL** unplayable, so a proxy gets a fresh try.
 - `Preview.tsx`: fixed-aspect stage, text overlay (DejaVu Sans web font, same as the export), transport.
 
 ## Gotchas

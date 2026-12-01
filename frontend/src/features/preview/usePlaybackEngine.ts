@@ -7,11 +7,12 @@
  *   desyncs picture and playhead); in gaps the clock follows wall time.
  * - While paused, every playhead change seeks the active element (scrubbing).
  * - A seek during playback (clicking the ruler) is picked up on the next frame.
+ * - Each element caches by URL (`srcFor`: the proxy once ready, else the original); a newly
+ *   ready proxy is picked up the next time a clip of that asset is loaded, never mid-clip.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import { useEditorStore } from '@/features/editor/model'
-import { assetFileUrl } from '@/shared/api/client'
 import { clipEnd, documentDuration, type ProjectDocument, type VideoClip } from '@/shared/api/types'
 
 import { frameSlotAt, nextClip, slotAt } from './scheduler'
@@ -25,15 +26,22 @@ export interface PlaybackState {
   activeIndex: number
   /** Asset on screen, or null in a gap / empty project. */
   showing: string | null
-  /** Assets the browser could not decode (no proxies yet). */
+  /** URLs the browser could not decode (an original before its proxy is ready). */
   unplayable: ReadonlySet<string>
 }
 
-function prepare(video: HTMLVideoElement, clip: VideoClip, sourceMs: number, tolerance: number): void {
+function prepare(
+  video: HTMLVideoElement,
+  clip: VideoClip,
+  sourceMs: number,
+  tolerance: number,
+  src: string,
+): void {
   const isNewClip = video.dataset.clip !== clip.id
-  if (video.dataset.asset !== clip.asset_id) {
+  if (video.dataset.src !== src || video.dataset.asset !== clip.asset_id) {
     video.dataset.asset = clip.asset_id
-    video.src = assetFileUrl(clip.asset_id)
+    video.dataset.src = src
+    video.src = src
   }
   video.dataset.clip = clip.id
   const target = sourceMs / 1000
@@ -45,12 +53,15 @@ function prepare(video: HTMLVideoElement, clip: VideoClip, sourceMs: number, tol
 export function usePlaybackEngine(
   doc: ProjectDocument | undefined,
   videos: readonly [RefObject<HTMLVideoElement | null>, RefObject<HTMLVideoElement | null>],
+  srcFor: (assetId: string) => string,
 ): PlaybackState {
   const playing = useEditorStore((s) => s.playing)
   const playheadMs = useEditorStore((s) => s.playheadMs)
   const docRef = useRef(doc)
+  const srcRef = useRef(srcFor)
   useLayoutEffect(() => {
     docRef.current = doc
+    srcRef.current = srcFor
   })
   const active = useRef(0)
   const [state, setState] = useState<PlaybackState>({ activeIndex: 0, showing: null, unplayable: new Set() })
@@ -63,13 +74,13 @@ export function usePlaybackEngine(
         : { ...prev, showing: assetId, activeIndex: active.current },
     )
 
-  // Decoding errors: mark the asset unplayable (e.g. HEVC/ProRes until proxies exist).
+  // Decoding errors: mark the URL unplayable (e.g. an HEVC original before its proxy is ready).
   useEffect(() => {
     const onError = (event: Event) => {
-      const asset = (event.currentTarget as HTMLVideoElement).dataset.asset
-      if (!asset) return
+      const src = (event.currentTarget as HTMLVideoElement).dataset.src
+      if (!src) return
       setState((prev) =>
-        prev.unplayable.has(asset) ? prev : { ...prev, unplayable: new Set(prev.unplayable).add(asset) },
+        prev.unplayable.has(src) ? prev : { ...prev, unplayable: new Set(prev.unplayable).add(src) },
       )
     }
     const elements = [element(0), element(1)].filter((e): e is HTMLVideoElement => e !== null)
@@ -87,7 +98,7 @@ export function usePlaybackEngine(
     }
     const video = element(active.current)
     if (!video) return null
-    prepare(video, clip, sourceMs, tolerance)
+    prepare(video, clip, sourceMs, tolerance, srcRef.current(clip.asset_id))
     video.muted = false
     const other = element(1 - active.current)
     if (other) other.muted = true
@@ -152,7 +163,13 @@ export function usePlaybackEngine(
           const upcoming = nextClip(current, clip)
           const standby = element(1 - active.current)
           if (upcoming && standby && standby.dataset.clip !== upcoming.id) {
-            prepare(standby, upcoming, upcoming.source_in_ms, SCRUB_TOLERANCE_S)
+            prepare(
+              standby,
+              upcoming,
+              upcoming.source_in_ms,
+              SCRUB_TOLERANCE_S,
+              srcRef.current(upcoming.asset_id),
+            )
             standby.pause()
           }
           clock = Math.min(clock, clipEnd(clip))

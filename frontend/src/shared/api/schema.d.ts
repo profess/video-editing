@@ -143,6 +143,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assets/{asset_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild Media */
+        post: operations["rebuild_media_assets__asset_id__media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{asset_id}/proxy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Proxy
+         * @description The low-res preview copy (range requests supported).
+         */
+        get: operations["get_proxy_assets__asset_id__proxy_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{asset_id}/intermediate/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intermediate Video
+         * @description The full-quality, browser-decodable copy the export renderer reads.
+         */
+        get: operations["get_intermediate_video_assets__asset_id__intermediate_video_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{asset_id}/intermediate/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Intermediate Audio
+         * @description The intermediate's 16-bit PCM WAV sidecar.
+         */
+        get: operations["get_intermediate_audio_assets__asset_id__intermediate_audio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/operations": {
         parameters: {
             query?: never;
@@ -492,6 +569,13 @@ export interface components {
             analysis: {
                 [key: string]: "pending" | "running" | "ready" | "failed" | "skipped";
             };
+            /**
+             * Media
+             * @description Derived media status: proxy for the preview, intermediate for exports.
+             */
+            media: {
+                [key: string]: "pending" | "running" | "ready" | "failed";
+            };
         };
         /** Body_upload_asset_projects__project_id__assets_post */
         Body_upload_asset_projects__project_id__assets_post: {
@@ -622,7 +706,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "agent" | "export" | "analyze";
+            kind: "agent" | "export" | "analyze" | "media";
             /**
              * Status
              * @enum {string}
@@ -664,6 +748,14 @@ export interface components {
             data: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** MediaRequest */
+        MediaRequest: {
+            /**
+             * Layers
+             * @description Layers to rebuild; default: both.
+             */
+            layers?: ("proxy" | "intermediate")[] | null;
         };
         /**
          * MoveClipParams
@@ -1504,6 +1596,134 @@ export interface operations {
         };
     };
     get_asset_file_assets__asset_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rebuild_media_assets__asset_id__media_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MediaRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_proxy_assets__asset_id__proxy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intermediate_video_assets__asset_id__intermediate_video_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_intermediate_audio_assets__asset_id__intermediate_audio_get: {
         parameters: {
             query?: never;
             header?: never;

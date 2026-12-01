@@ -11,6 +11,8 @@ The project document: plain, serializable data that is the single source of trut
 - `notation.py`: `format_track()`; `format_timeline()` = one line per track labeled with its id, e.g. `video: [c1 0s-10s a1@0s] [gap 10s-15s]`; `format_video()` / `format_text()` = main / default overlay track.
 - `footage.py`: the footage index (plan 03 §4.1): `Silence`, `Word`, `Sentence`, `Shot`, per-layer data models, `LayerName` / `LayerStatus` / `LAYERS`, `FootageIndex` (one asset, source ms), and pure `map_to_timeline()` -> `TimelineFootage` (timeline ms, in timeline order, plus layers still pending).
 
+- `media.py`: derived media (plan 07-a3): `MediaLayerName`, `MEDIA_LAYERS` (run order proxy, intermediate), `MediaStatus`, `ProxyData`, `IntermediateData` (keys, size, the intermediate's own rate and frame count).
+
 ## How it fits in
 Everything else depends on this; it depends on nothing in `app`. mypy strict.
 
