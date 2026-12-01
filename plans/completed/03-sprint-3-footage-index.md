@@ -456,7 +456,9 @@ Evaluation results: see §7.
 
 Per §4.9, `LLM_AGENT_MODEL` stays `qwen3-small`.
 
-**Open problem:** `qwen3-small` is text-only, but `view_frames` is offered to it. If it calls `view_frames`, the image message makes the request fail. This must be fixed before relying on the agent with indexed footage: either offer `view_frames` only to a vision-capable model, or switch models after the failures below are fixed.
+**Follow-up (2026-12-01):** fixed by [plan 06](06-agent-footage-fixes.md): `view_frames` is offered only with `LLM_AGENT_VISION=true`; F1 and F2 now pass 5/5 with and without vision ([results](06-agent-footage-fixes.md#7-results-2026-12-01)). F5 remains a gap.
+
+**Open problem (historical):** `qwen3-small` is text-only, but `view_frames` is offered to it. If it calls `view_frames`, the image message makes the request fail. This must be fixed before relying on the agent with indexed footage: either offer `view_frames` only to a vision-capable model, or switch models after the failures below are fixed.
 
 First reading of the failures (not yet investigated):
 - **F1 "cut all the silences":** the agent cut from SAID boundaries, not the SILENCE ranges. Whisper's first filler word starts early, absorbing about 400 ms of the pause, so the remainder is left behind.

@@ -1,6 +1,6 @@
 # Capability roadmap
 
-The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, Descript) that the agent **cannot do yet**. Shipped capabilities are removed from this list. This is a living list, not a spec: each item becomes a numbered plan in `plans/` when it is designed. Created 2026-11-12; shipped items removed 2026-11-13. Remove an item when the plan that delivers it ships.
+The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, Descript) that the agent **cannot do yet**. Shipped capabilities are removed from this list. This is a living list, not a spec: each item becomes a numbered plan in `plans/` when it is designed. Created 2026-11-12; shipped items removed 2026-11-13 and 2026-12-01 (plan 06: silences, fillers). Remove an item when the plan that delivers it ships.
 
 **Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](07-foundations.md) §3 has no place for it yet, so it needs a schema addition (decide before phase A, or record it as deliberately out of v2)
 
@@ -77,7 +77,6 @@ The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, D
 - ⬜ **Keyframe any property** (position, scale, opacity, volume, effect strength) with easing curves. This is the foundation for punch-ins, Ken Burns, fades and ramps.
 
 ## 10. Smart edits built on the footage index (agent-native)
-- 🟡 Remove silences, remove fillers: fixes in plan 06
 - 🟡 Act on visual moments with `view_frames`: works for shots, weak for precise events
 - ⬜ **Remove bad takes / repeated lines** (keep the last good take)
 - ⬜ **Find highlights**; **shorten to N seconds** ("make a 30 s version")
@@ -89,7 +88,6 @@ The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, D
 - ⬜ **Find a person or object** ("cut when the dog appears", "blur all faces")
 
 ## 11. What the agent can read, to check its work
-- 🟡 Silences and fillers (plan 06)
 - ⬜ **Loudness/levels, beats, faces/objects, scene search**
 - ⬜ **"Look at my result":** frames of the *edited* timeline, with overlays, so the agent can verify an edit before finishing (not yet in any 07 phase)
 

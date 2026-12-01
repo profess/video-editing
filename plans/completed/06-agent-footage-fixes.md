@@ -1,12 +1,12 @@
 # 06: Agent footage fixes (vision gate, silences, fillers)
 
-Status: **designed, goldfish-tested 2026-12-01, not implemented**. Backend only. A follow-up to [03](completed/03-sprint-3-footage-index.md) §7. All decisions in §5 are confirmed by the user (2026-12-01). Where §2 and §4 word something differently, **§4 is canonical** (it holds the exact text to write).
+Status: **implemented 2026-12-01**; all acceptance criteria met (§7). Backend only. A follow-up to [03](03-sprint-3-footage-index.md) §7. All decisions in §5 are confirmed by the user (2026-12-01). Where §2 and §4 word something differently, **§4 is canonical** (it holds the exact text to write).
 
-Read first: [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/agent/AGENTS.md`; `backend/app/media/analysis/AGENTS.md`; `backend/scripts/AGENTS.md`.
+Read first: [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/agent/AGENTS.md`; `backend/app/media/analysis/AGENTS.md`; `backend/scripts/AGENTS.md`.
 
 ## 1. Problem
 
-Three problems came out of the sprint 3 footage evaluation ([results](results/footage-eval-2026-11-12-gemma4-12b.md)):
+Three problems came out of the sprint 3 footage evaluation ([results](../results/footage-eval-2026-11-12-gemma4-12b.md)):
 
 1. **Live bug.** The configured agent model, `qwen3-small`, is text-only. The agent job still gives it `view_frames` and a frame source, and the prompt tells it to look at frames. If it calls `view_frames`, the loop sends images, and the request fails with an LLM error. That can happen on any project with indexed footage.
 2. **F1 "Cut all the silences" (0/5).** The agent cut the gaps between SAID lines instead of the SILENCE ranges. Whisper's word timing for the filler after the first pause starts about 400 ms early (it absorbs part of the pause), so about 400 ms of that pause remained.
@@ -27,7 +27,7 @@ No image message can be produced, so the bug cannot happen. Set it to `true` tog
 **C. Fillers get a dedicated tool and better transcription.**
 - **`find_fillers()` perception tool** (no params) returns every filler word on the timeline, with exact times. Deterministic, one call, independent of how Whisper spelled it (§4.3 defines a filler, including elongated spellings such as "Ummm").
 - **Prompt rule:** call `find_fillers` and cut **every** range it returns with one `remove_ranges` call. Because Whisper's spellings are unreliable, a request that names some fillers ("the ums and uhs") means all of them; fillers are kept only when the user explicitly excludes them ("only the ums", "keep the hmms").
-- **Whisper keeps fillers:** pass an `initial_prompt` written with disfluencies. This is a known way to stop Whisper cleaning up "um"/"uh". Bump `transcript.VERSION` to 2. Existing assets keep their v1 transcript until re-analyzed. Re-analysis is manual (open decision B7 in [open-decisions.md](open-decisions.md): an analyzer `VERSION` bump never re-runs old assets): `POST /assets/{id}/analyze {"layers": ["transcript"]}`.
+- **Whisper keeps fillers:** pass an `initial_prompt` written with disfluencies. This is a known way to stop Whisper cleaning up "um"/"uh". Bump `transcript.VERSION` to 2. Existing assets keep their v1 transcript until re-analyzed. Re-analysis is manual (open decision B7 in [open-decisions.md](../open-decisions.md): an analyzer `VERSION` bump never re-runs old assets): `POST /assets/{id}/analyze {"layers": ["transcript"]}`.
 
 **Scope: main track only.** `map_to_timeline` reads only `doc.main_track` (document v2, plan 07-a1), so `get_silences` and `find_fillers` see only the main track's clips, as the footage log and the other perception tools do.
 
@@ -210,3 +210,15 @@ A miss on V2–V4 follows the iterate-then-ship rule in §4.4.
 | F-g | Filler scope | A request naming some fillers ("ums and uhs") removes all of them; only an explicit exclusion keeps some | user, 2026-12-01 (goldfish review) |
 | F-h | Filler matching | Collapse repeated letters, then look up a fixed list; hyphenated forms not matched | user, 2026-12-01 (goldfish review) |
 | F-i | Eval gate misses | Iterate on prompt wording at most 3 rounds, then record a known gap and ship; V1 and V5 are hard gates | user, 2026-12-01 (goldfish review) |
+
+## 7. Results (2026-12-01)
+
+| Criterion | Result | Report |
+|---|---|---|
+| V1 vision gate | Unit + integration tests pass; with default settings no request offers `view_frames` or mentions it | `tests/unit/test_agent_loop.py`, `tests/integration/test_api_analysis.py` |
+| V2 `qwen3-small --no-vision` | **PASS**: F1 5/5, F2 5/5, F3 5/5, F6 5/5; F4 5/5 (not gated); F5 0/5 (not gated, needs vision) | [footage-eval-2026-12-01-qwen3-small-novision.md](../results/footage-eval-2026-12-01-qwen3-small-novision.md) |
+| V3 `gemma4-12b --vision` | F1 5/5, F2 5/5, F3 5/5, F4 5/5, F6 5/5; F5 0/5 (known gap, plan 03 §7; timeouts and splits at the shot cut) | [footage-eval-2026-12-01-gemma4-12b.md](../results/footage-eval-2026-12-01-gemma4-12b.md) |
+| V4 `eval_agent --model qwen3-small` | **PASS** 50/50 | [agent-eval-2026-12-01-qwen3-small.md](../results/agent-eval-2026-12-01-qwen3-small.md) |
+| V5 backend checks | Green (358 tests at the time) | — |
+
+No prompt iteration was needed (§4.4 rule not triggered). Implementation matched §4; the only addition was regenerating the footage-eval fixtures (`make_eval_fixtures.py speak` must run outside a sandbox that blocks macOS speech synthesis).
