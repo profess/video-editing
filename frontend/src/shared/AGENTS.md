@@ -1,0 +1,20 @@
+# src/shared/
+
+## Purpose
+Code with no feature knowledge: API access, domain types, utilities, hooks, and the shadcn UI kit.
+
+## Contents
+- `api/client.ts`: openapi-fetch client, `ApiError`, `unwrap()`, `assetFileUrl()`, `exportDownloadUrl()`. The only network access besides `api/upload.ts`.
+- `api/upload.ts`: XHR upload with progress (fetch has no upload progress).
+- `api/types.ts`: domain types re-exported from the generated schema; `op()` builder; document helpers (`videoClips` = main track, `textItems` = default (topmost) overlay track, `clipEnd`, `documentDuration` over all tracks, …). Document v2 (plans/07-a1); the UI shows only those two tracks until step A5.
+- `api/queryKeys.ts`: every TanStack Query key.
+- `api/schema.d.ts`: **generated** (`npm run gen:api`), never edit.
+- `lib/time.ts`: `Ms`, frame maths mirroring the backend renderer (`frameAt`, `snapToFrame`, `minDuration`), `formatTime`/`formatShort`/`parseTime`.
+- `lib/describe.ts`: human-readable operation summaries (agent panel, history).
+- `lib/utils.ts`: `cn()`.
+- `hooks/useHotkeys.ts`: global shortcuts (`mod` = ⌘/Ctrl), ignored while typing, in dialogs, and on focused sliders (`isTyping`, tested), so a slider's own arrow keys never also step frames.
+- `hooks/useElementSize.ts`: ResizeObserver size.
+- `ui/`: **generated** shadcn components (radix-nova). Avoid hand edits; the one intentional edit is `sonner.tsx` using a fixed dark theme (no next-themes).
+
+## How it fits in
+Everything may import `shared/`; `shared/` imports nothing from `features/` or `app/` (lint-enforced).

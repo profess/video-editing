@@ -1,0 +1,64 @@
+"""Readable timeline notation (plan 01 §2.4, 07-a1 §4.7).
+
+Used by test assertions and failure messages, the agent's view of a project, and logs. One
+line per track, in stacking order, labeled with the track id:
+
+    video: [c1 0s-10s a1@0s] [gap 10s-15s] [c2 15s-35s a2@0s]
+    text: [t1 0s-3s "Intro" bottom]
+"""
+
+import json
+
+from app.domain.document import OverlayTrack, ProjectDocument, VideoTrack
+
+
+def format_time(ms: int) -> str:
+    """Render ms as seconds: 10000 -> '10s', 10500 -> '10.5s', 16 -> '0.016s'."""
+    sign = "-" if ms < 0 else ""
+    whole, frac = divmod(abs(ms), 1000)
+    if frac == 0:
+        return f"{sign}{whole}s"
+    return f"{sign}{whole}.{frac:03d}".rstrip("0") + "s"
+
+
+def _format_clips(track: VideoTrack) -> str:
+    parts: list[str] = []
+    cursor = 0
+    for clip in track.clips:
+        if clip.timeline_start_ms > cursor:
+            parts.append(f"[gap {format_time(cursor)}-{format_time(clip.timeline_start_ms)}]")
+        parts.append(
+            f"[{clip.id} {format_time(clip.timeline_start_ms)}-{format_time(clip.timeline_end_ms)}"
+            f" {clip.asset_id}@{format_time(clip.source_in_ms)}]"
+        )
+        cursor = clip.timeline_end_ms
+    return " ".join(parts)
+
+
+def _format_items(track: OverlayTrack) -> str:
+    return " ".join(
+        f"[{t.id} {format_time(t.timeline_start_ms)}-{format_time(t.timeline_end_ms)}"
+        f" {json.dumps(t.text, ensure_ascii=False)} {t.style.position}]"
+        for t in track.items
+    )
+
+
+def format_track(track: VideoTrack | OverlayTrack) -> str:
+    """A video track with its gaps, or an overlay track's items."""
+    return _format_clips(track) if isinstance(track, VideoTrack) else _format_items(track)
+
+
+def format_video(doc: ProjectDocument) -> str:
+    """The main track."""
+    return format_track(doc.main_track)
+
+
+def format_text(doc: ProjectDocument) -> str:
+    """The default (topmost) overlay track; empty if there is none."""
+    overlay = doc.default_overlay_track
+    return format_track(overlay) if overlay is not None else ""
+
+
+def format_timeline(doc: ProjectDocument) -> str:
+    """One line per track in stacking order: `<track id>: <items>`."""
+    return "\n".join(f"{t.id}: {format_track(t)}".rstrip() for t in doc.tracks)

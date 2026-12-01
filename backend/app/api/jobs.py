@@ -1,0 +1,83 @@
+"""Agent requests, exports, and job status routes (plan §5.5)."""
+
+from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi.responses import FileResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.schemas import AgentRequest, JobAccepted, JobOut, VersionedRequest
+from app.deps import AppDeps, get_deps, get_session
+from app.errors import Conflict, NotFound, Unprocessable, VersionConflict
+from app.jobs.runner import create_job, get_job, list_jobs
+from app.services.projects import document_of, get_project
+
+router = APIRouter()
+
+
+@router.post("/projects/{project_id}/agent", status_code=202)
+async def start_agent(
+    project_id: str,
+    body: AgentRequest,
+    background: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> JobAccepted:
+    row = await get_project(session, project_id)
+    if row.version != body.base_version:
+        raise VersionConflict(row.version)
+    job = await create_job(
+        session, project_id, "agent", {"base_version": body.base_version, "prompt": body.prompt}
+    )
+    background.add_task(deps.runner.run, job.id)
+    return JobAccepted(job_id=job.id)
+
+
+@router.post("/projects/{project_id}/exports", status_code=202)
+async def start_export(
+    project_id: str,
+    body: VersionedRequest,
+    background: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> JobAccepted:
+    row = await get_project(session, project_id)
+    if row.version != body.base_version:
+        raise VersionConflict(row.version)
+    document = document_of(row)
+    if document.duration_ms == 0:
+        raise Unprocessable("the project is empty; add a clip or text first", code="project_empty")
+    job = await create_job(
+        session,
+        project_id,
+        "export",
+        {"version": row.version, "document": document.model_dump(mode="json")},
+    )
+    background.add_task(deps.runner.run, job.id)
+    return JobAccepted(job_id=job.id)
+
+
+@router.get("/jobs/{job_id}")
+async def job_status(job_id: str, session: AsyncSession = Depends(get_session)) -> JobOut:
+    return JobOut.of(await get_job(session, job_id))
+
+
+@router.get("/projects/{project_id}/jobs")
+async def project_jobs(
+    project_id: str, session: AsyncSession = Depends(get_session)
+) -> list[JobOut]:
+    await get_project(session, project_id)
+    return [JobOut.of(row) for row in await list_jobs(session, project_id)]
+
+
+@router.get("/jobs/{job_id}/output")
+async def job_output(
+    job_id: str,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> FileResponse:
+    job = await get_job(session, job_id)
+    if job.kind != "export" or job.status != "succeeded" or not job.output_key:
+        raise Conflict("this job has no finished export", code="export_not_ready")
+    path = deps.storage.response_path(job.output_key)
+    if not path.exists():
+        raise NotFound("export file is missing", code="export_missing")
+    return FileResponse(path, media_type="video/mp4", filename=f"export-{job_id}.mp4")

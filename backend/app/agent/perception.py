@@ -1,0 +1,244 @@
+"""Perception tools: read-only tools that let the agent look at the footage (plan 03 §4.7).
+
+They are not operations: they do I/O (frame grabs) and never change the document, so they
+live here rather than in the operation registry. Every handler maps the footage index onto
+the *current* working document, so all times are current timeline ms.
+"""
+
+import re
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.domain.document import ProjectDocument, VideoClip
+from app.domain.footage import FootageIndex, TimelineFootage, Word, map_to_timeline
+from app.domain.types import AssetId, Ms
+from app.media.frames import FrameSource, FrameUnavailable
+from app.operations.registry import OperationError, parse_params
+
+MAX_TRANSCRIPT_SPAN_MS = 600_000
+MAX_WORDS = 2_000
+MAX_MATCHES = 20
+MAX_FRAMES = 8
+END_RETRY_MS = 250
+
+
+@dataclass
+class PerceptionContext:
+    """What perception tools need during one agent run."""
+
+    indexes: Mapping[AssetId, FootageIndex] = field(default_factory=dict)
+    frames: FrameSource | None = None
+    view_calls_left: int = 0
+
+
+@dataclass
+class PerceptionResult:
+    data: dict[str, Any]
+    images: list[tuple[str, bytes]] = field(default_factory=list)
+    """(label, JPEG) pairs, shown to the model in a user message after the tool results."""
+
+
+class _Range(BaseModel):
+    start_ms: Ms = Field(ge=0, description="Timeline start (ms).")
+    end_ms: Ms = Field(ge=0, description="Timeline end (ms).")
+
+
+class GetTranscriptParams(_Range):
+    """Return the spoken words between two timeline times, each with its exact timeline
+    start and end (ms). Use it for word-level detail the footage log leaves out."""
+
+    @model_validator(mode="after")
+    def _check(self) -> "GetTranscriptParams":
+        if self.end_ms <= self.start_ms:
+            raise ValueError("end_ms must be greater than start_ms")
+        if self.end_ms - self.start_ms > MAX_TRANSCRIPT_SPAN_MS:
+            raise ValueError(f"the range may span at most {MAX_TRANSCRIPT_SPAN_MS} ms")
+        return self
+
+
+class FindInTranscriptParams(BaseModel):
+    """Find where a word or phrase is said. Returns every match (up to 20) with its timeline
+    start and end (ms). Matching ignores case and punctuation."""
+
+    query: str = Field(min_length=1, max_length=200, description="Word or phrase to find.")
+
+
+class ViewFramesParams(_Range):
+    """Look at the video: returns `count` frames evenly spaced from start_ms to end_ms (both
+    included), as images labeled with their timeline time. Use it to check what is on screen
+    and to find the exact moment of a visual event: look at a wide range first, then narrow
+    it down. Frames show the source video without the project's text overlays."""
+
+    count: int = Field(default=6, ge=1, le=MAX_FRAMES, description="Number of frames (1-8).")
+
+    @model_validator(mode="after")
+    def _check(self) -> "ViewFramesParams":
+        if self.end_ms < self.start_ms:
+            raise ValueError("end_ms must not be before start_ms")
+        return self
+
+
+Handler = Callable[[ProjectDocument, Any, PerceptionContext], Awaitable[PerceptionResult]]
+
+
+@dataclass(frozen=True)
+class PerceptionSpec:
+    name: str
+    params_model: type[BaseModel]
+    handler: Handler
+    mutates: bool = False  # duck-types OperationSpec for parse_params and tool generation
+
+    @property
+    def description(self) -> str:
+        return " ".join((self.params_model.__doc__ or self.name).split())
+
+
+def _footage(doc: ProjectDocument, pctx: PerceptionContext) -> TimelineFootage:
+    return map_to_timeline(doc, pctx.indexes)
+
+
+def _word_dict(word: Word) -> dict[str, Any]:
+    return {"start_ms": word.start_ms, "end_ms": word.end_ms, "text": word.text.strip()}
+
+
+def _transcript_note(tl: TimelineFootage) -> dict[str, Any]:
+    pending = sorted(name for name, layers in tl.pending.items() if "transcript" in layers)
+    if pending:
+        return {"pending": pending, "note": "transcription is still running for these files"}
+    if not tl.sentences:
+        return {"note": "no speech found (no audio, nothing said, or transcription failed)"}
+    return {}
+
+
+async def get_transcript(
+    doc: ProjectDocument, p: GetTranscriptParams, pctx: PerceptionContext
+) -> PerceptionResult:
+    tl = _footage(doc, pctx)
+    words = [w for w in tl.words() if p.start_ms <= (w.start_ms + w.end_ms) // 2 < p.end_ms]
+    data: dict[str, Any] = {"words": [_word_dict(w) for w in words[:MAX_WORDS]]}
+    if len(words) > MAX_WORDS:
+        data["truncated_at_ms"] = words[MAX_WORDS].start_ms
+    return PerceptionResult({**data, **_transcript_note(tl)})
+
+
+def normalize_tokens(text: str) -> list[str]:
+    """Lowercase words without punctuation (apostrophes inside words are kept)."""
+    return [t.strip("'") for t in re.sub(r"[^\w']+", " ", text.lower()).split() if t.strip("'")]
+
+
+async def find_in_transcript(
+    doc: ProjectDocument, p: FindInTranscriptParams, pctx: PerceptionContext
+) -> PerceptionResult:
+    tl = _footage(doc, pctx)
+    query = normalize_tokens(p.query)
+    words = tl.words()
+    tokens: list[tuple[str, int]] = [
+        (token, i) for i, w in enumerate(words) for token in normalize_tokens(w.text)
+    ]
+    matches: list[dict[str, Any]] = []
+    total = 0
+    if query:
+        for start in range(len(tokens) - len(query) + 1):
+            if [t for t, _ in tokens[start : start + len(query)]] == query:
+                total += 1
+                if len(matches) < MAX_MATCHES:
+                    first, last = words[tokens[start][1]], words[tokens[start + len(query) - 1][1]]
+                    matched = words[tokens[start][1] : tokens[start + len(query) - 1][1] + 1]
+                    matches.append(
+                        {
+                            "start_ms": first.start_ms,
+                            "end_ms": last.end_ms,
+                            "text": "".join(w.text for w in matched).strip(),
+                        }
+                    )
+    return PerceptionResult({"matches": matches, "total": total, **_transcript_note(tl)})
+
+
+def sample_times(start_ms: int, end_ms: int, count: int) -> list[Ms]:
+    if count == 1 or end_ms == start_ms:
+        return [Ms(start_ms)]
+    return [Ms(start_ms + round(i * (end_ms - start_ms) / (count - 1))) for i in range(count)]
+
+
+def clip_at(doc: ProjectDocument, at_ms: int) -> VideoClip | None:
+    """The clip on screen at `at_ms` (the project's last instant counts as its last frame)."""
+    probe = at_ms - 1 if at_ms == doc.duration_ms and at_ms > 0 else at_ms
+    for clip in doc.main_track.clips:
+        if clip.timeline_start_ms <= probe < clip.timeline_end_ms:
+            return clip
+    return None
+
+
+async def view_frames(
+    doc: ProjectDocument, p: ViewFramesParams, pctx: PerceptionContext
+) -> PerceptionResult:
+    op = "view_frames"
+    if pctx.frames is None:
+        raise OperationError(op, "frames_unavailable", "frames are not available here")
+    if pctx.view_calls_left <= 0:
+        raise OperationError(
+            op, "view_limit", "no view_frames calls left in this request; decide from what you have"
+        )
+    if p.end_ms > doc.duration_ms:
+        raise OperationError(
+            op,
+            "outside_timeline",
+            f"end_ms is after the end of the project ({doc.duration_ms} ms)",
+            "end_ms",
+        )
+    pctx.view_calls_left -= 1
+
+    frames: list[dict[str, Any]] = []
+    images: list[tuple[str, bytes]] = []
+    for at in sample_times(p.start_ms, p.end_ms, p.count):
+        clip = clip_at(doc, at)
+        if clip is None:
+            frames.append({"at_ms": at, "kind": "gap"})
+            continue
+        source = Ms(min(clip.source_in_ms + (at - clip.timeline_start_ms), clip.source_out_ms - 1))
+        try:
+            jpeg = await pctx.frames.frame(clip.asset_id, source)
+        except FrameUnavailable:
+            try:  # the very end of a file often has no decodable frame: step back a little
+                jpeg = await pctx.frames.frame(
+                    clip.asset_id, Ms(max(clip.source_in_ms, source - END_RETRY_MS))
+                )
+            except FrameUnavailable:
+                frames.append({"at_ms": at, "kind": "unavailable"})
+                continue
+        frames.append({"at_ms": at, "kind": "clip"})
+        images.append((f"Frame at {at} ms", jpeg))
+    spacing = (p.end_ms - p.start_ms) // (p.count - 1) if p.count > 1 else 0
+    return PerceptionResult(
+        {
+            "frames": frames,
+            "spacing_ms": spacing,
+            "calls_left": pctx.view_calls_left,
+            "note": "the images follow in the next message"
+            if images
+            else "no images: every sampled time is a gap or unavailable",
+        },
+        images,
+    )
+
+
+PERCEPTION_TOOLS: dict[str, PerceptionSpec] = {
+    spec.name: spec
+    for spec in (
+        PerceptionSpec("get_transcript", GetTranscriptParams, get_transcript),
+        PerceptionSpec("find_in_transcript", FindInTranscriptParams, find_in_transcript),
+        PerceptionSpec("view_frames", ViewFramesParams, view_frames),
+    )
+}
+
+
+async def run_perception_tool(
+    doc: ProjectDocument, name: str, arguments: Mapping[str, Any], pctx: PerceptionContext
+) -> PerceptionResult:
+    """Validate the arguments and run the tool. Raises OperationError like operations do."""
+    spec = PERCEPTION_TOOLS[name]
+    params = parse_params(spec, arguments)  # type: ignore[arg-type]
+    return await spec.handler(doc, params, pctx)

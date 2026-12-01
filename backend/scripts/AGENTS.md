@@ -1,0 +1,21 @@
+# scripts/
+
+## Purpose
+End-to-end demos and the agent evaluation harness.
+
+## Contents
+- `client.py`: small sync API client (`Api`), `op()`, lavfi demo clip generator, `describe()` (ffprobe), `timeline()`.
+- `demo_manual.py`: sub-goal A against a running API: upload three clips, every v1 operation, undo/redo, export.
+- `demo_agent.py`: sub-goal B against a running API with the real model: agent edit, then export.
+- `eval_agent.py`: the 10-case agent evaluation (N runs each, in memory, real model); writes `plans/results/agent-eval-<date>-<model>.md`.
+- `make_eval_fixtures.py`: synthetic footage-eval fixtures with exact ground truth: `speak` (host, macOS `say`) then `assemble` (container, FFmpeg) -> `data/eval/talk.mp4`, `event.mp4`, `truth.json`. Stdlib only.
+- `eval_footage.py`: the 6-case footage evaluation (plan 03 §4.9): real analyzers (index cached in `data/eval/<name>.index.json`), real agent with frames, checks against `truth.json`; writes `plans/results/footage-eval-<date>-<model>.md`.
+
+## How it fits in
+`make demo-manual` / `make demo-agent` inside the backend container (`API_URL`, `DEMO_DIR` env vars); `make eval-agent MODEL=... RUNS=...` (runs on the host with uv, needs `NRP_API_KEY`).
+
+## Gotchas
+- The eval fixtures are **synthetic stand-ins** (TTS speech, generated shots). Replace them with real recorded footage (a talk with pauses/fillers/"okay so", and a clip with a visible event) and a hand-written `truth.json` in the same format when available.
+- `eval_footage.py` needs FFmpeg and Whisper, so it runs in the backend container; mount the code and plans: `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.eval_footage --model <name>` (same for `eval_agent.py` in the container).
+- `eval_agent.py` imports the test DSL from `tests/support`; run it from `backend/`.
+- The evaluation costs real model calls; never run it in CI.
