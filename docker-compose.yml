@@ -30,8 +30,10 @@ services:
       DATABASE_URL: mysql+asyncmy://editor:editor@mysql:3306/editor
       TEST_DATABASE_URL: mysql+asyncmy://root:root@mysql:3306/editor_test
       DATA_DIR: /data
+      CAPABILITIES_JSON: /compositor-src/capabilities.json
     volumes:
       - ./data:/data
+      - ./compositor/src:/compositor-src:ro # contract test (plans/07-a2 §2.7)
       - whisper-models:/models # Whisper model cache: downloaded on first transcription
     ports:
       - "8000:8000"
@@ -41,19 +43,40 @@ services:
 
   frontend:
     image: node:26-alpine
-    working_dir: /app
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    # npm workspaces (plans/07-a2 §2.8): install at the repo root, run Vite in frontend/.
+    working_dir: /app/frontend
+    command: sh -c "cd /app && npm ci && cd frontend && npm run dev -- --host 0.0.0.0"
     environment:
       API_PROXY_TARGET: http://backend:8000
     volumes:
-      - ./frontend:/app
-      - frontend-node-modules:/app/node_modules
+      - ./:/app
+      # Named volumes so host folders never shadow the container's Linux binaries.
+      - root-node-modules:/app/node_modules
+      - frontend-node-modules:/app/frontend/node_modules
+      - compositor-node-modules:/app/compositor/node_modules
+      - renderer-node-modules:/app/renderer/node_modules
     ports:
       - "5173:5173"
     depends_on:
       - backend
 
+  renderer:
+    # Export renderer (plans/07-a2): Node + Playwright + Chromium. Internal only (port 8300).
+    build:
+      context: .
+      dockerfile: renderer/Dockerfile
+    init: true
+    shm_size: 1gb
+    environment:
+      RENDER_MIN_FREE_BYTES: ${RENDER_MIN_FREE_BYTES:-2147483648}
+      RENDER_MAX_DURATION_MS: ${RENDER_MAX_DURATION_MS:-600000}
+    depends_on:
+      - backend
+
 volumes:
   mysql-data:
+  root-node-modules:
   frontend-node-modules:
+  compositor-node-modules:
+  renderer-node-modules:
   whisper-models:

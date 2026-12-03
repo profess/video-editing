@@ -1,0 +1,9 @@
+{
+  "name": "agentic-video-editor",
+  "private": true,
+  "workspaces": [
+    "compositor",
+    "frontend",
+    "renderer"
+  ]
+}
