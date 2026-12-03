@@ -18,6 +18,7 @@ class ProbeResult:
     fps_num: int
     fps_den: int
     has_audio: bool
+    has_video: bool = True
 
 
 def _rational(text: str | None) -> tuple[int, int]:
@@ -56,8 +57,12 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
         ),
         None,
     )
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
     if video is None:
-        raise UnsupportedMedia("file has no video stream")
+        if not has_audio:
+            raise UnsupportedMedia("file has no video or audio stream")
+        # Audio only (plans/07-a2): no picture facts; only audio tracks can use it.
+        return ProbeResult(_duration_ms(data, {}), 0, 0, 0, 0, True, has_video=False)
     width, height = int(video.get("width") or 0), int(video.get("height") or 0)
     if width <= 0 or height <= 0:
         raise UnsupportedMedia("video stream has no dimensions")
@@ -70,7 +75,11 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
     if num <= 0 or den <= 0:
         raise UnsupportedMedia("could not determine the frame rate")
 
-    duration_text = data.get("format", {}).get("duration") or video.get("duration")
+    return ProbeResult(_duration_ms(data, video), width, height, num, den, has_audio)
+
+
+def _duration_ms(data: dict[str, Any], stream: dict[str, Any]) -> int:
+    duration_text = data.get("format", {}).get("duration") or stream.get("duration")
     try:
         duration_s = float(duration_text) if duration_text is not None else 0.0
     except ValueError:
@@ -78,9 +87,7 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
     duration_ms = math.floor(duration_s * 1000)
     if duration_ms <= 0:
         raise UnsupportedMedia("could not determine a positive duration")
-
-    has_audio = any(s.get("codec_type") == "audio" for s in streams)
-    return ProbeResult(duration_ms, width, height, num, den, has_audio)
+    return duration_ms
 
 
 async def probe(path: Path, ffprobe_bin: str = "ffprobe") -> ProbeResult:

@@ -4,9 +4,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy import select
 
+from app.db.models import JobRow
 from tests.conftest import Harness
-from tests.integration.helpers import create_project, edit, error_of, op
+from tests.integration.helpers import create_project, edit, error_of, op, wait_for_job
 from tests.support.media import (
     assert_frame_color,
     assert_video,
@@ -41,14 +43,42 @@ async def export(h: Harness, project_id: str, version: int, out: Path) -> Path:
     return out
 
 
-async def test_upload_rejects_non_video(harness: Harness, tmp_path: Path) -> None:
+async def test_upload_rejects_files_without_media(harness: Harness, tmp_path: Path) -> None:
+    project = await create_project(harness)
+    text = tmp_path / "notes.txt"
+    text.write_text("not a video")
+    with text.open("rb") as handle:
+        response = await harness.client.post(
+            f"/projects/{project['id']}/assets", files={"file": ("notes.txt", handle, "text/plain")}
+        )
+    assert (response.status_code, error_of(response)["code"]) == (415, "unsupported_media")
+    assert not any((harness.data_dir / "tmp").glob("*"))
+
+
+async def test_upload_accepts_audio_only(harness: Harness, tmp_path: Path) -> None:
+    """Audio-only uploads (plans/07-a2 §2.2): an M4A proxy, a WAV-only intermediate, and no
+    shots or captions."""
     project = await create_project(harness)
     with make_audio_only(tmp_path / "a.m4a").open("rb") as handle:
         response = await harness.client.post(
             f"/projects/{project['id']}/assets", files={"file": ("a.m4a", handle, "audio/mp4")}
         )
-    assert (response.status_code, error_of(response)["code"]) == (415, "unsupported_media")
-    assert not any((harness.data_dir / "tmp").glob("*"))
+    assert response.status_code == 201, response.text
+    asset = response.json()
+    assert (asset["has_video"], asset["has_audio"], asset["width"]) == (False, True, 0)
+    async with harness.session_factory() as session:
+        jobs = (await session.execute(select(JobRow).where(JobRow.kind == "media"))).scalars()
+        media_job = next(iter(jobs)).id
+    assert (await wait_for_job(harness, media_job))["status"] == "succeeded"
+    current = (await harness.client.get(f"/assets/{asset['id']}")).json()
+    assert current["analysis"]["shots"] == "skipped"
+    assert current["analysis"]["captions"] == "skipped"
+    proxy = await harness.client.get(f"/assets/{asset['id']}/proxy")
+    assert proxy.status_code == 200 and proxy.headers["content-type"] == "audio/mp4"
+    video = await harness.client.get(f"/assets/{asset['id']}/intermediate/video")
+    assert error_of(video)["code"] == "no_video"
+    audio = await harness.client.get(f"/assets/{asset['id']}/intermediate/audio")
+    assert audio.status_code == 200
 
 
 async def test_upload_records_probe_facts_and_serves_ranges(

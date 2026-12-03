@@ -20,7 +20,8 @@ class ProxyData(BaseModel):
 
 
 class IntermediateData(BaseModel):
-    video_key: str
+    video_key: str | None
+    """None for audio-only assets (plans/07-a2)."""
     audio_key: str | None
     """16-bit PCM WAV, 48 kHz stereo; None when the asset has no audio."""
     width: int

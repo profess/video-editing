@@ -57,6 +57,7 @@ class AssetOut(BaseModel):
     height: int
     fps: float
     has_audio: bool
+    has_video: bool = Field(description="False for audio-only assets (they go on audio tracks).")
     created_at: datetime
     analysis: dict[LayerName, LayerStatus] = Field(
         description="Footage index status per layer (silences, transcript, shots, captions)."
@@ -82,6 +83,7 @@ class AssetOut(BaseModel):
             height=row.height,
             fps=round(row.fps_num / row.fps_den, 3) if row.fps_den else 0.0,
             has_audio=row.has_audio,
+            has_video=row.has_video,
             created_at=row.created_at,
             analysis=analysis,
             media=media,
@@ -224,3 +226,13 @@ class JobOut(BaseModel):
             started_at=row.started_at,
             finished_at=row.finished_at,
         )
+
+
+class CapabilitiesOut(BaseModel):
+    """What documents can hold (plans/07-a2 §2.7). The compositor implements exactly these."""
+
+    track_kinds: list[str]
+    overlay_item_kinds: list[str]
+    properties: list[str]
+    effects: list[str]
+    transitions: list[str]

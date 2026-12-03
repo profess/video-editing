@@ -72,22 +72,31 @@ def test_parse_probe(data: dict[str, Any], expected: ProbeResult) -> None:
 @pytest.mark.parametrize(
     "data, message",
     [
-        ({"streams": [AUDIO], "format": {"duration": "1"}}, "no video stream"),
+        ({"streams": [], "format": {"duration": "1"}}, "no video or audio stream"),
         (
-            {
-                "streams": [video(disposition={"attached_pic": 1}), AUDIO],
-                "format": {"duration": "1"},
-            },
-            "no video stream",
+            {"streams": [video(disposition={"attached_pic": 1})], "format": {"duration": "1"}},
+            "no video or audio stream",
         ),
+        ({"streams": [AUDIO], "format": {"duration": "0"}}, "positive duration"),
         ({"streams": [video()], "format": {"duration": "0"}}, "positive duration"),
         ({"streams": [video(avg_frame_rate="0/0")], "format": {"duration": "1"}}, "frame rate"),
     ],
-    ids=["audio only", "cover art only", "zero duration", "no rate"],
+    ids=["no streams", "cover art only", "silent audio length", "zero duration", "no rate"],
 )
 def test_parse_probe_rejects(data: dict[str, Any], message: str) -> None:
     with pytest.raises(UnsupportedMedia, match=message):
         parse_probe(data)
+
+
+@pytest.mark.parametrize(
+    "streams",
+    [[AUDIO], [video(disposition={"attached_pic": 1}), AUDIO]],
+    ids=["audio only", "audio with cover art"],
+)
+def test_parse_probe_accepts_audio_only(streams: list[dict[str, Any]]) -> None:
+    result = parse_probe({"streams": streams, "format": {"duration": "2.5"}})
+    assert (result.has_video, result.has_audio, result.duration_ms) == (False, True, 2500)
+    assert (result.width, result.height, result.fps_num, result.fps_den) == (0, 0, 0, 0)
 
 
 @pytest.mark.parametrize("key", ["media/a/original.mp4", "exports/x.mp4", "tmp/abc"])

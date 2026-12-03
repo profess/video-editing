@@ -173,7 +173,7 @@ def _media_file(deps: AppDeps, key: str) -> FileResponse:
     path = deps.storage.response_path(key)
     if not path.exists():
         raise NotFound("the media file is missing", code="media_not_ready")
-    media_type = "audio/wav" if key.endswith(".wav") else "video/mp4"
+    media_type = {".wav": "audio/wav", ".m4a": "audio/mp4"}.get(key[key.rfind(".") :], "video/mp4")
     return FileResponse(path, media_type=media_type)
 
 
@@ -198,7 +198,10 @@ async def get_intermediate_video(
     deps: AppDeps = Depends(get_deps),
 ) -> FileResponse:
     """The full-quality, browser-decodable copy the export renderer reads."""
-    return _media_file(deps, (await _ready(session, asset_id, "intermediate")).video_key)
+    data = await _ready(session, asset_id, "intermediate")
+    if data.video_key is None:
+        raise NotFound("this asset has no video", code="no_video")
+    return _media_file(deps, data.video_key)
 
 
 @router.get("/assets/{asset_id}/intermediate/audio")

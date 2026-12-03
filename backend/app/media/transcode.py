@@ -37,10 +37,12 @@ class MediaAsset:
     fps_num: int
     fps_den: int
     has_audio: bool
+    has_video: bool = True
+    """False for audio-only assets: the proxy is an M4A and the intermediate only a WAV."""
 
 
-def proxy_key(asset_id: str) -> str:
-    return f"media/{asset_id}/proxy.mp4"
+def proxy_key(asset_id: str, has_video: bool = True) -> str:
+    return f"media/{asset_id}/proxy.{'mp4' if has_video else 'm4a'}"
 
 
 def intermediate_video_key(asset_id: str) -> str:
@@ -67,6 +69,15 @@ def gop(fps_num: int, fps_den: int, seconds: float) -> int:
 def intermediate_rate(fps_num: int, fps_den: int) -> tuple[int, int]:
     """The intermediate's constant frame rate: the source rate, or 60 above 120 fps."""
     return (60, 1) if fps_num > MAX_INTERMEDIATE_FPS * fps_den else (fps_num, fps_den)
+
+
+def audio_proxy_args(src: Path, dst: Path) -> list[str]:
+    """Audio-only assets (plans/07-a2): an AAC M4A the editor can play."""
+    return [
+        "-nostdin", "-v", "error", "-y", "-i", str(src),
+        "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
+        "-movflags", "+faststart", str(dst),
+    ]  # fmt: skip
 
 
 def proxy_args(src: Path, dst: Path, asset: MediaAsset) -> list[str]:
@@ -138,12 +149,31 @@ async def build_layer(
     if storage.free_bytes() < min_free_bytes:
         raise NotEnoughSpace("not enough free disk space")
     if layer == "proxy":
-        key = proxy_key(asset.asset_id)
+        key = proxy_key(asset.asset_id, asset.has_video)
         async with storage.new_local_file(key) as dst:
+            if not asset.has_video:
+                await run_capture(ffmpeg_bin, audio_proxy_args(asset.path, dst))
+                return ProxyData(key=key, width=0, height=0, size_bytes=dst.stat().st_size)
             await run_capture(ffmpeg_bin, proxy_args(asset.path, dst, asset))
             info = await probe(dst, ffprobe_bin)
             size = dst.stat().st_size
         return ProxyData(key=key, width=info.width, height=info.height, size_bytes=size)
+
+    if not asset.has_video:
+        wav_key = intermediate_audio_key(asset.asset_id)
+        async with storage.new_local_file(wav_key) as wav:
+            await run_capture(ffmpeg_bin, intermediate_audio_args(asset.path, wav))
+            size = wav.stat().st_size
+        return IntermediateData(
+            video_key=None,
+            audio_key=wav_key,
+            width=0,
+            height=0,
+            fps_num=0,
+            fps_den=0,
+            frame_count=0,
+            size_bytes=size,
+        )
 
     video_key = intermediate_video_key(asset.asset_id)
     audio_key = intermediate_audio_key(asset.asset_id) if asset.has_audio else None
