@@ -19,6 +19,7 @@ def asset_view(asset: AssetInfo) -> dict[str, Any]:
         "height": asset.height,
         "fps": round(asset.fps, 3),
         "has_audio": asset.has_audio,
+        "has_video": asset.has_video,
     }
 
 

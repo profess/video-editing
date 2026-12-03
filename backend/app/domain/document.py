@@ -59,8 +59,8 @@ class TrackBase(DocumentModel):
     )
 
 
-class VideoClip(DocumentModel):
-    """A range of a source asset placed on a video track."""
+class MediaClip(DocumentModel):
+    """A range of a source asset placed on a video or audio track (07 §3)."""
 
     id: ClipId
     asset_id: AssetId
@@ -77,9 +77,24 @@ class VideoClip(DocumentModel):
         return Ms(self.timeline_start_ms + self.duration_ms)
 
 
+class VideoClip(MediaClip):
+    """A clip on a video track: its picture (and its sound, if the asset has audio)."""
+
+
+class AudioClip(MediaClip):
+    """A clip on an audio track: only the asset's sound plays (plans/07-a2)."""
+
+
 class VideoTrack(TrackBase):
     kind: Literal["video"] = "video"
     clips: list[VideoClip] = Field(default_factory=list)
+
+
+class AudioTrack(TrackBase):
+    """Mixed into the output; its position in the track list doesn't matter (plans/07-a2)."""
+
+    kind: Literal["audio"] = "audio"
+    clips: list[AudioClip] = Field(default_factory=list)
 
 
 class TextStyle(DocumentModel):
@@ -111,7 +126,10 @@ class OverlayTrack(TrackBase):
     items: list[TextItem] = Field(default_factory=list)
 
 
-Track = Annotated[VideoTrack | OverlayTrack, Field(discriminator="kind")]
+Track = Annotated[VideoTrack | AudioTrack | OverlayTrack, Field(discriminator="kind")]
+ClipTrack = VideoTrack | AudioTrack
+AnyClip = VideoClip | AudioClip
+AnyTrack = VideoTrack | AudioTrack | OverlayTrack
 
 
 class ProjectDocument(DocumentModel):
@@ -126,6 +144,15 @@ class ProjectDocument(DocumentModel):
     @property
     def video_tracks(self) -> list[VideoTrack]:
         return [t for t in self.tracks if isinstance(t, VideoTrack)]
+
+    @property
+    def audio_tracks(self) -> list[AudioTrack]:
+        return [t for t in self.tracks if isinstance(t, AudioTrack)]
+
+    @property
+    def clip_tracks(self) -> list[ClipTrack]:
+        """Video and audio tracks, in list order."""
+        return [t for t in self.tracks if isinstance(t, VideoTrack | AudioTrack)]
 
     @property
     def overlay_tracks(self) -> list[OverlayTrack]:
@@ -146,11 +173,11 @@ class ProjectDocument(DocumentModel):
         overlays = self.overlay_tracks
         return overlays[-1] if overlays else None
 
-    def track(self, track_id: str) -> VideoTrack | OverlayTrack | None:
+    def track(self, track_id: str) -> AnyTrack | None:
         return next((t for t in self.tracks if t.id == track_id), None)
 
-    def clip_track(self, clip_id: str) -> tuple[VideoTrack, VideoClip] | None:
-        for track in self.video_tracks:
+    def clip_track(self, clip_id: str) -> tuple[ClipTrack, AnyClip] | None:
+        for track in self.clip_tracks:
             for clip in track.clips:
                 if clip.id == clip_id:
                     return track, clip
@@ -171,17 +198,17 @@ class ProjectDocument(DocumentModel):
     @property
     def duration_ms(self) -> Ms:
         """End of the last clip or item on any track; 0 for an empty project."""
-        ends = [c.timeline_end_ms for t in self.video_tracks for c in t.clips]
+        ends = [c.timeline_end_ms for t in self.clip_tracks for c in t.clips]
         ends += [i.timeline_end_ms for t in self.overlay_tracks for i in t.items]
         return Ms(max(ends, default=0))
 
     def sort(self) -> None:
         """Keep each track's clips and items ordered by start time (then id, for stability)."""
         for track in self.tracks:
-            if isinstance(track, VideoTrack):
-                track.clips.sort(key=lambda c: (c.timeline_start_ms, c.id))
-            else:
+            if isinstance(track, OverlayTrack):
                 track.items.sort(key=lambda t: (t.timeline_start_ms, t.id))
+            else:
+                track.clips.sort(key=lambda c: (c.timeline_start_ms, c.id))
 
 
 def new_document(
@@ -209,6 +236,8 @@ class AssetInfo:
     fps_den: int
     has_audio: bool
     original_filename: str = ""
+    has_video: bool = True
+    """False for audio-only assets (plans/07-a2): they may only go on audio tracks."""
 
     @property
     def fps(self) -> float:

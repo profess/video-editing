@@ -157,7 +157,15 @@ def test_segment_frames_sum_without_drift() -> None:
             project().clip("c1", asset=A1).video_track("v2", name="B-roll").clip("b1", asset=A1),
             "multi-track export is not supported yet: track B-roll",
         ),
+        (
+            project()
+            .clip("c1", asset=A1)
+            .audio_track("au", name="Music")
+            .clip("m1", asset=a("m", s(5), has_video=False)),
+            "audio tracks need the compositor renderer",
+        ),
     ],
+    ids=["empty", "missing input", "upper video track", "audio track"],
 )
 def test_render_errors(builder: ProjectBuilder, message: str) -> None:
     doc = builder.document()

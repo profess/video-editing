@@ -1,15 +1,22 @@
 """Helpers shared by operations: lookups, lock and overlap checks, and the sync-lock ripple."""
 
 from collections.abc import Collection
+from typing import Literal, cast
 
-from app.domain.document import OverlayTrack, ProjectDocument, TextItem, VideoClip, VideoTrack
+from app.domain.document import (
+    AnyClip,
+    AnyTrack,
+    ClipTrack,
+    OverlayTrack,
+    ProjectDocument,
+    TextItem,
+    VideoTrack,
+)
 from app.domain.types import Ms, TrackId
 from app.operations.registry import OperationError
 
-AnyTrack = VideoTrack | OverlayTrack
 
-
-def find_clip(doc: ProjectDocument, op: str, clip_id: str) -> tuple[VideoTrack, VideoClip]:
+def find_clip(doc: ProjectDocument, op: str, clip_id: str) -> tuple[ClipTrack, AnyClip]:
     found = doc.clip_track(clip_id)
     if found is None:
         raise OperationError(op, "clip_not_found", f"no clip with id {clip_id}", field="clip_id")
@@ -49,6 +56,32 @@ def video_track_for(doc: ProjectDocument, op: str, track_id: str | None) -> Vide
     return track
 
 
+def clip_track_for(
+    doc: ProjectDocument, op: str, track_id: str | None, kind: Literal["video", "audio"] | None
+) -> ClipTrack:
+    """The given video or audio track (of `kind`, if given), or the main track when `track_id`
+    is None (plans/07-a2)."""
+    if track_id is None:
+        return doc.main_track
+    track = find_track(doc, op, track_id)
+    if isinstance(track, OverlayTrack) or (kind is not None and track.kind != kind):
+        expected = f"{kind} tracks" if kind else "video or audio tracks"
+        raise OperationError(
+            op,
+            "track_kind_mismatch",
+            f"track {track.name!r} is a {track.kind} track; this clip goes on {expected}",
+            field="track_id",
+        )
+    return track
+
+
+def clips_of(track: ClipTrack) -> list[AnyClip]:
+    """The track's clip list, typed for code that handles video and audio tracks alike. The
+    clip's class always matches its track's kind (operations only move clips between tracks of
+    the same kind)."""
+    return cast(list[AnyClip], track.clips)
+
+
 def overlay_track_for(doc: ProjectDocument, op: str, track_id: str | None) -> OverlayTrack:
     """The given overlay track, or the default (topmost) one when `track_id` is None."""
     if track_id is None:
@@ -82,7 +115,7 @@ def check_unlocked(op: str, track: AnyTrack) -> None:
         )
 
 
-def check_overlap(op: str, track: VideoTrack, clip: VideoClip, field: str) -> None:
+def check_overlap(op: str, track: ClipTrack, clip: AnyClip, field: str) -> None:
     """Reject if `clip` overlaps any other clip on `track`."""
     for other in track.clips:
         if other.id == clip.id:
@@ -127,8 +160,8 @@ def ripple(
     """Sync-lock ripple (07-a1 §4.5): on every moving track, shift everything starting at or
     after `at_ms` by `delta_ms`. Items starting before `at_ms` never move.
 
-    A negative ripple closes `[at_ms + delta_ms, at_ms)`. If a clip on another moving video
-    track intersects that range, items would slide into it, so the edit is rejected with
+    A negative ripple closes `[at_ms + delta_ms, at_ms)`. If a clip on another moving video or
+    audio track intersects that range, items would slide into it, so the edit is rejected with
     `ripple_blocked` before anything moves. Overlay items may overlap and never block."""
     if delta_ms == 0:
         return
@@ -136,7 +169,7 @@ def ripple(
     if delta_ms < 0:
         closed_start = at_ms + delta_ms
         for track in tracks:
-            if track.id in edited or not isinstance(track, VideoTrack):
+            if track.id in edited or isinstance(track, OverlayTrack):
                 continue
             for clip in track.clips:
                 if clip.timeline_start_ms < at_ms and clip.timeline_end_ms > closed_start:
@@ -150,8 +183,8 @@ def ripple(
                         "turn off sync_lock on that track with update_track.",
                     )
     for track in tracks:
-        movable: list[VideoClip] | list[TextItem] = (
-            track.clips if isinstance(track, VideoTrack) else track.items
+        movable: list[AnyClip] | list[TextItem] = (
+            track.items if isinstance(track, OverlayTrack) else clips_of(track)
         )
         for entry in movable:
             if entry.timeline_start_ms >= at_ms:

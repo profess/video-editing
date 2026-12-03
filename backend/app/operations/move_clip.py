@@ -9,8 +9,9 @@ from app.operations.common import (
     check_not_negative,
     check_overlap,
     check_unlocked,
+    clip_track_for,
+    clips_of,
     find_clip,
-    video_track_for,
 )
 from app.operations.placement import make_room
 from app.operations.registry import EditContext, OperationResult, operation
@@ -33,8 +34,8 @@ class MoveClipParams(BaseModel):
     track_id: TrackId | None = Field(
         default=None,
         description=(
-            "Video track to move it to. Omit to keep it on its current track. Moving to "
-            "another track leaves a gap where it was."
+            "Track to move it to (same kind: video to video, audio to audio). Omit to keep it "
+            "on its current track. Moving to another track leaves a gap where it was."
         ),
     )
 
@@ -44,19 +45,19 @@ def move_clip(doc: ProjectDocument, p: MoveClipParams, ctx: EditContext) -> Oper
     op = "move_clip"
     source, clip = find_clip(doc, op, p.clip_id)
     check_unlocked(op, source)
-    target = source if p.track_id is None else video_track_for(doc, op, p.track_id)
+    target = source if p.track_id is None else clip_track_for(doc, op, p.track_id, source.kind)
     check_unlocked(op, target)
     if target is not source:
-        source.clips.remove(clip)
-        target.clips.append(clip)
+        clips_of(source).remove(clip)
+        clips_of(target).append(clip)
     if p.make_room:
         moving = clip if target is source else None
         if moving is None:
-            target.clips.remove(clip)
+            clips_of(target).remove(clip)
         clip.timeline_start_ms = make_room(
             doc, op, target, p.timeline_start_ms, clip.duration_ms, moving=moving
         )
-        target.clips.append(clip)
+        clips_of(target).append(clip)
         return OperationResult(doc)
     check_not_negative(op, p.timeline_start_ms, "timeline_start_ms")
     clip.timeline_start_ms = p.timeline_start_ms

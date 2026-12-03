@@ -6,9 +6,9 @@ is one tool call instead of two splits and a delete per range.
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.domain.document import ProjectDocument, VideoClip, VideoTrack
+from app.domain.document import AnyClip, ClipTrack, ProjectDocument
 from app.domain.types import ClipId, Ms, TrackId
-from app.operations.common import check_unlocked, ripple, video_track_for
+from app.operations.common import check_unlocked, clip_track_for, clips_of, ripple
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 
 MAX_RANGES = 500
@@ -60,7 +60,7 @@ def merge_ranges(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 
 def snap_to_clips(
-    doc: ProjectDocument, tracks: list[VideoTrack], start: int, end: int
+    doc: ProjectDocument, tracks: list[ClipTrack], start: int, end: int
 ) -> tuple[int, int]:
     """Widen a range edge that falls less than one frame inside a clip on any of `tracks` to
     that clip's edge, repeating until no edge moves, so no piece shorter than a frame is ever
@@ -79,11 +79,11 @@ def snap_to_clips(
             return start, end
 
 
-def _cut(track: VideoTrack, start: int, end: int, ctx: EditContext) -> list[str]:
+def _cut(track: ClipTrack, start: int, end: int, ctx: EditContext) -> list[str]:
     """Remove [start, end) from one track without moving anything. Returns new ids (only a
     clip split in two gets one: its right piece)."""
     created: list[str] = []
-    kept: list[VideoClip] = []
+    kept: list[AnyClip] = []
     for clip in track.clips:
         c_start, c_end = clip.timeline_start_ms, clip.timeline_end_ms
         if c_end <= start or c_start >= end:
@@ -95,29 +95,30 @@ def _cut(track: VideoTrack, start: int, end: int, ctx: EditContext) -> list[str]
             kept.append(left)
         if c_end > end:
             split = c_start < start
-            right = VideoClip(
-                id=ClipId(ctx.new_id()) if split else clip.id,
-                asset_id=clip.asset_id,
-                timeline_start_ms=Ms(end),
-                source_in_ms=Ms(clip.source_in_ms + (end - c_start)),
-                source_out_ms=clip.source_out_ms,
+            right = clip.model_copy(
+                update={
+                    "id": ClipId(ctx.new_id()) if split else clip.id,
+                    "timeline_start_ms": Ms(end),
+                    "source_in_ms": Ms(clip.source_in_ms + (end - c_start)),
+                }
             )
             kept.append(right)
             if split:
                 created.append(right.id)
-    track.clips = kept
+    clips_of(track)[:] = kept
     return created
 
 
-def target_tracks(doc: ProjectDocument, op: str, track_id: TrackId | None) -> list[VideoTrack]:
-    """The given track, or the main track plus every unlocked sync-locked video track."""
+def target_tracks(doc: ProjectDocument, op: str, track_id: TrackId | None) -> list[ClipTrack]:
+    """The given video or audio track, or the main track plus every unlocked sync-locked video
+    and audio track (plans/07-a2)."""
     if track_id is not None:
-        track = video_track_for(doc, op, track_id)
+        track = clip_track_for(doc, op, track_id, None)
         check_unlocked(op, track)
         return [track]
     main = doc.main_track
     check_unlocked(op, main)
-    return [t for t in doc.video_tracks if t is main or (t.sync_lock and not t.locked)]
+    return [t for t in doc.clip_tracks if t is main or (t.sync_lock and not t.locked)]
 
 
 @operation("remove_ranges", RemoveRangesParams)

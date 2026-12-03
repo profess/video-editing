@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.document import ProjectDocument
 from app.domain.types import ClipId
-from app.operations.common import check_unlocked, find_clip, ripple
+from app.operations.common import check_unlocked, clips_of, find_clip, ripple
 from app.operations.registry import EditContext, OperationResult, operation
 
 
@@ -22,7 +22,7 @@ def delete_clip(doc: ProjectDocument, p: DeleteClipParams, ctx: EditContext) -> 
     op = "delete_clip"
     track, clip = find_clip(doc, op, p.clip_id)
     check_unlocked(op, track)
-    track.clips.remove(clip)
+    clips_of(track).remove(clip)
     if p.ripple:
         ripple(doc, op, {track.id}, clip.timeline_end_ms, -clip.duration_ms)
     return OperationResult(doc)

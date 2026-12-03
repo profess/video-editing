@@ -3,21 +3,23 @@ tool description."""
 
 from pydantic import BaseModel, Field
 
-from app.domain.document import ProjectDocument, VideoClip
+from app.domain.document import AnyClip, AudioClip, AudioTrack, ProjectDocument, VideoClip
 from app.domain.types import AssetId, ClipId, Ms, TrackId
 from app.operations.common import (
     check_min_duration,
     check_not_negative,
     check_overlap,
     check_unlocked,
-    video_track_for,
+    clip_track_for,
+    clips_of,
 )
 from app.operations.placement import make_room
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 
 
 class AddClipParams(BaseModel):
-    """Place a range of an uploaded asset on a video track. Returns the new clip's id.
+    """Place a range of an uploaded asset on a video track (or an audio track, where only its
+    sound plays). Returns the new clip's id.
     With make_room=false it fails if it would overlap an existing clip. With make_room=true
     it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest
     edge and everything after moves right (on this track and every sync-locked track);
@@ -42,19 +44,33 @@ class AddClipParams(BaseModel):
     )
     track_id: TrackId | None = Field(
         default=None,
-        description="Video track to place it on. Omit for the main track (the bottom video track).",
+        description=(
+            "Video or audio track to place it on. Omit for the main track (the bottom video track)."
+        ),
     )
 
 
 @operation("add_clip", AddClipParams)
 def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> OperationResult:
     op = "add_clip"
-    track = video_track_for(doc, op, p.track_id)
+    track = clip_track_for(doc, op, p.track_id, None)
     check_unlocked(op, track)
     asset = ctx.assets.get(p.asset_id)
     if asset is None:
         raise OperationError(
             op, "asset_not_found", f"no asset with id {p.asset_id}", field="asset_id"
+        )
+    audio_track = isinstance(track, AudioTrack)
+    if audio_track and not asset.has_audio:
+        raise OperationError(
+            op, "asset_has_no_audio", "this asset has no audio for an audio track", "asset_id"
+        )
+    if not audio_track and not asset.has_video:
+        raise OperationError(
+            op,
+            "asset_has_no_video",
+            "this asset is audio only; place it on an audio track",
+            "asset_id",
         )
     source_out = asset.duration_ms if p.source_out_ms is None else p.source_out_ms
     if p.source_in_ms < 0 or source_out > asset.duration_ms or p.source_in_ms >= source_out:
@@ -72,7 +88,8 @@ def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> Operat
     check_not_negative(op, start, "timeline_start_ms")
     if p.make_room and p.timeline_start_ms is not None:
         start = make_room(doc, op, track, start, Ms(source_out - p.source_in_ms))
-    clip = VideoClip(
+    kind: type[AudioClip] | type[VideoClip] = AudioClip if audio_track else VideoClip
+    clip: AnyClip = kind(
         id=ClipId(ctx.new_id()),
         asset_id=p.asset_id,
         timeline_start_ms=start,
@@ -81,5 +98,5 @@ def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> Operat
     )
     if not p.make_room:
         check_overlap(op, track, clip, "timeline_start_ms")
-    track.clips.append(clip)
+    clips_of(track).append(clip)
     return OperationResult(doc, [clip.id])

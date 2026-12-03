@@ -9,7 +9,7 @@ line per track, in stacking order, labeled with the track id:
 
 import json
 
-from app.domain.document import OverlayTrack, ProjectDocument, VideoTrack
+from app.domain.document import AnyTrack, ClipTrack, OverlayTrack, ProjectDocument
 
 
 def format_time(ms: int) -> str:
@@ -21,7 +21,7 @@ def format_time(ms: int) -> str:
     return f"{sign}{whole}.{frac:03d}".rstrip("0") + "s"
 
 
-def _format_clips(track: VideoTrack) -> str:
+def _format_clips(track: ClipTrack) -> str:
     parts: list[str] = []
     cursor = 0
     for clip in track.clips:
@@ -43,9 +43,9 @@ def _format_items(track: OverlayTrack) -> str:
     )
 
 
-def format_track(track: VideoTrack | OverlayTrack) -> str:
-    """A video track with its gaps, or an overlay track's items."""
-    return _format_clips(track) if isinstance(track, VideoTrack) else _format_items(track)
+def format_track(track: AnyTrack) -> str:
+    """A video or audio track with its gaps, or an overlay track's items."""
+    return _format_items(track) if isinstance(track, OverlayTrack) else _format_clips(track)
 
 
 def format_video(doc: ProjectDocument) -> str:

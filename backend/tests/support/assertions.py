@@ -50,7 +50,7 @@ def assert_tracks(doc: ProjectDocument, expected: dict[str, str]) -> None:
 
 
 def assert_no_overlaps(doc: ProjectDocument) -> None:
-    for track in doc.video_tracks:
+    for track in doc.clip_tracks:
         for left, right in itertools.pairwise(track.clips):
             if left.timeline_end_ms > right.timeline_start_ms:
                 pytest.fail(f"{left.id} overlaps {right.id}\n{format_timeline(doc)}")
