@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agent.llm import LLMClient, NRPClient
-from app.api import edits, jobs, projects
+from app.api import capabilities, edits, internal, jobs, projects
 from app.api.errors import install_error_handlers
 from app.config import Settings, get_settings
 from app.db.session import make_engine, make_session_factory
@@ -15,6 +15,7 @@ from app.deps import AppDeps
 from app.jobs.handlers import make_handlers
 from app.jobs.runner import InProcessJobRunner, fail_interrupted_jobs
 from app.media.analysis.transcript import Transcriber, WhisperTranscriber
+from app.render.client import HttpRendererClient, RendererClient
 from app.services.analysis import fail_interrupted_analyses
 from app.services.media import queue_missing_media
 from app.storage.base import Storage
@@ -30,6 +31,7 @@ def create_app(
     vision_llm: LLMClient | None = None,
     transcriber: Transcriber | None = None,
     storage: Storage | None = None,
+    renderer: RendererClient | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass their own settings, fake LLMs and transcriber, and temp
     storage."""
@@ -77,6 +79,7 @@ def create_app(
                 settings.whisper_cpu_threads,
                 settings.whisper_model_dir,
             ),
+            renderer=renderer or HttpRendererClient(settings.renderer_url),
         )
         deps_holder.append(deps)
         app.state.deps = deps
@@ -100,6 +103,8 @@ def create_app(
     app.include_router(projects.router)
     app.include_router(edits.router)
     app.include_router(jobs.router)
+    app.include_router(capabilities.router)
+    app.include_router(internal.router)
     return app
 
 

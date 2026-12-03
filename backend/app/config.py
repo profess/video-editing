@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -25,6 +26,15 @@ class Settings(BaseSettings):
     agent_max_view_calls: int = 6
     agent_concurrency: int = 2
     export_concurrency: int = 1
+    export_renderer: Literal["ffmpeg", "compositor"] = "ffmpeg"
+    """`compositor` exports through the renderer service (plans/07-a2); A5 makes it the default."""
+    renderer_url: str = "http://renderer:8300"
+    backend_internal_url: str = "http://backend:8000"
+    """How the renderer reaches this backend (media downloads, output upload)."""
+    render_poll_interval_s: float = 1.0
+    render_busy_wait_s: float = 60.0
+    render_max_duration_ms: int = 600_000
+    """Compositor exports are capped at 10 minutes until streaming lands (DECISIONS 020)."""
 
     # Footage index (plan 03): analysis jobs, Whisper on CPU, captions by the vision model.
     analyze_concurrency: int = 1

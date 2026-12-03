@@ -13,6 +13,7 @@ from app.config import Settings
 from app.db.session import SessionFactory
 from app.jobs.runner import JobRunner
 from app.media.analysis.transcript import Transcriber
+from app.render.client import RendererClient
 from app.storage.base import Storage
 
 
@@ -26,6 +27,8 @@ class AppDeps:
     vision_llm: LLMClient
     """Captions shots in the footage index (plan 03)."""
     transcriber: Transcriber
+    renderer: RendererClient
+    """The export renderer service (plans/07-a2); used when EXPORT_RENDERER=compositor."""
     background: set["asyncio.Task[Any]"] = field(default_factory=set)
     """Tasks started outside a request (startup backfill), kept so they aren't collected."""
 

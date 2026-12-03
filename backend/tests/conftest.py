@@ -20,7 +20,7 @@ from app.agent.llm import FakeLLMClient, LLMResponse
 from app.config import Settings
 from app.db.session import SessionFactory, make_engine, make_session_factory, sync_url
 from app.main import create_app
-from tests.support.fakes import FakeTranscriber
+from tests.support.fakes import FakeRenderer, FakeTranscriber
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 TABLES = ["asset_media", "asset_analyses", "project_history", "jobs", "assets", "projects"]
@@ -68,6 +68,8 @@ class Harness:
     transcriber: FakeTranscriber
     session_factory: SessionFactory
     data_dir: Path
+    renderer: FakeRenderer
+    settings: Settings
 
 
 @pytest.fixture
@@ -78,11 +80,17 @@ async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
         agent_timeout_s=10,
         llm_agent_vision=False,  # pinned, so a developer's .env can't change the tests
         media_min_free_bytes=0,
+        export_renderer="ffmpeg",  # pinned: a test switches to compositor explicitly
+        render_poll_interval_s=0.01,
+        render_busy_wait_s=0.05,
     )
     llm = FakeLLMClient([])
     vision_llm = FakeLLMClient([], fallback=LLMResponse(content="a test shot"))
     transcriber = FakeTranscriber()
-    app = create_app(settings, llm=llm, vision_llm=vision_llm, transcriber=transcriber)
+    renderer = FakeRenderer()
+    app = create_app(
+        settings, llm=llm, vision_llm=vision_llm, transcriber=transcriber, renderer=renderer
+    )
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -95,5 +103,7 @@ async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
                 transcriber,
                 make_session_factory(engine),
                 settings.data_dir,
+                renderer,
+                settings,
             )
             await engine.dispose()

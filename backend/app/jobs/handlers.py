@@ -1,8 +1,10 @@
 """Job handlers: agent (plan 01 §6.1), export (plan 01 §8.2), analyze (plan 03 §4.4),
 media (plan 07-a3 §4.3)."""
 
+import asyncio
 import logging
 import tempfile
+import time
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -23,7 +25,14 @@ from app.media.probe import probe
 from app.media.transcode import VERSIONS as MEDIA_VERSIONS
 from app.media.transcode import MediaAsset, NotEnoughSpace, build_layer
 from app.operations import EditContext
+from app.render.client import (
+    RendererBusy,
+    RendererUnavailable,
+    RenderNotFound,
+    RenderRejected,
+)
 from app.render.compiler import RenderError, compile_export
+from app.render.payload import assets_for_export, render_payload
 from app.render.runner import FfmpegFailed, run_ffmpeg
 from app.services import analysis, media
 from app.services.edits import OperationRequest, apply_group
@@ -142,6 +151,8 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
 
 async def run_export_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
     doc = ProjectDocument.model_validate(ctx.input["document"])
+    if deps.settings.export_renderer == "compositor":
+        return await _export_with_compositor(deps, ctx, doc)
     async with deps.session_factory() as session:
         assets = await load_asset_infos(session, ctx.project_id)
         keys = {row.id: row.original_key for row in await list_assets(session, ctx.project_id)}
@@ -243,6 +254,7 @@ async def run_analyze_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
         except NotFound as err:
             raise JobFailed("asset_missing", f"asset {asset_id} no longer exists") from err
         key, duration_ms, has_audio = row.original_key, row.duration_ms, row.has_audio
+        has_video = row.has_video
 
     results: dict[str, str] = {}
     failures: list[str] = []
@@ -252,7 +264,11 @@ async def run_analyze_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
             for done, layer in enumerate(layers):
                 await analysis.set_layer(deps.session_factory, asset_id, layer, "running")
                 try:
-                    outcome = await _run_layer(deps, layer, asset)
+                    outcome = (
+                        LayerOutcome.skipped("no video")
+                        if not has_video and layer in ("shots", "captions")
+                        else await _run_layer(deps, layer, asset)
+                    )
                 except Exception as err:  # any analyzer failure fails only this layer
                     log.warning("analysis %s of %s failed", layer, asset_id, exc_info=True)
                     message = _public_error(err, path)
@@ -296,7 +312,7 @@ async def run_media_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
         except NotFound as err:
             raise JobFailed("asset_missing", f"asset {asset_id} no longer exists") from err
         key = row.original_key
-        facts = (row.width, row.height, row.fps_num, row.fps_den, row.has_audio)
+        facts = (row.width, row.height, row.fps_num, row.fps_den, row.has_audio, row.has_video)
 
     results: dict[str, str] = {}
     failures: list[str] = []
@@ -346,3 +362,109 @@ async def run_media_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
     if failures:
         raise JobFailed("media_failed", "; ".join(failures)[:1000], {"layers": results})
     return JobOutcome({"asset_id": asset_id, "layers": results})
+
+
+async def _export_with_compositor(
+    deps: "AppDeps", ctx: JobContext, doc: ProjectDocument
+) -> JobOutcome:
+    """Export through the renderer service (plans/07-a2 §2.6)."""
+    settings = deps.settings
+    if doc.duration_ms > settings.render_max_duration_ms:
+        raise JobFailed(
+            "too_long_for_compositor",
+            f"the new renderer exports at most {settings.render_max_duration_ms // 60000} "
+            "minutes for now",
+        )
+    async with deps.session_factory() as session:
+        assets = await load_asset_infos(session, ctx.project_id)
+        used = sorted(assets_for_export(doc))
+        intermediates = {a: await media.load_media(session, a, "intermediate") for a in used}
+        statuses = await media.media_statuses(session, used)
+    failed = [a for a in used if statuses[a]["intermediate"] == "failed"]
+    if failed:
+        raise JobFailed(
+            "media_failed",
+            f"{len(failed)} file(s) could not be prepared for export",
+            {"assets": failed},
+        )
+    waiting = [a for a in used if intermediates[a] is None]
+    if waiting:
+        raise JobFailed(
+            "media_not_ready",
+            f"{len(waiting)} file(s) are still being prepared for export; try again in a moment",
+            {"assets": waiting},
+        )
+    payload = render_payload(doc, intermediates, assets, settings.backend_internal_url, ctx.job_id)
+
+    renderer = deps.renderer
+    deadline = time.monotonic() + settings.render_busy_wait_s
+    while True:
+        try:
+            render_id = await renderer.start(payload)
+            break
+        except RendererBusy as err:
+            if time.monotonic() >= deadline:
+                raise JobFailed(
+                    "renderer_busy", "the renderer is busy with another export"
+                ) from err
+            await asyncio.sleep(min(2.0, settings.render_busy_wait_s))
+        except RendererUnavailable as err:
+            raise JobFailed("renderer_unavailable", f"the renderer is unreachable: {err}") from err
+        except RenderRejected as err:
+            raise JobFailed("render_failed", err.message, {"code": err.code}) from err
+
+    timeout_s = 300 + 4 * doc.duration_ms / 1000
+    started = time.monotonic()
+    unreachable = 0
+    try:
+        while True:
+            await asyncio.sleep(settings.render_poll_interval_s)
+            if time.monotonic() - started > timeout_s:
+                await renderer.cancel(render_id)
+                raise JobFailed("render_timeout", f"the render took longer than {timeout_s:.0f} s")
+            try:
+                status = await renderer.status(render_id)
+            except RenderNotFound as err:
+                raise JobFailed(
+                    "render_lost", "the renderer lost this render (restarted?)"
+                ) from err
+            except RendererUnavailable as err:
+                unreachable += 1
+                if unreachable >= 5:
+                    raise JobFailed(
+                        "renderer_unavailable", f"the renderer is unreachable: {err}"
+                    ) from err
+                continue
+            unreachable = 0
+            await ctx.report_progress(status.progress)
+            if status.status == "succeeded":
+                break
+            if status.status == "failed":
+                raise JobFailed(
+                    "render_failed",
+                    status.error_message or "the render failed",
+                    {"code": status.error_code},
+                )
+    except asyncio.CancelledError:
+        await renderer.cancel(render_id)
+        raise
+
+    output_key = f"exports/{ctx.job_id}.mp4"
+    try:
+        async with deps.storage.local_path(output_key) as output_path:
+            info = await probe(output_path, settings.ffprobe_bin)
+            size = output_path.stat().st_size
+    except FileNotFoundError as err:
+        raise JobFailed("render_failed", "the renderer finished but uploaded no file") from err
+    return JobOutcome(
+        {
+            "duration_ms": info.duration_ms,
+            "size_bytes": size,
+            "width": info.width,
+            "height": info.height,
+            "fps": round(info.fps_num / info.fps_den, 3),
+            "renderer": "compositor",
+            "render_stats": status.stats,
+        },
+        output_key=output_key,
+    )
