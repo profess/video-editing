@@ -1,0 +1,21 @@
+{
+  "name": "@editor/compositor",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test",
+    "gen:types": "openapi-typescript ${API_URL:-http://localhost:8000}/openapi.json --default-non-nullable=false -o src/schema.d.ts",
+    "gen:capabilities": "node scripts/gen-capabilities.mjs"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0",
+    "typescript": "~5.9",
+    "vitest": "^5.1.0"
+  }
+}

@@ -1,0 +1,37 @@
+[
+  {
+    "id": "one clip with sound at 30 fps",
+    "fps": 30,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 1000, "source_out_ms": 2000 }] }],
+    "facts": { "a1": {} },
+    "entries": [{ "clipId": "c1", "startSample": 0, "sourceStartSample": 48000, "lengthSamples": 48000 }],
+    "totalSamples": 48000
+  },
+  {
+    "id": "off-grid start snaps to the video frame (60 fps)",
+    "fps": 60,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 9, "source_in_ms": 0, "source_out_ms": 1000 }] }],
+    "facts": { "a1": {} },
+    "entries": [{ "clipId": "c1", "startSample": 800, "sourceStartSample": 0, "lengthSamples": 48000 }],
+    "totalSamples": 48800
+  },
+  {
+    "id": "silent video clip makes no sound; an audio-only clip on an audio track does",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "clips": [{ "id": "c1", "asset_id": "silent", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "audio", "clips": [{ "id": "m1", "asset_id": "m", "timeline_start_ms": 500, "source_in_ms": 0, "source_out_ms": 1000 }] }
+    ],
+    "facts": { "silent": { "has_audio": false }, "m": { "has_video": false } },
+    "entries": [{ "clipId": "m1", "startSample": 24000, "sourceStartSample": 0, "lengthSamples": 48000 }],
+    "totalSamples": 72000
+  },
+  {
+    "id": "non-integer samples per frame (70 fps) round half up",
+    "fps": 70,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1010 }] }],
+    "facts": { "a1": {} },
+    "entries": [{ "clipId": "c1", "startSample": 0, "sourceStartSample": 0, "lengthSamples": 48686 }],
+    "totalSamples": 48686
+  }
+]
