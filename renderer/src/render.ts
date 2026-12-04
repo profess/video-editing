@@ -2,7 +2,7 @@
  * FFmpeg; encoded video is piped into FFmpeg's stdin; the result is uploaded. */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createReadStream } from 'node:fs'
-import { mkdtemp, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -11,6 +11,7 @@ import { durationFrames } from '@editor/compositor'
 import { chromium, type Browser } from 'playwright'
 
 import { codecFor, muxArgs } from './ffmpeg'
+import { PeakSampler } from './memory'
 import type { RenderRequest } from './validate'
 
 export type Status = 'running' | 'succeeded' | 'failed'
@@ -38,6 +39,7 @@ export class Render {
   private ffmpegStderr = ''
   private cancelled = false
   private readonly started = Date.now()
+  private readonly memory = new PeakSampler()
 
   constructor(
     readonly id: string,
@@ -60,6 +62,7 @@ export class Render {
   }
 
   async run(): Promise<void> {
+    this.memory.start()
     try {
       this.dir = await mkdtemp(join(tmpdir(), 'render-'))
       const free = await statfs(this.dir)
@@ -84,12 +87,12 @@ export class Render {
       if (code !== 0) throw new RenderFailure('ffmpeg_failed', this.ffmpegStderr.trim().split('\n').slice(-1)[0] ?? `exit ${code}`)
       await this.upload()
       this.progress = 1
-      this.finish('succeeded')
+      await this.finish('succeeded')
     } catch (err) {
       const failure =
         err instanceof RenderFailure ? err : new RenderFailure('page_error', err instanceof Error ? err.message : String(err))
       this.error = { code: this.cancelled ? 'cancelled' : failure.code, message: failure.message }
-      this.finish('failed')
+      await this.finish('failed')
     } finally {
       await this.cleanup()
     }
@@ -139,13 +142,11 @@ export class Render {
     await this.cleanup()
   }
 
-  private finish(status: Status): void {
+  private async finish(status: Status): Promise<void> {
+    const seconds = (Date.now() - this.started) / 1000
+    this.stats = { seconds, peak_memory_bytes: await this.memory.stop() }
     this.status = status
     this.finishedAt = Date.now()
-    this.stats = { seconds: (Date.now() - this.started) / 1000, peak_memory_bytes: null }
-    readFile('/sys/fs/cgroup/memory.peak', 'utf8')
-      .then((text) => this.stats && (this.stats.peak_memory_bytes = Number(text.trim())))
-      .catch(() => undefined)
   }
 
   private async cleanup(): Promise<void> {
