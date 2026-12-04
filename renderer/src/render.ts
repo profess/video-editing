@@ -12,6 +12,7 @@ import { chromium, type Browser } from 'playwright'
 
 import { codecFor, muxArgs } from './ffmpeg'
 import { PeakSampler } from './memory'
+import { guardStream, writeChunk } from './pipe'
 import type { RenderRequest } from './validate'
 
 export type Status = 'running' | 'succeeded' | 'failed'
@@ -37,6 +38,8 @@ export class Render {
   private ffmpeg: ChildProcessWithoutNullStreams | null = null
   private ffmpegDone: Promise<number> | null = null
   private ffmpegStderr = ''
+  /** Set when FFmpeg stopped taking video; preferred over the page's own error. */
+  private ffmpegFailure: RenderFailure | null = null
   private cancelled = false
   private readonly started = Date.now()
   private readonly memory = new PeakSampler()
@@ -90,7 +93,8 @@ export class Render {
       await this.finish('succeeded')
     } catch (err) {
       const failure =
-        err instanceof RenderFailure ? err : new RenderFailure('page_error', err instanceof Error ? err.message : String(err))
+        this.ffmpegFailure ??
+        (err instanceof RenderFailure ? err : new RenderFailure('page_error', err instanceof Error ? err.message : String(err)))
       this.error = { code: this.cancelled ? 'cancelled' : failure.code, message: failure.message }
       await this.finish('failed')
     } finally {
@@ -106,14 +110,25 @@ export class Render {
     this.ffmpeg = spawn('ffmpeg', muxArgs(fps, this.frames, audioPath, join(this.dir, 'out.mp4')))
     this.ffmpeg.stderr.on('data', (d: Buffer) => (this.ffmpegStderr = (this.ffmpegStderr + d.toString()).slice(-4000)))
     this.ffmpegDone = new Promise((resolve) => this.ffmpeg!.on('close', (code) => resolve(code ?? -1)))
+    this.ffmpeg.on('error', () => undefined) // spawn failures surface as a non-zero close
+    guardStream(this.ffmpeg.stdin) // EPIPE must fail this render, not crash the service
     this.progress = 0.05
   }
 
   /** Encoded H.264 from the page, written to FFmpeg's stdin (resolves once written). */
   async receiveVideo(body: Buffer): Promise<void> {
     if (!this.ffmpeg) throw new RenderFailure('encode_failed', 'video arrived before audio')
-    const stdin = this.ffmpeg.stdin
-    if (!stdin.write(body)) await new Promise<void>((resolve) => stdin.once('drain', () => resolve()))
+    try {
+      await writeChunk(this.ffmpeg.stdin, body)
+    } catch (err) {
+      const last = this.ffmpegStderr.trim().split('\n').slice(-1)[0]
+      const signal = this.ffmpeg.signalCode ? ` (killed by ${this.ffmpeg.signalCode}; out of memory?)` : ''
+      this.ffmpegFailure ??= new RenderFailure(
+        'ffmpeg_failed',
+        `FFmpeg stopped reading video${signal}: ${last || (err instanceof Error ? err.message : String(err))}`,
+      )
+      throw this.ffmpegFailure
+    }
   }
 
   reportFrames(done: number): void {
