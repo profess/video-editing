@@ -456,3 +456,49 @@ A log of design and process decisions with the reasoning behind them. Append new
 **Concerns raised:** None.
 
 **Revisit if:** A5 is next (streaming becomes mandatory then).
+
+---
+
+## 021. Test clips are tagged BT.709; untagged sources stay ambiguous (A2 parity)
+**Date:** 2026-12-04
+**Status:** Accepted (confirmed by the user 2026-12-04)
+
+**Decision:** The generated test clips (`tests/support/media.py:make_clip`) are encoded with the BT.709 matrix and tagged BT.709, and `sample_rgb` honours that tag. The renderer and the intermediates are unchanged: tagged sources keep their tags through the intermediate, and Chromium reads them correctly.
+
+**Context:** The first parity run differed by 19-24 levels per channel on every clip. The lavfi clips were HD, untagged, with BT.601 numbers (FFmpeg's default). FFmpeg reads untagged video as BT.601; Chromium reads it as BT.709. The compositor output was correct for a BT.709 reading (and tagged so); FFmpeg's export passed the source numbers through untagged. A tag-honouring player shows both exports the same, so neither renderer was wrong; the fixtures were ambiguous.
+
+**Options considered:**
+- Tag the test clips (BT.709, like camera and phone footage): chosen.
+- Convert or tag every intermediate as BT.601 when the source is untagged: matches FFmpeg's reading, but contradicts what browsers (and the proxy preview) show for HD, and swscale can't convert the matrix of YUV→YUV without another filter.
+- Loosen the parity tolerance: hides a real class of colour bugs.
+
+**Why:** Real footage is tagged; the test should check the renderer, not an ambiguity of FFmpeg's test sources. Measuring a file the way a player shows it (honouring the tag) is the honest comparison.
+
+**Accepted downsides:** Untagged SD sources may look slightly different in compositor exports than in FFmpeg exports (Chromium assumes BT.709). Not handled in A2.
+
+**Concerns raised:** None yet.
+
+**Revisit if:** Users upload untagged footage whose colours shift in compositor exports. The fix then is to tag the intermediate from the source's probed (or guessed by size) colour space.
+
+---
+
+## 022. Parity colour tolerance is 16, not 12 (Chromium's BT.709 blue)
+**Date:** 2026-12-04
+**Status:** Accepted (confirmed by the user 2026-12-04)
+
+**Decision:** The parity test compares the compositor and FFmpeg exports with a mean-colour tolerance of **16** per channel (spec §4.4 said 12). Spec 07-a2 §4.4 is updated.
+
+**Context:** With correctly tagged clips, every compared crop matched within 2 levels except fully saturated blue: (0, 1, 239) in the compositor vs (0, 0, 252) in FFmpeg, a difference of 13. In isolation (renderer image, 2026-12-04): Chromium turns the BT.709 TV-range blue (Y 31, Cb 239, Cr 117) into RGB (0, 0, 239) whether the frame is drawn to a canvas, made into an `ImageBitmap`, or copied with `VideoFrame.copyTo({format: "RGBA"})`, and with or without `--disable-gpu` / `--force-color-profile=srgb`. Chromium's own WebCodecs round trip is exact. This matches libyuv's BT.709 table, whose blue coefficient is clamped to 2.0 (instead of 2.112) so it fits its 8-bit SIMD arithmetic: B is short by 0.112 × (Cb − 128), at most 12.5 levels for pure blue. Red and green are exact.
+
+**Options considered:**
+- Tolerance 16 (12.5 worst case plus encoder rounding): chosen.
+- Keep 12 and leave R1 failing: it would flag a platform limit, not a renderer bug.
+- Convert YUV→RGB ourselves (WebGL shader on `copyTo` planes): exact, but a new draw path for the export (and later the preview); too big for A2.
+
+**Why:** The threshold exists to catch wrong frames, positions, matrices and ranges. Those show up as differences of 20 or more (DECISIONS 021's mismatch was 19-24). A 16 tolerance still catches them and accepts the measured platform limit.
+
+**Accepted downsides:** Saturated blues in compositor exports are up to about 5 % darker than in FFmpeg exports.
+
+**Concerns raised:** None yet.
+
+**Revisit if:** Users notice blue shifts, or A4's preview needs exact colour. The fix is a WebGL YUV→RGB step in `FrameSource`.

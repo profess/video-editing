@@ -2,7 +2,7 @@
 
 Status: **draft spec, not goldfish-tested** (2026-12-01). Requested by the user on 2026-12-01; built **after A2** (user, 2026-12-01), because A2 adds audio-only uploads and A3 makes every accepted format previewable, so the messages below are accurate the first time. Rows marked *(rec.)* in §6 are recommendations the user has not confirmed.
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md), `frontend/src/features/library/AGENTS.md`, `frontend/src/shared/AGENTS.md`; [07-a2-compositor-renderer.md](07-a2-compositor-renderer.md) §2.1 (audio-only assets), §2.5 (`/capabilities`).
+Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md), `frontend/src/features/library/AGENTS.md`, `frontend/src/shared/AGENTS.md`; [07-a2-compositor-renderer.md](completed/07-a2-compositor-renderer.md) §2.1 (audio-only assets), §2.5 (`/capabilities`).
 
 ## 1. Problem
 

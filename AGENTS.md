@@ -21,6 +21,7 @@ Both paths edit the same project. The user can always see, adjust, and undo what
 | Frontend | **Vite + React + TypeScript + shadcn/ui** (Tailwind) |
 | Relational DB | **MySQL** for metadata only: projects (document as JSON), assets, edit history, jobs. Never video files. |
 | Rendering / media | **FFmpeg** (invoked from the backend) |
+| Export renderer | A separate **Node service** (`renderer/`): Playwright's headless **Chromium** runs the TypeScript **compositor** (`compositor/`: Canvas 2D, WebCodecs, `OfflineAudioContext`), FFmpeg muxes the MP4 (plan 07 G9). Behind `EXPORT_RENDERER=compositor` until A5 makes it the default. |
 | LLM | NRP managed LLMs, OpenAI-compatible API (`NRP_BASE_URL`, `NRP_API_KEY` in `.env`) |
 | Media storage | **Local disk** behind the storage interface for the POC; S3-compatible blob storage (S3 / R2 / MinIO) later. |
 
@@ -62,6 +63,8 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It re
 
 A renderer compiles the project document into FFmpeg commands and runs them. Rendering can be slow, so it runs as a background job with status the frontend can poll (or stream), never inside a request handler. Keep the compile step (document → FFmpeg arguments) pure so it can be unit-tested without running FFmpeg.
 
+Two export paths exist until A5 ([plans/07-execution.md](plans/07-execution.md)): the default FFmpeg compiler (`backend/app/render/compiler.py`; main track + text only) and, with `EXPORT_RENDERER=compositor`, the **renderer service**, which draws every frame with the shared `compositor/` package (pure `sceneAt`/`audioPlan`, also meant for the editor preview in A4) and reads media only through backend URLs. The pure-compile rule holds there too: scene, audio plan, and FFmpeg arguments are pure functions with case-table tests.
+
 ### 5. Storage behind an interface
 
 All reads and writes of media and render output go through a storage abstraction (start with a local-disk implementation). No code outside it should build file paths to media directly. This is what will let us move to blob storage later without touching the rest of the code.
@@ -91,6 +94,9 @@ frontend/
                      # timeline, preview, inspector, agent, history, export
     test/            # test DSL, MSW fake backend, render helpers
   e2e/               # Playwright tests against the running stack
+compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
+renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
+package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
 plans/               # design docs and decisions; completed/ holds fully implemented specs
 ```
 

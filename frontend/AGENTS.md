@@ -24,10 +24,13 @@ The browser editor: projects, media library, timeline, preview, inspector, agent
 | Task | Command |
 |---|---|
 | Whole stack (app on http://localhost:5173) | `docker compose up -d --build` (repo root) |
-| Dev server on the host | `npm install && npm run dev` (proxies `/api` to `localhost:8000`) |
+| Install (npm workspaces, plans/07-a2 §2.8) | `npm ci` at the **repo root** (one root `package-lock.json` for `compositor`, `frontend`, `renderer`) |
+| Dev server on the host | `npm run dev` (proxies `/api` to `localhost:8000`) |
 | All checks (types, lint, format, unit/component tests) | `npm run check` |
 | End-to-end (stack must be running) | `npm run e2e`; add `E2E_AGENT=1` to include the real-model agent test |
 | Regenerate API types after backend schema changes | `npm run gen:api` (backend running) |
+
+CI (`.gitlab-ci.yml`) runs, from the repo root: `npm ci`, `npm run check -w frontend`, `npm run build -w frontend`, `npm run check -w @editor/compositor`, `npm run check -w @editor/renderer`.
 
 ## Rules
 1. **The server owns the document.** Every edit goes through `useEditProject(projectId).commit(operations)` (`@/features/editor/model`). Never send `/operations` from anywhere else; never edit the cached document by hand.
@@ -43,4 +46,5 @@ The browser editor: projects, media library, timeline, preview, inspector, agent
 - The backend marks document fields with defaults as *required in responses* (`json_schema_serialization_defaults_required`), which is why response types have no spurious optionals.
 - openapi-fetch is given `fetch: (r) => globalThis.fetch(r)` so MSW and polyfills that patch `fetch` later still apply.
 - Prettier skips Markdown (`.prettierignore`): AGENTS.md files follow the repo-wide style (no blank line after headings).
+- The frontend is an npm workspace: install at the repo root, never with a `frontend/package-lock.json`. The compose `frontend` service mounts the repo root and keeps every workspace's `node_modules` in named volumes. Playwright is pinned exactly to the renderer's version (1.65.0). The frontend does not import `@editor/compositor` yet (A4 does).
 - Effects must not use concise arrow bodies that return a value (`useEffect(() => store.reset(), …)`): React treats the return value as a cleanup function.

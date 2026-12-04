@@ -5,8 +5,8 @@ Database-backed workflows. The only code that writes project documents.
 
 ## Contents
 - `edits.py`: `apply_group()` (load, apply a group in memory, conditional `UPDATE ... WHERE version = ?`, truncate the redo branch, insert one history row), `apply_in_memory()`, `undo()`, `redo()`, `list_history()`, `OperationRequest`, `AppliedOperation`.
-- `projects.py`: create/get/list/delete projects, asset lookups, `asset_info()` and `load_asset_infos()`.
-- `assets.py`: `ingest_upload()`: stream to `tmp/`, ffprobe inside the request, move to `media/{asset_id}/original.<ext>`, insert the row.
+- `projects.py`: create/get/list/delete projects, asset lookups, `asset_info()` (incl. `has_video`) and `load_asset_infos()`.
+- `assets.py`: `ingest_upload()`: stream to `tmp/`, ffprobe inside the request (video or audio-only files), move to `media/{asset_id}/original.<ext>`, insert the row (`has_video`).
 - `analysis.py`: the footage index (plan 03 §4.4-4.5): `start_analysis()` (rows to `pending` + analyze job), `request_analysis()` (re-run given / failed+missing / all layers; 409 `analysis_running`, 422 `nothing_to_analyze`), `analysis_statuses()`, `asset_index()`, `load_indexes()` (rows -> `FootageIndex`, captions merged into shots), `load_layer_data()`, `set_layer()`, `fail_interrupted_analyses()`.
 - `media.py` (plan 07-a3): derived media: `start_media()` (rows to `pending` + `media` job), `request_media()` (empty/missing layers = both; 409 `media_busy`), `media_statuses()` (missing row = `pending`), `load_media()` / `ready_media_or_404()` (404 `media_not_ready`), `set_media()` (**upsert**; ignored if the asset is gone), `assets_needing_media()` / `queue_missing_media()` (startup backfill: layers with no row or left `pending`/`running`).
 

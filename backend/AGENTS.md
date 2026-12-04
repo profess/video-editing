@@ -11,6 +11,8 @@ From the repo root, with `.env` holding `NRP_API_KEY`:
 | Task | Command |
 |---|---|
 | Start API + MySQL (API on http://localhost:8000, docs at `/docs`) | `docker compose up -d --build` |
+| Renderer parity check (plans/07-a2 §4.4) | `docker compose up -d renderer && docker compose run --rm backend pytest -m renderer` |
+| Render speed / memory (plans/07-a2 §4.5) | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.measure_render [--no-4k] [files...]` |
 | Full test suite (unit + MySQL + FFmpeg) | `docker compose run --rm backend make test` |
 | Unit tests only, on the host | `cd backend && uv run pytest tests/unit` |
 | Lint / types | `docker compose run --rm backend make lint typecheck` |
@@ -27,7 +29,7 @@ Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each d
 |---|---|---|
 | Edit operations | **Written by us**, one pure function each | They are small; existing editors (e.g. OpenCut) are full apps in another stack, not libraries we can call. |
 | Project document | **Our own Pydantic models, shaped like [OpenTimelineIO](https://opentimeline.io/)** (tracks → clips/gaps, source ranges) | Simple, typed models for our API and frontend, while keeping a clean path to OTIO export (Premiere, Resolve, Final Cut). |
-| Rendering | **FFmpeg directly** (filter graphs), PyAV/ffprobe for metadata | Full control over trims, overlays, transitions. MoviePy is too slow and hides the filter graph. |
+| Rendering | **FFmpeg directly** (filter graphs), PyAV/ffprobe for metadata; from plan 07 the **renderer service** (`renderer/`, headless Chromium running the shared `compositor/`) behind `EXPORT_RENDERER=compositor` | Full control over trims, overlays, transitions. MoviePy is too slow and hides the filter graph. The compositor path layers tracks, mixes audio and shares its rules with the preview (07 G7, G9). |
 | Agent tool interface | **Native function calling** against NRP's OpenAI-compatible API | The agent runs in-process; MCP would add a process and protocol for no gain. |
 | MCP | **Later**, as a thin adapter over the operation registry | Only useful if outside agents (Claude Desktop, Claude Code) should edit projects. |
 | Time representation | **Integer milliseconds** everywhere in the document and operation params | Exact arithmetic: repeated splits and trims never drift, unlike float seconds. |
@@ -89,14 +91,14 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 | `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset), `track_id?` | v1 | Text lives on an overlay track (default: the topmost). |
 | `update_text` | `text_id`, any of the `add_text` fields | v1 | |
 | `delete_text` | `text_id` | v1 | |
-| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/completed/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
+| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/audio/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1, A2 (done)** | [plans/07-a1](../plans/completed/07-a1-document-v2.md); audio tracks [plans/07-a2](../plans/completed/07-a2-compositor-renderer.md) §2.1 (clips on them play only their sound; `add_clip`/`move_clip` check track kind; they ripple like video tracks). HTTP only; hidden from the agent until A5. |
 | `set_speed` | `clip_id`, `factor` | v2 | Changes the clip's timeline duration; audio pitch handling to be decided. |
 | `set_volume` | `clip_id`, `gain` (0 = mute) | v2 | |
 | `fade` | `clip_id`, `in_duration`, `out_duration` | v2 | Video and/or audio. |
 | `add_transition` | `left_clip_id`, `right_clip_id`, `kind` (crossfade), `duration` | v2 | Clips must be adjacent on the same track. |
 | `transform_clip` | `clip_id`, crop / scale / position | v2 | |
 | `detach_audio` | `clip_id` | v2 | Splits a clip's audio onto an audio track as a linked clip. |
-| `add_audio` | `asset_id`, `track_id`, `timeline_start` | v2 | Background music, voice-over. |
+| `add_audio` | `asset_id`, `track_id`, `timeline_start` | superseded | Done as `add_clip(track_id=<audio track>)` (plans/07-a2); audio-only uploads are accepted. |
 | Color, filters, keyframes, picture-in-picture | | later | |
 
 ### Read-only tools (agent context, no document change)
@@ -146,7 +148,8 @@ The agent sees the index **in timeline time** (never source time): a footage log
 
 ## Rendering
 
-- `app/render/` compiles the document into FFmpeg arguments with a **pure** compiler (unit-testable without FFmpeg), then a job runner executes it.
+- `app/render/` compiles the document into FFmpeg arguments with a **pure** compiler (unit-testable without FFmpeg), then a job runner executes it. The compiler renders the main track plus overlay text and rejects clips on upper video tracks or audio tracks (`render_invalid`).
+- **Compositor path (plans/07-a2, behind a setting):** with `EXPORT_RENDERER=compositor` the export job sends the document, each used asset's **intermediate** facts and URLs, and an upload URL to the renderer service (`RENDERER_URL`), polls it, and receives the MP4 on `PUT /internal/exports/{job}/output`. It fails fast with `media_not_ready` / `media_failed` unless every used intermediate is ready (DECISIONS 016), and refuses projects over `RENDER_MAX_DURATION_MS` (10 min; DECISIONS 020). Settings: `EXPORT_RENDERER` (`ffmpeg` default; A5 flips it), `RENDERER_URL`, `BACKEND_INTERNAL_URL` (how the renderer reaches the backend), `RENDER_POLL_INTERVAL_S`, `RENDER_BUSY_WAIT_S`, `RENDER_MAX_DURATION_MS`. Parity with the FFmpeg compiler and measurements: [plans/results/07-a2-compositor-renderer-2026-12-04.md](../plans/results/07-a2-compositor-renderer-2026-12-04.md).
 - Renders run in the background with pollable status, never inside a request handler. They start as FastAPI background tasks; job submission and status go through a small job interface so a message queue can replace it later without changing callers.
 - Preview renders (low resolution, fast) and final exports use the same compiler with different settings.
 
@@ -185,7 +188,7 @@ Rollout: v1 previews a single video track by switching between proxy clips in on
 | Table | Columns (sketch) |
 |---|---|
 | `projects` | `id`, `name`, `document` (JSON, includes settings: width, height, fps), `version`, `history_head`, timestamps |
-| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (derived media status in `asset_media`) |
+| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `has_video` (false for audio-only uploads, A2), `created_at` (derived media status in `asset_media`) |
 | `project_history` | `id`, `project_id`, `seq`, `actor` (user / agent), `agent_job_id`, `operations` (JSON), `document_before` (JSON), `document_after` (JSON), `created_at` |
 | `asset_analyses` | `asset_id`, `layer` (silences / transcript / shots / captions), `status` (pending / running / ready / failed / skipped), `analyzer_version`, `data` (JSON, source ms), `error`, `updated_at` (sprint 3) |
 | `asset_media` | `asset_id`, `layer` (proxy / intermediate), `status` (pending / running / ready / failed), `version`, `data` (JSON: storage keys, size, frame count), `error`, `updated_at` (plan 07-a3) |
@@ -216,11 +219,11 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Media input and export defaults
 
-- Uploads: up to **2 GB**, streamed to disk; any file `ffprobe` reads with a video stream; probed inside the upload request.
+- Uploads: up to **2 GB**, streamed to disk; any file `ffprobe` reads with a video stream; probed inside the upload request. *(Since plans/07-a2: audio-only files too (music, voice-over): 0×0, `has_video: false`, an `.m4a` proxy and a WAV-only intermediate, no shots/captions; they may only go on audio tracks.)*
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
 - Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
 - Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
-- Concurrency: at most **1 export**, **2 agent jobs**, **1 analyze job**, and **1 media job** (plan 07-a3) at once; others wait as `queued`.
+- Concurrency: at most **1 export**, **2 agent jobs**, **1 analyze job**, and **1 media job** (plan 07-a3) at once; others wait as `queued`. The renderer service renders one export at a time (409 `busy`, retried by the job).
 - Whisper's model (~460 MB for `small`) downloads on the first transcription into the `whisper-models` Docker volume and is reused after that.
 - Exports are kept until the project is deleted.
 

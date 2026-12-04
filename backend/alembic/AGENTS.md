@@ -9,6 +9,7 @@ Database migrations (Alembic, synchronous PyMySQL against `DATABASE_URL`).
 - `versions/0002_footage_index.py`: `asset_analyses` and the `analyze` job kind (plan 03 §4.2).
 - `versions/0003_document_v2.py`: data-only migration rewriting `projects.document`, `project_history.document_before/after` and export jobs' `input.document` to schema v2 (plans/07-a1 §4.3), in batches of 100.
 - `versions/0004_asset_media.py`: `asset_media` and the `media` job kind (plan 07-a3 §4.1).
+- `versions/0005_asset_has_video.py`: `assets.has_video` (server default true) for audio-only uploads (plans/07-a2 §2.2).
 - `script.py.mako`: template for new revisions.
 
 ## How it fits in

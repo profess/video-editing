@@ -49,7 +49,7 @@ Phases B–E get the same treatment when they start: small specs, one property/e
 |---|---|---|---|---|
 | 1. Schema gaps | 07 §3.1, §10 | – | – | done 2026-11-13 (G17–G20 user; G21–G25 rec.) |
 | A1 | [07-a1-document-v2.md](completed/07-a1-document-v2.md) | skipped (user: implement directly) | **done 2026-11-16** | [results](results/07-a1-document-v2-2026-11-16.md): all §5 checks pass; agent eval 50/50 |
-| A2 | [07-a2-compositor-renderer.md](07-a2-compositor-renderer.md) | 2026-12-01: NOT READY → 21 gaps fixed, decisions confirmed | in progress | built after A3 |
+| A2 | [07-a2-compositor-renderer.md](completed/07-a2-compositor-renderer.md) | 2026-12-01: NOT READY → 21 gaps fixed, decisions confirmed | **done 2026-12-04** | built after A3; [results](results/07-a2-compositor-renderer-2026-12-04.md): parity 5/5, 439 backend + 159 frontend tests, compositor export of a real project via the API; 4K output OOM open |
 | A3 | [07-a3-media-layers.md](completed/07-a3-media-layers.md) | 2026-12-01: NOT READY → fixed, decisions confirmed | **done 2026-12-01** | 396 backend + 156 frontend tests; live backfill and HEVC proxy checked; measurements in results |
 | A4 | – | – | – | |
 | A5 | – | – | – | |

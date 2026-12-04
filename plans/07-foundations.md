@@ -165,7 +165,7 @@ All operations remain pure and registered (root AGENTS.md rule 2). The agent see
 - `app/effects/`: one module per effect: params model (Pydantic), metadata, description.
 - `app/transitions/`: one module per transition, the same way.
 
-`GET /capabilities` serves all three. `npm run gen:api` also writes `compositor/src/capabilities.json`, which the contract test (§2.3) checks the compositor's implementations against.
+`GET /capabilities` serves all three. `npm run gen:api` also writes `compositor/src/capabilities.json`, which the contract test (§2.3) checks the compositor's implementations against. *(Superseded by [07-a2](completed/07-a2-compositor-renderer.md) §2.7: a separate `npm run gen:capabilities -w @editor/compositor` writes it; `gen:api` only writes types.)*
 
 ## 5. Rendering: one compositor, two hosts
 
@@ -195,7 +195,7 @@ Originals are never decoded in a browser. Exports read intermediates, never orig
 - Node + Playwright + headless Chromium.
 - It serves a small **render page** bundled from the compositor package.
 - HTTP API, called by the backend's export job:
-  - `POST /renders {document, assets: {id: intermediate_url}, output: {upload_url}}` → `{render_id}`;
+  - `POST /renders {document, assets: {id: intermediate_url}, output: {upload_url}}` → `{render_id}`; *(superseded by [07-a2](completed/07-a2-compositor-renderer.md) §2.5: `assets` maps each id to its intermediate facts plus `video_url`/`audio_url`, and the page reads media through the renderer's same-origin proxy)*
   - `GET /renders/{id}` → status and progress.
 - **Process:**
   1. The page demuxes intermediates (mp4box.js) and decodes them with WebCodecs, frame-exactly: forward from the last keyframe at or before the target, into a timestamp-matched buffer.
