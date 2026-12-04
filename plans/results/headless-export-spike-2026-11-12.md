@@ -1,6 +1,6 @@
 # Headless export spike: results (2026-11-12)
 
-Spec: [07-0-headless-export-spike.md](../07-0-headless-export-spike.md). Plan: [07-foundations.md](../07-foundations.md). Code (throwaway): `spikes/headless-export/`.
+Spec: [07-0-headless-export-spike.md](../completed/07-0-headless-export-spike.md). Plan: [07-foundations.md](../07-foundations.md). Code (throwaway): `spikes/headless-export/`.
 
 **Verdict: PASS.** A TypeScript Canvas 2D compositor in headless Chromium, in Docker on linux/arm64, produced frame-exact, A/V-synced, correctly mixed 1080p30 exports from browser-decodable intermediates. Five combinations passed every gating check. The fallback (G12) is not needed.
 

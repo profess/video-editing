@@ -1,0 +1,13 @@
+{
+  "effects": [],
+  "overlay_item_kinds": [
+    "text"
+  ],
+  "properties": [],
+  "track_kinds": [
+    "video",
+    "audio",
+    "overlay"
+  ],
+  "transitions": []
+}

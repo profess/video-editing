@@ -8,7 +8,7 @@ The editor page and the shared editor model.
 - `ShortcutsDialog.tsx`: the `?` shortcuts list.
 - `model/store.ts`: Zustand UI store: selection, playhead, playing, zoom (`pxPerSecond`), snapping, `dragPreview` (clip with `others` pushed aside / text / library `asset` ghost), `assetDrag` (the library asset being dragged), `agentRunning`.
 - `model/project.ts`: `useProject`, `useProjectDocument`, **`useEditProject` (the only edit path)**, `useUndoRedo`, `reportEditError`.
-- `model/assets.ts`, `model/jobs.ts`: asset list (polls every 2 s while any footage index is building); job polling (`useJob`, 1 s while queued/running) and project jobs.
+- `model/assets.ts`, `model/jobs.ts`: asset list (polls every 2 s while any footage index or derived media layer is building); job polling (`useJob`, 1 s while queued/running) and project jobs.
 - `model/index.ts`: the public model API (`@/features/editor/model`).
 
 ## How it fits in

@@ -72,6 +72,7 @@ def asset_info(row: AssetRow) -> AssetInfo:
         fps_num=row.fps_num,
         fps_den=row.fps_den,
         has_audio=row.has_audio,
+        has_video=row.has_video,
         original_filename=row.original_filename,
     )
 

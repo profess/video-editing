@@ -76,3 +76,54 @@ it.each([
   expect(screen.getByRole('button', { name: /Retry/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Undo agent edit/ })).not.toBeInTheDocument()
 })
+
+it('marks a turn as undone once its edit group is undone (BUG-001)', async () => {
+  agentBackend(
+    [
+      job({
+        id: 'j1',
+        status: 'succeeded',
+        result: {
+          reply: 'Cut out the blue section.',
+          version: 2,
+          operations: [{ op: 'delete_clip', params: { clip_id: 'c1', ripple: true }, created_ids: [] }],
+        },
+      }),
+    ],
+    2,
+  )
+  let applied = true
+  server.use(
+    http.get(`${API}/projects/:id/history`, () =>
+      HttpResponse.json([
+        {
+          seq: 1,
+          actor: 'agent',
+          agent_job_id: 'j1',
+          operations: [],
+          created_at: '2026-11-11T00:00:00',
+          applied,
+        },
+      ]),
+    ),
+    http.post(`${API}/projects/:id/undo`, () => {
+      applied = false
+      return HttpResponse.json({
+        version: 3,
+        document: project()
+          .clip('c1', asset('a1', s(15)))
+          .build().doc,
+      })
+    }),
+  )
+  renderWithProviders(<AgentPanel projectId="p1" />)
+  await screen.findByRole('textbox', { name: 'Agent request' })
+  await send('Cut the blue part')
+  await screen.findByText('Cut out the blue section.', {}, { timeout: 4000 })
+  expect(screen.queryByText('Undone')).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: /Undo agent edit/ }))
+  expect(await screen.findByText('Undone')).toBeInTheDocument()
+  expect(screen.getByText(/no longer on the timeline/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Undo agent edit/ })).not.toBeInTheDocument()
+})

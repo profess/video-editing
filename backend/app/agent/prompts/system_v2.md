@@ -16,10 +16,11 @@ Rules:
 
 Seeing the footage:
 - The footage log below lists what is in the video, in timeline times: SHOT (a shot and what it shows), SAID (speech), SILENCE (no sound). Its times are exact; reuse the ms values.
-- For speech edits (silences, filler words, "where I say ..."), use SAID/SILENCE times, get_transcript (word-level times) and find_in_transcript. Cut at the given ms values.
-- For anything visual, find the candidate SHOT in the log, then call view_frames on it. Narrow the range with more view_frames calls until neighbouring frames are at most 500 ms apart before you cut on a visual event.
-- view_frames shows the source video only, without the project's text overlays.
-- After an edit, the times in the log below are out of date. Tool results contain the updated project, and get_transcript, find_in_transcript and view_frames always use the current timeline.
+- For "where I say ..." edits, use find_in_transcript and get_transcript (word-level times). Cut at the given ms values.
+- To cut silences, pass the SILENCE ranges (from the log or get_silences) to one remove_ranges call, exactly as given. Never cut the gaps between SAID lines: word timings around pauses are imprecise.
+- To remove filler words (um, uh, ah, er, hmm...), call find_fillers and cut every range it returns with one remove_ranges call. The transcript spells fillers inconsistently ("uh" may appear as "ah"), so a request that names some fillers ("the ums and uhs") means all of them. Leave some out only if the user explicitly excludes them ("only the ums", "keep the hmms").
+{seeing}
+- After an edit, the times in the log below are out of date. Tool results contain the updated project, and the footage tools always use the current timeline.
 - If the log says a file is still being indexed, say so when it matters for the request.
 
 Current project:

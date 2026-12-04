@@ -1,4 +1,6 @@
-"""Projects and assets routes (plan §5.2)."""
+"""Projects and assets routes (plan §5.2), including derived media (plan 07-a3 §4.4)."""
+
+from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, UploadFile
 from fastapi.responses import FileResponse
@@ -11,6 +13,7 @@ from app.api.schemas import (
     AssetIndexOut,
     AssetOut,
     JobAccepted,
+    MediaRequest,
     ProjectCreate,
     ProjectOut,
     ProjectSummary,
@@ -18,8 +21,10 @@ from app.api.schemas import (
 from app.deps import AppDeps, get_deps, get_session
 from app.domain.document import ProjectSettings
 from app.domain.footage import LAYERS
+from app.domain.media import MEDIA_LAYERS, MediaLayerName
 from app.errors import FileTooLarge, NotFound, Unprocessable
 from app.services import analysis as analysis_service
+from app.services import media as media_service
 from app.services import projects as project_service
 from app.services.assets import ingest_upload
 
@@ -89,7 +94,12 @@ async def upload_asset(
     )
     job = await analysis_service.start_analysis(session, row, LAYERS)
     background.add_task(deps.runner.run, job.id)
-    return AssetOut.of(row, dict.fromkeys(LAYERS, "pending"))
+    media_job = await media_service.start_media(session, row, MEDIA_LAYERS)
+    # Its own task, not BackgroundTasks (which would run it only after the analyze job).
+    deps.start_background(deps.runner.run(media_job.id))
+    return AssetOut.of(
+        row, dict.fromkeys(LAYERS, "pending"), dict.fromkeys(MEDIA_LAYERS, "pending")
+    )
 
 
 @router.get("/projects/{project_id}/assets")
@@ -98,15 +108,18 @@ async def list_assets(
 ) -> list[AssetOut]:
     await project_service.get_project(session, project_id)
     rows = await project_service.list_assets(session, project_id)
-    statuses = await analysis_service.analysis_statuses(session, [r.id for r in rows])
-    return [AssetOut.of(r, statuses[r.id]) for r in rows]
+    ids = [r.id for r in rows]
+    statuses = await analysis_service.analysis_statuses(session, ids)
+    media = await media_service.media_statuses(session, ids)
+    return [AssetOut.of(r, statuses[r.id], media[r.id]) for r in rows]
 
 
 @router.get("/assets/{asset_id}")
 async def get_asset(asset_id: str, session: AsyncSession = Depends(get_session)) -> AssetOut:
     row = await project_service.get_asset(session, asset_id)
     statuses = await analysis_service.analysis_statuses(session, [row.id])
-    return AssetOut.of(row, statuses[row.id])
+    media = await media_service.media_statuses(session, [row.id])
+    return AssetOut.of(row, statuses[row.id], media[row.id])
 
 
 @router.get("/assets/{asset_id}/index")
@@ -141,3 +154,64 @@ async def get_asset_file(
     if not path.exists():
         raise NotFound("asset file is missing", code="asset_not_found")
     return FileResponse(path, filename=row.original_filename)
+
+
+@router.post("/assets/{asset_id}/media", status_code=202)
+async def rebuild_media(
+    asset_id: str,
+    body: MediaRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> JobAccepted:
+    layers = (body or MediaRequest()).layers
+    job = await media_service.request_media(session, asset_id, layers)
+    deps.start_background(deps.runner.run(job.id))
+    return JobAccepted(job_id=job.id)
+
+
+def _media_file(deps: AppDeps, key: str) -> FileResponse:
+    path = deps.storage.response_path(key)
+    if not path.exists():
+        raise NotFound("the media file is missing", code="media_not_ready")
+    media_type = {".wav": "audio/wav", ".m4a": "audio/mp4"}.get(key[key.rfind(".") :], "video/mp4")
+    return FileResponse(path, media_type=media_type)
+
+
+async def _ready(session: AsyncSession, asset_id: str, layer: MediaLayerName) -> Any:
+    return await media_service.ready_media_or_404(session, asset_id, layer)
+
+
+@router.get("/assets/{asset_id}/proxy")
+async def get_proxy(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> FileResponse:
+    """The low-res preview copy (range requests supported)."""
+    return _media_file(deps, (await _ready(session, asset_id, "proxy")).key)
+
+
+@router.get("/assets/{asset_id}/intermediate/video")
+async def get_intermediate_video(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> FileResponse:
+    """The full-quality, browser-decodable copy the export renderer reads."""
+    data = await _ready(session, asset_id, "intermediate")
+    if data.video_key is None:
+        raise NotFound("this asset has no video", code="no_video")
+    return _media_file(deps, data.video_key)
+
+
+@router.get("/assets/{asset_id}/intermediate/audio")
+async def get_intermediate_audio(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+    deps: AppDeps = Depends(get_deps),
+) -> FileResponse:
+    """The intermediate's 16-bit PCM WAV sidecar."""
+    data = await _ready(session, asset_id, "intermediate")
+    if data.audio_key is None:
+        raise NotFound("this asset has no audio", code="no_audio")
+    return _media_file(deps, data.audio_key)

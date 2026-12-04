@@ -38,10 +38,12 @@ def flat_schema(model: type) -> dict[str, Any]:
     return flat
 
 
-def tool_definitions() -> list[ToolDef]:
+def tool_definitions(*, vision: bool) -> list[ToolDef]:
+    """Every agent tool. Without `vision`, perception tools that return images are left out,
+    so a text-only model is never offered them (plan 06)."""
     specs: list[OperationSpec | PerceptionSpec] = [
         *(spec for spec in REGISTRY.values() if spec.agent),
-        *PERCEPTION_TOOLS.values(),
+        *(spec for spec in PERCEPTION_TOOLS.values() if vision or not spec.needs_vision),
     ]
     return [
         {

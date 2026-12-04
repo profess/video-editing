@@ -1,0 +1,458 @@
+# Decisions
+
+A log of design and process decisions with the reasoning behind them. Append new entries; never rewrite old ones (except to mark one `Superseded by NNN`). The specs in `plans/` hold the full designs; this file explains **why** each choice was made. Decisions before 2026-12-01 live in the specs' decision tables and in [plans/open-decisions.md](plans/open-decisions.md).
+
+---
+
+## 001. Fully implemented specs move to `plans/completed/`
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Once a spec is fully implemented and its results are recorded, it moves to `plans/completed/` under the same name, and every link to it is updated in the same change.
+
+**Context:** `plans/` mixed finished sprint specs (01–05, 07-0, 07-a1) with active work, so it was hard to see what is still open. Specs are "kept forever" (root AGENTS.md), so deleting them was not an option.
+
+**Options considered:**
+- Move finished specs to `plans/completed/`: chosen; `plans/` shows only open work.
+- Keep everything flat and mark status in each file: status lines exist but you have to open every file.
+- A status index file: one more thing to keep in sync.
+
+**Why:** The user asked for it; it makes "what's left" visible at a glance while keeping every spec.
+
+**Accepted downsides:** Every move breaks relative links, so each move must rewrite them (done by script, checked by a link scan).
+
+**Concerns raised:** None.
+
+**Revisit if:** Plans are referenced from outside the repo (external links would break on each move).
+
+---
+
+## 002. Scope of the "implement the open plans" goal
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Implement spec 06, then plan 07 phase A (A2–A5), plus BUG-001; phases B–E stay future plans.
+
+**Context:** Only spec 06 was ready. Phase A had no specs; phases B–E are each as large as all of phase A. The project workflow requires spec → goldfish test → implementation for each step.
+
+**Options considered:**
+- 06 + phase A + BUG-001: chosen.
+- 06 only: leaves the foundation every later feature needs undone.
+- Everything (06 + A–E): ten or more specs; too large to plan well before A exists.
+- 06 + A2 only: a checkpoint, but stops short of a usable multi-track editor.
+
+**Why:** 06 fixes a live bug; phase A ends with something usable (B-roll and music tracks, export = preview) and unblocks the rest; BUG-001 is small and user-visible.
+
+**Accepted downsides:** Properties, keyframes, effects and new analysis layers wait.
+
+**Concerns raised:** None.
+
+**Revisit if:** Phase A lands and B–E become the bottleneck.
+
+---
+
+## 003. Working rules for the goal
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** For each unspecced step: write the spec, goldfish-test it in a fresh session, then ask the user only the real decisions (with recommendations) before implementing. Real-model evals may be run. Work on branch `user/arthakar/open-plans` with one commit per finished step, no push unless asked.
+
+**Context:** The user set the goal "implement all the open plans, but first ask me if there's anything unclear".
+
+**Options considered:**
+- Ask per spec: chosen; keeps the user in control of design without stalling on details.
+- Use recommendations without asking (marked *rec.*): faster, but the user loses the chance to steer.
+- Skip goldfish tests: faster, but A2 and A3's goldfish tests each found blockers that would have broken the build.
+
+**Why:** The goldfish tests consistently find real holes (A3: 4 blockers, A2: 5); asking per spec keeps decisions with the owner.
+
+**Accepted downsides:** More round trips; evals cost NRP calls.
+
+**Concerns raised:** None.
+
+**Revisit if:** Specs become routine (registry-shaped work in phases B/D), where fewer decisions are open.
+
+---
+
+## 004. Build A3 (proxies, intermediates) before A2 (renderer)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Build order A3 → A2 → plan 08 → A4 → A5, instead of the planned A2 then A3.
+
+**Context:** The A2 renderer reads intermediates (browser-decodable copies), and originals are never decoded in a browser (G8). In the planned order A2 would have no real input.
+
+**Options considered:**
+- A3 first: chosen; the renderer reads real intermediates from day one.
+- A2 first with a stopgap that transcodes inside the export job: throwaway code.
+- Merge A2 and A3: one very large step.
+
+**Why:** No temporary code, and each step stays testable on its own.
+
+**Accepted downsides:** The renderer (the riskiest part) starts later.
+
+**Concerns raised:** None.
+
+**Revisit if:** —
+
+---
+
+## 005. Accepted upload formats get their own spec, after A2
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Making accepted formats clear to users (drop-zone text, picker filter, pre-upload checks, specific rejection reasons, rules served by `/capabilities`) is plan 08, built right after A2.
+
+**Context:** The user asked how to make accepted formats clear. A2 adds audio-only uploads and `/capabilities`; A3 makes every accepted format previewable. Before those land, the messages would be wrong.
+
+**Options considered:**
+- Own spec after A2: chosen; messages are accurate the first time.
+- Own spec now: messages about audio files and preview would change twice.
+- Fold into A3: mixes upload UX into a media-pipeline step.
+- Plan only: leaves users guessing.
+
+**Why:** Build it once, on top of the pieces it describes.
+
+**Accepted downsides:** Users keep the vague messages until after A2.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users hit format confusion before A2 ships.
+
+---
+
+## 006. Agent vision is an explicit setting, off by default (plan 06 F-a, F-b)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** `LLM_AGENT_VISION` (default `false`) decides whether the agent gets frames and `view_frames`. Without vision, visual requests use the SHOT captions and the agent states its assumption.
+
+**Context:** The production model `qwen3-small` is text-only, but `view_frames` was offered to it; any call failed the whole request with an LLM error.
+
+**Options considered:**
+- Explicit setting: chosen.
+- Infer from the model name: names and NRP aliases change without notice.
+- Probe the model at startup: a network call and a flaky signal.
+
+**Why:** Configuration next to `LLM_AGENT_MODEL` is explicit and testable; it fixes the live bug by construction (no image can be produced).
+
+**Accepted downsides:** Visual precision (F5) needs a vision model; switching models means setting two variables.
+
+**Concerns raised:** None.
+
+**Revisit if:** NRP exposes model capabilities in its API.
+
+---
+
+## 007. Silences cut from SILENCE ranges; fillers from a dedicated tool (plan 06 F-c, F-d, F-g, F-h)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** A prompt rule plus `get_silences` for silences; `find_fillers` for fillers, which removes **all** fillers when the user names some ("ums and uhs"), matching spellings after collapsing repeated letters ("Ummm" → "um").
+
+**Context:** Eval F1 and F2 were 0/5: the agent cut gaps between SAID lines (Whisper timings around pauses are off by about 400 ms), and Whisper spelled "uh" as "Ah".
+
+**Options considered:**
+- Silences: SILENCE layer (chosen) vs padding SAID timings (treats the symptom).
+- Fillers: one tool (chosen) vs a prompt list of spellings (small models skip spellings or call search many times) vs a classifier (overkill).
+- Scope: all fillers (chosen) vs only the named ones (misses "Ah", the exact F2 failure).
+- Matching: list + collapse repeats (chosen) vs fixed list (misses "Ummm") vs regex (harder to read and test).
+
+**Why:** Deterministic tools beat prompt cleverness for small models; F1–F3 went to 5/5 with and without vision.
+
+**Accepted downsides:** "Ah" used as a real word is removed; hyphenated forms ("uh-huh") aren't matched.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users complain about real words being cut.
+
+---
+
+## 008. Whisper keeps fillers via a disfluent initial prompt (plan 06 F-e, F-f)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Whisper gets `initial_prompt="Umm, let me think, uh, like, hmm... okay, so, er, here's what I mean."`; transcript `VERSION` 2; old assets are re-analyzed manually. The prompt file `system_v2.md` is edited in place.
+
+**Context:** Whisper drops or respells fillers, so even a good tool finds nothing.
+
+**Options considered:**
+- Disfluent initial prompt: chosen; a known technique, no new model.
+- Word-confidence or a filler classifier: overkill.
+- Automatic re-analysis on version bump: rejected earlier (open decision B7).
+
+**Why:** Cheap and effective; editing the unreleased prompt in place avoids a third prompt file.
+
+**Accepted downsides:** Possible hallucinated prompt text on silent audio; older eval reports refer to an older prompt text (git history keeps it).
+
+**Concerns raised:** None.
+
+**Revisit if:** Hallucinations show up in real transcripts.
+
+---
+
+## 009. Eval misses: iterate on the prompt, then ship (plan 06 F-i)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** If a gated eval case misses 4/5, change only the prompt wording for at most 3 rounds, recording each run; then record a known gap and ship. The vision gate and green tests are hard gates.
+
+**Context:** Evals are nondeterministic and cost money; the vision gate fixes a live bug regardless.
+
+**Options considered:**
+- Iterate then ship: chosen.
+- Block the merge until every eval passes: could hold back the live-bug fix indefinitely.
+
+**Why:** Bounds the effort while never shipping the bug. (In the end no iteration was needed: all gated cases passed 5/5.)
+
+**Accepted downsides:** A shipped spec could carry a known gap.
+
+**Concerns raised:** None.
+
+**Revisit if:** A gap ships and users hit it.
+
+---
+
+## 010. Derived media: separate table and job kind, startup backfill (A3-a, A3-b, A3-c)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Proxy and intermediate status live in a new `asset_media` table, are made by a new `media` job kind (concurrency 1, started as its own task next to the analyze job), and existing assets are backfilled automatically at startup. Version bumps do not rebuild.
+
+**Context:** Every asset, old and new, needs both layers; the footage index already has a similar per-layer table.
+
+**Options considered:**
+- New table (chosen) vs new rows in `asset_analyses`: every index reader would have to filter them out.
+- Own job kind (chosen) vs inside the analyze job: the index would wait behind minutes of transcoding.
+- Startup backfill (chosen) vs a script someone must remember to run.
+
+**Why:** Clear separation of consumers, parallel work, and zero user action for existing assets (verified on the live app).
+
+**Accepted downsides:** One more table and job kind; a big library queues many jobs at startup.
+
+**Concerns raised:** None.
+
+**Revisit if:** Libraries grow large enough that startup backfill floods the queue.
+
+---
+
+## 011. Intermediate and proxy encodings (A3-d, A3-e, A3-h)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Intermediate: H.264 High CRF 12, no B-frames, 1 s GOP, constant frame rate at the source rate starting at source time 0, plus a 16-bit WAV aligned to source time 0. Rates above 120 fps become 60 fps. Proxy: shorter side 540 px (no upscale), 0.5 s GOP, AAC 128k.
+
+**Context:** The renderer needs frame-exact lookup; the preview needs fast seeking; some files report absurd rates (90000 fps).
+
+**Options considered:**
+- CFR intermediate (chosen) vs keeping VFR: VFR footage has no frame within half a frame at some times.
+- VP9/AV1: same correctness, 4–20× slower to encode (phase 0).
+- Absurd rates: cap at 60 (chosen) vs fail the layer (blocks exports) vs keep (enormous files).
+
+**Why:** Matches phase 0's proven combination, adds alignment guarantees the renderer depends on, and handles odd files without failing.
+
+**Accepted downsides:** Large intermediates (measured in A3's results); slow-motion above 120 fps loses frames; HDR is treated as BT.709.
+
+**Concerns raised:** None.
+
+**Revisit if:** Storage becomes a problem (intermediates can be evicted and rebuilt) or HDR footage matters.
+
+---
+
+## 012. The preview switches to proxies now (A3-f)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** The existing preview plays an asset's proxy once it's ready (picked when a clip loads, no mid-clip reload; "unavailable" tracked per URL), closing open decision D1.
+
+**Context:** HEVC/ProRes/MKV showed "Preview unavailable"; A4 will rewrite the preview later.
+
+**Options considered:**
+- Switch now, simple version: chosen.
+- Wait for A4: users keep the broken preview meanwhile.
+
+**Why:** A small change with an immediate user-visible fix; A4 keeps the proxy concept.
+
+**Accepted downsides:** A proxy that becomes ready mid-clip is picked up only at the next clip load.
+
+**Concerns raised:** None.
+
+**Revisit if:** —
+
+---
+
+## 013. Free-space guard for derived media (A3-g)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** A proxy or intermediate is not attempted with less than 5 GiB free (`MEDIA_MIN_FREE_BYTES`).
+
+**Context:** Phase 0 filled the disk and took Docker Desktop down; CRF 12 intermediates are large.
+
+**Options considered:**
+- Guard before each layer: chosen.
+- No guard: risks a full disk again.
+
+**Why:** Cheap insurance against a failure that is painful to recover from.
+
+**Accepted downsides:** Layers fail on small disks until space is freed.
+
+**Concerns raised:** None.
+
+**Revisit if:** Storage moves to S3 (free space is no longer local).
+
+---
+
+## 014. Audio tracks and audio-only uploads in A2 (A2-a, A2-b)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** A2 adds an `audio` track kind (HTTP only until A5) and accepts audio-only uploads (MP3, WAV, M4A) in the backend.
+
+**Context:** A2's done-criteria include an audio-track case; music and voice-over need audio files, and uploads currently require video.
+
+**Options considered:**
+- Both in A2: chosen.
+- Audio tracks only from video files' sound: makes audio tracks nearly useless.
+- Defer audio-only uploads to plan 08: plan 08 is about messaging, not backend support.
+
+**Why:** Audio tracks without audio files aren't usable; the backend support belongs with the tracks.
+
+**Accepted downsides:** A2 grows (probe, media layers, analysis and operations all learn about audio-only assets); the UI can't place them until A5.
+
+**Concerns raised:** None.
+
+**Revisit if:** —
+
+---
+
+## 015. Upper-track letterbox bars are transparent (A2-c)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** When an upper video clip doesn't fill the frame, the bars beside it show the track below.
+
+**Context:** First multi-track compositing.
+
+**Options considered:**
+- Transparent: chosen; how Premiere and Resolve behave.
+- Black: hides the track below for no reason.
+
+**Why:** Expected NLE behavior; enables picture-in-picture-like layouts for free.
+
+**Accepted downsides:** None significant.
+
+**Concerns raised:** None.
+
+**Revisit if:** —
+
+---
+
+## 016. Exports fail fast when intermediates aren't ready (A2-d)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** A compositor export whose files' intermediates aren't ready fails at once with "N files are still being prepared; try again in a moment".
+
+**Context:** Intermediates take seconds to minutes after upload.
+
+**Options considered:**
+- Fail fast: chosen.
+- Wait up to 10 minutes inside the job: a job that silently sits is worse than a clear message.
+
+**Why:** Clear, simple, and the wait is usually short.
+
+**Accepted downsides:** The user may need to click Export twice right after uploading.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users frequently export right after upload.
+
+---
+
+## 017. The renderer proxies media to its page (A2-e)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** The render page in headless Chrome fetches media only from the renderer's own server, which streams it from the backend's endpoints.
+
+**Context:** A browser page served by the renderer can't fetch backend URLs (cross-origin); the goldfish test found every fetch would fail.
+
+**Options considered:**
+- Renderer proxy: chosen; no backend change, no browser security flags.
+- CORS on the backend for the renderer origin: opens CORS on the API.
+- Disable web security in Chromium: a bad habit even internally.
+
+**Why:** Keeps the backend API closed and the storage interface intact (media still goes through backend endpoints).
+
+**Accepted downsides:** One extra hop for media bytes.
+
+**Concerns raised:** None.
+
+**Revisit if:** Media moves to S3 with presigned URLs (the page could fetch them directly with proper CORS on the bucket).
+
+---
+
+## 018. A clip's first frame is exactly its in point (A2 frame rule)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** The compositor maps output frames to source frames relative to the clip's first output frame (as the FFmpeg exporter does), not by exact clock time.
+
+**Context:** When a clip starts between two frames, the two rules pick source frames up to half a frame apart; the case tables and the A4 preview inherit the choice.
+
+**Options considered:**
+- Segment-relative (in point first): chosen; frame-for-frame parity with old exports.
+- Exact clock time: mathematically uniform, but differs from old exports.
+
+**Why:** Parity is A2's acceptance test, and editors expect a cut to start on its in point.
+
+**Accepted downsides:** Up to half a frame of drift versus true time on clips starting off-grid.
+
+**Concerns raised:** None.
+
+**Revisit if:** Variable speed or keyframes need a continuous time map (phase B/C).
+
+---
+
+## 019. Text layout follows the export (A2 text)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** Text sits at its position and a background box grows 12 px around it; line breaks make multiple lines (as `drawtext`). The preview is aligned with this in A4.
+
+**Context:** The FFmpeg export and the editor preview disagree slightly on background boxes.
+
+**Options considered:**
+- Match the export: chosen.
+- Match the preview: would change how existing exports look.
+
+**Why:** The export is what users ship; the preview moves onto the compositor in A4 anyway.
+
+**Accepted downsides:** The current preview stays slightly off until A4.
+
+**Concerns raised:** None.
+
+**Revisit if:** Text styling grows (fonts, alignment) in phase B/D.
+
+---
+
+## 020. Renderer loads whole files, with a 10-minute cap (A2 memory)
+**Date:** 2026-12-01
+**Status:** Accepted
+
+**Decision:** In A2 the render page loads each intermediate and WAV whole, and compositor exports over 10 minutes are refused (the FFmpeg exporter still handles them). Streaming with range requests is added before A5 makes the compositor the default.
+
+**Context:** Whole-file loading uses several GB for long 4K projects; streaming is more work.
+
+**Options considered:**
+- Whole files + cap: chosen; the thinnest slice that proves the path.
+- Stream from the start: no cap, but A2 takes longer.
+
+**Why:** A2's goal is a proven end-to-end path; the cap is harmless while the FFmpeg exporter remains the default.
+
+**Accepted downsides:** A known limit to remove before A5; extra work later.
+
+**Concerns raised:** None.
+
+**Revisit if:** A5 is next (streaming becomes mandatory then).

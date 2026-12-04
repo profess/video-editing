@@ -17,7 +17,10 @@ import itertools
 from dataclasses import dataclass, field
 
 from app.domain.document import (
+    AnyTrack,
     AssetInfo,
+    AudioClip,
+    AudioTrack,
     OverlayTrack,
     ProjectDocument,
     ProjectSettings,
@@ -65,24 +68,27 @@ def a(
     height: int = 1080,
     fps: int = 30,
     has_audio: bool = True,
+    has_video: bool = True,
 ) -> AssetInfo:
-    """An asset of the given duration (defaults: 1080p, 30 fps, with audio)."""
+    """An asset of the given duration (defaults: 1080p, 30 fps, with audio). With
+    has_video=False it is audio only (0x0, 0 fps), as uploads of MP3/WAV files are."""
     return AssetInfo(
         id=AssetId(asset_id),
         duration_ms=duration,
-        width=width,
-        height=height,
-        fps_num=fps,
-        fps_den=1,
+        width=width if has_video else 0,
+        height=height if has_video else 0,
+        fps_num=fps if has_video else 0,
+        fps_den=1 if has_video else 0,
         has_audio=has_audio,
-        original_filename=f"{asset_id}.mp4",
+        original_filename=f"{asset_id}.{'mp4' if has_video else 'm4a'}",
+        has_video=has_video,
     )
 
 
 @dataclass
 class _TrackSpec:
     id: str
-    kind: str  # "video" or "overlay"
+    kind: str  # "video", "audio" or "overlay"
     name: str
     locked: bool = False
     sync_lock: bool = True
@@ -94,8 +100,9 @@ class _TrackSpec:
 @dataclass
 class ProjectBuilder:
     """Starts with video track `video` (main, "Main") under overlay track `text` ("Text").
-    `.clip()` adds to the current video track and `.text()` to the current overlay track;
-    `.video_track()` / `.overlay_track()` append a track and make it current."""
+    `.clip()` adds to the current clip track (video or audio) and `.text()` to the current
+    overlay track; `.video_track()` / `.audio_track()` / `.overlay_track()` append a track and
+    make it current."""
 
     settings: ProjectSettings = field(default_factory=ProjectSettings)
     assets: dict[AssetId, AssetInfo] = field(default_factory=dict)
@@ -126,6 +133,20 @@ class ProjectBuilder:
         index: int | None = None,
     ) -> "ProjectBuilder":
         spec = _TrackSpec(track_id, "video", name or track_id, locked, sync_lock)
+        self.tracks.insert(len(self.tracks) if index is None else index, spec)
+        self.current_video = track_id
+        return self
+
+    def audio_track(
+        self,
+        track_id: str,
+        *,
+        name: str | None = None,
+        locked: bool = False,
+        sync_lock: bool = True,
+        index: int | None = None,
+    ) -> "ProjectBuilder":
+        spec = _TrackSpec(track_id, "audio", name or track_id, locked, sync_lock)
         self.tracks.insert(len(self.tracks) if index is None else index, spec)
         self.current_video = track_id
         return self
@@ -206,7 +227,7 @@ class ProjectBuilder:
         return self
 
     def document(self) -> ProjectDocument:
-        tracks: list[VideoTrack | OverlayTrack] = []
+        tracks: list[AnyTrack] = []
         for spec in self.tracks:
             common = {
                 "id": TrackId(spec.id),
@@ -216,6 +237,9 @@ class ProjectBuilder:
             }
             if spec.kind == "video":
                 tracks.append(VideoTrack(**common, clips=list(spec.clips)))
+            elif spec.kind == "audio":
+                clips = [AudioClip(**c.model_dump()) for c in spec.clips]
+                tracks.append(AudioTrack(**common, clips=clips))
             else:
                 tracks.append(OverlayTrack(**common, items=list(spec.texts)))
         doc = ProjectDocument(settings=self.settings, tracks=tracks)

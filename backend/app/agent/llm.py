@@ -98,11 +98,13 @@ class FakeLLMClient:
         self.script = list(script)
         self.fallback = fallback
         self.requests: list[list[Message]] = []
+        self.tools_requests: list[list[ToolDef]] = []
 
     async def complete(
         self, messages: Sequence[Message], tools: Sequence[ToolDef] = ()
     ) -> LLMResponse:
         self.requests.append(copy.deepcopy(list(messages)))
+        self.tools_requests.append(list(tools))
         if not self.script and self.fallback is None:
             raise LLMError("fake LLM script exhausted")
         step = self.script.pop(0) if self.script else self.fallback

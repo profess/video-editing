@@ -9,6 +9,7 @@ import app.operations  # noqa: F401  (registers operations before the union is b
 from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
 from app.domain.document import ProjectDocument
 from app.domain.footage import LayerName, LayerStatus
+from app.domain.media import MediaLayerName, MediaStatus
 from app.operations.registry import mutating_operations
 
 
@@ -56,13 +57,22 @@ class AssetOut(BaseModel):
     height: int
     fps: float
     has_audio: bool
+    has_video: bool = Field(description="False for audio-only assets (they go on audio tracks).")
     created_at: datetime
     analysis: dict[LayerName, LayerStatus] = Field(
         description="Footage index status per layer (silences, transcript, shots, captions)."
     )
+    media: dict[MediaLayerName, MediaStatus] = Field(
+        description="Derived media status: proxy for the preview, intermediate for exports."
+    )
 
     @classmethod
-    def of(cls, row: AssetRow, analysis: dict[LayerName, LayerStatus]) -> "AssetOut":
+    def of(
+        cls,
+        row: AssetRow,
+        analysis: dict[LayerName, LayerStatus],
+        media: dict[MediaLayerName, MediaStatus],
+    ) -> "AssetOut":
         return cls(
             id=row.id,
             project_id=row.project_id,
@@ -73,8 +83,10 @@ class AssetOut(BaseModel):
             height=row.height,
             fps=round(row.fps_num / row.fps_den, 3) if row.fps_den else 0.0,
             has_audio=row.has_audio,
+            has_video=row.has_video,
             created_at=row.created_at,
             analysis=analysis,
+            media=media,
         )
 
 
@@ -91,6 +103,12 @@ class AssetIndexOut(BaseModel):
 
     asset_id: str
     layers: dict[LayerName, LayerIndexOut]
+
+
+class MediaRequest(BaseModel):
+    layers: list[MediaLayerName] | None = Field(
+        default=None, description="Layers to rebuild; default: both."
+    )
 
 
 class AnalyzeRequest(BaseModel):
@@ -185,7 +203,7 @@ class JobAccepted(BaseModel):
 class JobOut(BaseModel):
     id: str
     project_id: str
-    kind: Literal["agent", "export", "analyze"]
+    kind: Literal["agent", "export", "analyze", "media"]
     status: Literal["queued", "running", "succeeded", "failed"]
     progress: float | None
     result: dict[str, Any] | None
@@ -208,3 +226,13 @@ class JobOut(BaseModel):
             started_at=row.started_at,
             finished_at=row.finished_at,
         )
+
+
+class CapabilitiesOut(BaseModel):
+    """What documents can hold (plans/07-a2 §2.7). The compositor implements exactly these."""
+
+    track_kinds: list[str]
+    overlay_item_kinds: list[str]
+    properties: list[str]
+    effects: list[str]
+    transitions: list[str]

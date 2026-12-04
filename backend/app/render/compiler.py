@@ -107,6 +107,12 @@ def compile_export(
             raise RenderError(
                 f"multi-track export is not supported yet: track {track.name} has clips"
             )
+    for audio in doc.audio_tracks:
+        if audio.clips:
+            raise RenderError(
+                "audio tracks need the compositor renderer (EXPORT_RENDERER=compositor): "
+                f"track {audio.name} has clips"
+            )
     fps = doc.settings.fps
     width, height = doc.settings.width, doc.settings.height
     segments = [

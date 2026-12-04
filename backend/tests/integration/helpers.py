@@ -1,5 +1,6 @@
 """Small helpers for API-level tests."""
 
+import asyncio
 from typing import Any
 
 from app.db.models import AssetRow
@@ -53,3 +54,15 @@ def op(name: str, **params: Any) -> dict[str, Any]:
 def error_of(response: Any) -> dict[str, Any]:
     error: dict[str, Any] = response.json()["error"]
     return error
+
+
+async def wait_for_job(h: Harness, job_id: str, timeout_s: float = 60) -> dict[str, Any]:
+    """Poll GET /jobs/{id} until it is final (for jobs started as their own asyncio task)."""
+    deadline = asyncio.get_running_loop().time() + timeout_s
+    while True:
+        job: dict[str, Any] = (await h.client.get(f"/jobs/{job_id}")).json()
+        if job["status"] in ("succeeded", "failed"):
+            return job
+        if asyncio.get_running_loop().time() > deadline:
+            raise AssertionError(f"job {job_id} still {job['status']} after {timeout_s} s")
+        await asyncio.sleep(0.05)

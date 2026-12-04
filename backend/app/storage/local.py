@@ -72,5 +72,8 @@ class LocalStorage:
         else:
             path.unlink(missing_ok=True)
 
+    def free_bytes(self) -> int:
+        return shutil.disk_usage(self.root).free
+
     def response_path(self, key: str) -> Path:
         return self._path(key)

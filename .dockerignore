@@ -1,0 +1,10 @@
+# Build context for images built from the repo root (renderer/Dockerfile).
+.git
+data
+spikes
+backend
+plans
+**/node_modules
+**/dist
+frontend/*
+!frontend/package.json

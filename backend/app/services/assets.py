@@ -68,6 +68,7 @@ async def ingest_upload(
         fps_num=info.fps_num,
         fps_den=info.fps_den,
         has_audio=info.has_audio,
+        has_video=info.has_video,
     )
     session.add(row)
     try:

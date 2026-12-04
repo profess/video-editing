@@ -11,7 +11,7 @@ Each entry has an id (`BUG-NNN`), date, status (`open`, `investigating`, `fixed`
 | Field | Value |
 |---|---|
 | Date | 2026-11-12 |
-| Status | open |
+| Status | fixed (2026-12-01) |
 | Reporter | user |
 | Project | "index demo" (`24481216-0c08-4467-936c-203449bfc23b`), asset `event.mp4` (`90c49ebc-06b8-4c88-898f-e8bf8085ab58`) |
 
@@ -91,3 +91,7 @@ UX, not the footage log: an undo reverted the agent's cut, and the agent panel k
 2. In the agent panel, mark a turn as undone when its history group is `applied: false` (e.g. "Undone" badge, struck-through op list), using `useHistory` and the job id.
 3. When the agent describes the timeline, state which source ranges are cut and which are kept (the explain reply already did this well), and flag look-alike shots.
 4. Separately: caption accuracy for motion (shot 2). Consider covering it in the footage eval.
+
+### Fix (2026-12-01)
+
+Next step 2 done: each agent turn finds its history group by `agent_job_id` and shows an **Undone** badge, a dimmed reply and struck-through operations when the group is `applied: false` (or was seen and then discarded by a later edit). Redo removes the badge. Test: `frontend/src/features/agent/AgentPanel.test.tsx` ("marks a turn as undone…"). Next steps 3-4 (describing cut ranges, caption accuracy for motion) are not part of this fix.

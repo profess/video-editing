@@ -74,7 +74,7 @@ Every operation is a pure function `(document, params) -> document` with a Pydan
 
 Status: **v1** = first milestone, **v2** = next, **later** = planned, not designed.
 
-The params below are sketches. The exact v1 params, names (time fields end in `_ms`), and validation rules are in [plans/01-sprint-1-backend.md §3](../plans/01-sprint-1-backend.md#3-operations-v1).
+The params below are sketches. The exact v1 params, names (time fields end in `_ms`), and validation rules are in [plans/completed/01-sprint-1-backend.md §3](../plans/completed/01-sprint-1-backend.md#3-operations-v1).
 
 ### Edit operations (change the document)
 
@@ -89,7 +89,7 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 | `add_text` | `text`, `timeline_start`, `duration`, `style` (font size, color, position preset), `track_id?` | v1 | Text lives on an overlay track (default: the topmost). |
 | `update_text` | `text_id`, any of the `add_text` fields | v1 | |
 | `delete_text` | `text_id` | v1 | |
-| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
+| `add_track` / `delete_track` / `update_track` / `move_track` | `kind` (video/overlay), `name`, `index`, `sync_lock` / `track_id`, `force` / `name`, `locked`, `sync_lock` / `index` | **A1 (done)** | [plans/07-a1](../plans/completed/07-a1-document-v2.md). HTTP only; hidden from the agent until A5. Audio tracks come with the renderer (A2). |
 | `set_speed` | `clip_id`, `factor` | v2 | Changes the clip's timeline duration; audio pitch handling to be decided. |
 | `set_volume` | `clip_id`, `gain` (0 = mute) | v2 | |
 | `fade` | `clip_id`, `in_duration`, `out_duration` | v2 | Video and/or audio. |
@@ -109,7 +109,7 @@ The params below are sketches. The exact v1 params, names (time fields end in `_
 
 ### Footage index and perception tools (sprint 3, implemented)
 
-Analysis runs **once per asset, on upload**, as a background `analyze` job that builds the **footage index**: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper `small` on CPU; NRP has no speech-to-text), shots (FFmpeg `scdet`, 1-10 s), and one caption per shot (vision model `LLM_VISION_MODEL`). Each layer is a row in `asset_analyses` with its own status. Design: [plans/03-sprint-3-footage-index.md](../plans/03-sprint-3-footage-index.md).
+Analysis runs **once per asset, on upload**, as a background `analyze` job that builds the **footage index**: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper `small` on CPU; NRP has no speech-to-text), shots (FFmpeg `scdet`, 1-10 s), and one caption per shot (vision model `LLM_VISION_MODEL`). Each layer is a row in `asset_analyses` with its own status. Design: [plans/completed/03-sprint-3-footage-index.md](../plans/completed/03-sprint-3-footage-index.md).
 
 The agent sees the index **in timeline time** (never source time): a footage log in its prompt, plus perception tools that never change the document:
 
@@ -117,9 +117,11 @@ The agent sees the index **in timeline time** (never source time): a footage log
 |---|---|
 | `get_transcript(start_ms, end_ms)` | Words with exact timeline times |
 | `find_in_transcript(query)` | Where a phrase is said |
-| `view_frames(start_ms, end_ms, count)` | Labeled frames as images, for coarse-to-fine visual search (at most 6 calls per request) |
+| `get_silences(start_ms?, end_ms?, min_ms=500)` | Silent ranges, clamped to the range |
+| `find_fillers()` | Every filler word (um, uh, ah, er, hmm, any spelling) |
+| `view_frames(start_ms, end_ms, count)` | Labeled frames as images, for coarse-to-fine visual search (at most 6 calls per request). **Only with `LLM_AGENT_VISION=true`** |
 
-"Cut the silences" = footage log or `get_transcript` → one `remove_ranges` call. Filler removal and "cut where I say X" work the same way. Captions-from-transcript is an agent behavior on top of the transcript, not a new operation.
+"Cut the silences" = the SILENCE ranges (footage log or `get_silences`) → one `remove_ranges` call. "Remove the fillers" = `find_fillers` → one `remove_ranges` call. "Cut where I say X" = `find_in_transcript` → `remove_ranges`. Captions-from-transcript is an agent behavior on top of the transcript, not a new operation.
 
 ### Not operations
 
@@ -160,9 +162,9 @@ How the user sees the edited timeline while editing, before exporting. We consid
 
 What this means for the backend:
 
-- **On upload**, `app/media/` runs a background job per asset that probes it (ffprobe), then generates a proxy (low-res H.264/AAC MP4, short keyframe interval), thumbnails, and a waveform. All outputs go through the storage interface.
+- **On upload**, the asset is probed (ffprobe), then a `media` job (plan 07-a3) generates a **proxy** (≤ 540p H.264/AAC MP4, 0.5 s keyframes) and an **intermediate** for exports (full-resolution CFR H.264 + WAV). Thumbnails and a waveform come later. All outputs go through the storage interface; existing assets are backfilled at startup.
 - Assets expose their **proxy status** (pending / ready / failed) so the frontend knows when an asset can be previewed. An asset can be placed on the timeline before its proxy is ready.
-- **Exports always render from the original files**, never from proxies.
+- **Exports never render from proxies.** Today they render from the original files with FFmpeg; from step A2 they render from the intermediates (G8).
 - The backend does **not** render per-edit previews. An exact "render this range" preview (option B) may be added later for complex effects.
 
 Rollout: v1 previews a single video track by switching between proxy clips in one player, with text as DOM overlays. Multi-track compositing (canvas / WebCodecs) comes with v2 transitions and transforms.
@@ -183,12 +185,13 @@ Rollout: v1 previews a single video track by switching between proxy clips in on
 | Table | Columns (sketch) |
 |---|---|
 | `projects` | `id`, `name`, `document` (JSON, includes settings: width, height, fps), `version`, `history_head`, timestamps |
-| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (proxy columns added with proxies) |
+| `assets` | `id`, `project_id`, `original_filename`, `original_key`, `size_bytes`, `duration_ms`, `width`, `height`, `fps_num`/`fps_den`, `has_audio`, `created_at` (derived media status in `asset_media`) |
 | `project_history` | `id`, `project_id`, `seq`, `actor` (user / agent), `agent_job_id`, `operations` (JSON), `document_before` (JSON), `document_after` (JSON), `created_at` |
 | `asset_analyses` | `asset_id`, `layer` (silences / transcript / shots / captions), `status` (pending / running / ready / failed / skipped), `analyzer_version`, `data` (JSON, source ms), `error`, `updated_at` (sprint 3) |
-| `jobs` | `id`, `project_id`, `kind` (agent / export / analyze; later proxy), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
+| `asset_media` | `asset_id`, `layer` (proxy / intermediate), `status` (pending / running / ready / failed), `version`, `data` (JSON: storage keys, size, frame count), `error`, `updated_at` (plan 07-a3) |
+| `jobs` | `id`, `project_id`, `kind` (agent / export / analyze / media), `status` (queued / running / succeeded / failed), `progress`, `input`, `result`, `error`, `output_key`, timestamps |
 
-Exact column types and the save / undo / redo algorithms are in [plans/01-sprint-1-backend.md](../plans/01-sprint-1-backend.md#4-persistence).
+Exact column types and the save / undo / redo algorithms are in [plans/completed/01-sprint-1-backend.md](../plans/completed/01-sprint-1-backend.md#4-persistence).
 
 ### Rules
 
@@ -199,7 +202,7 @@ Exact column types and the save / undo / redo algorithms are in [plans/01-sprint
 
 ## Sprint 1 scope (decided)
 
-The full implementable design (schemas, every operation's params and rules, endpoints, renderer, tests, acceptance criteria) is [plans/01-sprint-1-backend.md](../plans/01-sprint-1-backend.md). This section summarizes the decisions.
+The full implementable design (schemas, every operation's params and rules, endpoints, renderer, tests, acceptance criteria) is [plans/completed/01-sprint-1-backend.md](../plans/completed/01-sprint-1-backend.md). This section summarizes the decisions.
 
 Goal: edit videos **normally** (operations through the API) and **agentically** (natural language through the agent), and get an **exported MP4** out. Backend only; the frontend is designed next sprint. No proxies, thumbnails, or waveforms yet; every flow must be drivable from a script or API client.
 
@@ -217,7 +220,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
 - Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
 - Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
-- Concurrency: at most **1 export**, **2 agent jobs**, and **1 analyze job** at once; others wait as `queued`.
+- Concurrency: at most **1 export**, **2 agent jobs**, **1 analyze job**, and **1 media job** (plan 07-a3) at once; others wait as `queued`.
 - Whisper's model (~460 MB for `small`) downloads on the first transcription into the `whisper-models` Docker volume and is reused after that.
 - Exports are kept until the project is deleted.
 
@@ -245,7 +248,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Model
 
-- Configured with `LLM_AGENT_MODEL` (never hard-coded). **Starting default: `qwen3-small`** (Qwen3.8-27B on NRP). Fallback candidates: `minimax-m2`, `agents` (currently Kimi K2.7).
+- Configured with `LLM_AGENT_MODEL` (never hard-coded). `LLM_AGENT_VISION` (default `false`) says whether that model accepts images; only then does the agent get frames and `view_frames` (plan 06). Set both together when switching models. **Starting default: `qwen3-small`** (Qwen3.8-27B on NRP). Fallback candidates: `minimax-m2`, `agents` (currently Kimi K2.7).
 - Basis (probe on 2026-11-11, one multi-step request, "remove everything between 0:10 and 0:20"): `qwen3-small`, `minimax-m2`, `agents`, and `kimi` planned both splits in the first turn; `gpt-oss`, `qwen3`, `deepseek-v4-flash` made one split per turn; `glm-5` timed out. `qwen3-small` was among the fastest correct planners (~13 s) and explained its plan.
 - **Chosen: `qwen3-small`** (evaluation 2026-11-11, 5 runs per case). Both `qwen3-small` and `minimax-m2` passed all 10 cases 5/5; `qwen3-small` was about twice as fast (median 2–20 s per request vs 6–35 s). `minimax-m2` is the fallback. Reports: [plans/results/agent-eval-2026-11-11-qwen3-small.md](../plans/results/agent-eval-2026-11-11-qwen3-small.md), [plans/results/agent-eval-2026-11-11-minimax-m2.md](../plans/results/agent-eval-2026-11-11-minimax-m2.md). Re-run `make eval-agent` (on the host: `uv run python -m scripts.eval_agent --model <name>`) after any prompt, tool, or model change.
 - Prefer concrete model names over NRP's aliases (`agents`, `general`), which can be repointed to a different model without notice.

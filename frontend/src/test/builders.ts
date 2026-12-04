@@ -26,6 +26,7 @@ export function asset(id: string, durationMs: Ms, overrides: Partial<Asset> = {}
     has_audio: true,
     created_at: '2026-11-11T00:00:00',
     analysis: { silences: 'ready', transcript: 'ready', shots: 'ready', captions: 'ready' },
+    media: { proxy: 'ready', intermediate: 'ready' },
     ...overrides,
   }
 }

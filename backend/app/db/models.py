@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -59,6 +60,7 @@ class AssetRow(Base):
     fps_num: Mapped[int] = mapped_column(Integer)
     fps_den: Mapped[int] = mapped_column(Integer)
     has_audio: Mapped[bool] = mapped_column(Boolean)
+    has_video: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     created_at: Mapped[datetime] = mapped_column(DateTime6, default=utcnow)
 
 
@@ -90,7 +92,7 @@ class JobRow(Base):
     project_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("projects.id", ondelete="CASCADE")
     )
-    kind: Mapped[str] = mapped_column(Enum("agent", "export", "analyze", name="job_kind"))
+    kind: Mapped[str] = mapped_column(Enum("agent", "export", "analyze", "media", name="job_kind"))
     status: Mapped[str] = mapped_column(
         Enum("queued", "running", "succeeded", "failed", name="job_status"), default="queued"
     )
@@ -122,4 +124,24 @@ class AnalysisRow(Base):
     analyzer_version: Mapped[int] = mapped_column(Integer, default=0)
     data: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime6, default=utcnow, onupdate=utcnow)
+
+
+class MediaRow(Base):
+    """One derived media layer of one asset (plan 07-a3). `data` is set only when ready."""
+
+    __tablename__ = "asset_media"
+
+    asset_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("assets.id", ondelete="CASCADE"), primary_key=True
+    )
+    layer: Mapped[str] = mapped_column(
+        Enum("proxy", "intermediate", name="media_layer"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(
+        Enum("pending", "running", "ready", "failed", name="media_status")
+    )
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime6, default=utcnow, onupdate=utcnow)

@@ -223,3 +223,152 @@ async def test_footage_log_is_in_the_prompt_and_edits_use_timeline_times() -> No
     assert '[00:05.000 = 5000 → 00:06.000 = 6000] SAID: "okay so"' in system
     assert_timeline(result.document, "[c1 0s-5s a1@10s] [n1 5s-9s a1@16s] [c2 9s-19s a1@0s]")
     assert [op.op for op in result.applied] == ["remove_ranges"]
+
+
+# --- silences and fillers (plan 06) ---
+
+
+def pauses() -> IndexBuilder:
+    """Source silences: a short one (300 ms) and three of at least 1 s."""
+    return (
+        index("a1")
+        .silence(s(1), s(1.3))
+        .silence(s(2), s(3))
+        .silence(s(5), s(7))
+        .silence(s(10), s(11))
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ({}, [(s(2), s(3)), (s(5), s(7)), (s(10), s(11))]),
+        ({"min_ms": s(1.5)}, [(s(5), s(7))]),
+        ({"min_ms": 0}, [(s(1), s(1.3)), (s(2), s(3)), (s(5), s(7)), (s(10), s(11))]),
+        ({"start_ms": s(6)}, [(s(6), s(7)), (s(10), s(11))]),
+        ({"end_ms": s(5.4)}, [(s(2), s(3))]),
+        (
+            {"start_ms": s(2.5), "end_ms": s(10.6)},
+            [(s(2.5), s(3)), (s(5), s(7)), (s(10), s(10.6))],
+        ),
+    ],
+    ids=[
+        "all of at least 500 ms",
+        "min_ms filters",
+        "min_ms 0 keeps short ones",
+        "start only, clamped",
+        "end only, clamped then too short",
+        "range clamps both edges",
+    ],
+)
+async def test_get_silences(arguments: dict[str, int], expected: list[tuple[int, int]]) -> None:
+    doc = project().clip("c1", asset=A1).document()
+    data = await look(doc, "get_silences", PerceptionContext(indexes(pauses())), **arguments)
+    assert [(x["start_ms"], x["end_ms"]) for x in data["silences"]] == expected
+    assert "note" not in data
+
+
+async def test_get_silences_uses_timeline_times() -> None:
+    doc = project().clip("c1", asset=A1, src=(s(4), s(20))).document()
+    data = await look(doc, "get_silences", PerceptionContext(indexes(pauses())))
+    assert [(x["start_ms"], x["end_ms"]) for x in data["silences"]] == [(s(1), s(3)), (s(6), s(7))]
+
+
+@pytest.mark.parametrize(
+    ("idx", "expected"),
+    [
+        (
+            pauses().pending("silences"),
+            {
+                "silences": [],
+                "pending": ["a1.mp4"],
+                "note": "silence detection is still running for these files",
+            },
+        ),
+        (
+            pauses().pending("transcript"),
+            {
+                "silences": [
+                    {"start_ms": s(2), "end_ms": s(3)},
+                    {"start_ms": s(5), "end_ms": s(7)},
+                    {"start_ms": s(10), "end_ms": s(11)},
+                ]
+            },
+        ),
+        (
+            index("a1"),
+            {
+                "silences": [],
+                "note": "no silence of at least 500 ms found in the range "
+                "(or no audio, or silence detection failed)",
+            },
+        ),
+    ],
+    ids=["pending silences", "pending transcript gives no note", "nothing found"],
+)
+async def test_get_silences_notes(idx: IndexBuilder, expected: dict[str, Any]) -> None:
+    doc = project().clip("c1", asset=A1).document()
+    assert await look(doc, "get_silences", PerceptionContext(indexes(idx))) == expected
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [{"start_ms": s(5), "end_ms": s(5)}, {"start_ms": s(5), "end_ms": s(2)}, {"min_ms": -1}],
+    ids=["empty range", "reversed", "negative min_ms"],
+)
+async def test_get_silences_rejections(arguments: dict[str, int]) -> None:
+    doc = project().clip("c1", asset=A1).document()
+    with pytest.raises(OperationError) as err:
+        await look(doc, "get_silences", PerceptionContext(indexes(pauses())), **arguments)
+    assert err.value.rule == "params_invalid"
+
+
+async def test_find_fillers_finds_every_spelling_in_timeline_ms() -> None:
+    doc = project().clip("c1", asset=A1).document()
+    idx = index("a1").said(0, s(6), "Um okay so ah hello Hmm.")
+    data = await look(doc, "find_fillers", PerceptionContext(indexes(idx)))
+    assert [(f["start_ms"], f["end_ms"], f["text"]) for f in data["fillers"]] == [
+        (0, s(1), "Um"),
+        (s(3), s(4), "ah"),
+        (s(5), s(6), "Hmm."),
+    ]
+    assert data["total"] == 3 and "note" not in data
+
+
+@pytest.mark.parametrize(
+    ("word", "filler"),
+    [
+        ("Ummm,", True),
+        ("mmm", True),
+        ("Uhh.", True),
+        ("Erm", True),
+        ("mhm", True),
+        ("umbrella", False),
+        ("ahead", False),
+        ("Mm-hmm", False),  # two tokens: hyphenated forms are not matched (accepted)
+        ("okay", False),
+    ],
+)
+async def test_find_fillers_word_table(word: str, filler: bool) -> None:
+    doc = project().clip("c1", asset=A1).document()
+    idx = index("a1").said(0, s(1), word)
+    data = await look(doc, "find_fillers", PerceptionContext(indexes(idx)))
+    assert data["total"] == (1 if filler else 0)
+
+
+async def test_find_fillers_skips_cut_footage_and_shifts_later_ones() -> None:
+    doc = project().clip("c1", asset=A1, src=(s(2), s(20))).document()
+    idx = index("a1").said(0, s(6), "Um okay so ah hello Hmm.")
+    data = await look(doc, "find_fillers", PerceptionContext(indexes(idx)))
+    assert [(f["start_ms"], f["end_ms"], f["text"]) for f in data["fillers"]] == [
+        (s(1), s(2), "ah"),
+        (s(3), s(4), "Hmm."),
+    ]
+
+
+async def test_find_fillers_reports_pending_transcription() -> None:
+    doc = project().clip("c1", asset=A1).document()
+    data = await look(
+        doc, "find_fillers", PerceptionContext(indexes(index("a1").pending("transcript")))
+    )
+    assert data["fillers"] == [] and data["pending"] == ["a1.mp4"]

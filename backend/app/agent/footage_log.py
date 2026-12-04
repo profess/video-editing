@@ -72,8 +72,8 @@ def format_footage_log(tl: TimelineFootage, budget_chars: int = DEFAULT_BUDGET_C
             for start, _, line in entries:
                 if used + len(line) + 1 > budget_chars:
                     notes.append(
-                        f"Log truncated at {format_ms(start)} = {start}: use view_frames and "
-                        "get_transcript for later parts."
+                        f"Log truncated at {format_ms(start)} = {start}: use get_transcript and "
+                        "get_silences for later parts."
                     )
                     break
                 kept.append(line)

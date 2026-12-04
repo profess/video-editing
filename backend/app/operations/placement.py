@@ -5,18 +5,18 @@ Used by `add_clip` and `move_clip` with `make_room=true`. The frontend mirrors i
 canonical cases R1-R16 of plan 04 §4.1.
 """
 
-from app.domain.document import ProjectDocument, VideoClip, VideoTrack
+from app.domain.document import AnyClip, ClipTrack, ProjectDocument
 from app.domain.types import Ms
-from app.operations.common import check_not_negative, ripple
+from app.operations.common import check_not_negative, clips_of, ripple
 
 
 def make_room(
     doc: ProjectDocument,
     op: str,
-    track: VideoTrack,
+    track: ClipTrack,
     drop_ms: Ms,
     duration_ms: Ms,
-    moving: VideoClip | None = None,
+    moving: AnyClip | None = None,
 ) -> Ms:
     """Apply the rule to `doc` in place and return where the placed clip starts.
 
@@ -36,7 +36,7 @@ def make_room(
     others = [c for c in track.clips if c is not moving]
     target = next((c for c in others if c.timeline_start_ms <= drop_ms < c.timeline_end_ms), None)
     if moving is not None:
-        track.clips.remove(moving)
+        clips_of(track).remove(moving)
 
     if target is not None:
         start, end = target.timeline_start_ms, target.timeline_end_ms

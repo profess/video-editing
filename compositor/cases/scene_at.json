@@ -1,0 +1,104 @@
+[
+  {
+    "id": "gap then clip at 30 fps",
+    "fps": 30,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 1000, "source_in_ms": 0, "source_out_ms": 2000 }] }],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 300 } },
+    "frames": {
+      "29": [],
+      "30": [{ "kind": "video", "clipId": "c1", "sourceFrame": 0 }],
+      "89": [{ "kind": "video", "clipId": "c1", "sourceFrame": 59 }],
+      "90": []
+    }
+  },
+  {
+    "id": "two clips meeting at a frame boundary at 24 fps",
+    "fps": 24,
+    "tracks": [{ "kind": "video", "clips": [
+      { "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 },
+      { "id": "c2", "asset_id": "a1", "timeline_start_ms": 1000, "source_in_ms": 5000, "source_out_ms": 6000 }
+    ] }],
+    "facts": { "a1": { "rate_num": 24, "rate_den": 1, "frame_count": 240 } },
+    "frames": {
+      "23": [{ "kind": "video", "clipId": "c1", "sourceFrame": 23 }],
+      "24": [{ "kind": "video", "clipId": "c2", "sourceFrame": 120 }]
+    }
+  },
+  {
+    "id": "clip starting between frames shows its in point first (60 fps output, 30 fps source)",
+    "fps": 60,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 9, "source_in_ms": 1000, "source_out_ms": 2000 }] }],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 90 } },
+    "frames": {
+      "0": [],
+      "1": [{ "kind": "video", "clipId": "c1", "sourceFrame": 30 }],
+      "2": [{ "kind": "video", "clipId": "c1", "sourceFrame": 31 }]
+    }
+  },
+  {
+    "id": "NTSC source into 120 fps output",
+    "fps": 120,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 2000 }] }],
+    "facts": { "a1": { "rate_num": 30000, "rate_den": 1001, "frame_count": 60 } },
+    "frames": {
+      "0": [{ "kind": "video", "clipId": "c1", "sourceFrame": 0 }],
+      "2": [{ "kind": "video", "clipId": "c1", "sourceFrame": 0 }],
+      "3": [{ "kind": "video", "clipId": "c1", "sourceFrame": 1 }],
+      "120": [{ "kind": "video", "clipId": "c1", "sourceFrame": 30 }]
+    }
+  },
+  {
+    "id": "source frame clamped to the last intermediate frame",
+    "fps": 30,
+    "tracks": [{ "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] }],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 10 } },
+    "frames": { "29": [{ "kind": "video", "clipId": "c1", "sourceFrame": 9 }] }
+  },
+  {
+    "id": "two video tracks, bottom first",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 2000 }] },
+      { "kind": "video", "clips": [{ "id": "b1", "asset_id": "b", "timeline_start_ms": 500, "source_in_ms": 0, "source_out_ms": 1000 }] }
+    ],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 300 }, "b": { "rate_num": 30, "rate_den": 1, "frame_count": 300 } },
+    "frames": {
+      "10": [{ "kind": "video", "clipId": "c1", "sourceFrame": 10 }],
+      "20": [{ "kind": "video", "clipId": "c1", "sourceFrame": 20 }, { "kind": "video", "clipId": "b1", "sourceFrame": 5 }]
+    }
+  },
+  {
+    "id": "overlay tracks interleave with video tracks; overlapping text items in list order",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "overlay", "items": [{ "id": "t1", "text": "One", "timeline_start_ms": 0, "duration_ms": 1000 }] },
+      { "kind": "video", "clips": [{ "id": "b1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "overlay", "items": [
+        { "id": "t2", "text": "Two", "timeline_start_ms": 0, "duration_ms": 500 },
+        { "id": "t3", "text": "Three", "timeline_start_ms": 250, "duration_ms": 500 }
+      ] }
+    ],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 300 } },
+    "frames": {
+      "10": [
+        { "kind": "video", "clipId": "c1", "sourceFrame": 10 }, { "kind": "text", "itemId": "t1" },
+        { "kind": "video", "clipId": "b1", "sourceFrame": 10 }, { "kind": "text", "itemId": "t2" }, { "kind": "text", "itemId": "t3" }
+      ],
+      "20": [
+        { "kind": "video", "clipId": "c1", "sourceFrame": 20 }, { "kind": "text", "itemId": "t1" },
+        { "kind": "video", "clipId": "b1", "sourceFrame": 20 }, { "kind": "text", "itemId": "t3" }
+      ]
+    }
+  },
+  {
+    "id": "an audio track draws nothing",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "audio", "clips": [{ "id": "m1", "asset_id": "m", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] }
+    ],
+    "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 300 }, "m": { "rate_num": 0, "rate_den": 0, "frame_count": 0, "has_video": false } },
+    "frames": { "5": [{ "kind": "video", "clipId": "c1", "sourceFrame": 5 }] }
+  }
+]

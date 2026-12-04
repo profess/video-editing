@@ -2,7 +2,7 @@
 
 Status: **implemented** (2026-11-12); see §7. Decisions come from a grill-me session on 2026-11-12. Rows marked *(rec.)* in §6 are recommendations the user has not explicitly confirmed.
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/operations/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/library/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.
+Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/operations/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/library/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.
 
 ## 1. Problem
 
@@ -261,7 +261,7 @@ Each step is one session and ends green (`make lint typecheck test`, `npm run ch
 Verification:
 - **Backend:** 261 tests pass, lint and mypy are clean.
 - **Frontend:** `npm run check` passes (127 tests, zero lint warnings), and both e2e tests pass, including the new make-room drop and its one-step undo.
-- **Agent:** the evaluation with `qwen3-small` and the updated prompt scored 50/50 ([agent-eval-2026-11-12-qwen3-small.md](results/agent-eval-2026-11-12-qwen3-small.md)). The run earlier the same day was renamed `...-sprint3.md`.
+- **Agent:** the evaluation with `qwen3-small` and the updated prompt scored 50/50 ([agent-eval-2026-11-12-qwen3-small.md](../results/agent-eval-2026-11-12-qwen3-small.md)). The run earlier the same day was renamed `...-sprint3.md`.
 - **Browser:** checked in Chromium mid-drag: dragging the third clip onto the first draws the other two pushed to 0:06 and 0:12 before release, and the result after release matches.
 
 Acceptance A1-A8: met.

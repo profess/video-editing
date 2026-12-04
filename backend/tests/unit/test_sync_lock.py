@@ -1,4 +1,5 @@
-"""Sync-lock ripple across tracks: the canonical cases S1-S16 of plans/07-a1 §4.6.
+"""Sync-lock ripple across tracks: the canonical cases S1-S16 of plans/07-a1 §4.6, and S17-S22
+with an audio track (plans/07-a2 §4.4).
 
 Tracks: `video` (main), `text` (overlay), `v2` (a second video track, on top). Unless a
 case says otherwise, the main track is [c1 0-10] [c2 10-20] [c3 20-30].
@@ -31,6 +32,20 @@ def base() -> ProjectBuilder:
         .clip("c3", asset=A3)
         .video_track("v2")
     )
+
+
+M = a("m", s(30), has_video=False)
+
+
+def music(*clips: tuple[str, float, float], **flags: Any) -> ProjectBuilder:
+    """base() plus an audio track `au` with clips (id, start s, end s) from audio-only asset
+    `m`; flags go to `au`."""
+    builder = base().audio_track("au")
+    for clip_id, start, end in clips:
+        builder.clip(clip_id, asset=M, src=(s(0), s(end - start)), at=s(start))
+    if flags:
+        builder.track_flags("au", **flags)
+    return builder
 
 
 def broll(*clips: tuple[str, float, float], **flags: Any) -> ProjectBuilder:
@@ -198,6 +213,48 @@ CASES = [
         "move_clip",
         {"clip_id": "b1", "timeline_start_ms": s(40), "track_id": "video"},
         {"video": MAIN + " [gap 30s-40s] [b1 40s-45s b@0s]", "v2": ""},
+    ),
+    Case(
+        "S17 ripple delete on main moves a sync-locked audio track",
+        music(("m1", 25, 28)),
+        "delete_clip",
+        {"clip_id": "c2", "ripple": True},
+        {"video": MAIN_WITHOUT_C2, "au": "[gap 0s-15s] [m1 15s-18s m@0s]"},
+    ),
+    Case(
+        "S18 an audio track with sync-lock off stays",
+        music(("m1", 25, 28), sync_lock=False),
+        "delete_clip",
+        {"clip_id": "c2", "ripple": True},
+        {"video": MAIN_WITHOUT_C2, "au": "[gap 0s-25s] [m1 25s-28s m@0s]"},
+    ),
+    Case(
+        "S19 an audio clip inside the closed range blocks the ripple",
+        music(("m1", 12, 15)),
+        "delete_clip",
+        {"clip_id": "c2", "ripple": True},
+        rule="ripple_blocked",
+    ),
+    Case(
+        "S20 a locked audio track never moves",
+        music(("m1", 12, 15), locked=True),
+        "delete_clip",
+        {"clip_id": "c2", "ripple": True},
+        {"video": MAIN_WITHOUT_C2, "au": "[gap 0s-12s] [m1 12s-15s m@0s]"},
+    ),
+    Case(
+        "S21 remove_ranges without track_id cuts the audio track",
+        music(("m1", 11, 16)),
+        "remove_ranges",
+        {"ranges": [{"start_ms": s(12), "end_ms": s(14)}]},
+        {"video": MAIN_AFTER_CUT, "au": "[gap 0s-11s] [m1 11s-12s m@0s] [n2 12s-14s m@3s]"},
+    ),
+    Case(
+        "S22 remove_ranges on main only is blocked by an audio clip",
+        music(("m1", 11, 16)),
+        "remove_ranges",
+        {"ranges": [{"start_ms": s(12), "end_ms": s(14)}], "track_id": "video"},
+        rule="ripple_blocked",
     ),
 ]
 

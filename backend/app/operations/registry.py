@@ -2,7 +2,7 @@
 
 Every edit is a registered, pure operation `fn(doc, params, ctx) -> OperationResult`.
 Read-only tools (agent only) are registered too, with `mutates=False`, and return data.
-See plans/01-sprint-1-backend.md §3.
+See plans/completed/01-sprint-1-backend.md §3.
 """
 
 import inspect

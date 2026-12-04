@@ -1,6 +1,6 @@
 # frontend/
 
-Frontend-specific guidance. Read the root [AGENTS.md](../AGENTS.md) first. The design is [plans/02-sprint-2-frontend.md](../plans/02-sprint-2-frontend.md); deferred decisions are in [plans/open-decisions.md](../plans/open-decisions.md).
+Frontend-specific guidance. Read the root [AGENTS.md](../AGENTS.md) first. The design is [plans/completed/02-sprint-2-frontend.md](../plans/completed/02-sprint-2-frontend.md); deferred decisions are in [plans/open-decisions.md](../plans/open-decisions.md).
 
 ## Purpose
 The browser editor: projects, media library, timeline, preview, inspector, agent panel, history, export. It drives the FastAPI backend and never re-implements edit logic.

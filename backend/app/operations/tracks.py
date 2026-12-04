@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.domain.document import OverlayTrack, ProjectDocument, VideoTrack
+from app.domain.document import AnyTrack, AudioTrack, OverlayTrack, ProjectDocument, VideoTrack
 from app.domain.types import TrackId
 from app.operations.common import check_unlocked, find_track
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
@@ -19,11 +19,17 @@ TrackName = str
 
 class AddTrackParams(BaseModel):
     """Add an empty track. A video track goes directly above the topmost video track (below
-    overlay tracks) unless index is given; an overlay track goes on top. Returns its id."""
+    overlay tracks) unless index is given; an overlay track goes on top; an audio track goes at
+    the end (audio is mixed, so its position doesn't matter). Returns its id."""
 
-    kind: Literal["video", "overlay"] = Field(description="video (clips) or overlay (text).")
+    kind: Literal["video", "audio", "overlay"] = Field(
+        description="video (clips), audio (sound only), or overlay (text)."
+    )
     name: TrackName | None = Field(
-        default=None, min_length=1, max_length=64, description='Defaults to "Video N".'
+        default=None,
+        min_length=1,
+        max_length=64,
+        description='Defaults to "Video N", "Audio N" or "Overlay N".',
     )
     index: int | None = Field(
         default=None, ge=0, description="Position in the track list (0 = bottom)."
@@ -36,8 +42,11 @@ def add_track(doc: ProjectDocument, p: AddTrackParams, ctx: EditContext) -> Oper
     op = "add_track"
     count = sum(1 for t in doc.tracks if t.kind == p.kind) + 1
     track_id = TrackId(ctx.new_id())
-    track: VideoTrack | OverlayTrack
-    if p.kind == "video":
+    track: AnyTrack
+    if p.kind == "audio":
+        track = AudioTrack(id=track_id, name=p.name or f"Audio {count}", sync_lock=p.sync_lock)
+        default_index = len(doc.tracks)
+    elif p.kind == "video":
         track = VideoTrack(id=track_id, name=p.name or f"Video {count}", sync_lock=p.sync_lock)
         last_video = max(i for i, t in enumerate(doc.tracks) if isinstance(t, VideoTrack))
         default_index = last_video + 1
@@ -70,7 +79,7 @@ def delete_track(doc: ProjectDocument, p: DeleteTrackParams, ctx: EditContext) -
         raise OperationError(
             op, "last_video_track", "a project needs at least one video track", field="track_id"
         )
-    content = track.clips if isinstance(track, VideoTrack) else track.items
+    content: list[object] = list(track.items if isinstance(track, OverlayTrack) else track.clips)
     if content and not p.force:
         raise OperationError(
             op,

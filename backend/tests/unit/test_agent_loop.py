@@ -16,12 +16,19 @@ from app.agent.llm import (
     ToolCall,
     tool_call,
 )
-from app.agent.loop import AgentFailed, AgentResult, run_agent
-from app.agent.perception import PERCEPTION_TOOLS
+from app.agent.loop import (
+    SEEING_WITH_FRAMES,
+    SEEING_WITHOUT_FRAMES,
+    AgentFailed,
+    AgentResult,
+    run_agent,
+)
+from app.agent.perception import PERCEPTION_TOOLS, PerceptionContext
 from app.agent.tools import tool_definitions
 from app.operations import REGISTRY
 from tests.support.assertions import assert_timeline
 from tests.support.dsl import ProjectBuilder, a, project, s
+from tests.support.fakes import FakeFrames
 
 
 def three_clips() -> ProjectBuilder:
@@ -188,7 +195,7 @@ async def test_prompt_contains_project_ids_and_assets() -> None:
 
 
 def test_every_agent_operation_and_perception_tool_is_a_tool_with_a_flat_schema() -> None:
-    tools = {t["function"]["name"]: t["function"] for t in tool_definitions()}
+    tools = {t["function"]["name"]: t["function"] for t in tool_definitions(vision=True)}
     agent_ops = {name for name, spec in REGISTRY.items() if spec.agent}
     assert set(tools) == agent_ops | set(PERCEPTION_TOOLS)
     assert {"add_track", "delete_track", "update_track", "move_track"}.isdisjoint(tools)
@@ -196,3 +203,48 @@ def test_every_agent_operation_and_perception_tool_is_a_tool_with_a_flat_schema(
         text = json.dumps(function["parameters"])
         assert "$ref" not in text and "$defs" not in text, name
         assert function["description"] and "\n" not in function["description"], name
+
+
+# --- the vision gate (plan 06) ---
+
+
+def tool_names(*, vision: bool) -> set[str]:
+    return {t["function"]["name"] for t in tool_definitions(vision=vision)}
+
+
+def test_without_vision_view_frames_is_not_a_tool() -> None:
+    without = tool_names(vision=False)
+    assert "view_frames" not in without
+    assert {"get_silences", "find_fillers", "get_transcript", "find_in_transcript"} <= without
+    assert tool_names(vision=True) == without | {"view_frames"}
+
+
+@pytest.mark.parametrize("vision", [False, True], ids=["text-only model", "vision model"])
+async def test_the_prompt_and_tools_follow_the_frame_source(vision: bool) -> None:
+    doc, ctx = three_clips().build()
+    llm = FakeLLMClient([reply()])
+    perception = PerceptionContext(frames=FakeFrames() if vision else None, view_calls_left=6)
+    await run_agent("edit please", doc, ctx, llm, perception=perception)
+    system = llm.requests[0][0]["content"]
+    offered = {t["function"]["name"] for t in llm.tools_requests[0]}
+    assert "{seeing}" not in system
+    if vision:
+        assert SEEING_WITH_FRAMES in system and "view_frames" in offered
+    else:
+        assert SEEING_WITHOUT_FRAMES in system and SEEING_WITH_FRAMES not in system
+        assert "view_frames" not in system and "view_frames" not in offered
+
+
+async def test_a_view_frames_call_without_vision_is_an_unknown_tool() -> None:
+    doc, ctx = three_clips().build()
+    llm = FakeLLMClient(
+        [
+            LLMResponse(tool_calls=[tool_call("view_frames", "v1", start_ms=0, end_ms=s(2))]),
+            reply(),
+        ]
+    )
+    result = await run_agent("look", doc, ctx, llm, perception=PerceptionContext())
+    second = llm.requests[1]
+    assert json.loads(second[-1]["content"])["error"]["rule"] == "unknown_tool"
+    assert [m["role"] for m in second] == ["system", "user", "assistant", "tool"]
+    assert result.looked_at == []

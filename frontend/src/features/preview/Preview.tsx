@@ -6,9 +6,9 @@ import {
   StepBackIcon,
   StepForwardIcon,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
-import { useEditorStore, useProjectDocument } from '@/features/editor/model'
+import { useAssets, useEditorStore, useProjectDocument } from '@/features/editor/model'
 import { documentDuration, type ProjectDocument } from '@/shared/api/types'
 import { useElementSize } from '@/shared/hooks/useElementSize'
 import { formatTime, frameAt, frameTime } from '@/shared/lib/time'
@@ -16,13 +16,23 @@ import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 
 import { activeTexts, textBoxStyle } from './scheduler'
+import { previewSrc } from './source'
 import { usePlaybackEngine } from './usePlaybackEngine'
 
 export function Preview({ projectId }: { projectId: string }) {
   const doc = useProjectDocument(projectId)
   const videoA = useRef<HTMLVideoElement>(null)
   const videoB = useRef<HTMLVideoElement>(null)
-  const engine = usePlaybackEngine(doc, [videoA, videoB])
+  const assets = useAssets(projectId).data
+  const srcFor = useCallback(
+    (assetId: string) =>
+      previewSrc(
+        assets?.find((a) => a.id === assetId),
+        assetId,
+      ),
+    [assets],
+  )
+  const engine = usePlaybackEngine(doc, [videoA, videoB], srcFor)
   const [frameBox, setFrameBox] = useState<HTMLDivElement | null>(null)
   const area = useElementSize(frameBox)
 
@@ -49,7 +59,7 @@ export function Preview({ projectId }: { projectId: string }) {
             preload="auto"
             className={videoClass(engine.showing !== null && engine.activeIndex === 1)}
           />
-          {engine.showing && engine.unplayable.has(engine.showing) && (
+          {engine.showing && engine.unplayable.has(srcFor(engine.showing)) && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/80 p-4 text-center text-xs text-muted-foreground">
               Preview unavailable for this format. It will still appear in the export.
             </div>

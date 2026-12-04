@@ -2,11 +2,12 @@
 
 from pydantic import BaseModel, Field
 
-from app.domain.document import ProjectDocument, VideoClip
+from app.domain.document import ProjectDocument
 from app.domain.types import ClipId, Ms
 from app.operations.common import (
     check_min_duration,
     check_unlocked,
+    clips_of,
     find_clip,
 )
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
@@ -36,13 +37,13 @@ def split_clip(doc: ProjectDocument, p: SplitClipParams, ctx: EditContext) -> Op
     offset = p.at_ms - clip.timeline_start_ms
     check_min_duration(doc, op, offset, "at_ms")
     check_min_duration(doc, op, clip.timeline_end_ms - p.at_ms, "at_ms")
-    right = VideoClip(
-        id=ClipId(ctx.new_id()),
-        asset_id=clip.asset_id,
-        timeline_start_ms=p.at_ms,
-        source_in_ms=Ms(clip.source_in_ms + offset),
-        source_out_ms=clip.source_out_ms,
+    right = clip.model_copy(
+        update={
+            "id": ClipId(ctx.new_id()),
+            "timeline_start_ms": p.at_ms,
+            "source_in_ms": Ms(clip.source_in_ms + offset),
+        }
     )
     clip.source_out_ms = Ms(clip.source_in_ms + offset)
-    track.clips.append(right)
+    clips_of(track).append(right)
     return OperationResult(doc, [right.id])

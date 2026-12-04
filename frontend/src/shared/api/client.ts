@@ -56,4 +56,6 @@ export async function unwrap<T>(
 }
 
 export const assetFileUrl = (assetId: string): string => `${API_BASE}/assets/${assetId}/file`
+/** The asset's low-res preview copy (plan 07-a3); exists once `asset.media.proxy` is ready. */
+export const assetProxyUrl = (assetId: string): string => `${API_BASE}/assets/${assetId}/proxy`
 export const exportDownloadUrl = (jobId: string): string => `${API_BASE}/jobs/${jobId}/output`

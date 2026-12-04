@@ -17,12 +17,18 @@ from app.domain.footage import FootageIndex, TimelineFootage, Word, map_to_timel
 from app.domain.types import AssetId, Ms
 from app.media.frames import FrameSource, FrameUnavailable
 from app.operations.registry import OperationError, parse_params
+from app.operations.remove_ranges import MAX_RANGES
 
 MAX_TRANSCRIPT_SPAN_MS = 600_000
 MAX_WORDS = 2_000
 MAX_MATCHES = 20
 MAX_FRAMES = 8
 END_RETRY_MS = 250
+MAX_CUT_RANGES = MAX_RANGES
+"""Results meant to be cut are capped at what one remove_ranges call accepts."""
+
+FILLER_WORDS: frozenset[str] = frozenset({"um", "uh", "uhm", "ah", "er", "erm", "hm", "m", "mhm"})
+"""Filler spellings with repeated letters collapsed: um/umm/ummm -> um, hmm -> hm, mm/mmm -> m."""
 
 
 @dataclass
@@ -66,6 +72,33 @@ class FindInTranscriptParams(BaseModel):
     query: str = Field(min_length=1, max_length=200, description="Word or phrase to find.")
 
 
+class GetSilencesParams(BaseModel):
+    """Return the silent ranges (no sound) on the current timeline, each with its exact
+    timeline start and end (ms). Optionally only between start_ms and end_ms, and only
+    pauses of at least min_ms. To cut silences, pass these ranges unchanged to one
+    remove_ranges call."""
+
+    start_ms: Ms | None = Field(
+        default=None, ge=0, description="Timeline start (ms). Default: start of the timeline."
+    )
+    end_ms: Ms | None = Field(
+        default=None, ge=0, description="Timeline end (ms). Default: end of the timeline."
+    )
+    min_ms: Ms = Field(default=Ms(500), ge=0, description="Shortest silence to return (ms).")
+
+    @model_validator(mode="after")
+    def _check(self) -> "GetSilencesParams":
+        if self.start_ms is not None and self.end_ms is not None and self.end_ms <= self.start_ms:
+            raise ValueError("end_ms must be greater than start_ms")
+        return self
+
+
+class FindFillersParams(BaseModel):
+    """Return every filler word (um, uh, ah, er, hmm, in any spelling) on the current
+    timeline, each with its exact timeline start and end (ms). Cut them with one
+    remove_ranges call."""
+
+
 class ViewFramesParams(_Range):
     """Look at the video: returns `count` frames evenly spaced from start_ms to end_ms (both
     included), as images labeled with their timeline time. Use it to check what is on screen
@@ -90,6 +123,8 @@ class PerceptionSpec:
     params_model: type[BaseModel]
     handler: Handler
     mutates: bool = False  # duck-types OperationSpec for parse_params and tool generation
+    needs_vision: bool = False
+    """Returns images: offered only when the agent model accepts them (LLM_AGENT_VISION)."""
 
     @property
     def description(self) -> str:
@@ -155,6 +190,60 @@ async def find_in_transcript(
                         }
                     )
     return PerceptionResult({"matches": matches, "total": total, **_transcript_note(tl)})
+
+
+def _collapse(token: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", token)
+
+
+def is_filler(text: str) -> bool:
+    """A word that is exactly one filler token, in any spelling ("Umm,", "Hmm.", "ah")."""
+    tokens = normalize_tokens(text)
+    return len(tokens) == 1 and _collapse(tokens[0]) in FILLER_WORDS
+
+
+def _silences_note(tl: TimelineFootage, found: bool, min_ms: int) -> dict[str, Any]:
+    pending = sorted(name for name, layers in tl.pending.items() if "silences" in layers)
+    if pending:
+        return {"pending": pending, "note": "silence detection is still running for these files"}
+    if not found:
+        return {
+            "note": f"no silence of at least {min_ms} ms found in the range "
+            "(or no audio, or silence detection failed)"
+        }
+    return {}
+
+
+async def get_silences(
+    doc: ProjectDocument, p: GetSilencesParams, pctx: PerceptionContext
+) -> PerceptionResult:
+    tl = _footage(doc, pctx)
+    lo = p.start_ms if p.start_ms is not None else 0
+    hi = p.end_ms
+    silences: list[dict[str, Any]] = []
+    for silence in tl.silences:
+        start = max(silence.start_ms, lo)
+        end = silence.end_ms if hi is None else min(silence.end_ms, hi)
+        if end > start and end - start >= p.min_ms:
+            silences.append({"start_ms": start, "end_ms": end})
+    data: dict[str, Any] = {"silences": silences[:MAX_CUT_RANGES]}
+    if len(silences) > MAX_CUT_RANGES:
+        data["truncated_at_ms"] = silences[MAX_CUT_RANGES]["start_ms"]
+    return PerceptionResult({**data, **_silences_note(tl, bool(silences), p.min_ms)})
+
+
+async def find_fillers(
+    doc: ProjectDocument, p: FindFillersParams, pctx: PerceptionContext
+) -> PerceptionResult:
+    tl = _footage(doc, pctx)
+    fillers = [w for w in tl.words() if is_filler(w.text)]
+    return PerceptionResult(
+        {
+            "fillers": [_word_dict(w) for w in fillers[:MAX_CUT_RANGES]],
+            "total": len(fillers),
+            **_transcript_note(tl),
+        }
+    )
 
 
 def sample_times(start_ms: int, end_ms: int, count: int) -> list[Ms]:
@@ -230,7 +319,9 @@ PERCEPTION_TOOLS: dict[str, PerceptionSpec] = {
     for spec in (
         PerceptionSpec("get_transcript", GetTranscriptParams, get_transcript),
         PerceptionSpec("find_in_transcript", FindInTranscriptParams, find_in_transcript),
-        PerceptionSpec("view_frames", ViewFramesParams, view_frames),
+        PerceptionSpec("get_silences", GetSilencesParams, get_silences),
+        PerceptionSpec("find_fillers", FindFillersParams, find_fillers),
+        PerceptionSpec("view_frames", ViewFramesParams, view_frames, needs_vision=True),
     )
 }
 

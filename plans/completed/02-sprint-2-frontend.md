@@ -1,8 +1,8 @@
 # Sprint 2: Frontend editor
 
-Status: **implemented** (2026-11-11) with the §11 defaults; those decisions remain open in [open-decisions.md](open-decisions.md). Differences between this plan and the build are listed in [§12](#12-implementation-notes).
+Status: **implemented** (2026-11-11) with the §11 defaults; those decisions remain open in [open-decisions.md](../open-decisions.md). Differences between this plan and the build are listed in [§12](#12-implementation-notes).
 
-Context: [AGENTS.md](../AGENTS.md), [backend/AGENTS.md](../backend/AGENTS.md), and the implemented backend in [01-sprint-1-backend.md](01-sprint-1-backend.md). The backend is the source of truth for every edit; this plan adds no edit logic to the client.
+Context: [AGENTS.md](../../AGENTS.md), [backend/AGENTS.md](../../backend/AGENTS.md), and the implemented backend in [01-sprint-1-backend.md](01-sprint-1-backend.md). The backend is the source of truth for every edit; this plan adds no edit logic to the client.
 
 ## 1. Goal
 

@@ -23,7 +23,12 @@ async def run_capture(ffmpeg_bin: str, args: list[str]) -> FfmpegOutput:
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    stdout, stderr = await process.communicate()
+    try:
+        stdout, stderr = await process.communicate()
+    except asyncio.CancelledError:  # e.g. shutdown cancels a background job: don't orphan FFmpeg
+        process.kill()
+        await process.wait()
+        raise
     text = stderr.decode(errors="replace")
     if process.returncode != 0:
         tail = text.strip().splitlines()[-1:] or ["no output"]

@@ -1,19 +1,23 @@
 # app/media/
 
 ## Purpose
-Facts about uploaded media: probing, single frames, and the footage index analyzers.
+Facts about uploaded media and copies derived from it: probing, single frames, the footage index analyzers, and the proxy/intermediate transcodes.
 
 ## Contents
 - `probe.py`: pure `parse_probe()` (video stream required, rotation-aware display size, frame rate as a rational, duration floored to ms) and async `probe()`.
 - `ffmpeg.py`: `run_capture()` (run FFmpeg, return stdout/stderr, `FfmpegError` with a short stderr tail).
 - `frames.py`: `frame_args` / `grab_frame` (fast seek, one JPEG scaled to 384 px wide); `FrameSource` protocol and `FfmpegFrameSource` (reads originals through storage, LRU cache of 256 frames per instance); `FrameUnavailable`.
+- `transcode.py` (plan 07-a3): pure builders `proxy_size`, `gop`, `intermediate_rate` (> 120 fps → 60), `proxy_args`, `intermediate_video_args`, `intermediate_audio_args`, key helpers, `VERSIONS`; `MediaAsset` (facts from the `assets` row, no re-probe); `build_layer()` (free-space guard → `NotEnoughSpace`, writes through storage, probes the output, counts intermediate frames; nothing stored on failure).
 - `analysis/`: one analyzer per index layer (silences, transcript, shots, captions). See its AGENTS.md.
 
 ## How it fits in
-`services/assets.py` probes on upload; the export job probes its output. The analyze job runs `analysis/`; the agent job gives the agent an `FfmpegFrameSource` for `view_frames`. Proxies, thumbnails, and waveforms will also live here.
+`services/assets.py` probes on upload; the export job probes its output. The analyze job runs `analysis/`; the media job runs `transcode.py`; the agent job gives the agent an `FfmpegFrameSource` for `view_frames` when `LLM_AGENT_VISION=true`. Thumbnails and waveforms will also live here.
 
 ## Gotchas
 - Cover-art streams (`attached_pic`) do not count as video.
 - Rotation comes from the `rotate` tag or display-matrix side data; 90/270 swap width and height.
 - Seeking to the very end of a file often decodes no frame; callers step back (see `agent/perception.py`).
+- **Proxy:** shorter side ≤ 540 px (never upscaled), the source's own frames, 0.5 s GOP, AAC. **Intermediate:** source resolution, CFR at `intermediate_rate`, H.264 High CRF 12, no B-frames, 1 s GOP, video only, plus a 16-bit 48 kHz stereo WAV.
+- **Alignment contract (A2 relies on it):** intermediate frame `i` is source time `i / rate` from the container start (`fps=…:start_time=0` repeats the first frame back to 0); WAV sample 0 is source time 0 (`aresample=async=1:first_pts=0` pads late audio).
+- `run_capture` kills FFmpeg when its task is cancelled (shutdown cancels background media jobs).
 - Debian's FFmpeg 5.1 in the image has `scdet`, `silencedetect`, `tile`, and `xstack` (checked 2026-11-12).

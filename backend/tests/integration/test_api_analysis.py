@@ -156,6 +156,69 @@ async def test_the_agent_job_reads_the_index_and_cuts_with_remove_ranges(
     ]
 
 
+async def test_by_default_the_agent_is_never_offered_frames(harness: Harness) -> None:
+    project = await create_project(harness)
+    asset_id = await insert_asset(harness, project["id"], s(10))
+    added = await edit(
+        harness, project["id"], 1, op("add_clip", asset_id=asset_id, timeline_start_ms=0)
+    )
+    assert added.status_code == 200, added.text
+    harness.llm.script = [LLMResponse(content="Nothing to do.")]
+    response = await harness.client.post(
+        f"/projects/{project['id']}/agent", json={"base_version": 2, "prompt": "look at it"}
+    )
+    job = (await harness.client.get(f"/jobs/{response.json()['job_id']}")).json()
+    assert job["status"] == "succeeded", job
+    offered = {t["function"]["name"] for t in harness.llm.tools_requests[0]}
+    assert "view_frames" not in offered and {"get_silences", "find_fillers"} <= offered
+    assert "view_frames" not in harness.llm.requests[0][0]["content"]
+
+
+async def test_the_agent_job_removes_fillers_with_find_fillers(harness: Harness) -> None:
+    project = await create_project(harness)
+    asset_id = await insert_asset(harness, project["id"], s(10))
+    added = await edit(
+        harness, project["id"], 1, op("add_clip", asset_id=asset_id, timeline_start_ms=0)
+    )
+    assert added.status_code == 200, added.text
+    transcript = TranscriptData(
+        language="en",
+        sentences=[
+            Sentence(
+                start_ms=Ms(2000),
+                end_ms=Ms(3000),
+                text="um okay",
+                words=[
+                    Word(start_ms=Ms(2000), end_ms=Ms(2400), text=" um"),
+                    Word(start_ms=Ms(2400), end_ms=Ms(3000), text=" okay"),
+                ],
+            )
+        ],
+    )
+    await set_rows(harness, asset_id, transcript=("ready", transcript.model_dump()))
+    harness.llm.script = [
+        LLMResponse(tool_calls=[tool_call("find_fillers")]),
+        LLMResponse(
+            tool_calls=[tool_call("remove_ranges", ranges=[{"start_ms": 2000, "end_ms": 2400}])]
+        ),
+        LLMResponse(content="Removed the um."),
+    ]
+    response = await harness.client.post(
+        f"/projects/{project['id']}/agent", json={"base_version": 2, "prompt": "remove the ums"}
+    )
+    job = (await harness.client.get(f"/jobs/{response.json()['job_id']}")).json()
+    assert job["status"] == "succeeded", job
+    found = harness.llm.requests[1][-1]["content"]
+    assert '"start_ms": 2000, "end_ms": 2400' in found
+
+    doc = (await harness.client.get(f"/projects/{project['id']}")).json()["document"]
+    clips = doc["tracks"][0]["clips"]
+    assert [(c["timeline_start_ms"], c["source_in_ms"], c["source_out_ms"]) for c in clips] == [
+        (0, 0, 2000),
+        (2000, 2400, 10000),
+    ]
+
+
 async def test_deleting_a_project_deletes_its_index(harness: Harness) -> None:
     project = await create_project(harness)
     asset_id = await insert_asset(harness, project["id"], s(10))

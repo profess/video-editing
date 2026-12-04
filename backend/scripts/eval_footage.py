@@ -275,14 +275,16 @@ async def load_fixture(name: str) -> Fixture:
     return Fixture(info, path, await build_index(name, info, path))
 
 
-async def run_once(case: Case, fx: Fixture, truth: Truth, client: NRPClient) -> Outcome:
+async def run_once(
+    case: Case, fx: Fixture, truth: Truth, client: NRPClient, vision: bool
+) -> Outcome:
     builder = project(width=1280, height=720, fps=30).clip(f"{case.fixture}1", asset=fx.info)
     doc, ctx = builder.build()
     ctx.new_id = new_uuid
     perception = PerceptionContext(
         indexes={fx.info.id: fx.index},
-        frames=LocalFrames({fx.info.id: fx.path}),
-        view_calls_left=get_settings().agent_max_view_calls,
+        frames=LocalFrames({fx.info.id: fx.path}) if vision else None,
+        view_calls_left=get_settings().agent_max_view_calls if vision else 0,
     )
     started = time.monotonic()
     try:
@@ -299,7 +301,13 @@ async def run_once(case: Case, fx: Fixture, truth: Truth, client: NRPClient) -> 
     return Outcome(problem is None, time.monotonic() - started, len(result.looked_at), note)
 
 
-async def evaluate(model: str, runs: int, parallel: int) -> tuple[list[Report], dict[str, Any]]:
+NEEDS_VISION = {"F4", "F5"}
+"""Cases that need frames or exact visual timing: reported but not gated without vision."""
+
+
+async def evaluate(
+    model: str, runs: int, parallel: int, vision: bool
+) -> tuple[list[Report], dict[str, Any]]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
     fixtures = {name: await load_fixture(name) for name in ("talk", "event")}
     settings = get_settings()
@@ -311,7 +319,9 @@ async def evaluate(model: str, runs: int, parallel: int) -> tuple[list[Report], 
 
     async def one(report: Report) -> None:
         async with gate:
-            outcome = await run_once(report.case, fixtures[report.case.fixture], truth, client)
+            outcome = await run_once(
+                report.case, fixtures[report.case.fixture], truth, client, vision
+            )
         report.outcomes.append(outcome)
         mark = "pass" if outcome.passed else "FAIL"
         print(
@@ -328,13 +338,21 @@ async def evaluate(model: str, runs: int, parallel: int) -> tuple[list[Report], 
     return reports, timings
 
 
-def write_report(model: str, runs: int, reports: list[Report], timings: dict[str, Any]) -> Path:
+def write_report(
+    model: str, runs: int, reports: list[Report], timings: dict[str, Any], vision: bool
+) -> Path:
     today = datetime.date.today().isoformat()
-    path = RESULTS_DIR / f"footage-eval-{today}-{model}.md"
+    suffix = "" if vision else "-novision"
+    path = RESULTS_DIR / f"footage-eval-{today}-{model}{suffix}.md"
     bar = max(1, round(runs * 0.8))
-    all_pass = all(sum(o.passed for o in r.outcomes) >= bar for r in reports)
+
+    def gated(report: Report) -> bool:
+        return vision or report.case.id not in NEEDS_VISION
+
+    all_pass = all(sum(o.passed for o in r.outcomes) >= bar for r in reports if gated(r))
+    title = f"# Footage evaluation: {model} ({today})" + ("" if vision else " (no vision)")
     lines = [
-        f"# Footage evaluation: {model} ({today})",
+        title,
         "",
         "Fixtures: synthetic `talk.mp4` (macOS `say` speech with known pauses and fillers) and "
         "`event.mp4` (four generated shots; a white square falls at 12.0 s), from "
@@ -342,7 +360,12 @@ def write_report(model: str, runs: int, reports: list[Report], timings: dict[str
         f"(captions by `{get_settings().llm_vision_model}`).",
         "",
         f"{runs} runs per case; pass bar: at least {bar}/{runs}. "
-        f"Overall: **{'PASS' if all_pass else 'FAIL'}**.",
+        f"Overall: **{'PASS' if all_pass else 'FAIL'}**."
+        + (
+            ""
+            if vision
+            else f" Without vision, {', '.join(sorted(NEEDS_VISION))} are not gated (needs vision)."
+        ),
         "",
         "| Case | Request | Passed | Median time | Median looks | Failure notes |",
         "|---|---|---|---|---|---|",
@@ -353,7 +376,8 @@ def write_report(model: str, runs: int, reports: list[Report], timings: dict[str
         looks = sorted(o.looks for o in report.outcomes)
         notes = "; ".join(sorted({o.note.split(" | ")[0] for o in report.outcomes if not o.passed}))
         lines.append(
-            f"| {report.case.id} | {report.case.prompt} | {passed}/{runs} | "
+            f"| {report.case.id}{'' if gated(report) else ' (not gated)'} | "
+            f"{report.case.prompt} | {passed}/{runs} | "
             f"{times[len(times) // 2]:.0f} s | {looks[len(looks) // 2]} | "
             f"{notes.replace('|', '/')} |"
         )
@@ -370,9 +394,15 @@ def main() -> None:
     parser.add_argument("--model", default=get_settings().llm_agent_model)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--parallel", type=int, default=3)
+    parser.add_argument(
+        "--vision",
+        action=argparse.BooleanOptionalAction,
+        default=get_settings().llm_agent_vision,
+        help="give the agent frames (view_frames); only for models that accept images",
+    )
     args = parser.parse_args()
-    reports, timings = asyncio.run(evaluate(args.model, args.runs, args.parallel))
-    path = write_report(args.model, args.runs, reports, timings)
+    reports, timings = asyncio.run(evaluate(args.model, args.runs, args.parallel, args.vision))
+    path = write_report(args.model, args.runs, reports, timings, args.vision)
     print(f"\nreport: {path}\n" + path.read_text())
 
 

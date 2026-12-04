@@ -31,8 +31,10 @@ frontend:
   stage: check
   image: node:26-alpine
   script:
-    - cd frontend
+    # npm workspaces at the repo root (plans/07-a2 §2.8): frontend, compositor, renderer.
     - npm ci
-    - npm run check
-    - npm run build
+    - npm run check -w frontend
+    - npm run build -w frontend
+    - npm run check -w @editor/compositor
+    - npm run check -w @editor/renderer
   # Playwright e2e needs the full docker stack (and the model for the agent test); run it locally.
