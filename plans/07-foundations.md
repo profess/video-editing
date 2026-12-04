@@ -19,7 +19,7 @@ The goal of this sprint is a core where **adding a feature means adding a regist
 1. **One compositor.** A single TypeScript compositor draws every frame, live in the editor for the preview and in headless Chromium for exports. Every visual feature is implemented once, and preview/export parity holds by construction.
 2. **Python owns the definitions.** The document schema and the registries for clip **properties**, **effects**, and **transitions** are Pydantic, the same way operations already are. They are the single source for validation, the agent's tool descriptions, and (through `/capabilities` and generated TypeScript types) the editor's inspector and the compositor's inputs.
 3. **A contract test across languages.** CI fails if Python registers a property, effect or transition that the compositor cannot draw, or if the compositor implements a name Python doesn't register.
-4. **Pure, tested scene building.** `sceneAt(doc, t)` in the compositor package is a pure function, with canonical case tables, from which every frame is drawn. The frame source (live `<video>` or exact WebCodecs) and the output (screen or encoder) plug in around it.
+4. **Pure, tested scene building.** `sceneAt(doc, n, facts)` (output frame `n`, per-asset facts) in the compositor package is a pure function, with canonical case tables, from which every frame is drawn. The frame source (live `<video>` or exact WebCodecs) and the output (screen or encoder) plug in around it.
 5. **Versioned document with pure migrations.** `schema_version: 2`, an `upgrade_v1_to_v2()` function, and an Alembic data migration for stored documents.
 6. **Generic, registry-driven operations** instead of one operation per property, so the agent's tool list stays small as properties grow.
 7. **Rules that must exist in both languages get one canonical table**, implemented row by row on both sides, as plan 04 did for make-room. Rendering semantics exist only in TypeScript, so this applies to timeline geometry: durations with speed, make-room, sync-lock ripple previews.
@@ -171,7 +171,7 @@ All operations remain pure and registered (root AGENTS.md rule 2). The agent see
 
 ```
              ┌─────────────── compositor/ (shared TypeScript package) ───────────────┐
-document ──▶ │ sceneAt(doc, t) ─▶ Scene ─▶ draw(scene, frames, canvas)   audioPlan(doc) │
+document ──▶ │ sceneAt(doc,n,facts) ─▶ layers ─▶ draw(layers,frames,ctx,W,H)  audioPlan │
              └───────────────────────────────────────────────────────────────────────┘
   editor (frontend/)    : FrameSource = <video> pool of proxies (playback) / WebCodecs (paused, scrub);
                           canvas on screen; WebAudio live mix
@@ -180,13 +180,13 @@ document ──▶ │ sceneAt(doc, t) ─▶ Scene ─▶ draw(scene, frames, c
 ```
 
 **The compositor package (`compositor/`):**
-- **`sceneAt(doc, t)`** (pure): the visible layers at `t`, bottom to top. Each layer has its clip, source time (speed and source-time keyframes applied), resolved fit, crop and transform, opacity, and effects. Transitions become opacity/gain ramps over the overlap (dissolve = incoming opacity 0→1; dip to black = both through 0; audio crossfade = two gain ramps). Text items are layers too.
-- **`draw(scene, frames, ctx)`:** Canvas 2D: `setTransform` for transforms and crop, `globalAlpha` for opacity, and one module per registered effect (CSS `ctx.filter` functions or a small 2D or WebGL routine). Text is drawn with the bundled font.
-- **`audioPlan(doc)`** (pure): per clip, its source range, speed, start offset, and gain curve (volume × fades × mute × track mute). The editor plays it live with WebAudio; the renderer mixes it offline.
-- **`FrameSource` interface:** `frame(clipId, sourceMs) → drawable`. The editor and the renderer provide different implementations; `draw` doesn't know which.
+- **`sceneAt(doc, n, facts)`** (pure): the visible layers at output frame `n`, bottom to top. Each layer has its clip, source time (speed and source-time keyframes applied), resolved fit, crop and transform, opacity, and effects. Transitions become opacity/gain ramps over the overlap (dissolve = incoming opacity 0→1; dip to black = both through 0; audio crossfade = two gain ramps). Text items are layers too.
+- **`draw(layers, frames, ctx, W, H)`:** Canvas 2D: `setTransform` for transforms and crop, `globalAlpha` for opacity, and one module per registered effect (CSS `ctx.filter` functions or a small 2D or WebGL routine). Text is drawn with the bundled font.
+- **`audioPlan(doc, facts)`** (pure): per clip, its source range, speed, start offset, and gain curve (volume × fades × mute × track mute; until phase B the gain is a constant 1). The editor plays it live with WebAudio; the renderer mixes it offline.
+- **`FrameSource` interface:** `frame(layer) → drawable` (the layer carries its clip and source frame). The editor and the renderer provide different implementations; `draw` doesn't know which.
 
 **Media per asset, made by FFmpeg on upload** (new analysis-style layers, alongside silences and transcript):
-- **`proxy`:** low-res (540p), short keyframe interval (0.5 s), for the editor preview. This closes open decision D1.
+- **`proxy`:** shorter side at most 540 px (never upscaled), short keyframe interval (0.5 s), for the editor preview. This closes open decision D1. **Since [07-a4-0](07-a4-0-preview-proxy-v2.md) (proxy v2)** it follows the intermediate's alignment contract (constant rate from 0, no B-frames), so proxy and intermediate share frame numbers.
 - **`intermediate`:** full resolution, visually lossless, **browser-decodable**, for exports. Chosen in phase 0: **H.264 High, `libx264 -crf 12 -g 30 -bf 0 -pix_fmt yuv420p`, MP4 + faststart, video only, plus a PCM WAV audio sidecar** (48 kHz stereo).
 
 Originals are never decoded in a browser. Exports read intermediates, never originals: a deliberate trade of storage and upload time for codec independence, the same idea as "optimized media" in pro editors. ProRes, DNxHD, HEVC and anything else FFmpeg reads all work.
@@ -212,10 +212,10 @@ Originals are never decoded in a browser. Exports read intermediates, never orig
 
 ## 6. Preview v2 (the editor host)
 
-- **Playback:** the `FrameSource` is a pool of `<video>` elements playing **proxies**, one per active visual layer plus preloads for upcoming clips, keyed by clip id. Drift correction re-seeks any video more than 50 ms off the clock.
-- **Paused and scrubbing:** the `FrameSource` switches to WebCodecs decoding of the proxy, so the shown frame is exact.
-- **Compositing is identical to the export** (same `sceneAt` and `draw`). The only possible difference is frame timing during live playback: at most one frame, from `<video>` timing.
-- **Audio:** a WebAudio graph per active clip (`MediaElementAudioSourceNode` → `GainNode` following the clip's gain curve from `audioPlan`) → master gain. The AudioContext clock drives playback.
+- **Playback:** the `FrameSource` is a pool of `<video>` elements playing **proxies**, one per active visual layer plus preloads for upcoming clips, with element reuse, caps and preload rules in [07-a4](07-a4-compositor-preview.md) §6 D11. Drift handling: 07-a4 D10.
+- **Paused and scrubbing:** the `FrameSource` switches to WebCodecs decoding of the v2 proxy, so the shown frame is exact (07-a4 V1).
+- **Compositing is identical to the export** (same `sceneAt` and `draw`). When paused or scrubbing the frame is exact; during live playback, frame timing follows `<video>`, with the budgets in 07-a4 §5 (V4).
+- **Audio:** a WebAudio graph per active clip (`MediaElementAudioSourceNode` on the pooled `<video>`, or `<audio>` for audio-only `.m4a` proxies → `GainNode` following the clip's gain from `audioPlan`) → master gain. The AudioContext clock drives playback. *(Updated 2026-12-04 after A2/A4.0; detail in [07-a4](07-a4-compositor-preview.md).)*
 - **Editor UI** (phase specs detail it):
   - N track rows with headers: name, mute, hide, lock, **sync-lock toggle**; an add-track menu.
   - Dragging clips between tracks (make-room per track).
@@ -284,7 +284,7 @@ Each phase ships something usable and gets its own spec.
 | G11b | Phase 0 combination | Playwright's Chromium; H.264 intermediates; in-page WebCodecs H.264 + one FFmpeg range-conversion/encode pass; `OfflineAudioContext` audio; page-to-Node binary POSTs | user |
 | G12 | Fallback if phase 0 fails (**not needed: phase 0 passed**) | By cause ([07-0 §7](completed/07-0-headless-export-spike.md#7-if-it-fails)): ARM-only failure → renderer workers on linux/amd64; decode failure → FFmpeg-decoded frames fed to the page; fundamental failure → TS compositor for the preview + an FFmpeg filter-graph export from a render IR (accepting the parity risk) | *(rec., unconfirmed)* |
 | G13 | Preview frame sources | `<video>` proxies during playback (≤ 1 frame timing difference); WebCodecs when paused or scrubbing (exact) | *(rec.)* |
-| G14 | Proxies | 540p, 0.5 s keyframe interval, built in phase A; closes D1 | *(rec.)* |
+| G14 | Proxies | Shorter side ≤ 540 px, 0.5 s keyframe interval, built in phase A; closes D1. Aligned with the intermediate since 07-a4-0 (user, 2026-12-04) | *(rec.)* |
 | G15 | Document migration | Schema v2, pure upgrade function, Alembic data migration of stored JSON (projects, history, export jobs) | *(rec.)* |
 | G16 | Phase order | 0 → A → B → C → D → E; phase A split into A1–A5 ([07-execution.md](07-execution.md)) | user (2026-11-13) |
 | G17 | Additive-growth rule | Fields with "today's behavior" defaults need no migration; v2 reserves nothing early; only reshapes are decided up front (§3.1) | user (2026-11-13) |
@@ -309,6 +309,6 @@ Each phase ships something usable and gets its own spec.
 | One more service to run and keep compatible | A small, spec'd HTTP contract with integration tests; the backend owns jobs and storage; the renderer is stateless. |
 | Non-determinism (decoder or timing differences between runs) | Phase 0 checks frame exactness with a frame-index barcode; the renderer never uses wall-clock timing, only decoded timestamps. |
 | Migrating stored documents corrupts history | Pure, table-tested `upgrade_v1_to_v2`; the Alembic migration runs in a transaction; a downgrade restores v1 by dropping new fields (lossy only for v2-only content). |
-| Many simultaneous decodes in the editor | Proxies (G14); a cap on simultaneously decoded layers, beyond which a layer shows its poster frame and a warning. |
+| Many simultaneous decodes in the editor | Proxies (G14); a cap on simultaneously decoded layers, beyond which a layer shows a placeholder and a warning (there are no poster frames; 07-a4 D11). |
 | The agent's tool list and prompt grow too large | Generic registry-driven operations (G3); property and effect docs generated compactly; eval cases per phase. |
 | Breaking sprint 1-6 behavior | Every existing test and eval must pass after the migration; the main track keeps today's semantics when `track_id` is omitted. |
