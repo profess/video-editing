@@ -37,6 +37,7 @@ testpaths = ["tests"]
 markers = [
     "integration: needs MySQL (TEST_DATABASE_URL)",
     "media: needs the ffmpeg and ffprobe binaries",
+    "renderer: needs the running renderer service (RENDERER_URL; plans/07-a2 parity)",
 ]
 
 [tool.ruff]

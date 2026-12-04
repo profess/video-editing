@@ -1,14 +1,23 @@
 """Small helpers for API-level tests."""
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
+
+import httpx
 
 from app.db.models import AssetRow
 from app.domain.types import new_uuid
 from tests.conftest import Harness
 
 
-async def create_project(h: Harness, **body: Any) -> dict[str, Any]:
+class ApiClient(Protocol):
+    """Anything with an API client: the in-process `Harness`, or a live server
+    (`tests/render_service`)."""
+
+    client: httpx.AsyncClient
+
+
+async def create_project(h: ApiClient, **body: Any) -> dict[str, Any]:
     response = await h.client.post("/projects", json={"name": "test", **body})
     assert response.status_code == 201, response.text
     project: dict[str, Any] = response.json()
@@ -40,7 +49,7 @@ async def insert_asset(
     return asset_id
 
 
-async def edit(h: Harness, project_id: str, version: int, *operations: dict[str, Any]) -> Any:
+async def edit(h: ApiClient, project_id: str, version: int, *operations: dict[str, Any]) -> Any:
     return await h.client.post(
         f"/projects/{project_id}/operations",
         json={"base_version": version, "operations": list(operations)},
@@ -56,7 +65,7 @@ def error_of(response: Any) -> dict[str, Any]:
     return error
 
 
-async def wait_for_job(h: Harness, job_id: str, timeout_s: float = 60) -> dict[str, Any]:
+async def wait_for_job(h: ApiClient, job_id: str, timeout_s: float = 60) -> dict[str, Any]:
     """Poll GET /jobs/{id} until it is final (for jobs started as their own asyncio task)."""
     deadline = asyncio.get_running_loop().time() + timeout_s
     while True:

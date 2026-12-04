@@ -5,6 +5,8 @@ colour identifies which clip is on screen) and an optional sine tone.
 """
 
 import json
+import math
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -17,6 +19,10 @@ needs_ffmpeg = pytest.mark.skipif(not HAVE_FFMPEG, reason="ffmpeg/ffprobe not in
 
 # FFmpeg colour names follow HTML: "green" is #008000.
 COLORS = {"red": (255, 0, 0), "green": (0, 128, 0), "blue": (0, 0, 255), "black": (0, 0, 0)}
+
+
+BT709_TAGS = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+BT709_TAGS += ["-color_range", "tv"]
 
 
 def make_clip(
@@ -41,7 +47,10 @@ def make_clip(
     ]
     if audio:
         args += ["-f", "lavfi", "-i", f"sine=frequency=440:sample_rate=48000:duration={seconds}"]
-    args += ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
+    # BT.709, tagged, like camera footage. Untagged HD is ambiguous: FFmpeg reads it as
+    # BT.601, browsers (the compositor renderer) as BT.709 (DECISIONS 021).
+    args += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"]
+    args += ["-c:v", "libx264", "-pix_fmt", "yuv420p", *BT709_TAGS]
     if audio:
         args += ["-c:a", "aac", "-shortest"]
     if rotate is None:
@@ -70,7 +79,20 @@ def make_clip(
     return path
 
 
-def make_audio_only(path: Path, seconds: float = 2) -> Path:
+def make_audio_only(
+    path: Path,
+    seconds: float = 2,
+    *,
+    frequency: int = 440,
+    amplitude: float = 0.125,
+    stereo: bool = False,
+) -> Path:
+    """An audio-only file holding one sine tone (FFmpeg's `sine` default is 440 Hz at 1/8).
+    Mono sources are upmixed to stereo at -3 dB per channel by every export path; `stereo`
+    puts the tone at full level on both channels."""
+    tone = f"{amplitude}*sin(2*PI*{frequency}*t)"
+    if stereo:
+        tone = f"{tone}|{tone}:c=stereo"
     subprocess.run(
         [
             "ffmpeg",
@@ -80,7 +102,7 @@ def make_audio_only(path: Path, seconds: float = 2) -> Path:
             "-f",
             "lavfi",
             "-i",
-            f"sine=duration={seconds}",
+            f"aevalsrc={tone}:s=48000:d={seconds}",
             "-c:a",
             "aac",
             str(path),
@@ -130,9 +152,31 @@ def video_facts(path: Path) -> VideoFacts:
     )
 
 
+def _color_space(path: Path) -> str:
+    return subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=color_space",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
 def sample_rgb(path: Path, at_ms: int, crop: str | None = None) -> tuple[int, int, int]:
-    """Average colour of the frame at `at_ms` (optionally of a crop=w:h:x:y region)."""
-    filters = ([f"crop={crop}"] if crop else []) + ["scale=1:1"]
+    """Average colour of the frame at `at_ms` (optionally of a crop=w:h:x:y region), read as a
+    player reads it: FFmpeg 5.1 ignores the colour matrix tag, so a BT.709 tag is applied here."""
+    matrix = ":in_color_matrix=bt709" if _color_space(path) == "bt709" else ""
+    filters = ([f"crop={crop}"] if crop else []) + [f"scale=1:1{matrix}"]
     raw = subprocess.run(
         [
             "ffmpeg",
@@ -156,6 +200,79 @@ def sample_rgb(path: Path, at_ms: int, crop: str | None = None) -> tuple[int, in
         capture_output=True,
     ).stdout
     return raw[0], raw[1], raw[2]
+
+
+def frame_count(path: Path) -> int:
+    """Number of video frames (packets) in the file."""
+    out = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-count_packets",
+            "-show_entries",
+            "stream=nb_read_packets",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return int(out.strip())
+
+
+def mean_volume(path: Path, start_ms: int, end_ms: int) -> float:
+    """Mean volume in dB (FFmpeg `volumedetect`) of the audio between two times."""
+    err = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "info",
+            "-nostats",
+            "-ss",
+            f"{start_ms / 1000}",
+            "-t",
+            f"{(end_ms - start_ms) / 1000}",
+            "-i",
+            str(path),
+            "-vn",
+            "-af",
+            "volumedetect",
+            "-f",
+            "null",
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stderr
+    match = re.search(r"mean_volume: (-?[\d.]+|-inf) dB", err)
+    assert match, f"volumedetect printed no mean volume:\n{err[-500:]}"
+    return float(match.group(1))
+
+
+def assert_mean_volume(
+    path: Path, *, start_ms: int, end_ms: int, low: float = -math.inf, high: float = math.inf
+) -> None:
+    actual = mean_volume(path, start_ms, end_ms)
+    assert low <= actual <= high, (
+        f"mean volume {start_ms}-{end_ms} ms is {actual} dB, expected {low}..{high} dB"
+    )
+
+
+def assert_same_picture(
+    actual: Path, expected: Path, *, at_ms: int, crop: str | None = None, tolerance: int = 12
+) -> None:
+    """The mean colour of a region matches another render within `tolerance` per channel."""
+    got, want = sample_rgb(actual, at_ms, crop), sample_rgb(expected, at_ms, crop)
+    where = f"frame at {at_ms} ms" + (f" (crop {crop})" if crop else "")
+    assert all(abs(x - y) <= tolerance for x, y in zip(got, want, strict=True)), (
+        f"{where}: {actual.name} is {got}, {expected.name} is {want} (tolerance {tolerance})"
+    )
 
 
 def assert_frame_color(
