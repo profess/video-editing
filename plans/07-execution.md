@@ -53,5 +53,5 @@ Phases B–E get the same treatment when they start: small specs, one property/e
 | A2 | [07-a2-compositor-renderer.md](completed/07-a2-compositor-renderer.md) | 2026-12-01: NOT READY → 21 gaps fixed, decisions confirmed | **done 2026-12-04** | built after A3; [results](results/07-a2-compositor-renderer-2026-12-04.md): parity 5/5, 439 backend + 159 frontend tests, compositor export of a real project via the API; 4K output OOM open |
 | A3 | [07-a3-media-layers.md](completed/07-a3-media-layers.md) | 2026-12-01: NOT READY → fixed, decisions confirmed | **done 2026-12-01** | 396 backend + 156 frontend tests; live backfill and HEVC proxy checked; measurements in results |
 | A4.0 | [07-a4-0-preview-proxy-v2.md](07-a4-0-preview-proxy-v2.md) | – | – | decisions confirmed 2026-12-04 |
-| A4 | [07-a4-compositor-preview.md](07-a4-compositor-preview.md) | readiness test of A4's scope 2026-12-04: NOT READY → this spec | – | all decisions confirmed 2026-12-04; §4 to write, then goldfish |
+| A4 | [07-a4-compositor-preview.md](07-a4-compositor-preview.md) | readiness test of A4's scope 2026-12-04: NOT READY → this spec | – | spec complete 2026-12-04; goldfish test next |
 | A5 | – | – | – | |
