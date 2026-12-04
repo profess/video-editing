@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 from app.media.transcode import (
+    ALIGN_AUDIO,
     MediaAsset,
+    audio_proxy_args,
     gop,
     intermediate_audio_args,
     intermediate_rate,
@@ -64,7 +66,12 @@ def test_proxy_with_audio() -> None:
     assert value_after(args, "-vf") == "fps=30/1:start_time=0,scale=960:540,format=yuv420p"
     assert value_after(args, "-g") == "15" and value_after(args, "-keyint_min") == "15"
     assert args.count("-map") == 2 and value_after(args, "-c:a") == "aac"
+    assert value_after(args, "-af") == ALIGN_AUDIO  # audio starts at source time 0, like the WAV
     assert args[-1] == str(DST) and "+faststart" in args
+
+
+def test_audio_only_proxy_is_padded_to_source_time_zero() -> None:
+    assert value_after(audio_proxy_args(SRC, DST), "-af") == ALIGN_AUDIO
 
 
 def test_proxy_without_audio() -> None:

@@ -140,7 +140,10 @@ def mean_volume(path: Path, start: float, seconds: float) -> float:
     return float(line.split("mean_volume:")[1].split("dB")[0])
 
 
-async def test_audio_that_starts_late_is_padded_to_source_time_zero(tmp_path: Path) -> None:
+@pytest.mark.parametrize("layer", ["intermediate", "proxy"])
+async def test_audio_that_starts_late_is_padded_to_source_time_zero(
+    tmp_path: Path, layer: str
+) -> None:
     late = tmp_path / "late.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=320x240:r=30:d=2",
@@ -149,11 +152,12 @@ async def test_audio_that_starts_late_is_padded_to_source_time_zero(tmp_path: Pa
         check=True,
     )  # fmt: skip
     storage = LocalStorage(tmp_path / "store")
-    data: IntermediateData = await build(storage, await media_asset(late), "intermediate")
-    assert data.audio_key is not None
-    wav = storage.response_path(data.audio_key)
-    assert mean_volume(wav, 0.0, 0.15) < -80  # silence before the audio starts
-    assert mean_volume(wav, 0.3, 0.2) > -30  # the tone, where it starts in the source
+    data = await build(storage, await media_asset(late), layer)
+    key = data.audio_key if layer == "intermediate" else data.key
+    assert key is not None
+    path = storage.response_path(key)
+    assert mean_volume(path, 0.0, 0.15) < -80  # silence before the audio starts
+    assert mean_volume(path, 0.3, 0.2) > -30  # the tone, where it starts in the source
 
 
 async def test_no_layer_is_attempted_without_enough_free_space(tmp_path: Path) -> None:

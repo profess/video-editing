@@ -3,7 +3,8 @@ intermediate, and `build_layer`, which runs them through storage.
 
 - **proxy**: shorter side at most 540 px, 0.5 s GOP, AAC; for the editor preview. Since v2
   (plans/07-a4-0) it follows the intermediate's alignment contract (same constant rate from
-  source time 0, no B-frames), so proxy frame i and intermediate frame i show the same instant.
+  source time 0, no B-frames), so proxy frame i and intermediate frame i show the same instant;
+  its audio, like the WAV, is padded to start at source time 0.
 - **intermediate**: source resolution, constant frame rate at the probed rate, H.264 CRF 12,
   no B-frames, 1 s GOP, video only, plus a 16-bit PCM WAV sidecar; for exports (phase 0, G8).
 """
@@ -23,6 +24,9 @@ VERSIONS: dict[MediaLayerName, int] = {"proxy": PROXY_VERSION, "intermediate": I
 PROXY_SHORT_SIDE = 540
 MAX_INTERMEDIATE_FPS = 120
 """Above this (absurd or slow-motion rates), the intermediate is 60 fps (plan 07-a3 A3-h)."""
+ALIGN_AUDIO = "aresample=async=1:first_pts=0"
+"""Audio sample 0 is source time 0: a late start is padded with silence. Used by the WAV
+intermediate and (since proxy v2, plans/07-a4-0) by the proxy's AAC, so both line up."""
 
 
 class NotEnoughSpace(Exception):
@@ -83,7 +87,8 @@ def audio_proxy_args(src: Path, dst: Path) -> list[str]:
     """Audio-only assets (plans/07-a2): an AAC M4A the editor can play."""
     return [
         "-nostdin", "-v", "error", "-y", "-i", str(src),
-        "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
+        "-map", "0:a:0", "-vn", "-af", ALIGN_AUDIO,
+        "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
         "-movflags", "+faststart", str(dst),
     ]  # fmt: skip
 
@@ -93,7 +98,9 @@ def proxy_args(src: Path, dst: Path, asset: MediaAsset) -> list[str]:
     num, den = intermediate_rate(asset.fps_num, asset.fps_den)
     g = str(gop(num, den, 0.5))
     audio = (
-        ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"] if asset.has_audio else ["-an"]
+        ["-af", ALIGN_AUDIO, "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"]
+        if asset.has_audio
+        else ["-an"]
     )
     return [
         "-nostdin", "-v", "error", "-y", "-i", str(src),
@@ -127,7 +134,7 @@ def intermediate_video_args(src: Path, dst: Path, asset: MediaAsset) -> list[str
 def intermediate_audio_args(src: Path, dst: Path) -> list[str]:
     return [
         "-nostdin", "-v", "error", "-y", "-i", str(src),
-        "-map", "0:a:0", "-vn", "-af", "aresample=async=1:first_pts=0",
+        "-map", "0:a:0", "-vn", "-af", ALIGN_AUDIO,
         "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", str(dst),
     ]  # fmt: skip
 

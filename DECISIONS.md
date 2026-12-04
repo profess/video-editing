@@ -509,7 +509,7 @@ A log of design and process decisions with the reasoning behind them. Append new
 **Date:** 2026-12-04
 **Status:** Accepted (confirmed by the user 2026-12-04)
 
-**Decision:** Proxy v2 is encoded at the intermediate's constant rate from source time 0 (`fps=N/D:start_time=0`, `-fps_mode cfr`) with no B-frames (`-bf 0`), at preview size (shorter side ≤ 540, `veryfast`, CRF 23, Main, 0.5 s GOP, AAC unchanged). Proxy frame `i` and intermediate frame `i` show the same source instant.
+**Decision:** Proxy v2 is encoded at the intermediate's constant rate from source time 0 (`fps=N/D:start_time=0`, `-fps_mode cfr`) with no B-frames (`-bf 0`), at preview size (shorter side ≤ 540, `veryfast`, CRF 23, Main, 0.5 s GOP, AAC). Proxy frame `i` and intermediate frame `i` show the same source instant. The proxy's audio is aligned too (`aresample=async=1:first_pts=0`, the WAV's rule; user, 2026-12-04): audio that starts late in the source is padded with silence, so the preview, which plays sound from the proxy (A4 D14), stays in sync with the picture and the export.
 
 **Context:** The A4 preview decodes the proxy with WebCodecs when paused or scrubbing so the shown frame is exact. The v1 proxy kept the source's own (possibly variable) timing and B-frames, so the A2 page reader, which assumes the intermediate's contract, could not address "frame `n`" in it.
 
@@ -522,7 +522,7 @@ A log of design and process decisions with the reasoning behind them. Append new
 
 **Accepted downsides:** Proxies of variable-rate sources duplicate or drop frames like the intermediate does; no B-frames makes proxies somewhat larger (measured in plans/results/07-a4-0).
 
-**Concerns raised:** None.
+**Concerns raised:** The implementation found that v2 at first aligned only the video, leaving late-starting audio offset in the preview; fixed by the audio rule above.
 
 **Revisit if:** The intermediate's contract changes (the proxy must follow), or proxy size becomes a problem.
 
