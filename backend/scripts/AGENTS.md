@@ -13,6 +13,8 @@ End-to-end demos and the agent evaluation harness.
 
 - `measure_media.py`: encode time, size and FFmpeg peak memory of the proxy and intermediate for every `/data/media/*/original.*` plus a generated 4K60 clip; writes `plans/results/07-a3-media-layers-<date>.md` (plan 07-a3 §4.6). Same container command as the evals.
 
+- `measure_render.py` (plan 07-a2 §4.5): with the stack and renderer running, uploads the files given (and A3's generated 4K60 clip unless `--no-4k`), then renders a one-clip document (up to 60 s; 1920×1080@60, plus the source size for larger sources) of every ready intermediate **directly** on the renderer (output PUT to a throwaway server on the script's container IP) and records wall time, × real time, MP4 size and the renderer's peak memory into `plans/results/07-a2-compositor-renderer-<date>.md` between `<!-- measure_render -->` markers. Same container command as `measure_media.py`.
+
 ## How it fits in
 `make demo-manual` / `make demo-agent` inside the backend container (`API_URL`, `DEMO_DIR` env vars); `make eval-agent MODEL=... RUNS=...` (runs on the host with uv, needs `NRP_API_KEY`).
 
