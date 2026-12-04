@@ -165,8 +165,8 @@ How the user sees the edited timeline while editing, before exporting. We consid
 
 What this means for the backend:
 
-- **On upload**, the asset is probed (ffprobe), then a `media` job (plan 07-a3) generates a **proxy** (≤ 540p H.264/AAC MP4, 0.5 s keyframes) and an **intermediate** for exports (full-resolution CFR H.264 + WAV). Thumbnails and a waveform come later. All outputs go through the storage interface; existing assets are backfilled at startup.
-- Assets expose their **proxy status** (pending / ready / failed) so the frontend knows when an asset can be previewed. An asset can be placed on the timeline before its proxy is ready.
+- **On upload**, the asset is probed (ffprobe), then a `media` job (plan 07-a3) generates a **proxy** (≤ 540p H.264/AAC MP4, 0.5 s keyframes; since v2 (plans/07-a4-0) constant rate from source time 0 without B-frames, frame-for-frame aligned with the intermediate) and an **intermediate** for exports (full-resolution CFR H.264 + WAV). Thumbnails and a waveform come later. All outputs go through the storage interface; existing assets are backfilled at startup.
+- Assets expose their **proxy status** (pending / ready / failed) so the frontend knows when an asset can be previewed, and once the v2 proxy is ready, `preview_facts` (the compositor's `AssetFacts`: rate, frame count, the intermediate's size, has video/audio) so the A4 preview needn't wait for the intermediate. Outdated layers (older `VERSIONS`) are rebuilt at startup. An asset can be placed on the timeline before its proxy is ready.
 - **Exports never render from proxies.** Today they render from the original files with FFmpeg; from step A2 they render from the intermediates (G8).
 - The backend does **not** render per-edit previews. An exact "render this range" preview (option B) may be added later for complex effects.
 

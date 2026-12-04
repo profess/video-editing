@@ -215,7 +215,7 @@ A log of design and process decisions with the reasoning behind them. Append new
 
 ## 010. Derived media: separate table and job kind, startup backfill (A3-a, A3-b, A3-c)
 **Date:** 2026-12-01
-**Status:** Accepted
+**Status:** Accepted; "version bumps do not rebuild" superseded by 025
 
 **Decision:** Proxy and intermediate status live in a new `asset_media` table, are made by a new `media` job kind (concurrency 1, started as its own task next to the analyze job), and existing assets are backfilled automatically at startup. Version bumps do not rebuild.
 
@@ -502,3 +502,71 @@ A log of design and process decisions with the reasoning behind them. Append new
 **Concerns raised:** None yet.
 
 **Revisit if:** Users notice blue shifts, or A4's preview needs exact colour. The fix is a WebGL YUV→RGB step in `FrameSource`.
+
+---
+
+## 023. The preview proxy follows the intermediate's alignment contract (A40-a)
+**Date:** 2026-12-04
+**Status:** Accepted (confirmed by the user 2026-12-04)
+
+**Decision:** Proxy v2 is encoded at the intermediate's constant rate from source time 0 (`fps=N/D:start_time=0`, `-fps_mode cfr`) with no B-frames (`-bf 0`), at preview size (shorter side ≤ 540, `veryfast`, CRF 23, Main, 0.5 s GOP, AAC unchanged). Proxy frame `i` and intermediate frame `i` show the same source instant.
+
+**Context:** The A4 preview decodes the proxy with WebCodecs when paused or scrubbing so the shown frame is exact. The v1 proxy kept the source's own (possibly variable) timing and B-frames, so the A2 page reader, which assumes the intermediate's contract, could not address "frame `n`" in it.
+
+**Options considered:**
+- Align the proxy with the intermediate: chosen; the A2 reader works on proxies unchanged.
+- A reader that handles B-frames, edit lists and variable timing: more decoder logic in two hosts, and frame numbers would still differ from the intermediate's.
+- Paused frames by seeking a `<video>`: the browser picks the frame; "exact" can't be guaranteed or tested.
+
+**Why:** One frame numbering for preview and export, one reader, testable equality (media test P1 at 30, 29.97, variable and 240 fps).
+
+**Accepted downsides:** Proxies of variable-rate sources duplicate or drop frames like the intermediate does; no B-frames makes proxies somewhat larger (measured in plans/results/07-a4-0).
+
+**Concerns raised:** None.
+
+**Revisit if:** The intermediate's contract changes (the proxy must follow), or proxy size becomes a problem.
+
+---
+
+## 024. The editor gets asset facts from the proxy, sized like the intermediate (A40-b)
+**Date:** 2026-12-04
+**Status:** Accepted (confirmed by the user 2026-12-04)
+
+**Decision:** `AssetOut.preview_facts` carries the compositor's `AssetFacts` (`rate_num`, `rate_den`, `frame_count`, `width`, `height`, `has_video`, `has_audio`) once a v2 proxy is ready, else null. Rate and frame count come from the proxy; `width`/`height` are the intermediate's (display size rounded down to even), computed from the asset row; audio-only assets get zeros with `has_audio: true`.
+
+**Context:** `sceneAt` and `audioPlan` need these facts. The export reads them from the intermediate, which can be ready many minutes after the proxy (about 19 min for 60 s of 4K60).
+
+**Options considered:**
+- From the v2 proxy, intermediate size: chosen; ready as soon as the preview is.
+- From the intermediate: blocks the preview for minutes on large uploads.
+- Estimated from `fps` and `duration_ms`: wrong for 29.97 fps (rounded float) and variable-rate sources.
+
+**Why:** Preview layout equals export layout exactly (same rectangle; `draw` scales the 540p image into it), and the facts equal what the renderer receives (media test P2).
+
+**Accepted downsides:** The size is computed, not measured from the intermediate; it relies on the intermediate keeping its `trunc(iw/2)*2` rule.
+
+**Concerns raised:** None.
+
+**Revisit if:** The intermediate's size rule changes, or a layer is ever scaled differently.
+
+---
+
+## 025. Outdated derived media is rebuilt at startup (A40-c)
+**Date:** 2026-12-04
+**Status:** Accepted (confirmed by the user 2026-12-04); supersedes the "version bumps do not rebuild" part of 010
+
+**Decision:** The startup backfill also queues every layer that is `ready` with `version < VERSIONS[layer]` (`layer_outdated`). Failed layers are still left alone.
+
+**Context:** Proxy v2 is needed for preview facts and exact frames; with A3-c every existing asset would keep its v1 proxy until it was re-uploaded or rebuilt by hand.
+
+**Options considered:**
+- Rebuild outdated layers at startup: chosen; zero user action, like the original backfill.
+- Keep A3-c: every existing project lacks preview facts until each asset is rebuilt by hand.
+
+**Why:** Proxies build at about 5× real time, so rebuilding a POC library is cheap; the backfill already runs once per startup and is idempotent.
+
+**Accepted downsides:** An `INTERMEDIATE_VERSION` bump now rebuilds every intermediate (slow for 4K), so it must be bumped only deliberately. While a proxy rebuilds, its status is `pending`: the preview falls back to the original and `preview_facts` is null.
+
+**Concerns raised:** None.
+
+**Revisit if:** Libraries grow large enough that rebuilds at startup flood the media queue, or an intermediate recipe change is needed.
