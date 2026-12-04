@@ -28,14 +28,15 @@ export function documentOf(fps: number, tracks: CaseTrack[]): ProjectDocument {
   } as ProjectDocument
 }
 
-export function factsOf(raw: Record<string, Partial<AssetFacts>>): Facts {
+// JSON rows infer as a union where keys absent from a row are `?: undefined`, so entries may be undefined.
+export function factsOf(raw: Readonly<Record<string, Partial<AssetFacts> | undefined>>): Facts {
   return Object.fromEntries(Object.entries(raw).map(([id, f]) => [id, { ...FACT_DEFAULTS, ...f }]))
 }
 
 describe.each(sceneCases)('sceneAt: $id', (row) => {
   const doc = documentOf(row.fps, row.tracks as CaseTrack[])
   it.each(Object.entries(row.frames))('frame %s', (frame, expected) => {
-    const layers = sceneAt(doc, Number(frame), factsOf(row.facts as Record<string, Partial<AssetFacts>>)).map((l) =>
+    const layers = sceneAt(doc, Number(frame), factsOf(row.facts)).map((l) =>
       l.kind === 'video' ? { kind: l.kind, clipId: l.clipId, sourceFrame: l.sourceFrame } : { kind: l.kind, itemId: l.itemId },
     )
     expect(layers).toEqual(expected)
@@ -43,7 +44,7 @@ describe.each(sceneCases)('sceneAt: $id', (row) => {
 })
 
 it.each(audioCases)('audioPlan: $id', (row) => {
-  const plan = audioPlan(documentOf(row.fps, row.tracks as CaseTrack[]), factsOf(row.facts as Record<string, Partial<AssetFacts>>))
+  const plan = audioPlan(documentOf(row.fps, row.tracks as CaseTrack[]), factsOf(row.facts))
   expect(plan.entries.map(({ gain: _gain, assetId: _asset, ...rest }) => rest)).toEqual(row.entries)
   expect(plan.totalSamples).toBe(row.totalSamples)
 })

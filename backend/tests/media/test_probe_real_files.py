@@ -29,9 +29,11 @@ async def test_probe(
     assert abs(info.duration_ms - 2000) <= 50
 
 
-async def test_probe_rejects_audio_only(tmp_path: Path) -> None:
-    with pytest.raises(UnsupportedMedia, match="no video stream"):
-        await probe(make_audio_only(tmp_path / "a.m4a"))
+async def test_probe_accepts_audio_only(tmp_path: Path) -> None:
+    # Audio-only assets are valid since plans/07-a2 §2.2; only audio tracks can use them.
+    info = await probe(make_audio_only(tmp_path / "a.m4a"))
+    assert (info.has_video, info.has_audio, info.width, info.height) == (False, True, 0, 0)
+    assert info.duration_ms > 0
 
 
 async def test_probe_rejects_garbage(tmp_path: Path) -> None:
