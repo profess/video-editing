@@ -16,4 +16,4 @@ The editor page and the shared editor model.
 
 ## Gotchas
 - Edits, undo, and redo share one TanStack mutation **scope** per project, so they run strictly in sequence and each reads the latest cached `version` as `base_version` at execution time.
-- `409 version_conflict` refetches the project and toasts; `422` toasts the backend message. `commit()` resolves to `null` on failure (already reported).
+- `409 version_conflict` refetches the project and toasts; `422` toasts the backend message, except `asset_has_no_video` (an audio-only file dropped on the video track), which gets a plain-language toast until audio tracks reach the timeline (plans/07-a2 §2.2). `commit()` resolves to `null` on failure (already reported).

@@ -24,11 +24,25 @@ export function asset(id: string, durationMs: Ms, overrides: Partial<Asset> = {}
     height: 1080,
     fps: 30,
     has_audio: true,
+    has_video: true,
     created_at: '2026-11-11T00:00:00',
     analysis: { silences: 'ready', transcript: 'ready', shots: 'ready', captions: 'ready' },
     media: { proxy: 'ready', intermediate: 'ready' },
     ...overrides,
   }
+}
+
+/** An audio-only asset (music, voice-over; plans/07-a2 §2.2): no picture, so no size or rate. */
+export function audioAsset(id: string, durationMs: Ms, overrides: Partial<Asset> = {}): Asset {
+  return asset(id, durationMs, {
+    original_filename: `${id}.m4a`,
+    width: 0,
+    height: 0,
+    fps: 0,
+    has_video: false,
+    analysis: { silences: 'ready', transcript: 'ready', shots: 'skipped', captions: 'skipped' },
+    ...overrides,
+  })
 }
 
 const DEFAULT_STYLE: TextStyle = { font_size: 64, color: '#FFFFFF', position: 'bottom', background: false }

@@ -1,4 +1,4 @@
-import { FileVideoIcon, PlusIcon, UploadIcon, VolumeXIcon } from 'lucide-react'
+import { FileVideoIcon, MusicIcon, PlusIcon, UploadIcon, VolumeXIcon } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 
 import { useAssets, useEditorStore } from '@/features/editor/model'
@@ -110,11 +110,16 @@ function AssetRow({ projectId, asset }: { projectId: string; asset: Asset }) {
       className="group flex cursor-grab items-center gap-2 rounded-md border bg-card p-2 text-xs active:cursor-grabbing"
       aria-label={`Asset ${asset.original_filename}`}
     >
-      <FileVideoIcon className="size-4 shrink-0 text-muted-foreground" />
+      {asset.has_video ? (
+        <FileVideoIcon role="img" aria-label="Video" className="size-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <MusicIcon role="img" aria-label="Audio only" className="size-4 shrink-0 text-muted-foreground" />
+      )}
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{asset.original_filename}</p>
         <p className="flex items-center gap-1.5 text-muted-foreground">
-          {formatShort(asset.duration_ms)} · {asset.width}×{asset.height} · {Math.round(asset.fps)} fps
+          {formatShort(asset.duration_ms)} ·{' '}
+          {asset.has_video ? `${asset.width}×${asset.height} · ${Math.round(asset.fps)} fps` : 'audio only'}
           {!asset.has_audio && (
             <Badge variant="outline" className="gap-0.5 px-1 py-0 text-[10px]">
               <VolumeXIcon className="size-2.5" /> silent

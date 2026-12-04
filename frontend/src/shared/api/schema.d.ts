@@ -373,13 +373,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capabilities */
+        get: operations["get_capabilities_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
          * AddClipParams
-         * @description Place a range of an uploaded asset on a video track. Returns the new clip's id.
+         * @description Place a range of an uploaded asset on a video track (or an audio track, where only its
+         *     sound plays). Returns the new clip's id.
          *     With make_room=false it fails if it would overlap an existing clip. With make_room=true
          *     it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest
          *     edge and everything after moves right (on this track and every sync-locked track);
@@ -415,7 +433,7 @@ export interface components {
             make_room?: boolean;
             /**
              * Track Id
-             * @description Video track to place it on. Omit for the main track (the bottom video track).
+             * @description Video or audio track to place it on. Omit for the main track (the bottom video track).
              */
             track_id?: string | null;
         };
@@ -469,18 +487,19 @@ export interface components {
         /**
          * AddTrackParams
          * @description Add an empty track. A video track goes directly above the topmost video track (below
-         *     overlay tracks) unless index is given; an overlay track goes on top. Returns its id.
+         *     overlay tracks) unless index is given; an overlay track goes on top; an audio track goes at
+         *     the end (audio is mixed, so its position doesn't matter). Returns its id.
          */
         AddTrackParams: {
             /**
              * Kind
-             * @description video (clips) or overlay (text).
+             * @description video (clips), audio (sound only), or overlay (text).
              * @enum {string}
              */
-            kind: "video" | "overlay";
+            kind: "video" | "audio" | "overlay";
             /**
              * Name
-             * @description Defaults to "Video N".
+             * @description Defaults to "Video N", "Audio N" or "Overlay N".
              */
             name?: string | null;
             /**
@@ -558,6 +577,11 @@ export interface components {
             /** Has Audio */
             has_audio: boolean;
             /**
+             * Has Video
+             * @description False for audio-only assets (they go on audio tracks).
+             */
+            has_video: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -577,10 +601,71 @@ export interface components {
                 [key: string]: "pending" | "running" | "ready" | "failed";
             };
         };
+        /**
+         * AudioClip
+         * @description A clip on an audio track: only the asset's sound plays (plans/07-a2).
+         */
+        AudioClip: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** Timeline Start Ms */
+            timeline_start_ms: number;
+            /** Source In Ms */
+            source_in_ms: number;
+            /** Source Out Ms */
+            source_out_ms: number;
+        };
+        /**
+         * AudioTrack
+         * @description Mixed into the output; its position in the track list doesn't matter (plans/07-a2).
+         */
+        AudioTrack: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Locked
+             * @description No operation may change this track's items.
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Sync Lock
+             * @description Moves with ripple edits made on other tracks.
+             * @default true
+             */
+            sync_lock: boolean;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "audio";
+            /** Clips */
+            clips: components["schemas"]["AudioClip"][];
+        };
         /** Body_upload_asset_projects__project_id__assets_post */
         Body_upload_asset_projects__project_id__assets_post: {
             /** File */
             file: string;
+        };
+        /**
+         * CapabilitiesOut
+         * @description What documents can hold (plans/07-a2 §2.7). The compositor implements exactly these.
+         */
+        CapabilitiesOut: {
+            /** Track Kinds */
+            track_kinds: string[];
+            /** Overlay Item Kinds */
+            overlay_item_kinds: string[];
+            /** Properties */
+            properties: string[];
+            /** Effects */
+            effects: string[];
+            /** Transitions */
+            transitions: string[];
         };
         /**
          * DeleteClipParams
@@ -786,7 +871,7 @@ export interface components {
             make_room?: boolean;
             /**
              * Track Id
-             * @description Video track to move it to. Omit to keep it on its current track. Moving to another track leaves a gap where it was.
+             * @description Track to move it to (same kind: video to video, audio to audio). Omit to keep it on its current track. Moving to another track leaves a gap where it was.
              */
             track_id?: string | null;
         };
@@ -909,7 +994,7 @@ export interface components {
             schema_version: 2;
             settings: components["schemas"]["ProjectSettings"];
             /** Tracks */
-            tracks: (components["schemas"]["VideoTrack"] | components["schemas"]["OverlayTrack"])[];
+            tracks: (components["schemas"]["VideoTrack"] | components["schemas"]["AudioTrack"] | components["schemas"]["OverlayTrack"])[];
         };
         /** ProjectOut */
         ProjectOut: {
@@ -1248,7 +1333,7 @@ export interface components {
         };
         /**
          * VideoClip
-         * @description A range of a source asset placed on a video track.
+         * @description A clip on a video track: its picture (and its sound, if the asset has audio).
          */
         VideoClip: {
             /** Id */
@@ -2049,6 +2134,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capabilities_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapabilitiesOut"];
                 };
             };
         };

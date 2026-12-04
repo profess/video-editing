@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 
 import { useEditorStore } from '@/features/editor/model'
 import { op } from '@/shared/api/types'
-import { asset, project, s } from '@/test/builders'
+import { asset, audioAsset, project, s } from '@/test/builders'
 import { expectCommitted, renderWithProviders } from '@/test/render'
 import { apiError, fakeBackend } from '@/test/server'
 
@@ -127,6 +127,28 @@ it('dropping a library asset onto a clip previews a ghost and the pushed clips, 
   await expectCommitted(backend, [
     op('add_clip', { asset_id: 'a3', timeline_start_ms: s(1), make_room: true }),
   ])
+})
+
+it('dropping an audio-only asset explains that it cannot go on the video track', async () => {
+  const music = audioAsset('m1', s(30))
+  const { doc } = project().clip('c1', A1).build()
+  const rejection = 'operation 0 (add_clip) rejected: this asset is audio only; place it on an audio track'
+  fakeBackend(doc, [A1, music], {
+    respond: () =>
+      apiError(422, 'operation_invalid', rejection, {
+        op_index: 0,
+        op: 'add_clip',
+        rule: 'asset_has_no_video',
+        field: 'asset_id',
+      }),
+  })
+  renderWithProviders(<Timeline projectId="p1" />)
+  const track = await screen.findByRole('list', { name: 'Video track' })
+  useEditorStore.getState().setAssetDrag({ assetId: 'm1', durationMs: s(30) })
+  const dataTransfer = { types: [ASSET_DRAG_TYPE], getData: () => 'm1', dropEffect: 'none' }
+
+  fireDrag('drop', track, dataTransfer, 72 + 1600) // after c1 (0-15 s)
+  expect(await screen.findByText('Audio-only files can’t go on the video track.')).toBeInTheDocument()
 })
 
 // --- scrubbing the playhead (plan 05). c1 0-15 s, c2 15-35 s; 100 px/s; ruler starts at x = 72 ---

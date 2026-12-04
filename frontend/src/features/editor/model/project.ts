@@ -58,6 +58,13 @@ export function reportEditError(queryClient: QueryClient, projectId: string, err
     toast.info(error.code === 'nothing_to_undo' ? 'Nothing to undo' : 'Nothing to redo')
     return
   }
+  if (error instanceof ApiError && error.details.rule === 'asset_has_no_video') {
+    // Audio-only assets go on audio tracks, which the timeline can't show yet (plans/07-a2 §2.2).
+    toast.error('Audio-only files can’t go on the video track.', {
+      description: 'Audio tracks are coming to the timeline; until then this file can’t be placed.',
+    })
+    return
+  }
   toast.error(error instanceof Error ? error.message : 'The edit failed')
 }
 

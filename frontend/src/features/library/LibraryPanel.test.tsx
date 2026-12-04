@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 
 import type { Asset } from '@/shared/api/types'
-import { asset, project, s } from '@/test/builders'
+import { asset, audioAsset, project, s } from '@/test/builders'
 import { renderWithProviders } from '@/test/render'
 import { API, fakeBackend, server } from '@/test/server'
 
@@ -53,4 +53,20 @@ it('retries a failed index and refreshes the library', async () => {
   await waitFor(() => expect(retried).toEqual(['a1']))
   expect(await within(await row('a1.mp4')).findByText('Indexed')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Retry indexing a1.mp4' })).not.toBeInTheDocument()
+})
+
+it.each([
+  [
+    'a video',
+    asset('v1', s(10), { width: 1280, height: 720, fps: 30 }),
+    'v1.mp4',
+    'Video',
+    '0:10 · 1280×720 · 30 fps',
+  ],
+  ['an audio-only file', audioAsset('m1', s(10)), 'm1.m4a', 'Audio only', '0:10 · audio only'],
+])('lists %s with its icon and facts', async (_, item, filename, icon, facts) => {
+  setup([item])
+  const assetRow = await row(filename)
+  expect(within(assetRow).getByRole('img', { name: icon })).toBeInTheDocument()
+  expect(within(assetRow).getByText(facts, { exact: false })).toBeInTheDocument()
 })
