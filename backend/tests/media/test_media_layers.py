@@ -9,14 +9,19 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 
-from app.db.models import JobRow
+from app.api.schemas import preview_facts
+from app.db.models import AssetRow, JobRow
+from app.domain.document import AssetInfo
 from app.domain.media import IntermediateData, ProxyData
+from app.domain.types import AssetId, Ms
 from app.media.probe import probe
-from app.media.transcode import MediaAsset, build_layer
+from app.media.transcode import PROXY_VERSION, MediaAsset, build_layer
+from app.render.payload import render_payload
 from app.storage.local import LocalStorage
 from tests.conftest import Harness
 from tests.integration.helpers import create_project, wait_for_job
-from tests.support.media import make_clip, needs_ffmpeg
+from tests.support.dsl import project
+from tests.support.media import make_audio_only, make_clip, make_vfr_clip, needs_ffmpeg
 
 pytestmark = [pytest.mark.media, needs_ffmpeg]
 
@@ -44,7 +49,14 @@ def keyframe_times(path: Path) -> list[float]:
 async def media_asset(path: Path) -> MediaAsset:
     info = await probe(path)
     return MediaAsset(
-        "a1", path, info.width, info.height, info.fps_num, info.fps_den, info.has_audio
+        "a1",
+        path,
+        info.width,
+        info.height,
+        info.fps_num,
+        info.fps_den,
+        info.has_audio,
+        info.has_video,
     )
 
 
@@ -105,14 +117,7 @@ async def test_a_rotated_clip_is_upright_in_both_layers(tmp_path: Path) -> None:
 
 
 async def test_a_variable_frame_rate_source_becomes_constant(tmp_path: Path) -> None:
-    """60 frames: the first 30 at 30 fps, the rest at 15 fps (3 s), kept variable."""
-    vfr = tmp_path / "vfr.mp4"
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2",
-         "-vf", "setpts='if(lt(N,30),N/30,1+(N-30)/15)/TB'", "-fps_mode", "passthrough",
-         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(vfr)],
-        check=True,
-    )  # fmt: skip
+    vfr = make_vfr_clip(tmp_path / "vfr.mp4")
     (source,) = streams(vfr)
     assert source["r_frame_rate"] != source["avg_frame_rate"]  # really variable
     storage = LocalStorage(tmp_path / "store")
@@ -162,6 +167,102 @@ async def test_no_layer_is_attempted_without_enough_free_space(tmp_path: Path) -
     assert not (tmp_path / "store" / "media").exists()
 
 
+def first_video_pts(path: Path) -> float:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
+         "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(path)],
+        check=True, capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    return float(out.split()[0].strip(","))
+
+
+def source_30(path: Path) -> Path:
+    return make_clip(path, size="640x360", seconds=2, fps=30)
+
+
+def source_2997(path: Path) -> Path:
+    return make_clip(path, size="640x360", seconds=2, fps="30000/1001")
+
+
+def source_240(path: Path) -> Path:
+    return make_clip(path, size="320x240", seconds=1, fps=240)
+
+
+@pytest.mark.parametrize(
+    ("make", "rate"),
+    [
+        (source_30, (30, 1)),
+        (source_2997, (30000, 1001)),
+        (make_vfr_clip, None),
+        (source_240, (60, 1)),
+    ],
+    ids=["30 fps", "29.97 fps", "variable rate", "240 fps (60 fps layers)"],
+)
+async def test_proxy_and_intermediate_share_rate_and_frames(
+    tmp_path: Path, make: Any, rate: tuple[int, int] | None
+) -> None:
+    """plans/07-a4-0 P1: proxy frame i and intermediate frame i show the same source instant."""
+    storage = LocalStorage(tmp_path / "store")
+    asset = await media_asset(make(tmp_path / "in.mp4"))
+    proxy: ProxyData = await build(storage, asset, "proxy")
+    intermediate: IntermediateData = await build(storage, asset, "intermediate")
+    assert (proxy.fps_num, proxy.fps_den) == (intermediate.fps_num, intermediate.fps_den)
+    if rate is not None:
+        assert (proxy.fps_num, proxy.fps_den) == rate
+    assert proxy.frame_count == intermediate.frame_count > 0
+    proxy_path = storage.response_path(proxy.key)
+    assert intermediate.video_key is not None
+    assert first_video_pts(proxy_path) == 0.0
+    assert first_video_pts(storage.response_path(intermediate.video_key)) == 0.0
+    (video, *_) = streams(proxy_path)
+    assert video["has_b_frames"] == 0
+    assert video["r_frame_rate"] == f"{proxy.fps_num}/{proxy.fps_den}"
+
+
+@pytest.mark.parametrize("audio_only", [False, True], ids=["video with audio", "audio-only"])
+async def test_preview_facts_equal_the_export_facts(tmp_path: Path, audio_only: bool) -> None:
+    """plans/07-a4-0 P2: what the editor gets equals what the renderer gets."""
+    path = (
+        make_audio_only(tmp_path / "in.m4a")
+        if audio_only
+        else make_clip(tmp_path / "in.mp4", size="1280x720", seconds=2, fps="30000/1001")
+    )
+    asset = await media_asset(path)
+    storage = LocalStorage(tmp_path / "store")
+    proxy: ProxyData = await build(storage, asset, "proxy")
+    intermediate: IntermediateData = await build(storage, asset, "intermediate")
+    info = await probe(path)
+    row = AssetRow(
+        id="a1",
+        width=info.width,
+        height=info.height,
+        fps_num=info.fps_num,
+        fps_den=info.fps_den,
+        has_audio=info.has_audio,
+        has_video=info.has_video,
+    )
+    asset_info = AssetInfo(
+        id=AssetId("a1"),
+        duration_ms=Ms(info.duration_ms),
+        width=info.width,
+        height=info.height,
+        fps_num=info.fps_num,
+        fps_den=info.fps_den,
+        has_audio=info.has_audio,
+        has_video=info.has_video,
+    )
+    builder = project().audio_track("au") if audio_only else project()
+    doc, _ = builder.clip("c1", asset=asset_info).build()
+    payload = render_payload(
+        doc, {AssetId("a1"): intermediate}, {AssetId("a1"): asset_info}, "http://b", "j1"
+    )
+    export_facts = {
+        k: v for k, v in payload["assets"]["a1"].items() if k not in ("video_url", "audio_url")
+    }
+    facts = preview_facts(row, proxy, PROXY_VERSION)
+    assert facts is not None and facts.model_dump() == export_facts
+
+
 async def media_job_of(h: Harness, asset_id: str) -> str:
     async with h.session_factory() as session:
         result = await session.execute(
@@ -190,6 +291,11 @@ async def test_an_upload_gets_both_layers_and_the_api_serves_them(
     assert job["status"] == "succeeded", job
     current = (await harness.client.get(f"/assets/{asset['id']}")).json()
     assert current["media"] == {"proxy": "ready", "intermediate": "ready"}, current
+    assert asset["preview_facts"] is None
+    assert current["preview_facts"] == {
+        "rate_num": 30, "rate_den": 1, "frame_count": 60, "width": 1280, "height": 720,
+        "has_video": True, "has_audio": True,
+    }  # fmt: skip
     proxy = await harness.client.get(f"/assets/{asset['id']}/proxy", headers={"Range": "bytes=0-9"})
     assert proxy.status_code == 206 and len(proxy.content) == 10
     assert proxy.headers["content-type"] == "video/mp4"

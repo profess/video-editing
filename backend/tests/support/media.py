@@ -31,10 +31,11 @@ def make_clip(
     color: str = "red",
     size: str = "1280x720",
     seconds: float = 3,
-    fps: int = 30,
+    fps: int | str = 30,
     audio: bool = True,
     rotate: int | None = None,
 ) -> Path:
+    """`fps` is an integer or an FFmpeg rational such as "30000/1001"."""
     args = [
         "ffmpeg",
         "-v",
@@ -76,6 +77,18 @@ def make_clip(
         check=True,
     )
     encoded.unlink()
+    return path
+
+
+def make_vfr_clip(path: Path) -> Path:
+    """A really variable-rate clip: 60 frames of `testsrc2`, the first 30 at 30 fps, the rest at
+    15 fps (3 s), timestamps kept as they are (`setpts`, `-fps_mode passthrough`)."""
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=2",
+         "-vf", "setpts='if(lt(N,30),N/30,1+(N-30)/15)/TB'", "-fps_mode", "passthrough",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path)],
+        check=True,
+    )  # fmt: skip
     return path
 
 

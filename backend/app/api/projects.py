@@ -111,7 +111,8 @@ async def list_assets(
     ids = [r.id for r in rows]
     statuses = await analysis_service.analysis_statuses(session, ids)
     media = await media_service.media_statuses(session, ids)
-    return [AssetOut.of(r, statuses[r.id], media[r.id]) for r in rows]
+    proxies = await media_service.ready_proxies(session, ids)
+    return [AssetOut.of(r, statuses[r.id], media[r.id], proxies.get(r.id)) for r in rows]
 
 
 @router.get("/assets/{asset_id}")
@@ -119,7 +120,8 @@ async def get_asset(asset_id: str, session: AsyncSession = Depends(get_session))
     row = await project_service.get_asset(session, asset_id)
     statuses = await analysis_service.analysis_statuses(session, [row.id])
     media = await media_service.media_statuses(session, [row.id])
-    return AssetOut.of(row, statuses[row.id], media[row.id])
+    proxies = await media_service.ready_proxies(session, [row.id])
+    return AssetOut.of(row, statuses[row.id], media[row.id], proxies.get(row.id))
 
 
 @router.get("/assets/{asset_id}/index")

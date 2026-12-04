@@ -9,7 +9,8 @@ import app.operations  # noqa: F401  (registers operations before the union is b
 from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
 from app.domain.document import ProjectDocument
 from app.domain.footage import LayerName, LayerStatus
-from app.domain.media import MediaLayerName, MediaStatus
+from app.domain.media import MediaLayerName, MediaStatus, ProxyData
+from app.media.transcode import PROXY_VERSION, intermediate_size
 from app.operations.registry import mutating_operations
 
 
@@ -47,6 +48,46 @@ class ProjectSummary(BaseModel):
     updated_at: datetime
 
 
+class PreviewFacts(BaseModel):
+    """The compositor's AssetFacts for the editor preview (plans/07-a4-0)."""
+
+    rate_num: int
+    rate_den: int
+    frame_count: int
+    width: int
+    height: int
+    has_video: bool
+    has_audio: bool
+
+
+def preview_facts(row: AssetRow, proxy: ProxyData | None, version: int) -> PreviewFacts | None:
+    """Facts from a ready v2 proxy, or None. The size is the intermediate's (so preview layout
+    equals export layout); rate and frame count are the proxy's, which equal the
+    intermediate's."""
+    if proxy is None or version < PROXY_VERSION:
+        return None
+    if not row.has_video:
+        return PreviewFacts(
+            rate_num=0,
+            rate_den=0,
+            frame_count=0,
+            width=0,
+            height=0,
+            has_video=False,
+            has_audio=row.has_audio,
+        )
+    width, height = intermediate_size(row.width, row.height)
+    return PreviewFacts(
+        rate_num=proxy.fps_num,
+        rate_den=proxy.fps_den,
+        frame_count=proxy.frame_count,
+        width=width,
+        height=height,
+        has_video=True,
+        has_audio=row.has_audio,
+    )
+
+
 class AssetOut(BaseModel):
     id: str
     project_id: str
@@ -65,6 +106,9 @@ class AssetOut(BaseModel):
     media: dict[MediaLayerName, MediaStatus] = Field(
         description="Derived media status: proxy for the preview, intermediate for exports."
     )
+    preview_facts: PreviewFacts | None = Field(
+        description="Present once the preview proxy is ready (v2); null before."
+    )
 
     @classmethod
     def of(
@@ -72,6 +116,7 @@ class AssetOut(BaseModel):
         row: AssetRow,
         analysis: dict[LayerName, LayerStatus],
         media: dict[MediaLayerName, MediaStatus],
+        proxy: tuple[ProxyData, int] | None = None,
     ) -> "AssetOut":
         return cls(
             id=row.id,
@@ -87,6 +132,7 @@ class AssetOut(BaseModel):
             created_at=row.created_at,
             analysis=analysis,
             media=media,
+            preview_facts=preview_facts(row, *proxy) if proxy is not None else None,
         )
 
 

@@ -5,6 +5,7 @@ from typing import Any
 
 from app.db.models import JobRow
 from app.domain.media import IntermediateData, ProxyData
+from app.media.transcode import VERSIONS
 from app.services.media import assets_needing_media, set_media
 from app.storage.local import LocalStorage
 from tests.conftest import Harness
@@ -152,13 +153,57 @@ async def test_assets_needing_media_skips_finished_layers(harness: Harness) -> N
     _, interrupted = await new_asset(harness)
     _, done = await new_asset(harness)
     sf = harness.session_factory
-    await set_media(sf, interrupted, "proxy", "ready", data=proxy(interrupted))
+    current = VERSIONS["proxy"]
+    await set_media(sf, interrupted, "proxy", "ready", data=proxy(interrupted), version=current)
     await set_media(sf, interrupted, "intermediate", "running")
-    await set_media(sf, done, "proxy", "ready", data=proxy(done))
+    await set_media(sf, done, "proxy", "ready", data=proxy(done), version=current)
     await set_media(sf, done, "intermediate", "failed", error="boom")
     async with sf() as session:
         needing = {asset.id: layers for asset, layers in await assets_needing_media(session)}
     assert needing == {fresh: ["proxy", "intermediate"], interrupted: ["intermediate"]}
+
+
+def proxy_v2(asset_id: str) -> ProxyData:
+    return proxy(asset_id).model_copy(update={"fps_num": 30, "fps_den": 1, "frame_count": 150})
+
+
+async def test_startup_backfill_rebuilds_outdated_proxies_only(harness: Harness) -> None:
+    """plans/07-a4-0 A40-c: a ready v1 proxy is queued again; a ready v2 one and the current
+    intermediates are not."""
+    _, old = await new_asset(harness)
+    _, new = await new_asset(harness)
+    sf = harness.session_factory
+    for asset_id, data, version in [(old, proxy(old), 1), (new, proxy_v2(new), 2)]:
+        await set_media(sf, asset_id, "proxy", "ready", data=data, version=version)
+        await set_media(
+            sf, asset_id, "intermediate", "ready", data=intermediate(asset_id, True), version=1
+        )
+    async with sf() as session:
+        needing = {asset.id: layers for asset, layers in await assets_needing_media(session)}
+    assert needing == {old: ["proxy"]}
+
+
+async def test_preview_facts_are_served_for_v2_proxies_only(harness: Harness) -> None:
+    project = await create_project(harness)
+    old = await insert_asset(harness, project["id"], s(5))
+    new = await insert_asset(harness, project["id"], s(5), has_audio=False)
+    pending = await insert_asset(harness, project["id"], s(5))
+    sf = harness.session_factory
+    await set_media(sf, old, "proxy", "ready", data=proxy(old), version=1)
+    await set_media(sf, new, "proxy", "ready", data=proxy_v2(new), version=2)
+    response = await harness.client.get(f"/projects/{project['id']}/assets")
+    assert response.status_code == 200, response.text
+    facts = {asset["id"]: asset["preview_facts"] for asset in response.json()}
+    assert facts == {
+        old: None,
+        pending: None,
+        new: {
+            "rate_num": 30, "rate_den": 1, "frame_count": 150, "width": 1920, "height": 1080,
+            "has_video": True, "has_audio": False,
+        },
+    }  # fmt: skip
+    single = (await harness.client.get(f"/assets/{new}")).json()
+    assert single["preview_facts"] == facts[new]
 
 
 async def test_rows_go_with_the_project_and_late_writes_are_ignored(harness: Harness) -> None:

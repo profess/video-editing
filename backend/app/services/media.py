@@ -22,6 +22,7 @@ from app.domain.media import (
 )
 from app.errors import Conflict, NotFound
 from app.jobs.runner import create_job
+from app.media.transcode import VERSIONS
 from app.services.projects import get_asset
 
 MAX_ERROR_CHARS = 1000
@@ -91,6 +92,17 @@ async def media_statuses(
     return statuses
 
 
+async def ready_proxies(
+    session: AsyncSession, asset_ids: Sequence[str]
+) -> dict[str, tuple[ProxyData, int]]:
+    """Each ready proxy's data and version; assets without a ready proxy are absent."""
+    return {
+        row.asset_id: (ProxyData.model_validate(row.data), row.version)
+        for row in await _rows(session, asset_ids)
+        if row.layer == "proxy" and row.status == "ready" and row.data is not None
+    }
+
+
 async def load_media(session: AsyncSession, asset_id: str, layer: MediaLayerName) -> Any:
     """The layer's data model, or None unless the layer is ready."""
     row = await session.get(MediaRow, (asset_id, layer), populate_existing=True)
@@ -136,16 +148,25 @@ async def set_media(
             await session.rollback()
 
 
+def layer_outdated(status: str, version: int, layer: MediaLayerName) -> bool:
+    """A ready layer built by an older recipe than the current one (plans/07-a4-0)."""
+    return status == "ready" and version < VERSIONS[layer]
+
+
 async def assets_needing_media(
     session: AsyncSession,
 ) -> list[tuple[AssetRow, list[MediaLayerName]]]:
-    """Assets with a layer that has no row or was left pending/running (by a restart), with
-    those layers. Layers that are ready or failed are left alone."""
+    """Assets with a layer that has no row, was left pending/running (by a restart), or is
+    ready but older than its current version, with those layers. Failed layers and current
+    ready ones are left alone."""
     assets = list((await session.execute(select(AssetRow))).scalars())
     done: dict[str, set[str]] = {}
     for row in await _rows(session, [a.id for a in assets]):
-        if row.status in ("ready", "failed"):
-            done.setdefault(row.asset_id, set()).add(row.layer)
+        layer = cast(MediaLayerName, row.layer)
+        if row.status == "failed" or (
+            row.status == "ready" and not layer_outdated(row.status, row.version, layer)
+        ):
+            done.setdefault(row.asset_id, set()).add(layer)
     needing = []
     for asset in assets:
         missing = [layer for layer in MEDIA_LAYERS if layer not in done.get(asset.id, set())]
@@ -155,8 +176,8 @@ async def assets_needing_media(
 
 
 async def queue_missing_media(session_factory: SessionFactory) -> list[str]:
-    """Startup backfill: one media job per asset that still needs layers. Returns the job ids
-    (the caller schedules them)."""
+    """Startup backfill: one media job per asset that still needs layers (missing,
+    interrupted, or outdated). Returns the job ids (the caller schedules them)."""
     async with session_factory() as session:
         jobs = [
             await start_media(session, asset, layers)

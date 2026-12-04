@@ -1,7 +1,9 @@
 """Derived media (plan 07-a3 §4.2): pure FFmpeg argument builders for the proxy and the
 intermediate, and `build_layer`, which runs them through storage.
 
-- **proxy**: shorter side at most 540 px, 0.5 s GOP, AAC; for the editor preview.
+- **proxy**: shorter side at most 540 px, 0.5 s GOP, AAC; for the editor preview. Since v2
+  (plans/07-a4-0) it follows the intermediate's alignment contract (same constant rate from
+  source time 0, no B-frames), so proxy frame i and intermediate frame i show the same instant.
 - **intermediate**: source resolution, constant frame rate at the probed rate, H.264 CRF 12,
   no B-frames, 1 s GOP, video only, plus a 16-bit PCM WAV sidecar; for exports (phase 0, G8).
 """
@@ -15,7 +17,7 @@ from app.media.ffmpeg import FfmpegError, run_capture
 from app.media.probe import probe
 from app.storage.base import Storage
 
-PROXY_VERSION = 1
+PROXY_VERSION = 2
 INTERMEDIATE_VERSION = 1
 VERSIONS: dict[MediaLayerName, int] = {"proxy": PROXY_VERSION, "intermediate": INTERMEDIATE_VERSION}
 PROXY_SHORT_SIDE = 540
@@ -61,6 +63,12 @@ def proxy_size(width: int, height: int) -> tuple[int, int]:
     return (scaled, s) if width >= height else (s, scaled)
 
 
+def intermediate_size(width: int, height: int) -> tuple[int, int]:
+    """The intermediate's picture size: the display size rounded down to even (its
+    `scale=trunc(iw/2)*2:trunc(ih/2)*2`)."""
+    return (width // 2 * 2, height // 2 * 2)
+
+
 def gop(fps_num: int, fps_den: int, seconds: float) -> int:
     """Frames in `seconds` at fps_num/fps_den, at least 1."""
     return max(1, round(fps_num * seconds / fps_den))
@@ -82,16 +90,19 @@ def audio_proxy_args(src: Path, dst: Path) -> list[str]:
 
 def proxy_args(src: Path, dst: Path, asset: MediaAsset) -> list[str]:
     width, height = proxy_size(asset.width, asset.height)
-    g = str(gop(*intermediate_rate(asset.fps_num, asset.fps_den), 0.5))
+    num, den = intermediate_rate(asset.fps_num, asset.fps_den)
+    g = str(gop(num, den, 0.5))
     audio = (
         ["-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000"] if asset.has_audio else ["-an"]
     )
     return [
         "-nostdin", "-v", "error", "-y", "-i", str(src),
         "-map", "0:v:0", *(["-map", "0:a:0"] if asset.has_audio else []),
-        "-vf", f"scale={width}:{height},format=yuv420p",
+        # The intermediate's alignment (plans/07-a4-0): same rate from source time 0, no B-frames
+        "-vf", f"fps={num}/{den}:start_time=0,scale={width}:{height},format=yuv420p",
+        "-fps_mode", "cfr",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-profile:v", "main",
-        "-g", g, "-keyint_min", g, "-sc_threshold", "0",
+        "-g", g, "-keyint_min", g, "-sc_threshold", "0", "-bf", "0",
         *audio,
         "-movflags", "+faststart", str(dst),
     ]  # fmt: skip
@@ -132,7 +143,7 @@ async def count_frames(path: Path, ffprobe_bin: str) -> int:
     stdout, _ = await process.communicate()
     text = stdout.decode().strip().rstrip(",")
     if process.returncode != 0 or not text.isdigit():
-        raise FfmpegError("ffprobe could not count the intermediate's frames")
+        raise FfmpegError("ffprobe could not count the video frames")
     return int(text)
 
 
@@ -156,8 +167,18 @@ async def build_layer(
                 return ProxyData(key=key, width=0, height=0, size_bytes=dst.stat().st_size)
             await run_capture(ffmpeg_bin, proxy_args(asset.path, dst, asset))
             info = await probe(dst, ffprobe_bin)
+            frames = await count_frames(dst, ffprobe_bin)
             size = dst.stat().st_size
-        return ProxyData(key=key, width=info.width, height=info.height, size_bytes=size)
+        num, den = intermediate_rate(asset.fps_num, asset.fps_den)
+        return ProxyData(
+            key=key,
+            width=info.width,
+            height=info.height,
+            size_bytes=size,
+            fps_num=num,
+            fps_den=den,
+            frame_count=frames,
+        )
 
     if not asset.has_video:
         wav_key = intermediate_audio_key(asset.asset_id)

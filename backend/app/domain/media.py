@@ -17,6 +17,13 @@ class ProxyData(BaseModel):
     width: int
     height: int
     size_bytes: int
+    fps_num: int = 0
+    """The proxy's constant rate (equal to the intermediate's); 0 for v1 proxies and
+    audio-only assets (plans/07-a4-0)."""
+    fps_den: int = 0
+    """0 for v1 proxies and audio-only assets."""
+    frame_count: int = 0
+    """Equal to the intermediate's; 0 for v1 proxies and audio-only assets."""
 
 
 class IntermediateData(BaseModel):

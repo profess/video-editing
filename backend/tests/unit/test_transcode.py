@@ -9,6 +9,7 @@ from app.media.transcode import (
     gop,
     intermediate_audio_args,
     intermediate_rate,
+    intermediate_size,
     intermediate_video_args,
     proxy_args,
     proxy_size,
@@ -60,7 +61,7 @@ def test_gop(fps: tuple[int, int], seconds: float, expected: int) -> None:
 
 def test_proxy_with_audio() -> None:
     args = proxy_args(SRC, DST, asset())
-    assert value_after(args, "-vf") == "scale=960:540,format=yuv420p"
+    assert value_after(args, "-vf") == "fps=30/1:start_time=0,scale=960:540,format=yuv420p"
     assert value_after(args, "-g") == "15" and value_after(args, "-keyint_min") == "15"
     assert args.count("-map") == 2 and value_after(args, "-c:a") == "aac"
     assert args[-1] == str(DST) and "+faststart" in args
@@ -102,3 +103,36 @@ def test_a_capped_rate_drives_the_filter_and_gop() -> None:
     assert value_after(args, "-vf").startswith("fps=60/1:start_time=0,")
     assert value_after(args, "-g") == "60"
     assert value_after(proxy_args(SRC, DST, asset(fps=(90000, 1))), "-g") == "30"
+
+
+@pytest.mark.parametrize(
+    ("fps", "rate", "g"),
+    [((30, 1), "30/1", "15"), ((30000, 1001), "30000/1001", "15"), ((240, 1), "60/1", "30")],
+    ids=["30 fps", "29.97 fps", "240 fps capped to 60"],
+)
+def test_proxy_v2_follows_the_intermediate_alignment(
+    fps: tuple[int, int], rate: str, g: str
+) -> None:
+    """plans/07-a4-0: same constant rate from source time 0, no B-frames."""
+    args = proxy_args(SRC, DST, asset(fps=fps))
+    assert value_after(args, "-vf") == f"fps={rate}:start_time=0,scale=960:540,format=yuv420p"
+    assert value_after(args, "-fps_mode") == "cfr"
+    assert value_after(args, "-bf") == "0"
+    assert value_after(args, "-g") == g and value_after(args, "-profile:v") == "main"
+
+
+@pytest.mark.parametrize(
+    ("size", "expected"),
+    [
+        ((1920, 1080), (1920, 1080)),
+        ((1281, 721), (1280, 720)),
+        ((720, 1281), (720, 1280)),
+        ((3456, 2234), (3456, 2234)),
+        ((0, 0), (0, 0)),
+    ],
+    ids=["even", "odd", "rotated display size, odd", "screen recording", "audio-only"],
+)
+def test_intermediate_size_rounds_down_to_even(
+    size: tuple[int, int], expected: tuple[int, int]
+) -> None:
+    assert intermediate_size(*size) == expected
