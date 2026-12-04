@@ -600,6 +600,8 @@ export interface components {
             media: {
                 [key: string]: "pending" | "running" | "ready" | "failed";
             };
+            /** @description Present once the preview proxy is ready (v2); null before. */
+            preview_facts: components["schemas"]["PreviewFacts"] | null;
         };
         /**
          * AudioClip
@@ -960,6 +962,26 @@ export interface components {
             kind: "overlay";
             /** Items */
             items: components["schemas"]["TextItem"][];
+        };
+        /**
+         * PreviewFacts
+         * @description The compositor's AssetFacts for the editor preview (plans/07-a4-0).
+         */
+        PreviewFacts: {
+            /** Rate Num */
+            rate_num: number;
+            /** Rate Den */
+            rate_den: number;
+            /** Frame Count */
+            frame_count: number;
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Has Video */
+            has_video: boolean;
+            /** Has Audio */
+            has_audio: boolean;
         };
         /** ProjectCreate */
         ProjectCreate: {

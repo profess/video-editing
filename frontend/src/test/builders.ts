@@ -28,6 +28,7 @@ export function asset(id: string, durationMs: Ms, overrides: Partial<Asset> = {}
     created_at: '2026-11-11T00:00:00',
     analysis: { silences: 'ready', transcript: 'ready', shots: 'ready', captions: 'ready' },
     media: { proxy: 'ready', intermediate: 'ready' },
+    preview_facts: null, // plans/07-a4-0; read from A4 on
     ...overrides,
   }
 }
