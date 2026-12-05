@@ -392,7 +392,7 @@ it('opens the review in Current view, with the changes and no Undo', async () =>
   expect(store().reviewView).toBe('current')
   expect(within(card).getByRole('radio', { name: 'Current' })).toBeChecked()
   expect(within(card).getByRole('list', { name: 'Changes' })).toHaveTextContent(
-    /Changed.*clip a1\.mp4 · Video 1/,
+    /Changed.*clip a1\.mp4 · Main \(video\)/,
   )
   // Versions match (2 = base), yet an unapplied proposal never offers Undo.
   expect(screen.queryByRole('button', { name: /Undo agent edit/ })).not.toBeInTheDocument()

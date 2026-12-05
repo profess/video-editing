@@ -9,7 +9,7 @@ export type ChangeKind = 'created' | 'removed' | 'changed' | 'moved'
 
 export interface DocumentChange {
   id: string
-  item: 'clip' | 'text'
+  item: 'clip' | 'text' | 'track'
   /** The one primary label, by precedence: created, removed, changed, moved. */
   change: ChangeKind
   /** A changed item whose timeline start or track also changed ("changed, moved"). */
@@ -33,14 +33,12 @@ interface Located {
   track: string
 }
 
-const KIND_LABEL: Record<Track['kind'], string> = { video: 'Video', audio: 'Audio', overlay: 'Overlay' }
+const trackLabel = (track: Track) => `${track.name} (${track.kind})`
 
 function itemsById(doc: ProjectDocument): Map<string, Located> {
   const found = new Map<string, Located>()
-  const counts: Partial<Record<Track['kind'], number>> = {}
   for (const track of doc.tracks) {
-    const index = (counts[track.kind] = (counts[track.kind] ?? 0) + 1)
-    const label = `${KIND_LABEL[track.kind]} ${index}`
+    const label = trackLabel(track)
     const items: Item[] = 'clips' in track ? (track.clips as Item[]) : ((track.items ?? []) as Item[])
     const kind = 'clips' in track ? 'clip' : 'text'
     for (const item of items) found.set(item.id, { item, kind, trackId: track.id, track: label })
@@ -77,6 +75,44 @@ function change(where: Located, kind: ChangeKind, alsoMoved = false): DocumentCh
   }
 }
 
+const trackEntry = (track: Track, kind: ChangeKind, alsoMoved = false): DocumentChange => ({
+  id: track.id,
+  item: 'track',
+  track: trackLabel(track),
+  change: kind,
+  alsoMoved,
+  timelineStartMs: 0,
+})
+const trackFlags = (track: Track) => ({
+  name: track.name,
+  locked: track.locked,
+  sync_lock: track.sync_lock,
+  hidden: 'hidden' in track && track.hidden,
+  muted: 'muted' in track && track.muted,
+})
+
+/** Report track ordering relative to the tracks that survive the edit. */
+function trackChanges(before: ProjectDocument, after: ProjectDocument): DocumentChange[] {
+  const old = new Map(before.tracks.map((track) => [track.id, track]))
+  const next = new Map(after.tracks.map((track) => [track.id, track]))
+  const oldOrder = before.tracks.filter((track) => next.has(track.id)).map((track) => track.id)
+  const nextOrder = after.tracks.filter((track) => old.has(track.id)).map((track) => track.id)
+  const changes: DocumentChange[] = []
+  for (const track of after.tracks) {
+    const previous = old.get(track.id)
+    if (!previous) {
+      changes.push(trackEntry(track, 'created'))
+      continue
+    }
+    const moved = oldOrder.indexOf(track.id) !== nextOrder.indexOf(track.id)
+    if (stable(trackFlags(previous)) !== stable(trackFlags(track)))
+      changes.push(trackEntry(track, 'changed', moved))
+    else if (moved) changes.push(trackEntry(track, 'moved'))
+  }
+  for (const track of before.tracks) if (!next.has(track.id)) changes.push(trackEntry(track, 'removed'))
+  return changes
+}
+
 /** Clips and text items that differ, in after-document order, then removed items. */
 export function diffDocuments(before: ProjectDocument, after: ProjectDocument): DocumentChange[] {
   const old = itemsById(before)
@@ -95,5 +131,5 @@ export function diffDocuments(before: ProjectDocument, after: ProjectDocument): 
   for (const [id, where] of old) {
     if (!now.has(id)) changes.push(change(where, 'removed'))
   }
-  return changes
+  return [...changes, ...trackChanges(before, after)]
 }

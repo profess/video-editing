@@ -239,7 +239,9 @@ function ChangesList({ changes, projectId }: { changes: DocumentChange[]; projec
             {CHANGE_LABEL[change.change]}
           </Badge>
           <span>
-            {name(change)} · {change.track} · {formatShort(change.timelineStartMs)}
+            {change.item === 'track'
+              ? change.track
+              : `${name(change)} · ${change.track} · ${formatShort(change.timelineStartMs)}`}
             {change.alsoMoved && ' (changed, moved)'}
           </span>
         </li>

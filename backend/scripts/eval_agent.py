@@ -25,6 +25,9 @@ from tests.support.dsl import ProjectBuilder, a, project, s
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "plans" / "results"
 A1, A2, A3 = a("a1", s(15)), a("a2", s(20)), a("a3", s(10))
 
+BROLL = a("b-roll", s(10))
+MUSIC = a("music", s(60), has_video=False)
+
 Segments = list[tuple[int, int, str, int]]
 
 
@@ -84,11 +87,41 @@ def check_unsupported(doc: ProjectDocument, applied: int) -> str | None:
     return None if applied == 0 and segments(doc) == ORIGINAL else "the project was changed"
 
 
+def check_b_roll(doc: ProjectDocument, applied: int) -> str | None:
+    frame = doc.min_duration_ms
+    placed = any(
+        track.muted
+        and clip.asset_id == BROLL.id
+        and abs(clip.timeline_start_ms - 5000) <= frame
+        and abs(clip.timeline_end_ms - 10000) <= frame
+        for track in doc.video_tracks[1:]
+        for clip in track.clips
+    )
+    return (
+        None
+        if placed and segments(doc) == ORIGINAL
+        else "expected muted upper B-roll and unchanged Main"
+    )
+
+
+def check_music(doc: ProjectDocument, applied: int) -> str | None:
+    placed = any(
+        not track.sync_lock
+        and clip.asset_id == MUSIC.id
+        and clip.timeline_start_ms == 0
+        and clip.duration_ms == MUSIC.duration_ms
+        for track in doc.audio_tracks
+        for clip in track.clips
+    )
+    return None if placed else "expected a full music bed at zero on a non-sync-locked track"
+
+
 @dataclass
 class Case:
     prompt: str
     check: Callable[[ProjectDocument, int], str | None]
     with_title: bool = False
+    extra_media: bool = False
 
 
 CASES = [
@@ -120,6 +153,8 @@ CASES = [
     ),
     Case("Add captions 'Part 1' and 'Part 2' at the start of each clip", check_captions),
     Case("Add a crossfade", check_unsupported),
+    Case("Put B-roll over 0:05–0:10", check_b_roll, extra_media=True),
+    Case("Add music underneath", check_music, extra_media=True),
 ]
 
 
@@ -141,6 +176,8 @@ async def run_once(case: Case, client: NRPClient, gate: asyncio.Semaphore) -> Ou
         builder = start_project(case.with_title)
         doc = builder.document()
         ctx = builder.context()
+        if case.extra_media:
+            ctx.assets = {**ctx.assets, BROLL.id: BROLL, MUSIC.id: MUSIC}
         ctx.new_id = new_uuid
         started = time.monotonic()
         try:

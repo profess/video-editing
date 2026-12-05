@@ -21,3 +21,5 @@ Reads results only through `agentResultOf` / `reviewableProposal` (`@/features/e
 - While an Apply is in flight (`applyingJobId`), every review action and Review button is disabled.
 - A turn shows **Undone** when its history group (matched by `agent_job_id`, which Apply also writes) has `applied: false`, or was seen and later disappeared. Redo clears it (BUG-001).
 - The panel is force-mounted in the editor's tabs; unmounting it would drop the conversation, the open review, and polling.
+
+Proposal review lists track changes and labels all items with their track name and kind.

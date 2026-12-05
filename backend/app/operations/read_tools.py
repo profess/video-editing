@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.domain.document import AssetInfo, ProjectDocument
-from app.domain.notation import format_track
+from app.domain.notation import format_timeline
 from app.domain.types import AssetId
 from app.operations.registry import EditContext, OperationError, operation
 
@@ -24,36 +24,40 @@ def asset_view(asset: AssetInfo) -> dict[str, Any]:
 
 
 def project_view(doc: ProjectDocument) -> dict[str, Any]:
-    """The agent's view of a project: readable notation plus exact ids and ms values.
-    Shows the main track and the default overlay track, as before multi-track (07-a1 §4.8)."""
+    """Describe all tracks and their items with exact IDs and millisecond positions."""
     main = doc.main_track
-    overlay = doc.default_overlay_track
-    texts = overlay.items if overlay is not None else []
-    timeline = f"video: {format_track(main)}\ntext: {format_track(overlay) if overlay else ''}"
     return {
         "settings": doc.settings.model_dump(),
         "duration_ms": doc.duration_ms,
-        "timeline": timeline.rstrip(),
+        "timeline": format_timeline(doc),
+        "tracks": [
+            {**track.model_dump(exclude={"clips", "items"}), "main": track is main}
+            for track in doc.tracks
+        ],
         "clips": [
             {
                 "clip_id": c.id,
+                "track_id": track.id,
                 "asset_id": c.asset_id,
                 "timeline_start_ms": c.timeline_start_ms,
                 "timeline_end_ms": c.timeline_end_ms,
                 "source_in_ms": c.source_in_ms,
                 "source_out_ms": c.source_out_ms,
             }
-            for c in main.clips
+            for track in doc.clip_tracks
+            for c in track.clips
         ],
         "texts": [
             {
                 "text_id": t.id,
+                "track_id": track.id,
                 "text": t.text,
                 "timeline_start_ms": t.timeline_start_ms,
                 "timeline_end_ms": t.timeline_end_ms,
                 "style": t.style.model_dump(),
             }
-            for t in texts
+            for track in doc.overlay_tracks
+            for t in track.items
         ],
     }
 

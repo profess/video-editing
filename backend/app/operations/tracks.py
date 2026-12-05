@@ -1,6 +1,5 @@
 """Track operations (plans/07-a1 §4.6): add, delete, update, and reorder tracks.
 
-Hidden from the agent (`agent=False`) until the multi-track agent tools land (step A5).
 Track list order is the visual stacking order, bottom to top; the first video track is the
 main track.
 """
@@ -37,7 +36,7 @@ class AddTrackParams(BaseModel):
     sync_lock: bool = Field(default=True, description="Move with ripple edits on other tracks.")
 
 
-@operation("add_track", AddTrackParams, agent=False)
+@operation("add_track", AddTrackParams)
 def add_track(doc: ProjectDocument, p: AddTrackParams, ctx: EditContext) -> OperationResult:
     op = "add_track"
     count = sum(1 for t in doc.tracks if t.kind == p.kind) + 1
@@ -77,9 +76,13 @@ class DeleteTrackParams(BaseModel):
     force: bool = Field(default=False, description="Delete even if the track is not empty.")
 
 
-@operation("delete_track", DeleteTrackParams, agent=False)
+@operation("delete_track", DeleteTrackParams)
 def delete_track(doc: ProjectDocument, p: DeleteTrackParams, ctx: EditContext) -> OperationResult:
     op = "delete_track"
+    if ctx.actor == "agent" and p.force:
+        raise OperationError(
+            op, "agent_force_delete_not_allowed", "the agent can delete only empty tracks", "force"
+        )
     track = find_track(doc, op, p.track_id)
     check_unlocked(op, track)
     if isinstance(track, VideoTrack) and len(doc.video_tracks) == 1:
@@ -88,10 +91,15 @@ def delete_track(doc: ProjectDocument, p: DeleteTrackParams, ctx: EditContext) -
         )
     content: list[object] = list(track.items if isinstance(track, OverlayTrack) else track.clips)
     if content and not p.force:
+        advice = (
+            "delete or move its items first"
+            if ctx.actor == "agent"
+            else "pass force=true to delete it"
+        )
         raise OperationError(
             op,
             "track_not_empty",
-            f"track {track.name!r} has {len(content)} item(s); pass force=true to delete it",
+            f"track {track.name!r} has {len(content)} item(s); {advice}",
             field="force",
         )
     doc.tracks.remove(track)
@@ -112,7 +120,7 @@ class UpdateTrackParams(BaseModel):
     )
 
 
-@operation("update_track", UpdateTrackParams, agent=False)
+@operation("update_track", UpdateTrackParams)
 def update_track(doc: ProjectDocument, p: UpdateTrackParams, ctx: EditContext) -> OperationResult:
     op = "update_track"
     track = find_track(doc, op, p.track_id)
@@ -147,7 +155,7 @@ class MoveTrackParams(BaseModel):
     index: int = Field(ge=0, description="Final position in the track list.")
 
 
-@operation("move_track", MoveTrackParams, agent=False)
+@operation("move_track", MoveTrackParams)
 def move_track(doc: ProjectDocument, p: MoveTrackParams, ctx: EditContext) -> OperationResult:
     op = "move_track"
     track = find_track(doc, op, p.track_id)

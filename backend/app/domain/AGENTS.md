@@ -29,3 +29,5 @@ Everything else depends on this; it depends on nothing in `app`. mypy strict.
 - `ProjectSettings` raises a `ValueError` containing `settings_too_heavy` for the pixel-rate cap; the API maps that to the error code.
 
 Video tracks have independent hidden and muted flags, audio tracks can be muted, and overlay tracks can be hidden. All default to false.
+
+Footage mapping accepts a video or audio track ID. Audio-track footage omits shots.

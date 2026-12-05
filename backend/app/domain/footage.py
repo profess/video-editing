@@ -11,8 +11,8 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel
 
-from app.domain.document import ProjectDocument, VideoClip
-from app.domain.types import AssetId, Ms
+from app.domain.document import AnyClip, AudioTrack, ProjectDocument
+from app.domain.types import AssetId, Ms, TrackId
 
 LayerName = Literal["silences", "transcript", "shots", "captions"]
 LayerStatus = Literal["pending", "running", "ready", "failed", "skipped"]
@@ -106,7 +106,7 @@ class TimelineFootage:
         return bool(self.silences or self.sentences or self.shots)
 
 
-def _clip_range(clip: VideoClip, start: int, end: int) -> tuple[Ms, Ms] | None:
+def _clip_range(clip: AnyClip, start: int, end: int) -> tuple[Ms, Ms] | None:
     """Clamp a source range to the clip and convert it to timeline ms (None if outside)."""
     lo, hi = max(start, clip.source_in_ms), min(end, clip.source_out_ms)
     if hi - lo < 1:
@@ -115,7 +115,7 @@ def _clip_range(clip: VideoClip, start: int, end: int) -> tuple[Ms, Ms] | None:
     return Ms(lo + offset), Ms(hi + offset)
 
 
-def _clip_words(clip: VideoClip, words: list[Word]) -> list[Word]:
+def _clip_words(clip: AnyClip, words: list[Word]) -> list[Word]:
     """Words whose midpoint lies inside the clip, moved to timeline ms (never cut in half)."""
     offset = clip.timeline_start_ms - clip.source_in_ms
     return [
@@ -126,11 +126,14 @@ def _clip_words(clip: VideoClip, words: list[Word]) -> list[Word]:
 
 
 def map_to_timeline(
-    doc: ProjectDocument, indexes: Mapping[AssetId, FootageIndex]
+    doc: ProjectDocument, indexes: Mapping[AssetId, FootageIndex], track_id: TrackId | None = None
 ) -> TimelineFootage:
     """Project each clip's slice of its asset's index onto the timeline (plans/03 §4.1)."""
     result = TimelineFootage()
-    for clip in doc.main_track.clips:  # sorted by start
+    track = doc.main_track if track_id is None else doc.track(track_id)
+    if track is None or track.kind == "overlay":
+        raise ValueError("footage requires an existing video or audio track")
+    for clip in track.clips:  # sorted by start
         index = indexes.get(clip.asset_id)
         if index is None:
             continue
@@ -159,7 +162,7 @@ def map_to_timeline(
                             words=kept,
                         )
                     )
-        if index.shots is not None:
+        if index.shots is not None and not isinstance(track, AudioTrack):
             for shot in index.shots:
                 mapped = _clip_range(clip, shot.start_ms, shot.end_ms)
                 if mapped is not None:

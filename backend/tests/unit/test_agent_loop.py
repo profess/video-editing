@@ -105,7 +105,10 @@ async def test_validation_error_is_returned_and_the_agent_corrects_itself() -> N
     "bad_call, rule",
     [
         (ToolCall(id="x", name="explode", arguments="{}"), "unknown_tool"),
-        (ToolCall(id="x", name="add_track", arguments='{"kind": "video"}'), "unknown_tool"),
+        (
+            ToolCall(id="x", name="delete_track", arguments='{"track_id": "video", "force": true}'),
+            "agent_force_delete_not_allowed",
+        ),
         (ToolCall(id="x", name="split_clip", arguments="{not json"), "invalid_arguments"),
         (ToolCall(id="x", name="split_clip", arguments="[1]"), "invalid_arguments"),
         (ToolCall(id="x", name="split_clip", arguments='{"clip_id": "c1"}'), "params_invalid"),
@@ -198,7 +201,7 @@ def test_every_agent_operation_and_perception_tool_is_a_tool_with_a_flat_schema(
     tools = {t["function"]["name"]: t["function"] for t in tool_definitions(vision=True)}
     agent_ops = {name for name, spec in REGISTRY.items() if spec.agent}
     assert set(tools) == agent_ops | set(PERCEPTION_TOOLS)
-    assert {"add_track", "delete_track", "update_track", "move_track"}.isdisjoint(tools)
+    assert {"add_track", "delete_track", "update_track", "move_track"} <= tools.keys()
     for name, function in tools.items():
         text = json.dumps(function["parameters"])
         assert "$ref" not in text and "$defs" not in text, name

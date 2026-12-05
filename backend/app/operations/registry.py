@@ -8,7 +8,7 @@ See plans/completed/01-sprint-1-backend.md §3.
 import inspect
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -23,6 +23,7 @@ class EditContext:
 
     assets: Mapping[AssetId, AssetInfo]
     new_id: Callable[[], str] = field(default=new_uuid)
+    actor: Literal["user", "agent"] = "user"
 
 
 @dataclass

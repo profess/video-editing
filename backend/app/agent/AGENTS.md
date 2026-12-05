@@ -26,3 +26,5 @@ The editing agent: an LLM plans tool calls; edits are validated and applied in m
 - Placeholder order in `system_prompt`: fixed texts (`{seeing}`, `{mode_rules}`) first, data (`{project}`, `{assets}`, `{footage}`) last, so project text can never inject a placeholder. Apply-mode prompt text differs from before plan 09 only by whitespace.
 - Bump `PROPOSAL_FORMAT` (and add/remove it in `SUPPORTED_PROPOSAL_FORMATS`) whenever a document or operation change makes stored proposals unreplayable; change the frontend's `SUPPORTED_PROPOSAL_FORMATS` in the same commit.
 - Silences are cut from SILENCE ranges, never from gaps between SAID lines (Whisper's word timings around pauses are imprecise); fillers come from `find_fillers`, and naming some fillers means all of them (plan 06).
+
+The agent sees every track and may manage empty tracks. Forced deletion is rejected when running the agent. Perception defaults to Main and accepts a track ID.

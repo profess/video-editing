@@ -71,7 +71,7 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
       .clip('c2', A2)
       .text('t1', 'Intro', { at: 0, dur: s(3) })
       .build().doc,
-    [row('c1', 'changed', 'Video 1'), row('n1', 'created', 'Video 1')],
+    [row('c1', 'changed', 'Main (video)'), row('n1', 'created', 'Main (video)')],
   ],
   [
     'a ripple delete removes one clip and moves the next',
@@ -80,7 +80,7 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
       .clip('c2', A2)
       .text('t1', 'Intro', { at: 0, dur: s(3) })
       .build().doc,
-    [row('c2', 'moved', 'Video 1'), row('c1', 'removed', 'Video 1')],
+    [row('c2', 'moved', 'Main (video)'), row('c1', 'removed', 'Main (video)')],
   ],
   [
     'a trimmed clip that also moved is changed, moved',
@@ -89,7 +89,7 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
       .clip('c2', A2, { src: [s(1), s(20)] })
       .text('t1', 'Intro', { at: 0, dur: s(3) })
       .build().doc,
-    [row('c2', 'changed', 'Video 1', { alsoMoved: true }), row('c1', 'removed', 'Video 1')],
+    [row('c2', 'changed', 'Main (video)', { alsoMoved: true }), row('c1', 'removed', 'Main (video)')],
   ],
   [
     'retitled text is changed',
@@ -99,19 +99,23 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
       .clip('c2', A2)
       .text('t1', 'Welcome', { at: 0, dur: s(3) })
       .build().doc,
-    [row('t1', 'changed', 'Overlay 1')],
+    [row('t1', 'changed', 'Text (overlay)')],
   ],
   [
     'includes items from every track',
     withHiddenTracks(base().build().doc, ['u1'], ['x1']),
     withHiddenTracks(base().build().doc, ['u2'], []),
-    [row('u2', 'created', 'Video 2'), row('u1', 'removed', 'Video 2'), row('x1', 'removed', 'Overlay 1')],
+    [
+      row('u2', 'created', 'Upper (video)'),
+      row('u1', 'removed', 'Upper (video)'),
+      row('x1', 'removed', 'Lower (overlay)'),
+    ],
   ],
   [
     'the default overlay track is counted after hidden ones',
     withHiddenTracks(base().build().doc, [], []),
     withHiddenTracks(project().clip('c1', A1).clip('c2', A2).build().doc, [], []),
-    [row('t1', 'removed', 'Overlay 2')],
+    [row('t1', 'removed', 'Text (overlay)')],
   ],
 ])('%s', (_, before, after, expected) => {
   const rows = diffDocuments(before, after).map(({ id, change, alsoMoved, track }) => ({

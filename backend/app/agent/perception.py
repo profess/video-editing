@@ -12,10 +12,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.domain.document import ProjectDocument, VideoClip
+from app.domain.document import AnyClip, ClipTrack, ProjectDocument
 from app.domain.footage import FootageIndex, TimelineFootage, Word, map_to_timeline
-from app.domain.types import AssetId, Ms
+from app.domain.types import AssetId, Ms, TrackId
 from app.media.frames import FrameSource, FrameUnavailable
+from app.operations.common import find_track
 from app.operations.registry import OperationError, parse_params
 from app.operations.remove_ranges import MAX_RANGES
 
@@ -47,7 +48,13 @@ class PerceptionResult:
     """(label, JPEG) pairs, shown to the model in a user message after the tool results."""
 
 
-class _Range(BaseModel):
+class _TrackParams(BaseModel):
+    track_id: TrackId | None = Field(
+        default=None, description="Track to inspect. Defaults to the main video track."
+    )
+
+
+class _Range(_TrackParams):
     start_ms: Ms = Field(ge=0, description="Timeline start (ms).")
     end_ms: Ms = Field(ge=0, description="Timeline end (ms).")
 
@@ -65,14 +72,14 @@ class GetTranscriptParams(_Range):
         return self
 
 
-class FindInTranscriptParams(BaseModel):
+class FindInTranscriptParams(_TrackParams):
     """Find where a word or phrase is said. Returns every match (up to 20) with its timeline
     start and end (ms). Matching ignores case and punctuation."""
 
     query: str = Field(min_length=1, max_length=200, description="Word or phrase to find.")
 
 
-class GetSilencesParams(BaseModel):
+class GetSilencesParams(_TrackParams):
     """Return the silent ranges (no sound) on the current timeline, each with its exact
     timeline start and end (ms). Optionally only between start_ms and end_ms, and only
     pauses of at least min_ms. To cut silences, pass these ranges unchanged to one
@@ -93,7 +100,7 @@ class GetSilencesParams(BaseModel):
         return self
 
 
-class FindFillersParams(BaseModel):
+class FindFillersParams(_TrackParams):
     """Return every filler word (um, uh, ah, er, hmm, in any spelling) on the current
     timeline, each with its exact timeline start and end (ms). Cut them with one
     remove_ranges call."""
@@ -131,8 +138,20 @@ class PerceptionSpec:
         return " ".join((self.params_model.__doc__ or self.name).split())
 
 
-def _footage(doc: ProjectDocument, pctx: PerceptionContext) -> TimelineFootage:
-    return map_to_timeline(doc, pctx.indexes)
+def _inspect_track(doc: ProjectDocument, op: str, track_id: TrackId | None) -> ClipTrack:
+    track = doc.main_track if track_id is None else find_track(doc, op, track_id)
+    if track.kind == "overlay" or (op == "view_frames" and track.kind != "video"):
+        raise OperationError(
+            op, "track_kind_mismatch", "select a compatible media track", "track_id"
+        )
+    return track
+
+
+def _footage(
+    doc: ProjectDocument, pctx: PerceptionContext, op: str, track_id: TrackId | None
+) -> TimelineFootage:
+    track = _inspect_track(doc, op, track_id)
+    return map_to_timeline(doc, pctx.indexes, track.id)
 
 
 def _word_dict(word: Word) -> dict[str, Any]:
@@ -151,7 +170,7 @@ def _transcript_note(tl: TimelineFootage) -> dict[str, Any]:
 async def get_transcript(
     doc: ProjectDocument, p: GetTranscriptParams, pctx: PerceptionContext
 ) -> PerceptionResult:
-    tl = _footage(doc, pctx)
+    tl = _footage(doc, pctx, "get_transcript", p.track_id)
     words = [w for w in tl.words() if p.start_ms <= (w.start_ms + w.end_ms) // 2 < p.end_ms]
     data: dict[str, Any] = {"words": [_word_dict(w) for w in words[:MAX_WORDS]]}
     if len(words) > MAX_WORDS:
@@ -167,7 +186,7 @@ def normalize_tokens(text: str) -> list[str]:
 async def find_in_transcript(
     doc: ProjectDocument, p: FindInTranscriptParams, pctx: PerceptionContext
 ) -> PerceptionResult:
-    tl = _footage(doc, pctx)
+    tl = _footage(doc, pctx, "find_in_transcript", p.track_id)
     query = normalize_tokens(p.query)
     words = tl.words()
     tokens: list[tuple[str, int]] = [
@@ -217,7 +236,7 @@ def _silences_note(tl: TimelineFootage, found: bool, min_ms: int) -> dict[str, A
 async def get_silences(
     doc: ProjectDocument, p: GetSilencesParams, pctx: PerceptionContext
 ) -> PerceptionResult:
-    tl = _footage(doc, pctx)
+    tl = _footage(doc, pctx, "get_silences", p.track_id)
     lo = p.start_ms if p.start_ms is not None else 0
     hi = p.end_ms
     silences: list[dict[str, Any]] = []
@@ -235,7 +254,7 @@ async def get_silences(
 async def find_fillers(
     doc: ProjectDocument, p: FindFillersParams, pctx: PerceptionContext
 ) -> PerceptionResult:
-    tl = _footage(doc, pctx)
+    tl = _footage(doc, pctx, "find_fillers", p.track_id)
     fillers = [w for w in tl.words() if is_filler(w.text)]
     return PerceptionResult(
         {
@@ -252,10 +271,11 @@ def sample_times(start_ms: int, end_ms: int, count: int) -> list[Ms]:
     return [Ms(start_ms + round(i * (end_ms - start_ms) / (count - 1))) for i in range(count)]
 
 
-def clip_at(doc: ProjectDocument, at_ms: int) -> VideoClip | None:
+def clip_at(doc: ProjectDocument, at_ms: int, track_id: TrackId | None = None) -> AnyClip | None:
     """The clip on screen at `at_ms` (the project's last instant counts as its last frame)."""
     probe = at_ms - 1 if at_ms == doc.duration_ms and at_ms > 0 else at_ms
-    for clip in doc.main_track.clips:
+    track = _inspect_track(doc, "clip_at", track_id)
+    for clip in track.clips:
         if clip.timeline_start_ms <= probe < clip.timeline_end_ms:
             return clip
     return None
@@ -278,12 +298,13 @@ async def view_frames(
             f"end_ms is after the end of the project ({doc.duration_ms} ms)",
             "end_ms",
         )
+    track = _inspect_track(doc, op, p.track_id)
     pctx.view_calls_left -= 1
 
     frames: list[dict[str, Any]] = []
     images: list[tuple[str, bytes]] = []
     for at in sample_times(p.start_ms, p.end_ms, p.count):
-        clip = clip_at(doc, at)
+        clip = clip_at(doc, at, track.id)
         if clip is None:
             frames.append({"at_ms": at, "kind": "gap"})
             continue

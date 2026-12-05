@@ -7,7 +7,7 @@ No database. The caller saves the result. Frame grabs go through `PerceptionCont
 import asyncio
 import base64
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -185,7 +185,7 @@ async def run_agent(
     `mode` only changes the prompt (Plan mode asks for a numbered plan); either way the edits
     stay in memory and the caller decides whether to save them."""
     perception = perception or PerceptionContext()
-    session = _Session(doc, ctx, perception)
+    session = _Session(doc, replace(ctx, actor="agent"), perception)
     tools = tool_definitions(vision=session.vision)
     messages: list[Message] = [
         {"role": "system", "content": system_prompt(doc, ctx, perception, mode)},

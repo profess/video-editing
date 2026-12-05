@@ -23,3 +23,5 @@ End-to-end demos and the agent evaluation harness.
 - `eval_footage.py` needs FFmpeg and Whisper, so it runs in the backend container; mount the code and plans: `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.eval_footage --model <name>` (same for `eval_agent.py` in the container).
 - `eval_agent.py` imports the test DSL from `tests/support`; run it from `backend/`.
 - The evaluation costs real model calls; never run it in CI.
+
+eval_agent includes upper-track B-roll and a non-sync-locked music-bed fixture.

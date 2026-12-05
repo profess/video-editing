@@ -16,8 +16,8 @@ from app.operations.common import (
     find_clip,
 )
 from app.operations.placement import make_room
+from app.operations.registry import EditContext, OperationError, OperationResult, operation
 from app.operations.tracks import AddTrackParams, NewClipTrackParams, add_track
-from app.operations.registry import EditContext, OperationResult, operation
 
 
 class MoveClipParams(BaseModel):
