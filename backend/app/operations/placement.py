@@ -6,7 +6,7 @@ canonical cases R1-R16 of plan 04 §4.1.
 """
 
 from app.domain.document import AnyClip, ClipTrack, ProjectDocument
-from app.domain.types import Ms
+from app.domain.types import Ms, TrackId
 from app.operations.common import check_not_negative, clips_of, ripple
 
 
@@ -17,6 +17,7 @@ def make_room(
     drop_ms: Ms,
     duration_ms: Ms,
     moving: AnyClip | None = None,
+    excluded_track: TrackId | None = None,
 ) -> Ms:
     """Apply the rule to `doc` in place and return where the placed clip starts.
 
@@ -46,7 +47,7 @@ def make_room(
             ripple(doc, op, {track.id}, old_end, -length)  # close the moved clip's old slot
             if at >= old_end:
                 at = Ms(at - length)
-        ripple(doc, op, {track.id}, at, duration_ms)
+        ripple(doc, op, {track.id}, at, duration_ms, excluded_track=excluded_track)
         return Ms(at)
 
     following = [c for c in others if c.timeline_start_ms >= drop_ms]
@@ -54,5 +55,5 @@ def make_room(
         nearest = min(c.timeline_start_ms for c in following)
         shortfall = drop_ms + duration_ms - nearest
         if shortfall > 0:
-            ripple(doc, op, {track.id}, nearest, shortfall)
+            ripple(doc, op, {track.id}, nearest, shortfall, excluded_track=excluded_track)
     return drop_ms

@@ -1,7 +1,9 @@
 """The `add_clip` operation (plan 01 §3.3, `make_room` plan 04). Docstrings are the agent's
 tool description."""
 
-from pydantic import BaseModel, Field
+from typing import Self
+
+from pydantic import BaseModel, Field, model_validator
 
 from app.domain.document import AnyClip, AudioClip, AudioTrack, ProjectDocument, VideoClip
 from app.domain.types import AssetId, ClipId, Ms, TrackId
@@ -14,6 +16,7 @@ from app.operations.common import (
     clips_of,
 )
 from app.operations.placement import make_room
+from app.operations.tracks import AddTrackParams, NewClipTrackParams, add_track
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 
 
@@ -49,11 +52,26 @@ class AddClipParams(BaseModel):
         ),
     )
 
+    new_track: NewClipTrackParams | None = None
+
+    @model_validator(mode="after")
+    def _exclusive_destination(self) -> Self:
+        if self.track_id is not None and self.new_track is not None:
+            raise ValueError("give track_id or new_track, not both")
+        return self
+
 
 @operation("add_clip", AddClipParams)
 def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> OperationResult:
     op = "add_clip"
-    track = clip_track_for(doc, op, p.track_id, None)
+    track_id = p.track_id
+    created: list[str] = []
+    if p.new_track is not None:
+        created = add_track(
+            doc, AddTrackParams(kind=p.new_track.kind, name=p.new_track.name), ctx
+        ).created_ids
+        track_id = TrackId(created[0])
+    track = clip_track_for(doc, op, track_id, None)
     check_unlocked(op, track)
     asset = ctx.assets.get(p.asset_id)
     if asset is None:
@@ -99,4 +117,4 @@ def add_clip(doc: ProjectDocument, p: AddClipParams, ctx: EditContext) -> Operat
     if not p.make_room:
         check_overlap(op, track, clip, "timeline_start_ms")
     clips_of(track).append(clip)
-    return OperationResult(doc, [clip.id])
+    return OperationResult(doc, [*created, clip.id])

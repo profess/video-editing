@@ -2,7 +2,7 @@
 import { memo } from 'react'
 
 import { useEditProject, useEditorStore, type DragPreview } from '@/features/editor/model'
-import { clipDuration, type ProjectDocument, type TextItem, type VideoClip } from '@/shared/api/types'
+import { clipDuration, type ProjectDocument, type TextItem, type VideoClip, op } from '@/shared/api/types'
 import { formatShort } from '@/shared/lib/time'
 import { cn } from '@/shared/lib/utils'
 
@@ -45,6 +45,7 @@ interface ClipBlockProps {
   assetDurationMs: number
   pxPerSecond: number
   selected: boolean
+  movingAway?: boolean
   preview: Extract<DragPreview, { kind: 'clip' }> | null
   /** Where this clip would be pushed by the drag in progress (make room, plan 04). */
   shiftedStartMs?: number
@@ -58,6 +59,7 @@ export const ClipBlock = memo(function ClipBlock({
   assetDurationMs,
   pxPerSecond,
   selected,
+  movingAway,
   preview,
   shiftedStartMs,
 }: ClipBlockProps) {
@@ -67,8 +69,8 @@ export const ClipBlock = memo(function ClipBlock({
     preview ?? (shiftedStartMs === undefined ? clip : { ...clip, timeline_start_ms: shiftedStartMs })
   const duration = clipDuration(shown)
   const gesture = useDragGesture({
-    compute: (kind, deltaMs, modifiers) =>
-      clipDrag(doc, clip, assetDurationMs, kind, deltaMs, modifiers, snapContext(doc, clip.id)),
+    compute: (kind, deltaMs, modifiers, destination) =>
+      clipDrag(doc, clip, assetDurationMs, kind, deltaMs, modifiers, snapContext(doc, clip.id), destination),
     commit,
     onClick: () => select({ kind: 'clip', id: clip.id }),
   })
@@ -87,8 +89,9 @@ export const ClipBlock = memo(function ClipBlock({
       className={cn(
         'group absolute inset-y-1 overflow-hidden rounded-md border text-left text-xs shadow-sm outline-none select-none',
         'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
+        movingAway && 'opacity-0',
         selected ? 'ring-2 ring-primary' : '',
-        preview ? 'opacity-80' : '',
+        movingAway ? 'opacity-0' : preview ? 'opacity-80' : '',
         // Clips pushed aside by a drag slide instead of jumping.
         preview ? '' : 'transition-[left] duration-150 ease-out',
       )}
@@ -140,6 +143,7 @@ interface TextBlockProps {
   item: TextItem
   pxPerSecond: number
   selected: boolean
+  movingAway?: boolean
   preview: Extract<DragPreview, { kind: 'text' }> | null
 }
 
@@ -149,13 +153,37 @@ export const TextBlock = memo(function TextBlock({
   item,
   pxPerSecond,
   selected,
+  movingAway,
   preview,
 }: TextBlockProps) {
   const { commit } = useEditProject(projectId)
   const select = useEditorStore((s) => s.select)
   const shown = preview ?? item
   const gesture = useDragGesture({
-    compute: (kind, deltaMs) => textDrag(item, kind, deltaMs, snapContext(doc, item.id)),
+    compute: (kind, deltaMs, _modifiers, destination) => {
+      const source = doc.tracks.find(
+        (track) => track.kind === 'overlay' && track.items.some((entry) => entry.id === item.id),
+      )
+      if (!source || source.locked) return { preview: null, operations: [] }
+      const result = textDrag(item, kind, deltaMs, snapContext(doc, item.id))
+      if (kind !== 'move' || destination === undefined) return result
+      const target =
+        destination &&
+        'trackId' in destination &&
+        doc.tracks.find((track) => track.id === destination.trackId)
+      if (!target || target.kind !== 'overlay' || target.locked) return { preview: null, operations: [] }
+      if (target === source || result.preview?.kind !== 'text') return result
+      return {
+        preview: { ...result.preview, targetRow: target.id },
+        operations: [
+          op('update_text', {
+            text_id: item.id,
+            track_id: target.id,
+            timeline_start_ms: result.preview.timeline_start_ms,
+          }),
+        ],
+      }
+    },
     commit,
     onClick: () => select({ kind: 'text', id: item.id }),
   })
@@ -173,8 +201,9 @@ export const TextBlock = memo(function TextBlock({
       className={cn(
         'group absolute inset-y-1 overflow-hidden rounded-md border border-violet-400/60 bg-violet-500/30 text-left text-xs outline-none select-none',
         'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
+        movingAway && 'opacity-0',
         selected ? 'ring-2 ring-primary' : '',
-        preview ? 'opacity-80' : '',
+        movingAway ? 'opacity-0' : preview ? 'opacity-80' : '',
       )}
       style={{
         left: msToPx(shown.timeline_start_ms, pxPerSecond),

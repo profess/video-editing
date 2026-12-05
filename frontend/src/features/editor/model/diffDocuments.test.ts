@@ -51,13 +51,12 @@ function withHiddenTracks(doc: ProjectDocument, upperClips: string[], lowerTexts
   return { ...doc, tracks: [main!, upper, lowerOverlay, overlay!] }
 }
 
-type Row = Pick<DocumentChange, 'id' | 'change' | 'alsoMoved' | 'track' | 'hidden'>
+type Row = Pick<DocumentChange, 'id' | 'change' | 'alsoMoved' | 'track'>
 const row = (id: string, change: DocumentChange['change'], track: string, extra: Partial<Row> = {}): Row => ({
   id,
   change,
   alsoMoved: false,
   track,
-  hidden: false,
   ...extra,
 })
 
@@ -103,14 +102,10 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
     [row('t1', 'changed', 'Overlay 1')],
   ],
   [
-    'items on tracks the timeline does not draw are tagged hidden',
+    'includes items from every track',
     withHiddenTracks(base().build().doc, ['u1'], ['x1']),
     withHiddenTracks(base().build().doc, ['u2'], []),
-    [
-      row('u2', 'created', 'Video 2', { hidden: true }),
-      row('u1', 'removed', 'Video 2', { hidden: true }),
-      row('x1', 'removed', 'Overlay 1', { hidden: true }),
-    ],
+    [row('u2', 'created', 'Video 2'), row('u1', 'removed', 'Video 2'), row('x1', 'removed', 'Overlay 1')],
   ],
   [
     'the default overlay track is counted after hidden ones',
@@ -119,12 +114,11 @@ it.each<[string, ProjectDocument, ProjectDocument, Row[]]>([
     [row('t1', 'removed', 'Overlay 2')],
   ],
 ])('%s', (_, before, after, expected) => {
-  const rows = diffDocuments(before, after).map(({ id, change, alsoMoved, track, hidden }) => ({
+  const rows = diffDocuments(before, after).map(({ id, change, alsoMoved, track }) => ({
     id,
     change,
     alsoMoved,
     track,
-    hidden,
   }))
   expect(rows).toEqual(expected)
 })

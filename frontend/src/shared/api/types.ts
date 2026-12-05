@@ -39,27 +39,20 @@ export function op<K extends OperationName>(name: K, params: OperationParams<K>)
   return { op: name, params } as Operation
 }
 
-/**
- * Document v2 (plans/07-a1): tracks in stacking order, bottom to top. Until the multi-track
- * timeline (step A5) the editor shows the main track (first video track) and the default
- * overlay track (last overlay track), matching where the backend puts clips and text when an
- * operation omits `track_id`. `isTrackShownOnTimeline` is that rule, shared with the agent
- * review's changes list (plan 09 §4.3).
- */
-export function isTrackShownOnTimeline(doc: ProjectDocument, trackId: string): boolean {
-  return (
-    doc.tracks.find((t) => t.kind === 'video')?.id === trackId ||
-    doc.tracks.findLast((t) => t.kind === 'overlay')?.id === trackId
-  )
+export function timelineRows(doc: ProjectDocument): Track[] {
+  return [
+    ...doc.tracks.filter((track) => track.kind !== 'audio').toReversed(),
+    ...doc.tracks.filter((track) => track.kind === 'audio'),
+  ]
 }
 
 export function videoClips(doc: ProjectDocument): VideoClip[] {
-  const track = doc.tracks.find((t) => t.kind === 'video' && isTrackShownOnTimeline(doc, t.id))
+  const track = doc.tracks.find((t) => t.kind === 'video')
   return track && 'clips' in track ? (track.clips ?? []) : []
 }
 
 export function textItems(doc: ProjectDocument): TextItem[] {
-  const track = doc.tracks.find((t) => t.kind === 'overlay' && isTrackShownOnTimeline(doc, t.id))
+  const track = doc.tracks.findLast((t) => t.kind === 'overlay')
   return track && 'items' in track ? (track.items ?? []) : []
 }
 

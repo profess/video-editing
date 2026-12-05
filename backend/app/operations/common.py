@@ -155,7 +155,13 @@ def moving_tracks(doc: ProjectDocument, edited: Collection[TrackId]) -> list[Any
 
 
 def ripple(
-    doc: ProjectDocument, op: str, edited: Collection[TrackId], at_ms: int, delta_ms: int
+    doc: ProjectDocument,
+    op: str,
+    edited: Collection[TrackId],
+    at_ms: int,
+    delta_ms: int,
+    *,
+    excluded_track: TrackId | None = None,
 ) -> None:
     """Sync-lock ripple (07-a1 §4.5): on every moving track, shift everything starting at or
     after `at_ms` by `delta_ms`. Items starting before `at_ms` never move.
@@ -165,7 +171,7 @@ def ripple(
     `ripple_blocked` before anything moves. Overlay items may overlap and never block."""
     if delta_ms == 0:
         return
-    tracks = moving_tracks(doc, edited)
+    tracks = [track for track in moving_tracks(doc, edited) if track.id != excluded_track]
     if delta_ms < 0:
         closed_start = at_ms + delta_ms
         for track in tracks:

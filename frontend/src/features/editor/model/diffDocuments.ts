@@ -3,7 +3,7 @@
  * `document_before` and `document_after`, compared by stable id. Never compared with the current
  * saved document, so the list is the same whether or not the review is out of date.
  */
-import { isTrackShownOnTimeline, type ProjectDocument, type Track } from '@/shared/api/types'
+import { type ProjectDocument, type Track } from '@/shared/api/types'
 
 export type ChangeKind = 'created' | 'removed' | 'changed' | 'moved'
 
@@ -17,8 +17,6 @@ export interface DocumentChange {
   /** Track kind plus 1-based index among tracks of that kind: "Video 2", "Overlay 1". Counted in
    * the after document, except for removed items (before document). */
   track: string
-  /** The item's track is one the timeline does not draw (`isTrackShownOnTimeline`). */
-  hidden: boolean
   /** Text of a text item, for the row label. */
   text?: string
   /** Asset of a clip, for the row label. */
@@ -66,14 +64,13 @@ function content(item: Item): string {
   return stable(rest)
 }
 
-function change(doc: ProjectDocument, where: Located, kind: ChangeKind, alsoMoved = false): DocumentChange {
+function change(where: Located, kind: ChangeKind, alsoMoved = false): DocumentChange {
   return {
     id: where.item.id,
     item: where.kind,
     change: kind,
     alsoMoved,
     track: where.track,
-    hidden: !isTrackShownOnTimeline(doc, where.trackId),
     text: typeof where.item.text === 'string' ? where.item.text : undefined,
     assetId: typeof where.item.asset_id === 'string' ? where.item.asset_id : undefined,
     timelineStartMs: where.item.timeline_start_ms,
@@ -88,15 +85,15 @@ export function diffDocuments(before: ProjectDocument, after: ProjectDocument): 
   for (const [id, where] of now) {
     const was = old.get(id)
     if (!was) {
-      changes.push(change(after, where, 'created'))
+      changes.push(change(where, 'created'))
       continue
     }
     const moved = was.item.timeline_start_ms !== where.item.timeline_start_ms || was.trackId !== where.trackId
-    if (content(was.item) !== content(where.item)) changes.push(change(after, where, 'changed', moved))
-    else if (moved) changes.push(change(after, where, 'moved'))
+    if (content(was.item) !== content(where.item)) changes.push(change(where, 'changed', moved))
+    else if (moved) changes.push(change(where, 'moved'))
   }
   for (const [id, where] of old) {
-    if (!now.has(id)) changes.push(change(before, where, 'removed'))
+    if (!now.has(id)) changes.push(change(where, 'removed'))
   }
   return changes
 }

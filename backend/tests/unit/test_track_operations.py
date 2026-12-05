@@ -229,3 +229,36 @@ def test_output_flags_on_existing_tracks(track: str, flag: str) -> None:
     assert getattr(result.document.track(track), flag) is True
     assert getattr(document.track(track), flag) is False
     assert result.document.duration_ms == document.duration_ms
+
+
+def test_new_track_and_clip_share_one_operation() -> None:
+    document, ctx = project().clip("c1", asset=A1).build()
+    result = apply_operation(
+        document, "add_clip", {"asset_id": "a1", "new_track": {"kind": "video"}}, ctx
+    )
+    track, clip = result.document.clip_track(result.created_ids[-1]) or (None, None)
+    assert track is not None and track.id == result.created_ids[0]
+    assert clip is not None and clip.asset_id == "a1"
+
+
+def test_cross_track_push_leaves_source_gap() -> None:
+    document, ctx = (
+        project()
+        .clip("c1", asset=A1, at=s(0))
+        .clip("c2", asset=A1, at=s(10))
+        .video_track("upper")
+        .clip("u1", asset=A1, at=s(0))
+        .build()
+    )
+    result = apply_operation(
+        document,
+        "move_clip",
+        {"clip_id": "c1", "track_id": "upper", "timeline_start_ms": s(1), "make_room": True},
+        ctx,
+    )
+    assert [(clip.id, clip.timeline_start_ms) for clip in result.document.main_track.clips] == [
+        ("c2", s(10))
+    ]
+    assert [
+        (clip.id, clip.timeline_start_ms) for clip in result.document.video_tracks[1].clips
+    ] == [("c1", 0), ("u1", s(10))]

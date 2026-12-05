@@ -8,13 +8,13 @@ import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { useEditorStore } from '@/features/editor/model'
 import type { Operation, OperationsResponse } from '@/shared/api/types'
 
-import { pxToMs, type DragKind, type DragModifiers, type DragResult } from './geometry'
+import { pxToMs, rowAt, type DropRow, type DragKind, type DragModifiers, type DragResult } from './geometry'
 
 const CLICK_TOLERANCE_PX = 3
 
 export interface DragHandlers {
   /** Compute the preview and operations for the current pointer delta. */
-  compute: (kind: DragKind, deltaMs: number, modifiers: DragModifiers) => DragResult
+  compute: (kind: DragKind, deltaMs: number, modifiers: DragModifiers, destination?: DropRow) => DragResult
   commit: (operations: Operation[]) => Promise<OperationsResponse | null>
   onClick: () => void
 }
@@ -23,6 +23,7 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
   const state = useRef<{
     kind: DragKind
     startX: number
+    startY: number
     moved: boolean
     viewOnly: boolean
     last?: DragResult
@@ -34,17 +35,22 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
     event.currentTarget.setPointerCapture(event.pointerId)
     // While a proposal is shown the item can be selected (inspected) but not dragged (plan 09).
     const viewOnly = useEditorStore.getState().reviewView === 'proposed'
-    state.current = { kind, startX: event.clientX, moved: false, viewOnly }
+    state.current = { kind, startX: event.clientX, startY: event.clientY, moved: false, viewOnly }
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = state.current
     if (!drag || drag.viewOnly) return
     const dx = event.clientX - drag.startX
-    if (!drag.moved && Math.abs(dx) < CLICK_TOLERANCE_PX) return
+    if (!drag.moved && Math.hypot(dx, event.clientY - drag.startY) < CLICK_TOLERANCE_PX) return
     drag.moved = true
     const pxPerSecond = useEditorStore.getState().pxPerSecond
-    drag.last = compute(drag.kind, pxToMs(dx, pxPerSecond), { ripple: event.shiftKey })
+    drag.last = compute(
+      drag.kind,
+      pxToMs(dx, pxPerSecond),
+      { ripple: event.shiftKey },
+      drag.kind === 'move' ? rowAt(event.clientX, event.clientY) : undefined,
+    )
     useEditorStore.getState().setDragPreview(drag.last.preview)
   }
 

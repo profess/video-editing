@@ -12,6 +12,7 @@ export type Selection = { kind: 'clip' | 'text'; id: string } | null
 export type DragPreview =
   | {
       kind: 'clip'
+      targetRow?: string
       id: string
       timeline_start_ms: Ms
       source_in_ms: Ms
@@ -19,9 +20,16 @@ export type DragPreview =
       /** Other clips pushed aside to make room (clip id → preview start), plan 04. */
       others?: Record<string, Ms>
     }
-  | { kind: 'text'; id: string; timeline_start_ms: Ms; duration_ms: Ms }
+  | { kind: 'text'; targetRow?: string; id: string; timeline_start_ms: Ms; duration_ms: Ms }
   /** A library asset being dragged over the timeline: its ghost and the clips it pushes. */
-  | { kind: 'asset'; assetId: string; timeline_start_ms: Ms; duration_ms: Ms; others: Record<string, Ms> }
+  | {
+      kind: 'asset'
+      targetRow?: string
+      assetId: string
+      timeline_start_ms: Ms
+      duration_ms: Ms
+      others: Record<string, Ms>
+    }
 
 /** Which document the editor shows while an agent proposal is open (plan 09 §4.3). */
 export type ReviewView = 'current' | 'proposed'

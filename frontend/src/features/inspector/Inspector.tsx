@@ -10,8 +10,6 @@ import {
 import {
   clipEnd,
   op,
-  textItems,
-  videoClips,
   type OperationParams,
   type ProjectDocument,
   type TextItem,
@@ -32,8 +30,18 @@ export function Inspector({ projectId }: { projectId: string }) {
   const doc = useDisplayedDocument(projectId)
   const selection = useEditorStore((s) => s.selection)
   if (!doc) return null
-  const clip = selection?.kind === 'clip' ? videoClips(doc).find((c) => c.id === selection.id) : undefined
-  const text = selection?.kind === 'text' ? textItems(doc).find((t) => t.id === selection.id) : undefined
+  const clip =
+    selection?.kind === 'clip'
+      ? doc.tracks
+          .flatMap((track) => (track.kind === 'overlay' ? [] : track.clips))
+          .find((c) => c.id === selection.id)
+      : undefined
+  const text =
+    selection?.kind === 'text'
+      ? doc.tracks
+          .flatMap((track) => (track.kind === 'overlay' ? track.items : []))
+          .find((t) => t.id === selection.id)
+      : undefined
 
   if (clip) return <ClipInspector projectId={projectId} doc={doc} clip={clip} />
   if (text) return <TextInspector key={text.id} projectId={projectId} doc={doc} item={text} />

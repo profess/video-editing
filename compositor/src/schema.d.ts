@@ -473,6 +473,7 @@ export interface components {
              * @description Video or audio track to place it on. Omit for the main track (the bottom video track).
              */
             track_id?: string | null;
+            new_track?: components["schemas"]["NewClipTrackParams"] | null;
         };
         /** AddClipRequest */
         AddClipRequest: {
@@ -977,6 +978,7 @@ export interface components {
              * @description Track to move it to (same kind: video to video, audio to audio). Omit to keep it on its current track. Moving to another track leaves a gap where it was.
              */
             track_id?: string | null;
+            new_track?: components["schemas"]["NewClipTrackParams"] | null;
         };
         /** MoveClipRequest */
         MoveClipRequest: {
@@ -1013,6 +1015,19 @@ export interface components {
             op: "move_track";
             params: components["schemas"]["MoveTrackParams"];
         };
+        /**
+         * NewClipTrackParams
+         * @description Create a track for this clip as part of its placement.
+         */
+        NewClipTrackParams: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "video" | "audio";
+            /** Name */
+            name?: string | null;
+        };
         /** OperationResultOut */
         OperationResultOut: {
             /** Op */
@@ -1025,7 +1040,7 @@ export interface components {
             /** Base Version */
             base_version: number;
             /** Operations */
-            operations: (components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["RemoveRangesRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["AddTrackRequest"] | components["schemas"]["DeleteTrackRequest"] | components["schemas"]["UpdateTrackRequest"] | components["schemas"]["MoveTrackRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
+            operations: (components["schemas"]["AddTrackRequest"] | components["schemas"]["DeleteTrackRequest"] | components["schemas"]["UpdateTrackRequest"] | components["schemas"]["MoveTrackRequest"] | components["schemas"]["AddClipRequest"] | components["schemas"]["AddTextRequest"] | components["schemas"]["DeleteClipRequest"] | components["schemas"]["DeleteTextRequest"] | components["schemas"]["MoveClipRequest"] | components["schemas"]["RemoveRangesRequest"] | components["schemas"]["SplitClipRequest"] | components["schemas"]["TrimClipRequest"] | components["schemas"]["UpdateTextRequest"])[];
         };
         /** OperationsResponse */
         OperationsResponse: {
@@ -1436,6 +1451,11 @@ export interface components {
              * @description New duration (ms).
              */
             duration_ms?: number | null;
+            /**
+             * Track Id
+             * @description Destination overlay track.
+             */
+            track_id?: string | null;
             /** @description Style fields to change. */
             style?: components["schemas"]["TextStylePatch"] | null;
         };

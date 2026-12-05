@@ -1,7 +1,9 @@
 """The `move_clip` operation (plan 01 §3.3, `make_room` plan 04, tracks 07-a1). Docstrings are
 the agent's tool description."""
 
-from pydantic import BaseModel, Field
+from typing import Self
+
+from pydantic import BaseModel, Field, model_validator
 
 from app.domain.document import ProjectDocument
 from app.domain.types import ClipId, Ms, TrackId
@@ -14,6 +16,7 @@ from app.operations.common import (
     find_clip,
 )
 from app.operations.placement import make_room
+from app.operations.tracks import AddTrackParams, NewClipTrackParams, add_track
 from app.operations.registry import EditContext, OperationResult, operation
 
 
@@ -39,13 +42,32 @@ class MoveClipParams(BaseModel):
         ),
     )
 
+    new_track: NewClipTrackParams | None = None
+
+    @model_validator(mode="after")
+    def _exclusive_destination(self) -> Self:
+        if self.track_id is not None and self.new_track is not None:
+            raise ValueError("give track_id or new_track, not both")
+        return self
+
 
 @operation("move_clip", MoveClipParams)
 def move_clip(doc: ProjectDocument, p: MoveClipParams, ctx: EditContext) -> OperationResult:
     op = "move_clip"
     source, clip = find_clip(doc, op, p.clip_id)
     check_unlocked(op, source)
-    target = source if p.track_id is None else clip_track_for(doc, op, p.track_id, source.kind)
+    track_id = p.track_id
+    created: list[str] = []
+    if p.new_track is not None:
+        if p.new_track.kind != source.kind:
+            raise OperationError(
+                op, "track_kind_mismatch", "new track must match the clip kind", "new_track"
+            )
+        created = add_track(
+            doc, AddTrackParams(kind=p.new_track.kind, name=p.new_track.name), ctx
+        ).created_ids
+        track_id = TrackId(created[0])
+    target = source if track_id is None else clip_track_for(doc, op, track_id, source.kind)
     check_unlocked(op, target)
     if target is not source:
         clips_of(source).remove(clip)
@@ -55,11 +77,17 @@ def move_clip(doc: ProjectDocument, p: MoveClipParams, ctx: EditContext) -> Oper
         if moving is None:
             clips_of(target).remove(clip)
         clip.timeline_start_ms = make_room(
-            doc, op, target, p.timeline_start_ms, clip.duration_ms, moving=moving
+            doc,
+            op,
+            target,
+            p.timeline_start_ms,
+            clip.duration_ms,
+            moving=moving,
+            excluded_track=source.id if source is not target else None,
         )
         clips_of(target).append(clip)
-        return OperationResult(doc)
+        return OperationResult(doc, created)
     check_not_negative(op, p.timeline_start_ms, "timeline_start_ms")
     clip.timeline_start_ms = p.timeline_start_ms
     check_overlap(op, target, clip, "timeline_start_ms")
-    return OperationResult(doc)
+    return OperationResult(doc, created)

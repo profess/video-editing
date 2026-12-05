@@ -9,16 +9,24 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
-import { useAssets, useDisplayedDocument, useEditorStore, useIsProposedView } from '@/features/editor/model'
-import { documentDuration, textItems, videoClips } from '@/shared/api/types'
+import { toast } from 'sonner'
+
+import {
+  useAssets,
+  useEditProject,
+  useDisplayedDocument,
+  useEditorStore,
+  useIsProposedView,
+} from '@/features/editor/model'
+import { clipDuration, documentDuration, op, timelineRows, type Asset, type Track } from '@/shared/api/types'
 import { formatShort, formatTime, frameAt, frameTime } from '@/shared/lib/time'
-import { cn } from '@/shared/lib/utils'
 import { Button } from '@/shared/ui/button'
 import { Kbd } from '@/shared/ui/kbd'
 import { Separator } from '@/shared/ui/separator'
 import { Toggle } from '@/shared/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 
+import { TrackHeader, TrackMenu } from './TrackHeader'
 import { useTimelineActions } from './actions'
 import { makeRoom, msToPx, pxToMs, scrubTime, snapBlock, snapTargets, tickStep } from './geometry'
 import { ClipBlock, GhostClip, TextBlock } from './TimelineItems'
@@ -27,7 +35,7 @@ import { useScrub, type ScrubHandlers } from './useScrub'
 /** MIME type used when dragging an asset from the media library onto the timeline. */
 export const ASSET_DRAG_TYPE = 'application/x-editor-asset'
 
-const HEADER_WIDTH = 72
+export const HEADER_WIDTH = 176
 
 /** Remove a library drag's ghost preview (not a clip or text drag in progress). */
 function clearAssetPreview() {
@@ -35,6 +43,14 @@ function clearAssetPreview() {
   if (dragPreview?.kind === 'asset') setDragPreview(null)
 }
 const TAIL_MS = 10_000
+
+const dropReason = (asset: Asset, target: Track | 'video' | 'audio'): string | undefined => {
+  const kind = typeof target === 'string' ? target : target.kind
+  if (typeof target !== 'string' && target.locked) return 'This track is locked.'
+  if (kind === 'video' && !asset.has_video) return 'Audio-only files can’t go on the video track.'
+  if (kind === 'audio' && !asset.has_audio) return 'This file has no audio track.'
+  if (kind === 'overlay') return 'Media can’t go on an overlay track.'
+}
 
 export function Timeline({ projectId }: { projectId: string }) {
   const doc = useDisplayedDocument(projectId)
@@ -45,6 +61,7 @@ export function Timeline({ projectId }: { projectId: string }) {
   const dragPreview = useEditorStore((s) => s.dragPreview)
   const agentRunning = useEditorStore((s) => s.agentRunning)
   const actions = useTimelineActions(projectId)
+  const { commit } = useEditProject(projectId)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   const assetById = useMemo(() => new Map((assets ?? []).map((a) => [a.id, a])), [assets])
@@ -85,8 +102,7 @@ export function Timeline({ projectId }: { projectId: string }) {
 
   if (!doc) return null
 
-  const clips = videoClips(doc)
-  const texts = textItems(doc)
+  const rows = timelineRows(doc)
   const contentMs = documentDuration(doc) + TAIL_MS
   const contentWidth = msToPx(contentMs, pxPerSecond)
 
@@ -105,40 +121,111 @@ export function Timeline({ projectId }: { projectId: string }) {
     return Math.max(0, snapBlock(timeFromClientX(event.clientX), assetDurationMs, ctx))
   }
 
-  // Library drops make room (plan 04): while dragging, show the ghost and the clips it pushes.
-  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE) || proposed) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-    const { assetDrag, dragPreview: current, setDragPreview } = useEditorStore.getState()
-    if (!assetDrag) return
-    const plan = makeRoom(clips, dropTime(event, assetDrag.durationMs), assetDrag.durationMs)
-    const same =
-      current?.kind === 'asset' &&
-      current.timeline_start_ms === plan.start &&
-      JSON.stringify(current.others) === JSON.stringify(plan.moved)
-    if (same) return // dragover fires continuously; only re-render when the plan changes
-    setDragPreview({
-      kind: 'asset',
-      assetId: assetDrag.assetId,
-      timeline_start_ms: plan.start,
-      duration_ms: assetDrag.durationMs,
-      others: plan.moved,
-    })
+  const dropHandlers = (target: Track | 'video' | 'audio') => {
+    const newTrack = typeof target === 'string'
+    const rowId = newTrack ? `new-${target}` : target.id
+    return {
+      onDragOver(event: DragEvent<HTMLDivElement>) {
+        if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE) || proposed) return
+        event.preventDefault()
+        const { assetDrag, dragPreview: current, setDragPreview } = useEditorStore.getState()
+        const asset = assetDrag && assetById.get(assetDrag.assetId)
+        if (!asset || dropReason(asset, target)) {
+          event.dataTransfer.dropEffect = 'none'
+          clearAssetPreview()
+          return
+        }
+        event.dataTransfer.dropEffect = 'copy'
+        const clips = newTrack || target.kind === 'overlay' ? [] : target.clips
+        const plan = makeRoom(clips, dropTime(event, asset.duration_ms), asset.duration_ms)
+        if (
+          current?.kind === 'asset' &&
+          current.targetRow === rowId &&
+          current.timeline_start_ms === plan.start &&
+          JSON.stringify(current.others) === JSON.stringify(plan.moved)
+        )
+          return
+        setDragPreview({
+          kind: 'asset',
+          assetId: asset.id,
+          targetRow: rowId,
+          timeline_start_ms: plan.start,
+          duration_ms: asset.duration_ms,
+          others: plan.moved,
+        })
+      },
+      onDrop(event: DragEvent<HTMLDivElement>) {
+        const id = event.dataTransfer.getData(ASSET_DRAG_TYPE)
+        clearAssetPreview()
+        if (!id || proposed) return
+        event.preventDefault()
+        const asset = assetById.get(id)
+        if (!asset) return
+        const reason = dropReason(asset, target)
+        if (reason) {
+          toast.error(reason)
+          return
+        }
+        void actions.addClip(
+          id,
+          dropTime(event, asset.duration_ms),
+          newTrack ? { new_track: { kind: target } } : { track_id: target.id },
+        )
+      },
+    }
   }
 
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE)
-    clearAssetPreview()
-    if (!assetId || proposed) return
-    event.preventDefault()
-    const asset = assetById.get(assetId)
-    void actions.addClip(assetId, dropTime(event, asset?.duration_ms ?? 0))
+  const ghost = (rowId: string) => {
+    if (!dragPreview || dragPreview.targetRow !== rowId) return null
+    if (dragPreview.kind === 'asset') {
+      return (
+        <GhostClip
+          label={assetById.get(dragPreview.assetId)?.original_filename ?? 'clip'}
+          startMs={dragPreview.timeline_start_ms}
+          durationMs={dragPreview.duration_ms}
+          pxPerSecond={pxPerSecond}
+        />
+      )
+    }
+    const source = rows.find((track) =>
+      track.kind === 'overlay'
+        ? track.items.some((item) => item.id === dragPreview.id)
+        : track.clips.some((clip) => clip.id === dragPreview.id),
+    )
+    if (!source || source.id === rowId) return null
+    const item =
+      source.kind === 'overlay' ? source.items.find((entry) => entry.id === dragPreview.id) : undefined
+    const clip =
+      source.kind !== 'overlay' ? source.clips.find((entry) => entry.id === dragPreview.id) : undefined
+    const label = clip ? assetById.get(clip.asset_id)?.original_filename : item?.text
+    return (
+      <GhostClip
+        label={label ?? 'clip'}
+        startMs={dragPreview.timeline_start_ms}
+        durationMs={dragPreview.kind === 'clip' ? clipDuration(dragPreview) : dragPreview.duration_ms}
+        pxPerSecond={pxPerSecond}
+      />
+    )
   }
+
+  const newTrackZone = (kind: 'video' | 'audio') => (
+    <div className="flex h-7 border-b border-dashed" data-new-track={kind} {...dropHandlers(kind)}>
+      <span
+        className="sticky left-0 z-10 shrink-0 bg-card px-2 text-xs leading-7 text-muted-foreground"
+        style={{ width: HEADER_WIDTH }}
+      >
+        Drop to add a {kind} track
+      </span>
+      <div className="relative flex-1">{ghost(`new-${kind}`)}</div>
+    </div>
+  )
 
   return (
     <div className="flex h-full flex-col bg-card/40">
       <TimelineToolbar projectId={projectId} />
+      <div className="border-b px-2 py-1">
+        <TrackMenu disabled={proposed} add={(kind) => void commit([op('add_track', { kind })])} />
+      </div>
       {proposed && (
         <div className="flex items-center gap-2 border-b bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200">
           <BotIcon className="size-3.5" />
@@ -154,61 +241,99 @@ export function Timeline({ projectId }: { projectId: string }) {
       <div
         ref={setScrollElement}
         className="relative flex-1 overflow-auto"
-        onDragOver={onDragOver}
         onDragLeave={(event) => {
           // dragleave also fires when moving between children; only clear on leaving the timeline.
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) clearAssetPreview()
         }}
-        onDrop={onDrop}
       >
         <div className="relative" style={{ width: contentWidth + HEADER_WIDTH, minWidth: '100%' }}>
           <Ruler contentMs={contentMs} pxPerSecond={pxPerSecond} scrub={scrub} />
-          <TrackRow label="Text" onPointerDown={seek}>
-            {texts.map((item) => (
-              <TextBlock
-                key={item.id}
-                projectId={projectId}
-                doc={doc}
-                item={item}
-                pxPerSecond={pxPerSecond}
-                selected={selection?.kind === 'text' && selection.id === item.id}
-                preview={dragPreview?.kind === 'text' && dragPreview.id === item.id ? dragPreview : null}
-              />
-            ))}
-          </TrackRow>
-          <TrackRow label="Video" tall onPointerDown={seek}>
-            {clips.map((clip) => (
-              <ClipBlock
-                key={clip.id}
-                projectId={projectId}
-                doc={doc}
-                clip={clip}
-                label={assetById.get(clip.asset_id)?.original_filename ?? 'clip'}
-                assetDurationMs={assetById.get(clip.asset_id)?.duration_ms ?? clip.source_out_ms}
-                pxPerSecond={pxPerSecond}
-                selected={selection?.kind === 'clip' && selection.id === clip.id}
-                preview={dragPreview?.kind === 'clip' && dragPreview.id === clip.id ? dragPreview : null}
-                shiftedStartMs={
-                  dragPreview?.kind === 'clip' || dragPreview?.kind === 'asset'
-                    ? dragPreview.others?.[clip.id]
-                    : undefined
+          {!proposed && newTrackZone('video')}
+          {rows.map((track, index) => {
+            const main = track.id === doc.tracks.find((entry) => entry.kind === 'video')?.id
+            const group = rows.filter((entry) => (entry.kind === 'audio') === (track.kind === 'audio'))
+            const position = group.indexOf(track)
+            const label = main
+              ? 'Video'
+              : track.kind === 'overlay' && track.name === 'Text'
+                ? 'Text'
+                : track.name
+            const header = (
+              <TrackHeader
+                track={track}
+                main={main}
+                canDelete={
+                  !track.locked && (!main || doc.tracks.filter((entry) => entry.kind === 'video').length > 1)
                 }
+                proposed={proposed}
+                above={group[position - 1]}
+                below={group[position + 1]}
+                tracks={doc.tracks}
+                commit={(operation) => void commit([operation])}
               />
-            ))}
-            {dragPreview?.kind === 'asset' && (
-              <GhostClip
-                label={assetById.get(dragPreview.assetId)?.original_filename ?? 'clip'}
-                startMs={dragPreview.timeline_start_ms}
-                durationMs={dragPreview.duration_ms}
-                pxPerSecond={pxPerSecond}
-              />
-            )}
-            {clips.length === 0 && (
-              <span className="pointer-events-none absolute inset-0 flex items-center px-4 text-xs text-muted-foreground">
-                Drag media here
-              </span>
-            )}
-          </TrackRow>
+            )
+            return (
+              <div key={track.id}>
+                {track.kind === 'audio' && rows[index - 1]?.kind !== 'audio' && <Separator />}
+                <TrackRow
+                  label={label}
+                  trackId={track.id}
+                  header={header}
+                  onPointerDown={seek}
+                  {...dropHandlers(track)}
+                >
+                  {track.kind === 'overlay'
+                    ? track.items.map((item) => (
+                        <TextBlock
+                          key={item.id}
+                          projectId={projectId}
+                          doc={doc}
+                          item={item}
+                          pxPerSecond={pxPerSecond}
+                          selected={selection?.kind === 'text' && selection.id === item.id}
+                          preview={
+                            dragPreview?.kind === 'text' && dragPreview.id === item.id ? dragPreview : null
+                          }
+                          movingAway={
+                            dragPreview?.kind === 'text' &&
+                            dragPreview.id === item.id &&
+                            !!dragPreview.targetRow &&
+                            dragPreview.targetRow !== track.id
+                          }
+                        />
+                      ))
+                    : track.clips.map((clip) => (
+                        <ClipBlock
+                          key={clip.id}
+                          projectId={projectId}
+                          doc={doc}
+                          clip={clip}
+                          label={assetById.get(clip.asset_id)?.original_filename ?? 'clip'}
+                          assetDurationMs={assetById.get(clip.asset_id)?.duration_ms ?? clip.source_out_ms}
+                          pxPerSecond={pxPerSecond}
+                          selected={selection?.kind === 'clip' && selection.id === clip.id}
+                          preview={
+                            dragPreview?.kind === 'clip' && dragPreview.id === clip.id ? dragPreview : null
+                          }
+                          movingAway={
+                            dragPreview?.kind === 'clip' &&
+                            dragPreview.id === clip.id &&
+                            !!dragPreview.targetRow &&
+                            dragPreview.targetRow !== track.id
+                          }
+                          shiftedStartMs={
+                            dragPreview?.kind === 'clip' || dragPreview?.kind === 'asset'
+                              ? dragPreview.others?.[clip.id]
+                              : undefined
+                          }
+                        />
+                      ))}
+                  {ghost(track.id)}
+                </TrackRow>
+              </div>
+            )
+          })}
+          {!proposed && newTrackZone('audio')}
           <Playhead
             pxPerSecond={pxPerSecond}
             fps={doc.settings.fps}
@@ -223,22 +348,28 @@ export function Timeline({ projectId }: { projectId: string }) {
 
 function TrackRow({
   label,
-  tall,
+  header,
+  trackId,
+  onDragOver,
+  onDrop,
   children,
   onPointerDown,
 }: {
   label: string
-  tall?: boolean
+  header: React.ReactNode
+  trackId: string
+  onDragOver: React.DragEventHandler<HTMLDivElement>
+  onDrop: React.DragEventHandler<HTMLDivElement>
   children: React.ReactNode
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void
 }) {
   return (
-    <div className={cn('flex border-b', tall ? 'h-16' : 'h-10')}>
+    <div className="flex h-16 border-b" data-track-id={trackId} onDragOver={onDragOver} onDrop={onDrop}>
       <div
         className="sticky left-0 z-20 flex shrink-0 items-center border-r bg-card px-3 text-xs font-medium text-muted-foreground"
         style={{ width: HEADER_WIDTH }}
       >
-        {label}
+        {header}
       </div>
       <div
         className="relative flex-1"

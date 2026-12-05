@@ -8,7 +8,6 @@ import {
   clipEnd,
   op,
   textEnd,
-  textItems,
   videoClips,
   type Operation,
   type ProjectDocument,
@@ -29,12 +28,12 @@ export const pxToMs = (px: number, pxPerSecond: number): Ms => (px * 1000) / pxP
 export function snapTargets(doc: ProjectDocument, playheadMs: Ms | null, excludeId?: string): Ms[] {
   const targets = new Set<Ms>([0])
   if (playheadMs !== null) targets.add(playheadMs)
-  for (const clip of videoClips(doc)) {
+  for (const clip of doc.tracks.flatMap((track) => (track.kind === 'overlay' ? [] : track.clips))) {
     if (clip.id === excludeId) continue
     targets.add(clip.timeline_start_ms)
     targets.add(clipEnd(clip))
   }
-  for (const item of textItems(doc)) {
+  for (const item of doc.tracks.flatMap((track) => (track.kind === 'overlay' ? track.items : []))) {
     if (item.id === excludeId) continue
     targets.add(item.timeline_start_ms)
     targets.add(textEnd(item))
@@ -159,11 +158,21 @@ export function makeRoom(clips: VideoClip[], dropMs: Ms, durationMs: Ms, movingI
 }
 
 export interface DragResult {
-  preview: DragPreview
+  preview: DragPreview | null
   operations: Operation[]
 }
 
 /** A clip drag of `deltaMs` → preview + operations (empty when nothing would change). */
+export type DropRow = { trackId: string } | { newKind: 'video' | 'audio' } | null | undefined
+
+export function rowAt(x: number, y: number): DropRow {
+  if (!document.elementFromPoint) return undefined
+  const row = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-track-id], [data-new-track]')
+  const kind = row?.dataset.newTrack
+  if (kind === 'video' || kind === 'audio') return { newKind: kind }
+  return row?.dataset.trackId ? { trackId: row.dataset.trackId } : null
+}
+
 export function clipDrag(
   doc: ProjectDocument,
   clip: VideoClip,
@@ -172,6 +181,7 @@ export function clipDrag(
   deltaMs: Ms,
   modifiers: DragModifiers,
   ctx: SnapContext,
+  destination?: DropRow,
 ): DragResult {
   const duration = clipDuration(clip)
   const min = minDuration(ctx.fps)
@@ -183,17 +193,61 @@ export function clipDrag(
     source_out_ms: clip.source_out_ms,
   }
 
+  const source = doc.tracks.find(
+    (track) => track.kind !== 'overlay' && track.clips.some((item) => item.id === clip.id),
+  )
+  if (!source || source.locked) return { preview: null, operations: [] }
   if (kind === 'move') {
+    if (destination === null) return { preview: null, operations: [] }
+    const target =
+      destination && 'trackId' in destination
+        ? doc.tracks.find((track) => track.id === destination.trackId)
+        : source
+    const newKind = destination && 'newKind' in destination ? destination.newKind : undefined
+    if (
+      !target ||
+      target.kind === 'overlay' ||
+      target.kind !== source.kind ||
+      target.locked ||
+      (newKind && newKind !== source.kind)
+    ) {
+      return { preview: null, operations: [] }
+    }
     // Every move makes room (plan 04): the operation carries the drop time, the preview the result.
     const drop = Math.max(0, snapBlock(clip.timeline_start_ms + deltaMs, duration, ctx))
-    const plan = makeRoom(videoClips(doc), drop, duration, clip.id)
-    const preview = { ...base, timeline_start_ms: plan.start, others: plan.moved }
-    const unchanged = plan.start === clip.timeline_start_ms && Object.keys(plan.moved).length === 0
+    const plan = makeRoom(
+      newKind ? [] : target.clips,
+      drop,
+      duration,
+      target === source ? clip.id : undefined,
+    )
+    const preview = {
+      ...base,
+      timeline_start_ms: plan.start,
+      others: plan.moved,
+      targetRow: newKind ? `new-${newKind}` : target.id,
+    }
+    const unchanged =
+      !newKind &&
+      target === source &&
+      plan.start === clip.timeline_start_ms &&
+      Object.keys(plan.moved).length === 0
     return {
       preview,
       operations: unchanged
         ? []
-        : [op('move_clip', { clip_id: clip.id, timeline_start_ms: drop, make_room: true })],
+        : [
+            op('move_clip', {
+              clip_id: clip.id,
+              timeline_start_ms: drop,
+              make_room: true,
+              ...(newKind
+                ? { new_track: { kind: newKind } }
+                : target !== source
+                  ? { track_id: target.id }
+                  : {}),
+            }),
+          ],
     }
   }
 

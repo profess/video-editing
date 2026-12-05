@@ -115,7 +115,7 @@ it('dropping a library asset onto a clip previews a ghost and the pushed clips, 
   const track = await screen.findByRole('list', { name: 'Video track' })
   useEditorStore.getState().setAssetDrag({ assetId: 'a3', durationMs: s(5) })
   const dataTransfer = { types: [ASSET_DRAG_TYPE], getData: () => 'a3', dropEffect: 'none' }
-  const at1s = 72 + 100 // track header + 1 s at 100 px/s
+  const at1s = 176 + 100 // track header + 1 s at 100 px/s
 
   fireDrag('dragOver', track, dataTransfer, at1s)
   expect(screen.getByTestId('ghost-clip')).toHaveAttribute('data-start-ms', '0') // inserted at c1's start
@@ -125,7 +125,7 @@ it('dropping a library asset onto a clip previews a ghost and the pushed clips, 
   fireDrag('drop', track, dataTransfer, at1s)
   expect(screen.queryByTestId('ghost-clip')).not.toBeInTheDocument()
   await expectCommitted(backend, [
-    op('add_clip', { asset_id: 'a3', timeline_start_ms: s(1), make_room: true }),
+    op('add_clip', { asset_id: 'a3', timeline_start_ms: s(1), make_room: true, track_id: 'video' }),
   ])
 })
 
@@ -147,14 +147,14 @@ it('dropping an audio-only asset explains that it cannot go on the video track',
   useEditorStore.getState().setAssetDrag({ assetId: 'm1', durationMs: s(30) })
   const dataTransfer = { types: [ASSET_DRAG_TYPE], getData: () => 'm1', dropEffect: 'none' }
 
-  fireDrag('drop', track, dataTransfer, 72 + 1600) // after c1 (0-15 s)
+  fireDrag('drop', track, dataTransfer, 176 + 1600) // after c1 (0-15 s)
   expect(await screen.findByText('Audio-only files can’t go on the video track.')).toBeInTheDocument()
 })
 
-// --- scrubbing the playhead (plan 05). c1 0-15 s, c2 15-35 s; 100 px/s; ruler starts at x = 72 ---
+// --- scrubbing the playhead (plan 05). c1 0-15 s, c2 15-35 s; 100 px/s; ruler starts at x = 176 ---
 
 const playhead = () => useEditorStore.getState().playheadMs
-const rulerX = (seconds: number) => 72 + seconds * 100
+const rulerX = (seconds: number) => 176 + seconds * 100
 
 it('pressing and dragging on the ruler scrubs continuously, then stops on release', async () => {
   const backend = setup()

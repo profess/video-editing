@@ -15,3 +15,5 @@ Media library: upload videos (and audio-only files), place them on the timeline,
 - The badge updates by polling: `useAssets` (in `editor/model`) refetches every 2 s while any asset has a pending/running layer (plans/03 §4.10).
 - Audio-only assets can be dragged like videos, but the backend rejects them on the video track (`asset_has_no_video`, toasted by `reportEditError`); placing them on audio tracks comes with A5's timeline. The file picker still accepts `video/*` only (plan 08 decides accepted formats).
 - The agent can still be used while indexing; it says what it could not see.
+
+Library drops target a compatible row or new-track zone. The Add to timeline button puts audio-only media on the first audio track or creates one atomically.

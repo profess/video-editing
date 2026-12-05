@@ -18,3 +18,5 @@ The timeline: rendering, selection, drag/trim gestures, snapping, and timeline c
 - The playhead line is deliberately `pointer-events-none` so it never steals clip clicks; only the head (in the ruler row) is grabbable. Drag on empty track space is left free for a future marquee selection.
 - Playhead snap targets exclude the playhead itself (`snapTargets(doc, null)`).
 - jsdom has no `DragEvent`: tests set `clientX` on drag events by hand (`fireDrag` in `Timeline.test.tsx`).
+
+A5 renders every track row. Drag hit-testing uses track and new-track zone markers. Cross-track make-room previews the destination push and leaves the source gap. R1–R16 still cover same-track placement; cross-track placement is covered in backend track-operation tests.

@@ -62,6 +62,13 @@ def add_track(doc: ProjectDocument, p: AddTrackParams, ctx: EditContext) -> Oper
     return OperationResult(doc, [track_id])
 
 
+class NewClipTrackParams(BaseModel):
+    """Create a track for this clip as part of its placement."""
+
+    kind: Literal["video", "audio"]
+    name: TrackName | None = Field(default=None, min_length=1, max_length=64)
+
+
 class DeleteTrackParams(BaseModel):
     """Delete a track. A track with clips or items needs force=true. The last video track
     cannot be deleted; deleting the main track makes the next video track the main track."""

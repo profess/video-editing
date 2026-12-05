@@ -2,13 +2,14 @@
 
 from pydantic import BaseModel, Field
 
-from app.domain.document import ProjectDocument
-from app.domain.types import Ms, TextId
+from app.domain.document import OverlayTrack, ProjectDocument
+from app.domain.types import Ms, TextId, TrackId
 from app.operations.common import (
     check_min_duration,
     check_not_negative,
     check_unlocked,
     find_text,
+    find_track,
 )
 from app.operations.registry import EditContext, OperationError, OperationResult, operation
 from app.operations.text_common import TextStylePatch, check_text
@@ -22,6 +23,7 @@ class UpdateTextParams(BaseModel):
     text: str | None = Field(default=None, description="New text.")
     timeline_start_ms: Ms | None = Field(default=None, description="New start time (ms).")
     duration_ms: Ms | None = Field(default=None, description="New duration (ms).")
+    track_id: TrackId | None = Field(default=None, description="Destination overlay track.")
     style: TextStylePatch | None = Field(default=None, description="Style fields to change.")
 
 
@@ -35,9 +37,19 @@ def update_text(doc: ProjectDocument, p: UpdateTextParams, ctx: EditContext) -> 
         p.text is None
         and p.timeline_start_ms is None
         and p.duration_ms is None
+        and p.track_id is None
         and not style_changes
     ):
         raise OperationError(op, "nothing_to_change", "give at least one field to change")
+    if p.track_id is not None and p.track_id != track.id:
+        target = find_track(doc, op, p.track_id)
+        if not isinstance(target, OverlayTrack):
+            raise OperationError(
+                op, "track_kind_mismatch", "destination must be an overlay track", "track_id"
+            )
+        check_unlocked(op, target)
+        track.items.remove(item)
+        target.items.append(item)
     if p.text is not None:
         check_text(op, p.text)
         item.text = p.text

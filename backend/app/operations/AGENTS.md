@@ -31,3 +31,5 @@ Called by `services/edits.py` (API and agent saves) and `agent/loop.py`. No I/O.
 - `ctx.new_id` must be the only id source, so agent saves can replay the same ids.
 
 update_track supports output flags appropriate to each track kind even on locked tracks. These flags do not affect placement or ripple.
+
+A5 add_clip and move_clip can atomically create a compatible track. Cross-track placement excludes the source track from destination ripple. update_text can move between overlay tracks.

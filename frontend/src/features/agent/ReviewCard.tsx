@@ -99,7 +99,6 @@ export function ReviewCard({
     () => diffDocuments(result.proposal.document_before, result.proposal.document_after),
     [result.proposal],
   )
-  const hiddenCount = changes.filter((c) => c.hidden).length
 
   const onApply = async () => {
     const outcome = await apply(jobId)
@@ -152,11 +151,6 @@ export function ReviewCard({
             Proposed
           </ToggleGroupItem>
         </ToggleGroup>
-        {hiddenCount > 0 && (
-          <span className="text-[11px] text-muted-foreground">
-            {hiddenCount} {hiddenCount === 1 ? 'change' : 'changes'} on hidden tracks
-          </span>
-        )}
       </div>
 
       <ChangesList changes={changes} projectId={projectId} />
@@ -248,7 +242,6 @@ function ChangesList({ changes, projectId }: { changes: DocumentChange[]; projec
             {name(change)} · {change.track} · {formatShort(change.timelineStartMs)}
             {change.alsoMoved && ' (changed, moved)'}
           </span>
-          {change.hidden && <span className="text-muted-foreground">not shown on timeline</span>}
         </li>
       ))}
     </ul>
