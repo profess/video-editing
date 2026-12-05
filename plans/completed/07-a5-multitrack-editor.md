@@ -1,12 +1,12 @@
 # 07-A5 Multi-track editor and compositor export
 
-Status: **spec, decisions confirmed by the user (2026-12-05), goldfish rounds 1-4 done (2026-12-05), gaps fixed; round 4 found no blocking items.** Step A5 of [07-execution.md](07-execution.md), the last step of phase A. Architecture: [07-foundations.md](07-foundations.md) (G7, G9, G17, G24, G25). Builds on A2 (renderer), A4.0 (proxy facts), A4 (compositor preview), 08 (accepted formats) and 09 (agent plan mode). The design discussion that produced it is recorded in §6; nothing outside this file and the AGENTS.md hierarchy is needed to implement it.
+Status: **implemented 2026-12-05**. Offline verification passed. Live-model evaluations remain open in the verification results. Step A5 of [07-execution.md](../07-execution.md), the last step of phase A. Architecture: [07-foundations.md](../07-foundations.md) (G7, G9, G17, G24, G25). Builds on A2 (renderer), A4.0 (proxy facts), A4 (compositor preview), 08 (accepted formats) and 09 (agent plan mode). The design discussion that produced it is recorded in §6; nothing outside this file and the AGENTS.md hierarchy is needed to implement it.
 
-Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); `backend/app/{domain,operations,agent,jobs,render,api,services}/AGENTS.md`; [frontend/AGENTS.md](../frontend/AGENTS.md); `frontend/src/features/{timeline,editor,preview,library,inspector,agent,export}/AGENTS.md`, `frontend/src/shared/AGENTS.md`, `frontend/e2e/AGENTS.md`; [compositor/AGENTS.md](../compositor/AGENTS.md), `compositor/src/media/AGENTS.md`; [renderer/AGENTS.md](../renderer/AGENTS.md); `backend/scripts/AGENTS.md`.
+Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/{domain,operations,agent,jobs,render,api,services}/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/{timeline,editor,preview,library,inspector,agent,export}/AGENTS.md`, `frontend/src/shared/AGENTS.md`, `frontend/e2e/AGENTS.md`; [compositor/AGENTS.md](../../compositor/AGENTS.md), `compositor/src/media/AGENTS.md`; [renderer/AGENTS.md](../../renderer/AGENTS.md); `backend/scripts/AGENTS.md`.
 
 ## 0. Implementation base
 
-A5 started on `user/mseelige/a5` at `21bc4b3`, which integrates A4, 08 and 09 over A2 and A4.0. Work and commits are local. See [verification results](results/07-a5-2026-12-05.md) for the baseline and cutover gates.
+A5 started on `user/mseelige/a5` at `21bc4b3`, which integrates A4, 08 and 09 over A2 and A4.0. Work and commits are local. See [verification results](../results/07-a5-2026-12-05.md) for the baseline and cutover gates.
 
 ## 1. Problem
 
