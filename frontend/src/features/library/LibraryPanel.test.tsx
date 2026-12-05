@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 
@@ -69,4 +69,66 @@ it.each([
   const assetRow = await row(filename)
   expect(within(assetRow).getByRole('img', { name: icon })).toBeInTheDocument()
   expect(within(assetRow).getByText(facts, { exact: false })).toBeInTheDocument()
+})
+
+const uploadPreflight = http.options(
+  `${API}/projects/:id/assets`,
+  () =>
+    new HttpResponse(null, {
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'POST',
+        'access-control-allow-headers': 'content-type',
+      },
+    }),
+)
+
+it('shows rules and uploads only the accepted file in a mixed drop', async () => {
+  const uploaded: string[] = []
+  setup([])
+  server.use(
+    uploadPreflight,
+    http.post(`${API}/projects/:id/assets`, async ({ request }) => {
+      uploaded.push(await request.text())
+      return HttpResponse.json(asset('a1', s(1)), {
+        status: 201,
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    }),
+  )
+  const rules = await screen.findByText('MP4, MOV · up to 2 GB')
+  expect(screen.getByLabelText('Upload video files')).toHaveAttribute('accept', 'video/*,audio/*,.mp4,.mov')
+  fireEvent.drop(rules, {
+    dataTransfer: { types: ['Files'], files: [new File(['a'], 'notes.pdf'), new File(['b'], 'clip.mp4')] },
+  })
+  expect(
+    await screen.findByText("notes.pdf isn't a video or audio file. Accepted: MP4, MOV"),
+  ).toBeInTheDocument()
+  await waitFor(() => expect(uploaded).toHaveLength(1))
+  expect(uploaded[0]).toContain('filename="clip.mp4"')
+  expect(uploaded[0]).not.toContain('notes.pdf')
+})
+
+it.each(['pending', 'failed'])('keeps uploads available while rules are %s', async (state) => {
+  const uploaded: string[] = []
+  setup([])
+  server.use(
+    http.get(`${API}/upload-rules`, () =>
+      state === 'failed' ? new HttpResponse(null, { status: 503 }) : new Promise(() => {}),
+    ),
+    uploadPreflight,
+    http.post(`${API}/projects/:id/assets`, async ({ request }) => {
+      uploaded.push(await request.text())
+      return HttpResponse.json(asset('a1', s(1)), {
+        status: 201,
+        headers: { 'access-control-allow-origin': '*' },
+      })
+    }),
+  )
+  const dropZone = await screen.findByText('Drop video or audio files here or click to upload')
+  expect(screen.queryByText('MP4, MOV · up to 2 GB')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Upload video files')).toHaveAttribute('accept', 'video/*,audio/*')
+  fireEvent.drop(dropZone, { dataTransfer: { types: ['Files'], files: [new File(['a'], 'notes.pdf')] } })
+  await waitFor(() => expect(uploaded).toHaveLength(1))
+  expect(uploaded[0]).toContain('filename="notes.pdf"')
 })

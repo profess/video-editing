@@ -5,7 +5,8 @@ declare module 'mp4box' {
     cts: number
     duration: number
     timescale: number
-    data: Uint8Array
+    offset: number
+    size: number
   }
   export interface MP4VideoTrack {
     id: number
@@ -15,12 +16,9 @@ declare module 'mp4box' {
   export interface MP4File {
     onError: (e: string) => void
     onReady: (info: { videoTracks: MP4VideoTrack[] }) => void
-    onSamples: (id: number, user: unknown, samples: MP4Sample[]) => void
-    setExtractionOptions(id: number, user: unknown, options: { nbSamples: number }): void
-    start(): void
     flush(): void
     appendBuffer(buffer: ArrayBuffer & { fileStart?: number }): number
-    getTrackById(id: number): { mdia: { minf: { stbl: { stsd: { entries: { avcC?: { write(s: DataStream): void } }[] } } } } }
+    getTrackById(id: number): { samples: MP4Sample[]; mdia: { minf: { stbl: { stsd: { entries: { avcC?: { write(s: DataStream): void } }[] } } } } }
   }
   export function createFile(): MP4File
   export class DataStream {

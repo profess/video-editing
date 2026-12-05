@@ -1,7 +1,7 @@
 import { FileVideoIcon, MusicIcon, PlusIcon, UploadIcon, VolumeXIcon } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 
-import { useAssets, useEditorStore } from '@/features/editor/model'
+import { useAssets, useEditorStore, useIsProposedView } from '@/features/editor/model'
 import { ASSET_DRAG_TYPE, useTimelineActions } from '@/features/timeline'
 import type { Asset } from '@/shared/api/types'
 import { formatShort } from '@/shared/lib/time'
@@ -11,15 +11,19 @@ import { Button } from '@/shared/ui/button'
 import { Progress } from '@/shared/ui/progress'
 import { ScrollArea } from '@/shared/ui/scroll-area'
 import { Skeleton } from '@/shared/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 
 import { IndexBadge } from './IndexBadge'
 import { useUploads } from './useUploads'
+import { acceptAttribute, formatBytes } from './uploadRules'
 
 const isFileDrag = (event: DragEvent) => event.dataTransfer.types.includes('Files')
 
 export function LibraryPanel({ projectId }: { projectId: string }) {
   const assets = useAssets(projectId)
   const uploads = useUploads(projectId)
+  const { rules } = uploads
+  const limit = rules && formatBytes(rules.max_bytes)
   const input = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
 
@@ -43,13 +47,20 @@ export function LibraryPanel({ projectId }: { projectId: string }) {
     >
       <div className="flex items-center justify-between border-b px-3 py-2">
         <h2 className="text-sm font-medium">Media</h2>
-        <Button size="xs" variant="outline" onClick={() => input.current?.click()}>
-          <UploadIcon /> Upload
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="xs" variant="outline" onClick={() => input.current?.click()}>
+              <UploadIcon /> Upload
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {rules ? `Upload video or audio: ${rules.label}, up to ${limit}` : 'Upload video or audio'}
+          </TooltipContent>
+        </Tooltip>
         <input
           ref={input}
           type="file"
-          accept="video/*"
+          accept={rules ? acceptAttribute(rules) : 'video/*,audio/*'}
           multiple
           hidden
           aria-label="Upload video files"
@@ -81,7 +92,12 @@ export function LibraryPanel({ projectId }: { projectId: string }) {
               className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground hover:bg-accent/40"
             >
               <UploadIcon className="size-5" />
-              Drop video files here or click to upload
+              <span>Drop video or audio files here or click to upload</span>
+              {rules && (
+                <span>
+                  {rules.label} · up to {limit}
+                </span>
+              )}
             </button>
           ) : (
             assets.data?.map((asset) => <AssetRow key={asset.id} projectId={projectId} asset={asset} />)
@@ -94,9 +110,11 @@ export function LibraryPanel({ projectId }: { projectId: string }) {
 
 function AssetRow({ projectId, asset }: { projectId: string; asset: Asset }) {
   const { addClip } = useTimelineActions(projectId)
+  // No insertion while a proposal is shown (plan 09 §4.3).
+  const proposed = useIsProposedView()
   return (
     <div
-      draggable
+      draggable={!proposed}
       onDragStart={(event) => {
         event.dataTransfer.setData(ASSET_DRAG_TYPE, asset.id)
         event.dataTransfer.effectAllowed = 'copy'
@@ -135,6 +153,7 @@ function AssetRow({ projectId, asset }: { projectId: string; asset: Asset }) {
         variant="ghost"
         aria-label={`Add ${asset.original_filename} to the timeline`}
         className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        disabled={proposed}
         onClick={() => void addClip(asset.id)}
       >
         <PlusIcon />

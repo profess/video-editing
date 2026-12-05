@@ -4,6 +4,7 @@
 Facts about uploaded media and copies derived from it: probing, single frames, the footage index analyzers, and the proxy/intermediate transcodes.
 
 ## Contents
+- `formats.py`: examples advertised by the upload-rules endpoint.
 - `probe.py`: pure `parse_probe()` (a video or an audio stream required; audio-only files get `width = height = fps = 0`, `has_video = False` (plans/07-a2 §2.2); neither → `UnsupportedMedia`; rotation-aware display size, frame rate as a rational, duration floored to ms) and async `probe()`.
 - `ffmpeg.py`: `run_capture()` (run FFmpeg, return stdout/stderr, `FfmpegError` with a short stderr tail).
 - `frames.py`: `frame_args` / `grab_frame` (fast seek, one JPEG scaled to 384 px wide); `FrameSource` protocol and `FfmpegFrameSource` (reads originals through storage, LRU cache of 256 frames per instance); `FrameUnavailable`.

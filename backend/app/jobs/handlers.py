@@ -2,21 +2,33 @@
 media (plan 07-a3 §4.3)."""
 
 import asyncio
+import json
 import logging
 import tempfile
 import time
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from app.agent.loop import AgentFailed, run_agent
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.loop import AgentFailed, AgentMode, AgentResult, run_agent
 from app.agent.perception import PerceptionContext
+from app.agent.results import (
+    MAX_PROPOSAL_BYTES,
+    PROPOSAL_FORMAT,
+    AgentOperationOut,
+    AppliedAgentResult,
+    Proposal,
+    ProposalAgentResult,
+)
+from app.agent.revise_context import build_revise_prompt
 from app.domain.document import ProjectDocument
 from app.domain.footage import LayerName, ShotsData
 from app.domain.types import AssetId, Ms, new_uuid
 from app.errors import NotFound, OperationInvalid, VersionConflict
-from app.jobs.runner import Handler, JobContext, JobFailed, JobOutcome
+from app.jobs.runner import Handler, JobContext, JobFailed, JobOutcome, get_job
 from app.media.analysis import captions, shots, silences, transcript
 from app.media.analysis.base import AnalysisAsset, AnalysisError, LayerOutcome
 from app.media.ffmpeg import FfmpegError
@@ -69,19 +81,25 @@ def make_handlers(deps_ref: Callable[[], "AppDeps"]) -> dict[str, Handler]:
 
 
 async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
+    """Normal mode (`apply`, also inputs without `mode`) saves the edits as one undo group; Plan
+    mode (`propose`, plan 09 §4.1) saves nothing and returns a proposal for review."""
     base_version = int(ctx.input["base_version"])
+    mode: AgentMode = "propose" if ctx.input.get("mode") == "propose" else "apply"
     async with deps.session_factory() as session:
         row = await get_project(session, ctx.project_id)
-        if row.version != base_version:
+        if mode == "apply" and row.version != base_version:
             raise JobFailed(
                 "version_conflict",
                 f"project changed before the agent started; current version is {row.version}",
                 {"current_version": row.version},
             )
+        # Plan mode starts from the latest saved document, whatever the submit-time version.
+        loaded_version = row.version
         doc = document_of(row)
         asset_rows = await list_assets(session, ctx.project_id)
         assets = await load_asset_infos(session, ctx.project_id)
         indexes = await analysis.load_indexes(session, asset_rows)
+        prompt = await _agent_prompt(session, ctx.input, loaded_version)
 
     vision = deps.settings.llm_agent_vision  # a text-only model must never get frames (plan 06)
     perception = PerceptionContext(
@@ -97,16 +115,20 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
     )
     try:
         result = await run_agent(
-            ctx.input["prompt"],
+            prompt,
             doc,
             EditContext(assets=assets, new_id=new_uuid),
             deps.llm,
             perception=perception,
             max_llm_calls=deps.settings.agent_max_llm_calls,
             timeout_s=deps.settings.agent_timeout_s,
+            mode=mode,
         )
     except AgentFailed as err:
         raise JobFailed(err.code, err.message, err.details) from err
+
+    if mode == "propose":
+        return JobOutcome(proposal_result(result, doc, loaded_version).model_dump(mode="json"))
 
     version = base_version
     if result.applied:
@@ -137,15 +159,60 @@ async def run_agent_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
                 "internal_error", f"replaying agent edits failed: {err.message}", err.details
             ) from err
         version = outcome.version
+    applied_result = AppliedAgentResult(
+        reply=result.reply,
+        operations=[AgentOperationOut(**a.to_dict()) for a in result.applied],
+        version=version,
+        llm_calls=result.llm_calls,
+        looked_at=result.looked_at,
+    )
+    return JobOutcome(applied_result.model_dump(mode="json"))
 
-    return JobOutcome(
-        {
-            "reply": result.reply,
-            "operations": [a.to_dict() for a in result.applied],
-            "version": version,
-            "llm_calls": result.llm_calls,
-            "looked_at": result.looked_at,
-        }
+
+def proposal_result(
+    result: AgentResult, before: ProjectDocument, base_version: int
+) -> ProposalAgentResult:
+    """A Plan job's result: no `version`, nothing saved. `proposal` is null without edits.
+    Fails the job with `proposal_too_large` above MAX_PROPOSAL_BYTES (plan 09 §4.1)."""
+    proposal = None
+    if result.applied:
+        proposal = Proposal(
+            format=PROPOSAL_FORMAT,
+            base_version=base_version,
+            operations=[AgentOperationOut(**a.to_dict()) for a in result.applied],
+            document_before=before,
+            document_after=result.document,
+        )
+        size = len(json.dumps(proposal.model_dump(mode="json")).encode("utf-8"))
+        if size > MAX_PROPOSAL_BYTES:
+            raise JobFailed(
+                "proposal_too_large",
+                f"the proposal is too large to review ({size} bytes); nothing was saved",
+                {"size_bytes": size, "max_bytes": MAX_PROPOSAL_BYTES},
+            )
+    return ProposalAgentResult(
+        reply=result.reply,
+        llm_calls=result.llm_calls,
+        looked_at=result.looked_at,
+        proposal=proposal,
+    )
+
+
+async def _agent_prompt(session: AsyncSession, job_input: dict[str, Any], base_version: int) -> str:
+    """The user prompt: as typed, or for a Revise job (plan 09 §4.4) built from the stored
+    chain and the previous proposal's reply and operations."""
+    previous_job_id = job_input.get("previous_job_id")
+    if not previous_job_id:
+        return str(job_input["prompt"])
+    previous = await get_job(session, previous_job_id)
+    raw = previous.result or {}
+    proposal = raw.get("proposal") or {}
+    return build_revise_prompt(
+        root_prompt=str(job_input["root_prompt"]),
+        feedback_history=list(job_input.get("feedback_history", [])),
+        previous_reply=str(raw.get("reply", "")),
+        previous_operations=list(proposal.get("operations", [])),
+        stale=proposal.get("base_version") != base_version,
     )
 
 

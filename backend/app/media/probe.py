@@ -5,9 +5,13 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from app.errors import UnsupportedMedia
+
+RejectReason = Literal[
+    "empty", "unreadable", "no_media_stream", "no_dimensions", "no_frame_rate", "no_duration"
+]
 
 
 @dataclass(frozen=True)
@@ -60,12 +64,14 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
     if video is None:
         if not has_audio:
-            raise UnsupportedMedia("file has no video or audio stream")
+            raise UnsupportedMedia(
+                "file has no video or audio stream", {"reason": "no_media_stream"}
+            )
         # Audio only (plans/07-a2): no picture facts; only audio tracks can use it.
         return ProbeResult(_duration_ms(data, {}), 0, 0, 0, 0, True, has_video=False)
     width, height = int(video.get("width") or 0), int(video.get("height") or 0)
     if width <= 0 or height <= 0:
-        raise UnsupportedMedia("video stream has no dimensions")
+        raise UnsupportedMedia("video stream has no dimensions", {"reason": "no_dimensions"})
     if _rotation(video) in (90, 270):
         width, height = height, width
 
@@ -73,7 +79,7 @@ def parse_probe(data: dict[str, Any]) -> ProbeResult:
     if num <= 0 or den <= 0:
         num, den = _rational(video.get("r_frame_rate"))
     if num <= 0 or den <= 0:
-        raise UnsupportedMedia("could not determine the frame rate")
+        raise UnsupportedMedia("could not determine the frame rate", {"reason": "no_frame_rate"})
 
     return ProbeResult(_duration_ms(data, video), width, height, num, den, has_audio)
 
@@ -86,7 +92,7 @@ def _duration_ms(data: dict[str, Any], stream: dict[str, Any]) -> int:
         duration_s = 0.0
     duration_ms = math.floor(duration_s * 1000)
     if duration_ms <= 0:
-        raise UnsupportedMedia("could not determine a positive duration")
+        raise UnsupportedMedia("could not determine a positive duration", {"reason": "no_duration"})
     return duration_ms
 
 
@@ -106,10 +112,11 @@ async def probe(path: Path, ffprobe_bin: str = "ffprobe") -> ProbeResult:
     stdout, stderr = await process.communicate()
     if process.returncode != 0:
         raise UnsupportedMedia(
-            "ffprobe could not read the file", {"stderr": stderr.decode(errors="replace")[-500:]}
+            "ffprobe could not read the file",
+            {"reason": "unreadable", "stderr": stderr.decode(errors="replace")[-500:]},
         )
     try:
         data = json.loads(stdout)
     except json.JSONDecodeError as exc:
-        raise UnsupportedMedia("ffprobe returned invalid output") from exc
+        raise UnsupportedMedia("ffprobe returned invalid output", {"reason": "unreadable"}) from exc
     return parse_probe(data)

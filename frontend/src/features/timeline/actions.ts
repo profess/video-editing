@@ -4,7 +4,7 @@
  */
 import { toast } from 'sonner'
 
-import { useEditProject, useEditorStore, useProjectDocument } from '@/features/editor/model'
+import { useDisplayedDocument, useEditProject, useEditorStore } from '@/features/editor/model'
 import { clipEnd, op, textItems, videoClips } from '@/shared/api/types'
 import { minDuration, snapToFrame, type Ms } from '@/shared/lib/time'
 
@@ -13,7 +13,7 @@ import { clipAt } from './geometry'
 export const DEFAULT_TEXT_DURATION_MS = 3000
 
 export function useTimelineActions(projectId: string) {
-  const doc = useProjectDocument(projectId)
+  const doc = useDisplayedDocument(projectId)
   const { commit } = useEditProject(projectId)
 
   const split = async () => {

@@ -52,6 +52,17 @@ test('upload, edit on the timeline, undo, and export', async ({ page }) => {
   await page.keyboard.press('t')
   await expect(page.getByRole('button', { name: /Text “Title”/ })).toBeVisible()
 
+  const projectId = page.url().split('/').at(-1)
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(`/api/projects/${projectId}/assets`)
+        const assets = (await response.json()) as { media: { intermediate?: string } }[]
+        return assets[0]?.media.intermediate
+      },
+      { timeout: 25_000 },
+    )
+    .toBe('ready')
   await page.getByRole('button', { name: 'Export' }).click()
   await page.getByRole('button', { name: 'Start export' }).click()
   const download = page.getByRole('link', { name: 'Download MP4' })
@@ -125,5 +136,47 @@ test('the agent edits the project and can be undone in one click', async ({ page
   await expect(clips(page).first()).toHaveAccessibleName(/0:00 to 0:04/)
 
   await page.getByRole('button', { name: 'Undo agent edit' }).click()
+  await expect(clips(page).first()).toHaveAccessibleName(/0:00 to 0:06/)
+})
+
+test('Plan mode proposes a cut, plays it before Apply, then applies and undoes it (plan 09)', async ({
+  page,
+}) => {
+  test.skip(!process.env.E2E_AGENT, 'needs the real model: set E2E_AGENT=1 (and NRP_API_KEY on the backend)')
+  await createProject(page, `e2e plan ${Date.now()}`)
+  await page.getByLabel('Upload video files').setInputFiles(FIXTURE)
+  await page.getByLabel('Asset clip.mp4').hover()
+  await page.getByRole('button', { name: 'Add clip.mp4 to the timeline' }).click()
+  await expect(clips(page)).toHaveCount(1)
+  const savedVersion = await page
+    .locator('header')
+    .getByText(/^v\d+$/)
+    .textContent()
+
+  await page.getByRole('tab', { name: 'Agent' }).click()
+  const box = page.getByLabel('Agent request')
+  await box.focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('radio', { name: /Plan/ })).toBeChecked()
+  await box.fill('Remove everything between 0:02 and 0:04')
+  await page.getByRole('button', { name: 'Propose' }).click()
+  const card = page.getByRole('region', { name: 'Proposal review' })
+  await expect(card).toBeVisible({ timeout: 90_000 })
+
+  // Review: the proposed timeline plays without saving anything.
+  await card.getByRole('radio', { name: 'Proposed' }).click()
+  await expect(page.getByText('Proposed (not saved)').first()).toBeVisible()
+  await expect(clips(page)).toHaveCount(2)
+  for (const seconds of [1.9, 2.0, 2.1]) await clickRuler(page, seconds) // scrub around the cut
+  await expect(page.locator('header').getByText(/^v\d+$/)).toHaveText(savedVersion!)
+  await card.getByRole('radio', { name: 'Current' }).click()
+  await expect(clips(page)).toHaveCount(1)
+
+  // Apply saves exactly the reviewed result as one undo group.
+  await card.getByRole('button', { name: 'Apply' }).click()
+  await expect(card).toBeHidden()
+  await expect(clips(page)).toHaveCount(2)
+  await page.getByRole('button', { name: 'Undo agent edit' }).click()
+  await expect(clips(page)).toHaveCount(1)
   await expect(clips(page).first()).toHaveAccessibleName(/0:00 to 0:06/)
 })

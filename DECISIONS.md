@@ -570,3 +570,259 @@ A log of design and process decisions with the reasoning behind them. Append new
 **Concerns raised:** None.
 
 **Revisit if:** Libraries grow large enough that rebuilds at startup flood the media queue, or an intermediate recipe change is needed.
+
+---
+
+## 026. Use ranged reads for preview proxies and whole-file reads for export
+
+**Date:** 2026-12-04
+
+**Status:** Accepted
+
+Preview range requests fetch a bounded startup prefix and then request complete GOP windows. The prefix can include media bytes for small files. The export renderer shares the reader and retains whole-file requests until A5. A bounded prefix avoids eagerly downloading large previews while permitting reuse of the same MP4 sample parser.
+
+## 027. Keep playback on one audio clock and one frame boundary
+
+**Date:** 2026-12-04
+
+**Status:** Accepted
+
+Clock time selects one snapped output frame for picture, pool activity, and gain. Pause active slots and mute master audio while the clock is held. New proxies can join at their current source offset without interrupting ready layers. Publish paused and live pictures through one staged canvas queue so an obsolete scrub cannot overwrite the display.
+
+## 028. Ship the same DejaVu Sans font in both hosts
+
+**Date:** 2026-12-04
+
+**Status:** Accepted
+
+Both hosts use the packaged renderer font. Preview video continues while the font is loading or if it fails, and text is omitted with an explicit status on failure. This keeps fallback lettering out of parity comparisons.
+
+## 029. Filter unavailable assets in the preview host
+
+**Date:** 2026-12-04
+
+**Status:** Accepted
+
+Filter unavailable clips from scene, audio, and pool planning while preserving the original timeline end. This leaves lower layers visible and lets the editor report the unavailable asset beside the canvas. The strict export compositor keeps its own validation.
+
+---
+
+Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](plans/completed/09-agent-plan-mode.md)) decisions P9-a to P9-l. The spec's §6 recommendations were treated as accepted at the user's request on 2026-12-05 when the plan was implemented.
+
+## 030. Plan mode is a dry run of the real agent, reviewed as a result (P9-a)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** In Plan mode the agent runs exactly as in Normal mode on an in-memory copy, and the job stores the operations and the before/after documents instead of saving. The user reviews (and plays) the result, then applies it; Apply replays the recorded operations with their recorded ids.
+
+**Context:** Large or interpretive requests ("cut all the silences") needed an apply-scrub-undo round trip to inspect, and a manual edit during a run lost all agent work (open decision D3).
+
+**Options considered:** plan-then-execute (Claude Code / Cursor style, a second model run executes a prose plan); step-gated approval per tool call (LangGraph `interrupt`); keep apply-immediately; per-edit accept/reject; a hidden project branch.
+
+**Why:** The agent's edits are already side-effect free until saved, so a dry run costs nothing extra, and the user approves the actual edit (which they can hear) rather than a promise of one. Replaying recorded ids makes the saved document equal to the reviewed one.
+
+**Accepted downsides:** Each proposal stores two full documents (capped at 1 MiB, `proposal_too_large`); the user still gets a numbered plan only as text.
+
+**Concerns raised:** None.
+
+**Revisit if:** Multi-step requests appear for which a written plan before execution helps (open point O3).
+
+---
+
+## 031. Normal stays the default; Plan is remembered per browser (P9-b)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** `AgentRequest.mode` defaults to `"apply"` (Normal). The panel's chosen mode is kept in `localStorage` (`agentMode`: `normal` / `plan`; anything else reads as Normal).
+
+**Context:** Existing clients, evals and the e2e test send no mode.
+
+**Options considered:** Plan by default; per-project setting; per-browser setting.
+
+**Why:** Backward compatible, and small edits stay one step. Users who prefer review switch once.
+
+**Accepted downsides:** The setting does not follow the user across browsers.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users mostly work in Plan mode, or auto-propose for large edits (O2) is wanted.
+
+---
+
+## 032. Proposals live in the agent job's result; no new table (P9-c)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** The proposal (operations with `created_ids`, both documents, `format`, `base_version`) is part of `jobs.result`; Apply writes `applied_version` into the same JSON.
+
+**Options considered:** a `proposals` table; the job result.
+
+**Why:** A proposal is the output of one job and has the job's lifetime; no migration, and `GET /jobs/{id}` already polls it.
+
+**Accepted downsides:** Job lists carry proposal documents (O4); review state is derived on the client.
+
+**Concerns raised:** None.
+
+**Revisit if:** Job storage grows measurably or proposals need their own lifecycle.
+
+---
+
+## 033. Stale proposals are never rebased (P9-d)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** Apply answers 409 `version_conflict` when the project changed since `base_version`; the panel marks the review Out of date and offers Re-run and Revise.
+
+**Why:** The agent's times and ids refer to the old document; rebasing ripple edits is not safe in general.
+
+**Accepted downsides:** Any edit, even an unrelated one, makes a proposal stale.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users often edit unrelated parts while reviewing (O5: rebase disjoint edits).
+
+---
+
+## 034. Revise is a new stateless Plan job with bounded context (P9-e)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** Revise submits a new propose-mode job on the latest saved document; the prompt is built by `build_revise_prompt` from the original request, the previous reply (≤ 4000 chars) and operations (≤ 50 lines), and all feedback so far (last 5).
+
+**Options considered:** stored conversation threads; editing the previous proposal; re-running with the feedback appended to the original prompt.
+
+**Why:** Keeps the agent stateless (B5) with one structured follow-up; the previous operations give the model the context to change only what the feedback asks.
+
+**Accepted downsides:** Earlier proposals in a chain are represented only by their feedback.
+
+**Concerns raised:** None.
+
+**Revisit if:** Revisions lose earlier feedback in practice (eval F7).
+
+---
+
+## 035. No partial accept in v1 (P9-f)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** A proposal is applied whole or not at all.
+
+**Why:** Operations in a group depend on each other (ids created by splits, ripple shifts). Per-range toggles of a single `remove_ranges` would be safe and are left as O1.
+
+**Accepted downsides:** "All but one cut" needs a Revise.
+
+**Concerns raised:** None.
+
+**Revisit if:** Users ask for it (O1).
+
+---
+
+## 036. Plan mode asks the model for a numbered plan (P9-g)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** The system prompt's `{mode_rules}` placeholder is "Begin your reply with a short numbered plan of what you did, then your assumptions." in propose mode and empty in apply mode (the apply prompt changes only by whitespace). It is filled before the data placeholders so project text cannot inject it.
+
+**Why:** The reply sits above the changes list; a plan makes it scannable.
+
+**Accepted downsides:** A prompt change: both evals must be re-run (pending, see the results file).
+
+**Concerns raised:** None.
+
+**Revisit if:** The plan text degrades tool use in the evals.
+
+---
+
+## 037. Shift+Tab switches modes, only in the request box (P9-h)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** Shift+Tab in the agent request box cycles Normal → Plan (as in Claude Code); a clickable Normal | Plan toggle shows the mode; an `aria-live` line announces changes.
+
+**Why:** The user chose Shift+Tab; scoping it to the box keeps the browser's backward-focus key everywhere else (no keyboard trap: Tab still leaves the box, and the toggle does the same without the shortcut).
+
+**Accepted downsides:** Backward focus from the request box needs a click or Tab to the toggle.
+
+**Concerns raised:** None.
+
+**Revisit if:** More modes are added (the cycle is over an ordered list).
+
+---
+
+## 038. The Proposed view is view-only (P9-i)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** While Proposed is shown, `commit()` and `useUndoRedo` refuse (toast "Switch to Current (agent panel) to edit") and edit-only controls are disabled; timeline, preview, inspector and playback read `useDisplayedDocument()`. Apply is the one write allowed. The changes list compares the proposal's own documents by id and tags items on tracks the timeline doesn't draw (`isTrackShownOnTimeline`).
+
+**Why:** One guard at the two write paths covers every edit route; editing a document that isn't the saved one would be meaningless.
+
+**Accepted downsides:** The user must switch to Current to edit.
+
+**Concerns raised:** None.
+
+**Revisit if:** A ghost overlay of removed items is added (follow-up), or A5's multi-track timeline changes which tracks are hidden.
+
+---
+
+## 039. Result union and Apply's check order (P9-j)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** Agent results are `kind: "applied" | "proposal"` (proposals have no `version`); legacy results without `kind` read as applied. `POST /jobs/{id}/apply` checks, in one transaction with the job row then the project row locked: 404 `job_not_found`; already applied → 200 with the original version; 409 `proposal_unsupported`; 409 `version_conflict`; 409 `proposal_replay_failed` (rolled back); else one agent undo group plus `applied_version`. Undo is offered on a proposal only after Apply.
+
+**Why:** Idempotent retries (check 2 before 4), no race with manual edits (row lock), and a client that can never mistake a proposal for a saved edit.
+
+**Accepted downsides:** `JobOut` validates both documents on every poll (O4).
+
+**Concerns raised:** None.
+
+**Revisit if:** Proposals need partial apply or rebasing.
+
+---
+
+## 040. One review per editor, owned by the latest Plan submit (P9-k)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** The store holds `openReviewJobId` and `reviewOwnerJobId`; the latest Plan submit (or a Review click) owns the review, a finished owner opens it without switching the view, Discard drops ownership only for the open review and jobs launched from it. One agent job at a time via `agentJobActive`; Plan jobs don't set the timeline's `agentRunning` banner. Reload doesn't restore a review.
+
+**Why:** Simple, predictable rules for overlapping requests without server-side review state.
+
+**Accepted downsides:** Conversation turns and the open review are lost on reload (as before).
+
+**Concerns raised:** None.
+
+**Revisit if:** Conversation threads become persistent.
+
+---
+
+## 041. Revise contract (P9-l)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** `revise: {previous_job_id}` on a propose request, feedback in `prompt`; eligibility (succeeded, unapplied, non-null, supported-format proposal in the same project) is checked at submit (422 `revise_not_allowed`); the job stores `root_prompt`, `feedback_history` (last 5) and `previous_job_id`, so Re-run of a revision keeps all feedback. The inline feedback field lives on the review card.
+
+**Why:** Errors at submit instead of failed jobs; Re-run is a plain resubmit.
+
+**Accepted downsides:** A proposal applied from another tab after submit is still revised (the stale note covers it); every `revise_not_allowed` shows the same message.
+
+**Concerns raised:** None.
+
+**Revisit if:** The 5-feedback window proves too short.
+
+## 042. A proxy rebuilt with identical facts is not detected by an open preview (A4)
+**Date:** 2026-12-05
+**Status:** Accepted
+
+**Decision:** The preview invalidates its proxy caches (ranged sample tables, per-clip readers, pooled elements) only when an asset's `preview_facts` or `media.proxy` status changes identity in the polled asset list (a `?preview=N` URL epoch per asset). A rebuild that keeps the same facts and starts and finishes between two polls is not detected; the preview may keep the old sample table until it remounts (reload or reopening the project). Spec 07-a4 §4.5 required invalidation on a change of facts only, so this is a documented limitation, not a gap.
+
+**Options considered:** (1) Accept the limitation (chosen). (2) Add a proxy revision token (e.g. `media.proxy_revision` or the file's ETag) to `AssetOut` and key caches by it: correct, but a backend schema change outside A4's scope. (3) Send `If-Range` with the first response's ETag on every range request and drop the track on a 200: catches it lazily, but turns a stale cache into a failed frame plus retry logic in the shared reader.
+
+**Why:** Proxies are rebuilt only by a version bump at startup (DECISIONS 025) or by `POST /assets/{id}/media`, which the editor UI does not call. Both set the layer to `pending` first, and while it is `pending` `preview_facts` is null, so any asset poll inside that window invalidates the caches. The gap is a rebuild whose whole `pending` window falls between polls (the editor polls assets every 2 s only while some layer is busy), which today needs an API call from outside the editor.
+
+**Accepted downsides:** If a future feature rebuilds proxies in place (e.g. re-encode on demand) without a status transition, an open preview can decode with wrong byte offsets until reloaded.
+
+**Concerns raised:** None.
+
+**Revisit if:** Anything rebuilds a proxy without passing through `pending`, or the backend gains a per-layer revision; then choose option 2.

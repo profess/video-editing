@@ -7,3 +7,5 @@ export * from './text'
 export * as registry from './registry'
 export type * from './types'
 export { CompositorError } from './types'
+
+export * from './font'

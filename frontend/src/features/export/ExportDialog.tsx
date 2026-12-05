@@ -3,7 +3,7 @@ import { DownloadIcon, FileVideoIcon, Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-import { isJobActive, useJob, useProject, useProjectJobs } from '@/features/editor/model'
+import { isJobActive, useEditorStore, useJob, useProject, useProjectJobs } from '@/features/editor/model'
 import { api, exportDownloadUrl, unwrap } from '@/shared/api/client'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { documentDuration, type Job } from '@/shared/api/types'
@@ -27,6 +27,8 @@ export function ExportDialog({ projectId }: { projectId: string }) {
   const [jobId, setJobId] = useState<string | null>(null)
   const job = useJob(jobId).data
   const empty = !project || documentDuration(project.document) === 0
+  // Export always renders the saved project, never an open agent proposal (plan 09 §4.3).
+  const reviewOpen = useEditorStore((s) => s.openReviewJobId !== null)
 
   const start = useMutation({
     mutationFn: () =>
@@ -72,6 +74,7 @@ export function ExportDialog({ projectId }: { projectId: string }) {
             <DialogDescription>
               MP4 (H.264 + AAC) · {project.document.settings.width}×{project.document.settings.height} ·{' '}
               {project.document.settings.fps} fps · {formatShort(documentDuration(project.document))}
+              {reviewOpen && ' · Exports the saved project, not the agent proposal under review.'}
             </DialogDescription>
           )}
         </DialogHeader>

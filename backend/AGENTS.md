@@ -219,7 +219,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Media input and export defaults
 
-- Uploads: up to **2 GB**, streamed to disk; any file `ffprobe` reads with a video stream; probed inside the upload request. *(Since plans/07-a2: audio-only files too (music, voice-over): 0×0, `has_video: false`, an `.m4a` proxy and a WAV-only intermediate, no shots/captions; they may only go on audio tracks.)*
+- Uploads are streamed to disk and validated by ffprobe metadata in the request. Files need a video or audio stream. `GET /upload-rules` publishes the configured limit (default 2 GiB) and example formats, and unsupported-media responses include a reason code. *(Since plans/07-a2: audio-only files too (music, voice-over): 0×0, `has_video: false`, an `.m4a` proxy and a WAV-only intermediate, no shots/captions; they may only go on audio tracks.)*
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
 - Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
 - Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
@@ -247,7 +247,8 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 - **Limits:** at most **16 LLM calls** per request (10 in sprint 1), **6 `view_frames` calls**, and a **300 s** overall timeout (180 s in sprint 1). Hitting either, or an LLM error, saves nothing and reports why and what was attempted.
 - The agent starts from the document at `base_version` (stale on submit → 409 immediately). Project changed during the run → the job **fails with a conflict** and saves nothing; the agent is not re-run automatically.
 - **No clarifying questions:** the agent picks a reasonable interpretation and states its assumptions in its reply. Unsupported requests change nothing and say why.
-- Expected to need more work after the POC (proposals, conversation threads, partial results).
+- **Plan mode (plan 09, implemented 2026-12-05):** `mode: "propose"` runs the same loop but saves nothing; the job result is a proposal (`kind: "proposal"`, base version, operations with `created_ids`, before/after documents; no `version`). `POST /jobs/{id}/apply` replays it with the recorded ids as one agent undo group (idempotent; 409 `version_conflict` once stale, never rebased). `revise: {previous_job_id}` makes a follow-up proposal on the latest document with the previous request, reply, operations and feedback in the prompt; the agent stays stateless. Normal (`apply`, the default) is unchanged except that results gain `kind: "applied"`.
+- Still open after the POC: conversation threads, partial accept (plan 09 O1), rebasing stale proposals (O5).
 
 ### Model
 

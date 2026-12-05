@@ -1,4 +1,3 @@
-import '@fontsource/dejavu-sans/400.css'
 import './index.css'
 
 import { StrictMode } from 'react'

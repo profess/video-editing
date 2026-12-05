@@ -1,10 +1,10 @@
 # compositor/
 
 ## Purpose
-`@editor/compositor`: the shared, pure TypeScript rules that turn a project document into pictures and sound (plans/07-a2 §2.4). The renderer service uses it for exports now; the editor preview will use it in A4, so preview and export can't drift apart (07 G7).
+`@editor/compositor`: the shared, pure TypeScript rules that turn a project document into pictures and sound (plans/07-a2 §2.4). The renderer service uses it for exports now; the editor preview uses it, so preview and export can't drift apart (07 G7).
 
 ## Contents
-- `src/schema.d.ts` (generated, `npm run gen:types`, backend running) and `src/types.ts`: document types re-exported from the OpenAPI schema (`ProjectDocument`, track/clip/text types); `AssetFacts` / `Facts` (per asset: the **intermediate's** rate, frame count and size, `has_video`, `has_audio`); `CompositorError`.
+- `src/schema.d.ts` (generated, `npm run gen:api -w frontend`, backend running) and `src/types.ts`: document types re-exported from the OpenAPI schema (`ProjectDocument`, track/clip/text types); `AssetFacts` / `Facts` (per asset: the **intermediate's** rate, frame count and size, `has_video`, `has_audio`); `CompositorError`.
 - `src/round.ts`: `roundHalfUp(a, b)` (integer, never `Math.round`), `frameAt(ms, fps)`, `endMs(doc)`, `durationFrames(doc)`.
 - `src/scene.ts`: `sceneAt(doc, n, facts) -> Layer[]` for output frame `n` (tracks walked once, bottom to top: video → one `VideoLayer` with `sourceFrame` and `rect`; overlay → `TextLayer`s; audio → nothing), the segment-relative source-frame rule (DECISIONS 018).
 - `src/fit.ts`: `containRect(w, h, W, H)` (integer letterbox/pillarbox).
@@ -13,6 +13,8 @@
 - `src/audio.ts`: `audioPlan(doc, facts) -> {entries, totalSamples}` at `SAMPLE_RATE` 48 kHz (sounding clips: video-track clips with audio, every audio-track clip; frame-snapped sample ranges).
 - `src/registry.ts`: what the compositor implements (`trackKinds`, `overlayItemKinds`, `properties`, `effects`, `transitions`). `src/capabilities.json` (generated, `npm run gen:capabilities`) is the backend's `GET /capabilities`.
 - `src/index.ts`: public exports.
+- `src/media/`: shared whole-file and ranged MP4 demux and WebCodecs decoder.
+- `src/font.ts`, `assets/`: shared DejaVu font loader, font and licence.
 - `cases/scene_at.json`, `cases/audio_plan.json`: canonical, fully explicit case tables (§2.4 rows).
 - `test/cases.test.ts` (both tables), `test/fit_text.test.ts` (`containRect` and `textLayout` tables), `test/contract.test.ts` (registry keys == `capabilities.json`, both ways).
 - `scripts/gen-capabilities.mjs`: writes `src/capabilities.json` (sorted keys, 2-space indent) from `${API_URL:-http://localhost:8000}/capabilities`.

@@ -19,7 +19,14 @@ import { Skeleton } from '@/shared/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 
-import { useEditorStore, useProject, useUndoRedo } from './model'
+import {
+  useDisplayedDocument,
+  useDisplayedSourceSync,
+  useEditorStore,
+  useIsProposedView,
+  useProject,
+  useUndoRedo,
+} from './model'
 import { ShortcutsDialog } from './ShortcutsDialog'
 
 export function EditorPage() {
@@ -30,6 +37,7 @@ export function EditorPage() {
 
 function Editor({ projectId }: { projectId: string }) {
   const project = useProject(projectId)
+  useDisplayedSourceSync(projectId)
 
   useEffect(() => {
     useEditorStore.getState().reset()
@@ -95,6 +103,7 @@ function SidePanels({ projectId }: { projectId: string }) {
 
 function TopBar({ projectId, name, version }: { projectId: string; name: string; version: number }) {
   const { undo, redo, isPending } = useUndoRedo(projectId)
+  const proposed = useIsProposedView() // view-only while a proposal is shown (plan 09)
   const history = useHistory(projectId).data ?? []
   const canUndo = history.some((entry) => entry.applied)
   const canRedo = history.some((entry) => !entry.applied)
@@ -119,7 +128,7 @@ function TopBar({ projectId, name, version }: { projectId: string; name: string;
               variant="ghost"
               size="icon-sm"
               aria-label="Undo"
-              disabled={!canUndo || isPending}
+              disabled={!canUndo || isPending || proposed}
               onClick={undo}
             >
               <Undo2Icon />
@@ -133,7 +142,7 @@ function TopBar({ projectId, name, version }: { projectId: string; name: string;
               variant="ghost"
               size="icon-sm"
               aria-label="Redo"
-              disabled={!canRedo || isPending}
+              disabled={!canRedo || isPending || proposed}
               onClick={redo}
             >
               <Redo2Icon />
@@ -149,28 +158,27 @@ function TopBar({ projectId, name, version }: { projectId: string; name: string;
   )
 }
 
-function EditorShortcuts({ projectId }: { projectId: string }) {
-  const project = useProject(projectId).data
+/** Global editor shortcuts (exported for tests). */
+export function EditorShortcuts({ projectId }: { projectId: string }) {
+  // Playback shortcuts follow the displayed document (the proposal in Proposed view).
+  const doc = useDisplayedDocument(projectId)
   const { undo, redo } = useUndoRedo(projectId)
   const timeline = useTimelineActions(projectId)
 
   const stepFrames = (frames: number) => {
-    if (!project) return
+    if (!doc) return
     const { playheadMs, setPlayhead, setPlaying } = useEditorStore.getState()
-    const fps = project.document.settings.fps
+    const fps = doc.settings.fps
     setPlaying(false)
     setPlayhead(
-      Math.min(
-        documentDuration(project.document),
-        Math.max(0, frameTime(frameAt(playheadMs, fps) + frames, fps)),
-      ),
+      Math.min(documentDuration(doc), Math.max(0, frameTime(frameAt(playheadMs, fps) + frames, fps))),
     )
   }
 
   useHotkeys({
     ' ': () => {
       const { playing, setPlaying, playheadMs, setPlayhead } = useEditorStore.getState()
-      const duration = project ? documentDuration(project.document) : 0
+      const duration = doc ? documentDuration(doc) : 0
       if (duration === 0) return
       if (!playing && playheadMs >= duration) setPlayhead(0)
       setPlaying(!playing)
@@ -178,7 +186,7 @@ function EditorShortcuts({ projectId }: { projectId: string }) {
     ArrowLeft: () => stepFrames(-1),
     ArrowRight: () => stepFrames(1),
     Home: () => useEditorStore.getState().setPlayhead(0),
-    End: () => project && useEditorStore.getState().setPlayhead(documentDuration(project.document)),
+    End: () => doc && useEditorStore.getState().setPlayhead(documentDuration(doc)),
     s: () => void timeline.split(),
     t: () => void timeline.addText(),
     Delete: () => void timeline.deleteSelection(false),

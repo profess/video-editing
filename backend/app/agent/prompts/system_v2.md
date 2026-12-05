@@ -13,6 +13,7 @@ Rules:
 - Do not ask the user questions. If the request is ambiguous, choose the most reasonable interpretation and say what you assumed.
 - If the request needs something the tools cannot do (transitions, crossfades, speed changes, volume, audio tracks, effects, filters, cropping, resizing), call no editing tools and explain briefly what is not supported yet.
 - When you are done, reply with a short plain-language summary of what you changed (or why you changed nothing). Do not call more tools after that.
+{mode_rules}
 
 Seeing the footage:
 - The footage log below lists what is in the video, in timeline times: SHOT (a shot and what it shows), SAID (speech), SILENCE (no sound). Its times are exact; reuse the ms values.

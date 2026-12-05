@@ -9,7 +9,7 @@ import base64
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from app.agent.footage_log import format_footage_log
 from app.agent.llm import LLMClient, LLMError, Message, ToolCall
@@ -39,6 +39,11 @@ SEEING_WITHOUT_FRAMES = (
 )
 """The two variants of the prompt's {seeing} placeholder (plan 06 §4.1)."""
 
+AgentMode = Literal["apply", "propose"]
+PLAN_RULE = "- Begin your reply with a short numbered plan of what you did, then your assumptions."
+MODE_RULES: dict[AgentMode, str] = {"apply": "", "propose": PLAN_RULE}
+"""The prompt's {mode_rules} placeholder (plan 09 §4.1): Plan mode asks for a numbered plan."""
+
 
 class AgentFailed(Exception):
     def __init__(self, code: str, message: str, details: dict[str, Any] | None = None):
@@ -58,12 +63,20 @@ class AgentResult:
     """Perception calls made (tool name and arguments), for evaluation and debugging."""
 
 
-def system_prompt(doc: ProjectDocument, ctx: EditContext, perception: PerceptionContext) -> str:
+def system_prompt(
+    doc: ProjectDocument,
+    ctx: EditContext,
+    perception: PerceptionContext,
+    mode: AgentMode = "apply",
+) -> str:
     template = PROMPT_PATH.read_text(encoding="utf-8")
     footage = format_footage_log(map_to_timeline(doc, perception.indexes))
     seeing = SEEING_WITH_FRAMES if perception.frames is not None else SEEING_WITHOUT_FRAMES
+    # Fixed texts ({seeing}, {mode_rules}) first, data last: project, asset, and footage text
+    # (user-controlled names, transcripts) can then never inject a placeholder.
     return (
-        template.replace("{seeing}", seeing)  # first, so later values can't inject placeholders
+        template.replace("{seeing}", seeing)
+        .replace("{mode_rules}", MODE_RULES[mode])
         .replace("{project}", json.dumps(project_view(doc), indent=1))
         .replace("{assets}", json.dumps([asset_view(a) for a in ctx.assets.values()], indent=1))
         .replace("{footage}", footage)
@@ -165,13 +178,17 @@ async def run_agent(
     perception: PerceptionContext | None = None,
     max_llm_calls: int = 16,
     timeout_s: float = 300.0,
+    mode: AgentMode = "apply",
 ) -> AgentResult:
-    """Run the agent to completion. All or nothing: raises AgentFailed on any abnormal end."""
+    """Run the agent to completion. All or nothing: raises AgentFailed on any abnormal end.
+
+    `mode` only changes the prompt (Plan mode asks for a numbered plan); either way the edits
+    stay in memory and the caller decides whether to save them."""
     perception = perception or PerceptionContext()
     session = _Session(doc, ctx, perception)
     tools = tool_definitions(vision=session.vision)
     messages: list[Message] = [
-        {"role": "system", "content": system_prompt(doc, ctx, perception)},
+        {"role": "system", "content": system_prompt(doc, ctx, perception, mode)},
         {"role": "user", "content": prompt},
     ]
     image_indexes: list[int] = []

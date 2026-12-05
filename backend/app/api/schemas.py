@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 from pydantic import BaseModel, Field, create_model
 
 import app.operations  # noqa: F401  (registers operations before the union is built)
+from app.agent.results import AgentJobResult
 from app.db.models import AssetRow, HistoryRow, JobRow, ProjectRow
 from app.domain.document import ProjectDocument
 from app.domain.footage import LayerName, LayerStatus
@@ -237,9 +238,31 @@ class HistoryEntryOut(BaseModel):
         )
 
 
+class ReviseRef(BaseModel):
+    previous_job_id: str
+
+
 class AgentRequest(BaseModel):
     base_version: int
-    prompt: str = Field(min_length=1, max_length=2000)
+    prompt: str = Field(
+        min_length=1,
+        max_length=2000,
+        description="The request; for a revision (`revise` set), the user's feedback.",
+    )
+    mode: Literal["apply", "propose"] = Field(
+        default="apply",
+        description="apply (Normal): save the edits right away. propose (Plan): return a "
+        "proposal to review and apply with POST /jobs/{id}/apply (plan 09).",
+    )
+    revise: ReviseRef | None = Field(
+        default=None,
+        description="Revise an unapplied proposal (propose mode only; else 422 "
+        "revise_not_allowed).",
+    )
+
+
+class ApplyProposalOut(BaseModel):
+    applied_version: int
 
 
 class JobAccepted(BaseModel):
@@ -252,7 +275,11 @@ class JobOut(BaseModel):
     kind: Literal["agent", "export", "analyze", "media"]
     status: Literal["queued", "running", "succeeded", "failed"]
     progress: float | None
-    result: dict[str, Any] | None
+    result: AgentJobResult | dict[str, Any] | None = Field(
+        union_mode="left_to_right",
+        description="Agent jobs: a result with `kind` (plan 09); other jobs and agent results "
+        "written before plan 09 (no `kind`): a plain object.",
+    )
     error: dict[str, Any] | None
     created_at: datetime
     started_at: datetime | None
@@ -282,3 +309,11 @@ class CapabilitiesOut(BaseModel):
     properties: list[str]
     effects: list[str]
     transitions: list[str]
+
+
+class UploadRulesOut(BaseModel):
+    """Upload rules shown to users (plans/08). Not part of the compositor contract."""
+
+    max_bytes: int
+    extensions: list[str]
+    label: str

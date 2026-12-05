@@ -3,11 +3,12 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
 from app.errors import FileTooLarge, UnsupportedMedia
-from app.media.probe import ProbeResult, parse_probe
+from app.media.probe import ProbeResult, parse_probe, probe
 from app.storage.base import InvalidKey, validate_key
 from app.storage.local import LocalStorage
 
@@ -70,22 +71,40 @@ def test_parse_probe(data: dict[str, Any], expected: ProbeResult) -> None:
 
 
 @pytest.mark.parametrize(
-    "data, message",
+    "data, message, reason",
     [
-        ({"streams": [], "format": {"duration": "1"}}, "no video or audio stream"),
+        (
+            {"streams": [], "format": {"duration": "1"}},
+            "no video or audio stream",
+            "no_media_stream",
+        ),
         (
             {"streams": [video(disposition={"attached_pic": 1})], "format": {"duration": "1"}},
             "no video or audio stream",
+            "no_media_stream",
         ),
-        ({"streams": [AUDIO], "format": {"duration": "0"}}, "positive duration"),
-        ({"streams": [video()], "format": {"duration": "0"}}, "positive duration"),
-        ({"streams": [video(avg_frame_rate="0/0")], "format": {"duration": "1"}}, "frame rate"),
+        ({"streams": [AUDIO], "format": {"duration": "0"}}, "positive duration", "no_duration"),
+        ({"streams": [video()], "format": {"duration": "0"}}, "positive duration", "no_duration"),
+        (
+            {"streams": [video(avg_frame_rate="0/0")], "format": {"duration": "1"}},
+            "frame rate",
+            "no_frame_rate",
+        ),
+        ({"streams": [video(width=0)]}, "no dimensions", "no_dimensions"),
     ],
-    ids=["no streams", "cover art only", "silent audio length", "zero duration", "no rate"],
+    ids=[
+        "no streams",
+        "cover art only",
+        "silent audio length",
+        "zero duration",
+        "no rate",
+        "no dimensions",
+    ],
 )
-def test_parse_probe_rejects(data: dict[str, Any], message: str) -> None:
-    with pytest.raises(UnsupportedMedia, match=message):
+def test_parse_probe_rejects(data: dict[str, Any], message: str, reason: str) -> None:
+    with pytest.raises(UnsupportedMedia, match=message) as exc:
         parse_probe(data)
+    assert exc.value.details["reason"] == reason
 
 
 @pytest.mark.parametrize(
@@ -139,3 +158,15 @@ async def test_new_local_file_is_removed_on_error(tmp_path: Path) -> None:
             path.write_bytes(b"partial")
             raise RuntimeError
     assert not await storage.exists("exports/x.mp4")
+
+
+async def test_probe_reports_invalid_output(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    process = AsyncMock()
+    process.returncode = 0
+    process.communicate.return_value = (b"invalid JSON", b"")
+    monkeypatch.setattr("asyncio.create_subprocess_exec", AsyncMock(return_value=process))
+    with pytest.raises(UnsupportedMedia, match="invalid output") as exc:
+        await probe(tmp_path / "clip.mp4")
+    assert exc.value.details == {"reason": "unreadable"}

@@ -39,5 +39,7 @@ async def test_probe_accepts_audio_only(tmp_path: Path) -> None:
 async def test_probe_rejects_garbage(tmp_path: Path) -> None:
     path = tmp_path / "x.mp4"
     path.write_bytes(b"not a video")
-    with pytest.raises(UnsupportedMedia):
+    with pytest.raises(UnsupportedMedia) as exc:
         await probe(path)
+    assert exc.value.details["reason"] == "unreadable"
+    assert exc.value.details["stderr"]

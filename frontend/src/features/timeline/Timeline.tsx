@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
-import { useAssets, useEditorStore, useProjectDocument } from '@/features/editor/model'
+import { useAssets, useDisplayedDocument, useEditorStore, useIsProposedView } from '@/features/editor/model'
 import { documentDuration, textItems, videoClips } from '@/shared/api/types'
 import { formatShort, formatTime, frameAt, frameTime } from '@/shared/lib/time'
 import { cn } from '@/shared/lib/utils'
@@ -37,7 +37,8 @@ function clearAssetPreview() {
 const TAIL_MS = 10_000
 
 export function Timeline({ projectId }: { projectId: string }) {
-  const doc = useProjectDocument(projectId)
+  const doc = useDisplayedDocument(projectId)
+  const proposed = useIsProposedView()
   const assets = useAssets(projectId).data
   const pxPerSecond = useEditorStore((s) => s.pxPerSecond)
   const selection = useEditorStore((s) => s.selection)
@@ -106,7 +107,7 @@ export function Timeline({ projectId }: { projectId: string }) {
 
   // Library drops make room (plan 04): while dragging, show the ghost and the clips it pushes.
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE)) return
+    if (!event.dataTransfer.types.includes(ASSET_DRAG_TYPE) || proposed) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
     const { assetDrag, dragPreview: current, setDragPreview } = useEditorStore.getState()
@@ -129,7 +130,7 @@ export function Timeline({ projectId }: { projectId: string }) {
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE)
     clearAssetPreview()
-    if (!assetId) return
+    if (!assetId || proposed) return
     event.preventDefault()
     const asset = assetById.get(assetId)
     void actions.addClip(assetId, dropTime(event, asset?.duration_ms ?? 0))
@@ -138,6 +139,12 @@ export function Timeline({ projectId }: { projectId: string }) {
   return (
     <div className="flex h-full flex-col bg-card/40">
       <TimelineToolbar projectId={projectId} />
+      {proposed && (
+        <div className="flex items-center gap-2 border-b bg-sky-500/10 px-3 py-1.5 text-xs text-sky-200">
+          <BotIcon className="size-3.5" />
+          Proposed (not saved)
+        </div>
+      )}
       {agentRunning && (
         <div className="flex items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
           <BotIcon className="size-3.5" />
@@ -348,16 +355,23 @@ function TimelineToolbar({ projectId }: { projectId: string }) {
   const snapping = useEditorStore((s) => s.snapping)
   const setSnapping = useEditorStore((s) => s.setSnapping)
   const zoomBy = useEditorStore((s) => s.zoomBy)
+  // Edit-only controls are disabled while a proposal is shown (plan 09 §4.3).
+  const proposed = useIsProposedView()
 
   return (
     <div className="flex items-center gap-1 border-b px-2 py-1">
-      <ToolButton label="Split at playhead" shortcut="S" onClick={() => void actions.split()}>
+      <ToolButton
+        label="Split at playhead"
+        shortcut="S"
+        disabled={proposed}
+        onClick={() => void actions.split()}
+      >
         <ScissorsIcon />
       </ToolButton>
       <ToolButton
         label="Delete selection"
         shortcut="Del"
-        disabled={!selection}
+        disabled={!selection || proposed}
         onClick={() => void actions.deleteSelection(false)}
       >
         <Trash2Icon />
@@ -365,12 +379,17 @@ function TimelineToolbar({ projectId }: { projectId: string }) {
       <ToolButton
         label="Ripple delete (close the gap)"
         shortcut="⇧Del"
-        disabled={selection?.kind !== 'clip'}
+        disabled={selection?.kind !== 'clip' || proposed}
         onClick={() => void actions.deleteSelection(true)}
       >
         <Trash2Icon className="text-amber-400" />
       </ToolButton>
-      <ToolButton label="Add text at playhead" shortcut="T" onClick={() => void actions.addText()}>
+      <ToolButton
+        label="Add text at playhead"
+        shortcut="T"
+        disabled={proposed}
+        onClick={() => void actions.addText()}
+      >
         <TypeIcon />
       </ToolButton>
       <Separator orientation="vertical" className="mx-1 h-5" />

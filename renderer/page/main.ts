@@ -3,6 +3,7 @@
 import {
   audioPlan,
   draw,
+  loadFont,
   durationFrames,
   sceneAt,
   SAMPLE_RATE,
@@ -12,7 +13,11 @@ import {
   type VideoLayer,
 } from '@editor/compositor'
 
-import { demux, Reader, RenderPageError, type Track } from './reader'
+import { demuxWhole, Reader, MediaReadError, type Track } from '@editor/compositor/media'
+
+class RenderPageError extends Error {
+  constructor(readonly code: string, message: string) { super(message) }
+}
 
 interface Job {
   renderId: string
@@ -29,13 +34,6 @@ declare global {
 }
 
 const post = (path: string, body: BodyInit) => fetch(path, { method: 'POST', body })
-
-async function loadFont(): Promise<void> {
-  const font = new FontFace('DejaVu Sans', 'url(/fonts/DejaVuSans.ttf)')
-  await font.load()
-  document.fonts.add(font)
-  await document.fonts.ready
-}
 
 /** 32-bit float stereo WAV (phase 0's format; no clipping before the AAC encoder). */
 function wav(buffer: AudioBuffer): ArrayBuffer {
@@ -96,7 +94,7 @@ class ClipFrames implements FrameSource {
     if (!reader) {
       let track = this.tracks.get(layer.assetId)
       if (!track) {
-        track = demux(`/media/${this.job.renderId}/${layer.assetId}/video`)
+        track = demuxWhole(`/media/${this.job.renderId}/${layer.assetId}/video`)
         this.tracks.set(layer.assetId, track)
       }
       const frameUs = (1e6 * facts.rate_den) / facts.rate_num
@@ -173,12 +171,12 @@ async function renderVideo(job: Job): Promise<number> {
 window.renderJob = async (renderId: string) => {
   try {
     const job = (await (await fetch(`/job/${renderId}`)).json()) as Job
-    await loadFont()
+    await loadFont('/fonts/DejaVuSans.ttf')
     await renderAudio(job)
     await post(`/progress/${renderId}`, 'audio')
     return { frames: await renderVideo(job) }
   } catch (err) {
-    const code = err instanceof RenderPageError ? err.code : 'page_error'
+    const code = err instanceof RenderPageError || err instanceof MediaReadError ? err.code : 'page_error'
     throw new Error(`${code}: ${err instanceof Error ? err.message : String(err)}`)
   }
 }

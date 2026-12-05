@@ -5,7 +5,7 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 
-import type { Asset, Job, Operation, Project, ProjectDocument } from '@/shared/api/types'
+import type { Asset, Job, Operation, Project, ProjectDocument, UploadRules } from '@/shared/api/types'
 
 import { projectResponse } from './builders'
 
@@ -28,11 +28,20 @@ export interface FakeBackend {
 export function fakeBackend(
   doc: ProjectDocument,
   assets: Asset[],
-  options: { version?: number; respond?: () => Response } = {},
+  options: { version?: number; respond?: () => Response; uploadRules?: UploadRules } = {},
 ): FakeBackend {
   let project = projectResponse(doc, options.version ?? 1)
   const backend: FakeBackend = { committed: [], baseVersions: [], project: () => project }
   server.use(
+    http.get(`${API}/upload-rules`, () =>
+      HttpResponse.json(
+        options.uploadRules ?? {
+          max_bytes: 2 * 1024 ** 3,
+          extensions: ['mp4', 'mov'],
+          label: 'MP4, MOV',
+        },
+      ),
+    ),
     http.get(`${API}/projects/:id`, () => HttpResponse.json(project)),
     http.get(`${API}/projects/:id/assets`, () => HttpResponse.json(assets)),
     http.get(`${API}/projects/:id/history`, () => HttpResponse.json([])),

@@ -20,18 +20,26 @@ export interface DragHandlers {
 }
 
 export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
-  const state = useRef<{ kind: DragKind; startX: number; moved: boolean; last?: DragResult } | null>(null)
+  const state = useRef<{
+    kind: DragKind
+    startX: number
+    moved: boolean
+    viewOnly: boolean
+    last?: DragResult
+  } | null>(null)
 
   const onPointerDown = (kind: DragKind) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0) return
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
-    state.current = { kind, startX: event.clientX, moved: false }
+    // While a proposal is shown the item can be selected (inspected) but not dragged (plan 09).
+    const viewOnly = useEditorStore.getState().reviewView === 'proposed'
+    state.current = { kind, startX: event.clientX, moved: false, viewOnly }
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const drag = state.current
-    if (!drag) return
+    if (!drag || drag.viewOnly) return
     const dx = event.clientX - drag.startX
     if (!drag.moved && Math.abs(dx) < CLICK_TOLERANCE_PX) return
     drag.moved = true

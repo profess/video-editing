@@ -1,21 +1,29 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BotIcon, Loader2Icon, RotateCcwIcon, SendIcon, Undo2Icon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { BotIcon, ListChecksIcon, Loader2Icon, SendIcon } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { isJobActive, useEditorStore, useJob, useProject, useUndoRedo } from '@/features/editor/model'
-import { useHistory } from '@/features/history'
+import { useEditorStore, useIsProposedView, useProject } from '@/features/editor/model'
 import { api, unwrap } from '@/shared/api/client'
-import { queryKeys } from '@/shared/api/queryKeys'
-import { describeOperation } from '@/shared/lib/describe'
 import { cn } from '@/shared/lib/utils'
-import { Badge } from '@/shared/ui/badge'
 import { Button } from '@/shared/ui/button'
 import { Kbd } from '@/shared/ui/kbd'
 import { ScrollArea } from '@/shared/ui/scroll-area'
 import { Textarea } from '@/shared/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 
-import { agentErrorMessage } from './agentErrors'
+import { agentRequestErrorMessage } from './agentErrors'
+import {
+  MODE_ANNOUNCEMENT,
+  MODE_LABEL,
+  MODES,
+  nextMode,
+  readStoredMode,
+  requestMode,
+  storeMode,
+  type UiMode,
+} from './agentMode'
+import { AgentTurn, type AgentRequestInput, type Turn } from './AgentTurn'
 
 const EXAMPLES = [
   'Trim the first 5 seconds',
@@ -23,40 +31,72 @@ const EXAMPLES = [
   "Add a title that says 'Intro' for the first 3 seconds",
 ]
 
-interface Turn {
-  id: string
-  prompt: string
-  jobId: string
-}
-
 export function AgentPanel({ projectId }: { projectId: string }) {
   const project = useProject(projectId).data
   const [prompt, setPrompt] = useState('')
+  const [mode, setModeState] = useState<UiMode>(readStoredMode)
+  const [announcement, setAnnouncement] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const bottom = useRef<HTMLDivElement>(null)
+  const jobActive = useEditorStore((s) => s.agentJobActive)
+  const proposed = useIsProposedView()
+
+  const setMode = (next: UiMode) => {
+    setModeState(next)
+    storeMode(next)
+    setAnnouncement(MODE_ANNOUNCEMENT[next])
+  }
 
   const start = useMutation({
-    mutationFn: (text: string) =>
+    mutationFn: (request: AgentRequestInput) =>
       unwrap(
         api.POST('/projects/{project_id}/agent', {
           params: { path: { project_id: projectId } },
-          body: { base_version: project!.version, prompt: text },
+          body: {
+            base_version: project!.version,
+            prompt: request.prompt,
+            mode: requestMode(request.mode),
+            ...(request.revise ? { revise: request.revise } : {}),
+          },
         }),
       ),
-    onSuccess: ({ job_id }, text) => {
-      setTurns((prev) => [...prev, { id: job_id, prompt: text, jobId: job_id }])
-      setPrompt('')
+    onSuccess: ({ job_id }, request) => {
+      setTurns((prev) => [...prev, { ...request, jobId: job_id }])
+      // The latest Plan submit owns the single review (plan 09 §4.3, P9-k).
+      if (request.mode === 'plan') useEditorStore.getState().setReviewOwner(job_id)
+      if (request.typed) setPrompt('')
       // Keep the new turn in view once it has rendered.
       requestAnimationFrame(() => bottom.current?.scrollIntoView({ block: 'end' }))
     },
-    onError: (error) => toast.error(error.message),
+    onError: (error) => toast.error(agentRequestErrorMessage(error)),
   })
 
-  const running = useEditorStore((s) => s.agentRunning)
-  const submit = (text = prompt) => {
-    if (!text.trim() || start.isPending || running || !project) return
-    start.mutate(text.trim())
+  const busy = start.isPending || jobActive
+  /** Whether a request in `sendMode` can be sent now. Normal requests save, so they wait
+   * until Current is shown; Plan requests save nothing. */
+  const canSend = (sendMode: UiMode) => !busy && !!project && !(sendMode === 'normal' && proposed)
+  const send = (request: AgentRequestInput) => {
+    if (!request.prompt.trim() || !canSend(request.mode)) return
+    start.mutate({ ...request, prompt: request.prompt.trim() })
   }
+  const submitTyped = () => send({ prompt, mode, revise: null, sourceReviewJobId: null, typed: true })
+
+  /** Discard: close the review; drop ownership only for the review itself and jobs launched
+   * from it (a request typed in the box keeps it). */
+  const discard = () => {
+    const { openReviewJobId, reviewOwnerJobId, setReviewOwner, openReview } = useEditorStore.getState()
+    const owner = turns.find((t) => t.jobId === reviewOwnerJobId)
+    if (
+      reviewOwnerJobId !== null &&
+      (reviewOwnerJobId === openReviewJobId || owner?.sourceReviewJobId === openReviewJobId)
+    ) {
+      setReviewOwner(null)
+    }
+    openReview(null)
+  }
+
+  const lastTurn = turns.at(-1)
+  const normalBlocked = mode === 'normal' && proposed
 
   return (
     <div className="flex h-full flex-col">
@@ -68,7 +108,8 @@ export function AgentPanel({ projectId }: { projectId: string }) {
                 <BotIcon className="size-4" /> Edit with natural language
               </p>
               <p className="text-xs">
-                Describe a change. The agent edits the timeline and you can undo it in one step.
+                Describe a change. In Normal mode the agent edits the timeline and you can undo it in one
+                step; in Plan mode it proposes the edit for you to review first.
               </p>
               <div className="flex flex-col gap-1.5">
                 {EXAMPLES.map((example) => (
@@ -86,7 +127,17 @@ export function AgentPanel({ projectId }: { projectId: string }) {
             </div>
           )}
           {turns.map((turn) => (
-            <AgentTurn key={turn.id} projectId={projectId} turn={turn} onRetry={() => submit(turn.prompt)} />
+            <AgentTurn
+              key={turn.jobId}
+              projectId={projectId}
+              turn={turn}
+              canSend={canSend}
+              // A Revise or Re-run launched from the open review is running (one job at a time,
+              // so it is the last turn).
+              sourceRunning={jobActive && lastTurn?.sourceReviewJobId === turn.jobId}
+              send={send}
+              onDiscard={discard}
+            />
           ))}
           <div ref={bottom} />
         </div>
@@ -95,7 +146,7 @@ export function AgentPanel({ projectId }: { projectId: string }) {
         className="flex flex-col gap-2 border-t p-3"
         onSubmit={(event) => {
           event.preventDefault()
-          submit()
+          submitTyped()
         }}
       >
         <Textarea
@@ -104,118 +155,55 @@ export function AgentPanel({ projectId }: { projectId: string }) {
           maxLength={2000}
           placeholder="e.g. Cut the first 5 seconds and add a title"
           aria-label="Agent request"
+          className={cn(mode === 'plan' && 'border-sky-500 focus-visible:border-sky-500')}
           onChange={(event) => setPrompt(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
-              submit()
+              submitTyped()
+            }
+            // Shift+Tab switches mode here only: elsewhere it keeps moving focus backward.
+            if (event.key === 'Tab' && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+              event.preventDefault()
+              setMode(nextMode(mode))
             }
           }}
         />
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground">
-            <Kbd>⌘</Kbd>
-            <Kbd>Enter</Kbd> to send
-          </span>
-          <Button type="submit" size="sm" disabled={!prompt.trim() || start.isPending || running || !project}>
-            {start.isPending || running ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
-            Send
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              aria-label="Agent mode"
+              value={mode}
+              onValueChange={(value) => value && setMode(value as UiMode)}
+            >
+              {MODES.map((m) => (
+                <ToggleGroupItem key={m} value={m} className="h-6 px-2 text-[11px]">
+                  {m === 'plan' && <ListChecksIcon className="size-3" />}
+                  {MODE_LABEL[m]}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <span>
+              <Kbd>⇧</Kbd>
+              <Kbd>Tab</Kbd> to switch · <Kbd>⌘</Kbd>
+              <Kbd>Enter</Kbd> to send
+            </span>
+          </div>
+          <Button type="submit" size="sm" disabled={!prompt.trim() || !canSend(mode)}>
+            {busy ? <Loader2Icon className="animate-spin" /> : <SendIcon />}
+            {mode === 'plan' ? 'Propose' : 'Send'}
           </Button>
         </div>
+        {normalBlocked && (
+          <p className="text-[11px] text-muted-foreground">Switch to Current to send a Normal request.</p>
+        )}
+        <span aria-live="polite" className="sr-only">
+          {announcement}
+        </span>
       </form>
     </div>
   )
-}
-
-function AgentTurn({ projectId, turn, onRetry }: { projectId: string; turn: Turn; onRetry: () => void }) {
-  const queryClient = useQueryClient()
-  const job = useJob(turn.jobId).data
-  const project = useProject(projectId).data
-  const { undo, isPending: undoing } = useUndoRedo(projectId)
-  const setAgentRunning = useEditorStore((s) => s.setAgentRunning)
-  const active = !job || isJobActive(job)
-  const [elapsed, setElapsed] = useState(0)
-
-  useEffect(() => {
-    setAgentRunning(active)
-    if (!active) {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.history(projectId) })
-      return
-    }
-    const started = Date.now()
-    const timer = setInterval(() => setElapsed(Math.round((Date.now() - started) / 1000)), 1000)
-    return () => clearInterval(timer)
-  }, [active, projectId, queryClient, setAgentRunning])
-
-  const result = job?.status === 'succeeded' ? (job.result as unknown as AgentResult) : null
-  // One-click undo is offered only while the agent's edit is still the latest change.
-  const canUndo = result !== null && result.operations.length > 0 && project?.version === result.version
-  const undone = useAgentEditUndone(projectId, turn.jobId)
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="self-end rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
-        {turn.prompt}
-      </div>
-      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
-        {active ? (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <Loader2Icon className="size-4 animate-spin" /> Agent is working… {elapsed}s
-          </p>
-        ) : result ? (
-          <>
-            {undone && (
-              <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Badge variant="secondary">Undone</Badge> This edit is no longer on the timeline.
-              </p>
-            )}
-            <p className={cn('whitespace-pre-wrap', undone && 'text-muted-foreground')}>{result.reply}</p>
-            {result.operations.length > 0 && (
-              <ul
-                className={cn(
-                  'list-disc space-y-0.5 pl-4 text-xs text-muted-foreground',
-                  undone && 'line-through',
-                )}
-              >
-                {result.operations.map((operation, index) => (
-                  <li key={index}>{describeOperation(operation.op, operation.params)}</li>
-                ))}
-              </ul>
-            )}
-            {canUndo && (
-              <Button variant="outline" size="xs" className="self-start" disabled={undoing} onClick={undo}>
-                <Undo2Icon /> Undo agent edit
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="text-destructive">{agentErrorMessage(job?.error?.code as string | undefined)}</p>
-            <Button variant="outline" size="xs" className="self-start" onClick={onRetry}>
-              <RotateCcwIcon /> Retry
-            </Button>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/**
- * Whether the agent's edit group was undone (BUG-001). The history entry is matched by job id:
- * `applied: false` means undone; an entry that was seen and then disappeared was undone and its
- * redo branch discarded by a later edit. Redo makes it applied again.
- */
-function useAgentEditUndone(projectId: string, jobId: string): boolean {
-  const entry = useHistory(projectId).data?.find((e) => e.agent_job_id === jobId)
-  const [seen, setSeen] = useState(false)
-  if (entry && !seen) setSeen(true) // adjust state while rendering, not in an effect
-  return entry ? !entry.applied : seen
-}
-
-interface AgentResult {
-  reply: string
-  version: number
-  operations: { op: string; params: Record<string, unknown>; created_ids: string[] }[]
 }

@@ -6,6 +6,8 @@ import type { components } from './schema'
 
 type Schemas = components['schemas']
 
+export type UploadRules = Schemas['UploadRulesOut']
+
 export type Project = Schemas['ProjectOut']
 export type ProjectSummary = Schemas['ProjectSummary']
 export type ProjectDocument = Schemas['ProjectDocument']
@@ -18,6 +20,14 @@ export type Job = Schemas['JobOut']
 export type HistoryEntry = Schemas['HistoryEntryOut']
 export type OperationsResponse = Schemas['OperationsResponse']
 export type DocumentResponse = Schemas['DocumentResponse']
+export type Track = ProjectDocument['tracks'][number]
+export type AgentOperation = Schemas['AgentOperationOut']
+/** Agent job results (plan 09): read them through `agentResultOf` (`@/features/editor/model`). */
+export type AppliedAgentResult = Schemas['AppliedAgentResult']
+export type ProposalAgentResult = Schemas['ProposalAgentResult']
+export type Proposal = Schemas['Proposal']
+export type AgentMode = NonNullable<Schemas['AgentRequest']['mode']>
+export type AgentRequest = Schemas['AgentRequest']
 
 /** One edit operation as sent to `POST /projects/{id}/operations`. */
 export type Operation = Schemas['OperationsRequest']['operations'][number]
@@ -33,15 +43,23 @@ export function op<K extends OperationName>(name: K, params: OperationParams<K>)
  * Document v2 (plans/07-a1): tracks in stacking order, bottom to top. Until the multi-track
  * timeline (step A5) the editor shows the main track (first video track) and the default
  * overlay track (last overlay track), matching where the backend puts clips and text when an
- * operation omits `track_id`.
+ * operation omits `track_id`. `isTrackShownOnTimeline` is that rule, shared with the agent
+ * review's changes list (plan 09 §4.3).
  */
+export function isTrackShownOnTimeline(doc: ProjectDocument, trackId: string): boolean {
+  return (
+    doc.tracks.find((t) => t.kind === 'video')?.id === trackId ||
+    doc.tracks.findLast((t) => t.kind === 'overlay')?.id === trackId
+  )
+}
+
 export function videoClips(doc: ProjectDocument): VideoClip[] {
-  const track = doc.tracks.find((t) => t.kind === 'video')
+  const track = doc.tracks.find((t) => t.kind === 'video' && isTrackShownOnTimeline(doc, t.id))
   return track && 'clips' in track ? (track.clips ?? []) : []
 }
 
 export function textItems(doc: ProjectDocument): TextItem[] {
-  const track = doc.tracks.findLast((t) => t.kind === 'overlay')
+  const track = doc.tracks.find((t) => t.kind === 'overlay' && isTrackShownOnTimeline(doc, t.id))
   return track && 'items' in track ? (track.items ?? []) : []
 }
 

@@ -46,7 +46,7 @@ async def ingest_upload(
     size = await storage.write_stream(tmp_key, _chunks(upload), max_bytes)
     try:
         if size == 0:
-            raise UnsupportedMedia("file is empty")
+            raise UnsupportedMedia("file is empty", {"reason": "empty"})
         async with storage.local_path(tmp_key) as path:
             info = await probe(path, ffprobe_bin)
     except BaseException:

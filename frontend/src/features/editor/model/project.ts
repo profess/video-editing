@@ -5,6 +5,10 @@
  * `version` as `base_version`, and the response replaces the cached document. Edits, undo,
  * and redo share one mutation scope, so they run strictly one after another and never race
  * on the same base version.
+ *
+ * While an agent proposal is shown (`reviewView === 'proposed'`, plan 09 §4.3) the editor is
+ * view-only: `commit()` and undo/redo refuse without sending anything. Applying the proposal
+ * (`useApplyProposal`) is the one write allowed then, and it shares the same scope.
  */
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -12,6 +16,8 @@ import { toast } from 'sonner'
 import { ApiError, api, unwrap } from '@/shared/api/client'
 import { queryKeys } from '@/shared/api/queryKeys'
 import type { Operation, OperationsResponse, Project, ProjectDocument } from '@/shared/api/types'
+
+import { useEditorStore } from './store'
 
 export function useProject(projectId: string) {
   return useQuery({
@@ -25,7 +31,16 @@ export function useProjectDocument(projectId: string): ProjectDocument | undefin
   return useProject(projectId).data?.document
 }
 
-const editScope = (projectId: string) => ({ id: `edit:${projectId}` })
+export const editScope = (projectId: string) => ({ id: `edit:${projectId}` })
+
+export const VIEW_ONLY_MESSAGE = 'Switch to Current (agent panel) to edit'
+
+/** The view-only guard (plan 09 §4.3, P9-i): true (and a toast) while a proposal is shown. */
+function refusedInProposedView(): boolean {
+  if (useEditorStore.getState().reviewView !== 'proposed') return false
+  toast.info(VIEW_ONLY_MESSAGE)
+  return true
+}
 
 function currentVersion(queryClient: QueryClient, projectId: string): number {
   const project = queryClient.getQueryData<Project>(queryKeys.project(projectId))
@@ -85,7 +100,7 @@ export function useEditProject(projectId: string) {
 
   /** Apply a group of operations as one undo step. Resolves to the result, or null on failure. */
   const commit = async (operations: Operation[]): Promise<OperationsResponse | null> => {
-    if (operations.length === 0) return null
+    if (operations.length === 0 || refusedInProposedView()) return null
     try {
       return await mutation.mutateAsync(operations)
     } catch {
@@ -118,8 +133,12 @@ export function useUndoRedo(projectId: string) {
   const undo = useMutation(options('undo'))
   const redo = useMutation(options('redo'))
   return {
-    undo: () => undo.mutate(),
-    redo: () => redo.mutate(),
+    undo: () => {
+      if (!refusedInProposedView()) undo.mutate()
+    },
+    redo: () => {
+      if (!refusedInProposedView()) redo.mutate()
+    },
     isPending: undo.isPending || redo.isPending,
   }
 }

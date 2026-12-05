@@ -8,9 +8,9 @@ Vertical feature slices. Each folder owns its components, hooks, and pure logic,
 - `editor/`: the editor page (layout, top bar, shortcuts) and **`editor/model/`**, the shared editor model every other editor feature uses.
 - `library/`: uploads and the asset list (drag source for the timeline).
 - `timeline/`: ruler, tracks, clip/text blocks, gestures, toolbar, timeline commands.
-- `preview/`: stage, double-buffered playback engine, text overlay, transport.
+- `preview/`: shared compositor canvas, exact paused proxy decoding, and pooled AudioContext playback.
 - `inspector/`: property forms for the selection.
-- `agent/`: natural-language panel, job progress, one-click undo of agent edits.
+- `agent/`: natural-language panel (Normal / Plan modes, plan 09), job progress, the proposal review card (Apply / Revise / Discard), one-click undo of agent edits.
 - `history/`: history popover and query.
 - `export/`: export dialog, progress, downloads.
 

@@ -14,7 +14,7 @@ const PORT = Number(process.env.PORT ?? 8300)
 const ORIGIN = `http://127.0.0.1:${PORT}`
 const MIN_FREE = Number(process.env.RENDER_MIN_FREE_BYTES ?? 2 * 1024 ** 3)
 const MAX_DURATION_MS = Number(process.env.RENDER_MAX_DURATION_MS ?? 600_000)
-const FONT = process.env.FONT_FILE ?? '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
+const FONT = process.env.FONT_FILE ?? fileURLToPath(import.meta.resolve('@editor/compositor/DejaVuSans.ttf'))
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const KEEP_MS = 60 * 60 * 1000
 

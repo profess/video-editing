@@ -18,3 +18,6 @@ Used by all test layers and by `scripts/eval_agent.py`. Tested in `tests/unit/te
 - FFmpeg 5.1 only writes the `rotate` tag on a stream copy, so `make_clip(rotate=...)` encodes then remuxes.
 - Colour: `make_clip` encodes with the BT.709 matrix and tags it, like camera footage. Untagged HD is ambiguous (FFmpeg reads BT.601, Chromium BT.709; DECISIONS 021). FFmpeg 5.1's RGB conversion ignores the tag, so `sample_rgb` applies `in_color_matrix=bt709` itself for files tagged bt709.
 - A mono `make_audio_only` tone plays at −3 dB per channel in exports (stereo upmix); use `stereo=True` for level checks.
+
+- `media.py` (A4): `make_numbered_clip(path, *, rate, frames, vfr=False, size=(640, 360), audio=True)` (picture `i` shows `i` as 16 black/white bars over the top half), `read_frame_number(rgb, w, h)`, `decoded_frames_rgb(path, indices)`; tested in `tests/media/test_numbered_clip.py`.
+- `make_e2e_media.py` generates numbered CFR/VFR pictures and audio-only fixtures in the shared data volume.

@@ -4,8 +4,9 @@
 Media library: upload videos (and audio-only files), place them on the timeline, and show each asset's footage index status.
 
 ## Contents
-- `useUploads.ts`: upload queue (3 in parallel) with progress via `uploadAsset`; `uploadErrorMessage` maps 413/415 to plain language.
-- `LibraryPanel.tsx`: dropzone + file picker, progress rows, asset rows (drag source using `ASSET_DRAG_TYPE`, "Add to timeline" button, index badge). Video rows show a video icon and `size · fps`; audio-only assets (`has_video: false`, plans/07-a2 §2.2) a music icon and "audio only".
+- `uploadRules.ts`: picker accept string, binary size formatting, and per-file checks.
+- `useUploads.ts`: checks each file once rules load, queues video and audio uploads (3 in parallel), and maps server rejection reasons to plain language.
+- `LibraryPanel.tsx`: dropzone + file picker, progress rows, asset rows (drag source using `ASSET_DRAG_TYPE`, "Add to timeline" button, index badge; dragging and adding are disabled in the agent's Proposed view, plan 09). Video rows show a video icon and `size · fps`; audio-only assets (`has_video: false`, plans/07-a2 §2.2) a music icon and "audio only".
 - `indexState.ts`: pure `indexState(analysis)` (`failed` if any layer failed, else `indexing` if any is pending/running, else `indexed`; `skipped` counts as done) and `describeIndex()` for the tooltip/label.
 - `IndexBadge.tsx`: "Indexing…" / "Indexed" / "Index failed" badge with a per-layer tooltip, and a Retry button on failure (`POST /assets/{id}/analyze`, then refetch the assets).
 

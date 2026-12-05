@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agent.llm import LLMClient, NRPClient
-from app.api import capabilities, edits, internal, jobs, projects
+from app.api import capabilities, edits, internal, jobs, projects, upload_rules
 from app.api.errors import install_error_handlers
 from app.config import Settings, get_settings
 from app.db.session import make_engine, make_session_factory
@@ -104,6 +104,7 @@ def create_app(
     app.include_router(edits.router)
     app.include_router(jobs.router)
     app.include_router(capabilities.router)
+    app.include_router(upload_rules.router)
     app.include_router(internal.router)
     return app
 

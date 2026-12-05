@@ -186,7 +186,7 @@ document ──▶ │ sceneAt(doc,n,facts) ─▶ layers ─▶ draw(layers,fra
 - **`FrameSource` interface:** `frame(layer) → drawable` (the layer carries its clip and source frame). The editor and the renderer provide different implementations; `draw` doesn't know which.
 
 **Media per asset, made by FFmpeg on upload** (new analysis-style layers, alongside silences and transcript):
-- **`proxy`:** shorter side at most 540 px (never upscaled), short keyframe interval (0.5 s), for the editor preview. This closes open decision D1. **Since [07-a4-0](07-a4-0-preview-proxy-v2.md) (proxy v2)** it follows the intermediate's alignment contract (constant rate from 0, no B-frames), so proxy and intermediate share frame numbers.
+- **`proxy`:** shorter side at most 540 px (never upscaled), short keyframe interval (0.5 s), for the editor preview. This closes open decision D1. **Since [07-a4-0](completed/07-a4-0-preview-proxy-v2.md) (proxy v2)** it follows the intermediate's alignment contract (constant rate from 0, no B-frames), so proxy and intermediate share frame numbers.
 - **`intermediate`:** full resolution, visually lossless, **browser-decodable**, for exports. Chosen in phase 0: **H.264 High, `libx264 -crf 12 -g 30 -bf 0 -pix_fmt yuv420p`, MP4 + faststart, video only, plus a PCM WAV audio sidecar** (48 kHz stereo).
 
 Originals are never decoded in a browser. Exports read intermediates, never originals: a deliberate trade of storage and upload time for codec independence, the same idea as "optimized media" in pro editors. ProRes, DNxHD, HEVC and anything else FFmpeg reads all work.
@@ -212,10 +212,10 @@ Originals are never decoded in a browser. Exports read intermediates, never orig
 
 ## 6. Preview v2 (the editor host)
 
-- **Playback:** the `FrameSource` is a pool of `<video>` elements playing **proxies**, one per active visual layer plus preloads for upcoming clips, with element reuse, caps and preload rules in [07-a4](07-a4-compositor-preview.md) §6 D11. Drift handling: 07-a4 D10.
+- **Playback:** the `FrameSource` is a pool of `<video>` elements playing **proxies**, one per active visual layer plus preloads for upcoming clips, with element reuse, caps and preload rules in [07-a4](completed/07-a4-compositor-preview.md) §6 D11. Drift handling: 07-a4 D10.
 - **Paused and scrubbing:** the `FrameSource` switches to WebCodecs decoding of the v2 proxy, so the shown frame is exact (07-a4 V1).
 - **Compositing is identical to the export** (same `sceneAt` and `draw`). When paused or scrubbing the frame is exact; during live playback, frame timing follows `<video>`, with the budgets in 07-a4 §5 (V4).
-- **Audio:** a WebAudio graph per active clip (`MediaElementAudioSourceNode` on the pooled `<video>`, or `<audio>` for audio-only `.m4a` proxies → `GainNode` following the clip's gain from `audioPlan`) → master gain. The AudioContext clock drives playback. *(Updated 2026-12-04 after A2/A4.0; detail in [07-a4](07-a4-compositor-preview.md).)*
+- **Audio:** a WebAudio graph per active clip (`MediaElementAudioSourceNode` on the pooled `<video>`, or `<audio>` for audio-only `.m4a` proxies → `GainNode` following the clip's gain from `audioPlan`) → master gain. The AudioContext clock drives playback. *(Updated 2026-12-04 after A2/A4.0; detail in [07-a4](completed/07-a4-compositor-preview.md).)*
 - **Editor UI** (phase specs detail it):
   - N track rows with headers: name, mute, hide, lock, **sync-lock toggle**; an add-track menu.
   - Dragging clips between tracks (make-room per track).

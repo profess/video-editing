@@ -17,6 +17,7 @@ const SHORTCUTS: [string, string][] = [
   ['⌘ + scroll', 'Zoom timeline'],
   ['Alt + drag', 'Insert-move (reorder) a clip'],
   ['Shift + trim', 'Ripple trim'],
+  ['⇧ Tab', 'Switch agent mode (Normal / Plan), in the agent request box'],
   ['?', 'Show shortcuts'],
 ]
 

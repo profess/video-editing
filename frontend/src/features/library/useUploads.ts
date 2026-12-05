@@ -2,9 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { useUploadRules } from '@/features/editor/model'
 import { ApiError } from '@/shared/api/client'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { uploadAsset } from '@/shared/api/upload'
+
+import { checkFile, formatBytes } from './uploadRules'
 
 export const MAX_PARALLEL_UPLOADS = 3
 
@@ -17,16 +20,35 @@ export interface UploadItem {
 
 /** Friendly message for an upload failure. */
 export function uploadErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === 'file_too_large') return 'is larger than the 2 GB limit'
-    if (error.code === 'unsupported_media') return 'is not a video the server can read'
-    return error.message
+  if (!(error instanceof ApiError)) return 'could not be uploaded'
+  if (error.code === 'file_too_large') {
+    const maxBytes = error.details.max_bytes
+    return typeof maxBytes === 'number'
+      ? `is larger than the ${formatBytes(maxBytes)} limit`
+      : 'is larger than the upload limit'
   }
-  return 'could not be uploaded'
+  if (error.code !== 'unsupported_media') return error.message
+  switch (error.details.reason) {
+    case 'empty':
+      return 'is empty'
+    case 'unreadable':
+      return "couldn't be read; is it damaged?"
+    case 'no_media_stream':
+      return 'has no video or audio track'
+    case 'no_dimensions':
+      return 'has a video track with no picture size'
+    case 'no_frame_rate':
+      return 'has a video track with no frame rate'
+    case 'no_duration':
+      return 'has no length'
+    default:
+      return "isn't a file the server can read"
+  }
 }
 
 /** Upload files with progress, at most MAX_PARALLEL_UPLOADS at a time. */
 export function useUploads(projectId: string) {
+  const rules = useUploadRules().data
   const queryClient = useQueryClient()
   const [items, setItems] = useState<UploadItem[]>([])
   const queue = useRef<{ id: string; file: File }[]>([])
@@ -58,7 +80,18 @@ export function useUploads(projectId: string) {
   }, [projectId, queryClient])
 
   const add = (files: Iterable<File>) => {
-    const added = [...files].map((file) => ({ id: crypto.randomUUID(), file }))
+    const accepted = [...files].filter((file) => {
+      if (!rules) return true
+      const check = checkFile(file, rules)
+      if (check.ok) return true
+      toast.error(
+        check.reason === 'too_large'
+          ? `${file.name} is larger than the ${formatBytes(rules.max_bytes)} limit`
+          : `${file.name} isn't a video or audio file. Accepted: ${rules.label}`,
+      )
+      return false
+    })
+    const added = accepted.map((file) => ({ id: crypto.randomUUID(), file }))
     if (added.length === 0) return
     queue.current.push(...added)
     setItems((prev) => [
@@ -68,5 +101,5 @@ export function useUploads(projectId: string) {
     pump()
   }
 
-  return { items, add }
+  return { items, add, rules }
 }

@@ -305,6 +305,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{job_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Job Proposal
+         * @description Save a Plan-mode proposal exactly as reviewed (plan 09 §4.2). Idempotent.
+         */
+        post: operations["apply_job_proposal_jobs__job_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/exports": {
         parameters: {
             query?: never;
@@ -382,6 +402,23 @@ export interface paths {
         };
         /** Get Capabilities */
         get: operations["get_capabilities_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/upload-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Upload Rules */
+        get: operations["get_upload_rules_upload_rules_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -523,12 +560,39 @@ export interface components {
             op: "add_track";
             params: components["schemas"]["AddTrackParams"];
         };
+        /**
+         * AgentOperationOut
+         * @description One operation the agent applied, in `services/edits.AppliedOperation.to_dict()` form.
+         *     `created_ids` are in the order `new_id()` was called: the only source of ids for replay.
+         */
+        AgentOperationOut: {
+            /** Op */
+            op: string;
+            /** Params */
+            params: {
+                [key: string]: unknown;
+            };
+            /** Created Ids */
+            created_ids: string[];
+        };
         /** AgentRequest */
         AgentRequest: {
             /** Base Version */
             base_version: number;
-            /** Prompt */
+            /**
+             * Prompt
+             * @description The request; for a revision (`revise` set), the user's feedback.
+             */
             prompt: string;
+            /**
+             * Mode
+             * @description apply (Normal): save the edits right away. propose (Plan): return a proposal to review and apply with POST /jobs/{id}/apply (plan 09).
+             * @default apply
+             * @enum {string}
+             */
+            mode?: "apply" | "propose";
+            /** @description Revise an unapplied proposal (propose mode only; else 422 revise_not_allowed). */
+            revise?: components["schemas"]["ReviseRef"] | null;
         };
         /** AnalyzeRequest */
         AnalyzeRequest: {
@@ -543,6 +607,34 @@ export interface components {
              * @default false
              */
             force?: boolean;
+        };
+        /**
+         * AppliedAgentResult
+         * @description Normal mode: the edits were saved as one undo group at `version`.
+         */
+        AppliedAgentResult: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "applied";
+            /** Reply */
+            reply: string;
+            /** Operations */
+            operations: components["schemas"]["AgentOperationOut"][];
+            /** Version */
+            version: number;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Looked At */
+            looked_at: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** ApplyProposalOut */
+        ApplyProposalOut: {
+            /** Applied Version */
+            applied_version: number;
         };
         /**
          * AssetIndexOut
@@ -801,8 +893,11 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "failed";
             /** Progress */
             progress: number | null;
-            /** Result */
-            result: {
+            /**
+             * Result
+             * @description Agent jobs: a result with `kind` (plan 09); other jobs and agent results written before plan 09 (no `kind`): a plain object.
+             */
+            result: (components["schemas"]["AppliedAgentResult"] | components["schemas"]["ProposalAgentResult"]) | {
                 [key: string]: unknown;
             } | null;
             /** Error */
@@ -1073,6 +1168,40 @@ export interface components {
              */
             updated_at: string;
         };
+        /** Proposal */
+        Proposal: {
+            /** Format */
+            format: number;
+            /** Base Version */
+            base_version: number;
+            /** Operations */
+            operations: components["schemas"]["AgentOperationOut"][];
+            document_before: components["schemas"]["ProjectDocument"];
+            document_after: components["schemas"]["ProjectDocument"];
+        };
+        /**
+         * ProposalAgentResult
+         * @description Plan mode: nothing was saved. `proposal` is null when the agent made no edits;
+         *     `applied_version` is set once `POST /jobs/{id}/apply` saved it. No `version` field.
+         */
+        ProposalAgentResult: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "proposal";
+            /** Reply */
+            reply: string;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Looked At */
+            looked_at: {
+                [key: string]: unknown;
+            }[];
+            proposal: components["schemas"]["Proposal"] | null;
+            /** Applied Version */
+            applied_version?: number | null;
+        };
         /**
          * RemoveRangesParams
          * @description Remove one or more time ranges of the timeline in a single step. Clips are trimmed or
@@ -1110,6 +1239,11 @@ export interface components {
              */
             op: "remove_ranges";
             params: components["schemas"]["RemoveRangesParams"];
+        };
+        /** ReviseRef */
+        ReviseRef: {
+            /** Previous Job Id */
+            previous_job_id: string;
         };
         /**
          * SplitClipParams
@@ -1334,6 +1468,18 @@ export interface components {
              */
             op: "update_track";
             params: components["schemas"]["UpdateTrackParams"];
+        };
+        /**
+         * UploadRulesOut
+         * @description Upload rules shown to users (plans/08). Not part of the compositor contract.
+         */
+        UploadRulesOut: {
+            /** Max Bytes */
+            max_bytes: number;
+            /** Extensions */
+            extensions: string[];
+            /** Label */
+            label: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -2032,6 +2178,37 @@ export interface operations {
             };
         };
     };
+    apply_job_proposal_jobs__job_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyProposalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_export_projects__project_id__exports_post: {
         parameters: {
             query?: never;
@@ -2176,6 +2353,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CapabilitiesOut"];
+                };
+            };
+        };
+    };
+    get_upload_rules_upload_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRulesOut"];
                 };
             };
         };

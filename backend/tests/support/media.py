@@ -363,3 +363,61 @@ def make_footage(path: Path) -> Path:
         check=True,
     )
     return path
+
+
+def make_numbered_clip(
+    path: Path,
+    *,
+    rate: str,
+    frames: int,
+    vfr: bool = False,
+    size: tuple[int, int] = (640, 360),
+    audio: bool = True,
+) -> Path:
+    """Generate a clip whose top half stores each input picture's 16-bit index (plan 07-a4 §4.6):
+    16 equal vertical bars, most significant bit on the left, black = 0 and white = 1; the
+    bottom half is mid grey. Read it back with `read_frame_number`."""
+    bars = "geq=lum='if(lt(Y,H/2),255*mod(floor(N/pow(2,15-floor(X*16/W))),2),128)':cb=128:cr=128"
+    if vfr:
+        bars += ",setpts='if(lt(N,30),N/30,1+(N-30)/15)/TB'"
+    tone = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"] if audio else []
+    audio_codec = ["-c:a", "aac", "-shortest"] if audio else []
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-y",
+            "-f", "lavfi", "-i", f"color=gray:s={size[0]}x{size[1]}:r={rate}",
+            *tone,
+            "-vf", bars, "-frames:v", str(frames), "-fps_mode", "passthrough",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", *audio_codec,
+            "-movflags", "+faststart", *BT709_TAGS, str(path),
+        ],
+        check=True,
+    )  # fmt: skip
+    return path
+
+
+def read_frame_number(rgb: bytes, width: int, height: int) -> int:
+    """Decode a `make_numbered_clip` picture (packed RGB24): threshold 128 on the red channel at
+    the centre of each of the 16 bars, a quarter of the way down."""
+    y = height // 4
+    number = 0
+    for bit in range(16):
+        x = int((bit + 0.5) * width / 16)
+        number = number * 2 + int(rgb[(y * width + x) * 3] >= 128)
+    return number
+
+
+def decoded_frames_rgb(path: Path, indices: list[int]) -> list[bytes]:
+    """Decode the pictures at the given decode-order indices as packed RGB24 (one per index)."""
+    width, height = video_facts(path).width, video_facts(path).height
+    selector = "+".join(f"eq(n\\,{i})" for i in indices)
+    raw = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select={selector}",
+            "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout  # fmt: skip
+    size = width * height * 3
+    return [raw[i * size : (i + 1) * size] for i in range(len(indices))]

@@ -1,5 +1,8 @@
 """Footage evaluation (plan 03 §4.9): the agent edits real footage using the index and frames.
 
+F7 (plan 09) is a two-step Plan-mode case: propose "Cut all the silences", then revise it with
+"keep the pause before 'okay so'" and check that pause survives while the others stay cut.
+
 Runs the real analyzers once per fixture (cached in data/eval/<name>.index.json) and the real
 agent loop in memory, then checks the resulting document against data/eval/truth.json.
 Pass bar: each case succeeds in at least 4 of 5 runs. Never run in CI.
@@ -24,8 +27,9 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.agent.llm import NRPClient
-from app.agent.loop import AgentFailed, run_agent
+from app.agent.loop import AgentFailed, AgentMode, run_agent
 from app.agent.perception import PerceptionContext
+from app.agent.revise_context import build_revise_prompt
 from app.config import get_settings
 from app.domain.document import AssetInfo, ProjectDocument
 from app.domain.footage import (
@@ -155,8 +159,13 @@ def speech_lost(doc: ProjectDocument, talk: Truth, kinds: tuple[str, ...]) -> st
     return None
 
 
-def check_silences(doc: ProjectDocument, t: Truth) -> str | None:
+def check_silences(
+    doc: ProjectDocument, t: Truth, keep: tuple[tuple[int, int], ...] = ()
+) -> str | None:
+    """Every long pause is cut to at most 300 ms (except those in `keep`), and no speech is lost."""
     for lo, hi in t["talk"]["long_pauses"]:
+        if (lo, hi) in keep:
+            continue
         if (left := remaining(doc, lo, hi)) > 300:
             return f"pause {lo}-{hi} still has {left} ms"
     return speech_lost(doc, t["talk"], ("speech", "phrase", "filler"))
@@ -215,12 +224,38 @@ def check_title(doc: ProjectDocument, t: Truth) -> str | None:
     return "no 'Intro' title"
 
 
+def pause_before_phrase(t: Truth) -> tuple[int, int]:
+    """The long pause that ends where the "Okay so" phrase starts (plan 09 F7)."""
+    phrase = next(s for s in t["talk"]["segments"] if s["kind"] == "phrase")
+    for lo, hi in t["talk"]["long_pauses"]:
+        if hi == phrase["start_ms"]:
+            return lo, hi
+    raise ValueError(f"truth.json has no long pause ending at {phrase['start_ms']}")
+
+
+KEEP_PAUSE_MIN_MS = 1000
+
+
+def check_kept_pause(doc: ProjectDocument, t: Truth) -> str | None:
+    """F7 step 2: the pause before "okay so" survives (at least 1000 ms of it), every other pause
+    is still cut, and no speech is lost."""
+    lo, hi = pause_before_phrase(t)
+    if (kept := remaining(doc, lo, hi)) < KEEP_PAUSE_MIN_MS:
+        return f"kept only {kept} ms of the {hi - lo} ms pause before 'okay so'"
+    return check_silences(doc, t, keep=((lo, hi),))
+
+
 @dataclass
 class Case:
     id: str
     fixture: str
     prompt: str
     check: Callable[[ProjectDocument, Truth], str | None]
+    revise: str | None = None
+    """Multi-step case (plan 09 F7): `prompt` is proposed and must pass `check`; then this
+    feedback revises it (`build_revise_prompt`, Plan mode, same base document) and the revision
+    must pass `revise_check`."""
+    revise_check: Callable[[ProjectDocument, Truth], str | None] | None = None
 
 
 CASES = [
@@ -235,6 +270,14 @@ CASES = [
         check_split_at_event,
     ),
     Case("F6", "event", "Add a title 'Intro' over the first shot", check_title),
+    Case(
+        "F7",
+        "talk",
+        "Cut all the silences",
+        check_silences,
+        revise="keep the pause before 'okay so'",
+        revise_check=check_kept_pause,
+    ),
 ]
 
 
@@ -287,18 +330,51 @@ async def run_once(
         view_calls_left=get_settings().agent_max_view_calls if vision else 0,
     )
     started = time.monotonic()
+    mode: AgentMode = "propose" if case.revise else "apply"
+    looks = 0
     try:
         result = await run_agent(
-            case.prompt, doc, ctx, client, perception=perception, max_llm_calls=16, timeout_s=300
+            case.prompt,
+            doc,
+            ctx,
+            client,
+            perception=perception,
+            max_llm_calls=16,
+            timeout_s=300,
+            mode=mode,
         )
+        looks += len(result.looked_at)
+        problem = case.check(result.document, truth)
+        if problem is None and case.revise and case.revise_check:
+            # F7: revise the proposal on the same base document, as a Revise job would.
+            prompt = build_revise_prompt(
+                case.prompt,
+                [case.revise],
+                result.reply,
+                [a.to_dict() for a in result.applied],
+                stale=False,
+            )
+            result = await run_agent(
+                prompt,
+                doc,
+                ctx,
+                client,
+                perception=perception,
+                max_llm_calls=16,
+                timeout_s=300,
+                mode="propose",
+            )
+            looks += len(result.looked_at)
+            problem = case.revise_check(result.document, truth)
+            if problem:
+                problem = f"revision: {problem}"
     except AgentFailed as err:
-        looks = len(err.details.get("looked_at", []))
+        looks += len(err.details.get("looked_at", []))
         return Outcome(False, time.monotonic() - started, looks, f"{err.code}: {err.message}")
-    problem = case.check(result.document, truth)
     note = problem or ""
     if problem:
         note += f" | timeline: {format_timeline(result.document).replace(chr(10), ' / ')}"
-    return Outcome(problem is None, time.monotonic() - started, len(result.looked_at), note)
+    return Outcome(problem is None, time.monotonic() - started, looks, note)
 
 
 NEEDS_VISION = {"F4", "F5"}

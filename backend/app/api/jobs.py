@@ -1,13 +1,22 @@
 """Agent requests, exports, and job status routes (plan §5.5)."""
 
+from typing import Any
+
 from fastapi import APIRouter, BackgroundTasks, Depends
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import AgentRequest, JobAccepted, JobOut, VersionedRequest
+from app.api.schemas import (
+    AgentRequest,
+    ApplyProposalOut,
+    JobAccepted,
+    JobOut,
+    VersionedRequest,
+)
 from app.deps import AppDeps, get_deps, get_session
 from app.errors import Conflict, NotFound, Unprocessable, VersionConflict
 from app.jobs.runner import create_job, get_job, list_jobs
+from app.services.agent_proposals import apply_proposal, resolve_revision
 from app.services.projects import document_of, get_project
 
 router = APIRouter()
@@ -24,11 +33,30 @@ async def start_agent(
     row = await get_project(session, project_id)
     if row.version != body.base_version:
         raise VersionConflict(row.version)
-    job = await create_job(
-        session, project_id, "agent", {"base_version": body.base_version, "prompt": body.prompt}
-    )
+    job_input: dict[str, Any] = {
+        "base_version": body.base_version,
+        "prompt": body.prompt,
+        "mode": body.mode,
+    }
+    if body.revise is not None:
+        if body.mode != "propose":
+            raise Unprocessable(
+                "only a Plan-mode request can revise a proposal", code="revise_not_allowed"
+            )
+        job_input |= await resolve_revision(
+            session, project_id, body.revise.previous_job_id, body.prompt
+        )
+    job = await create_job(session, project_id, "agent", job_input)
     background.add_task(deps.runner.run, job.id)
     return JobAccepted(job_id=job.id)
+
+
+@router.post("/jobs/{job_id}/apply")
+async def apply_job_proposal(
+    job_id: str, session: AsyncSession = Depends(get_session)
+) -> ApplyProposalOut:
+    """Save a Plan-mode proposal exactly as reviewed (plan 09 §4.2). Idempotent."""
+    return ApplyProposalOut(applied_version=await apply_proposal(session, job_id))
 
 
 @router.post("/projects/{project_id}/exports", status_code=202)

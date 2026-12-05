@@ -28,16 +28,16 @@ The browser editor: projects, media library, timeline, preview, inspector, agent
 | Dev server on the host | `npm run dev` (proxies `/api` to `localhost:8000`) |
 | All checks (types, lint, format, unit/component tests) | `npm run check` |
 | End-to-end (stack must be running) | `npm run e2e`; add `E2E_AGENT=1` to include the real-model agent test |
-| Regenerate API types after backend schema changes | `npm run gen:api` (backend running) |
+| Regenerate API types after backend schema changes | `npm run gen:api` (backend running; `API_URL` overrides `http://localhost:8000`). Writes both `src/shared/api/schema.d.ts` and `compositor/src/schema.d.ts`; `schema.test.ts` fails if they differ |
 
 CI (`.gitlab-ci.yml`) runs, from the repo root: `npm ci`, `npm run check -w frontend`, `npm run build -w frontend`, `npm run check -w @editor/compositor`, `npm run check -w @editor/renderer`.
 
 ## Rules
-1. **The server owns the document.** Every edit goes through `useEditProject(projectId).commit(operations)` (`@/features/editor/model`). Never send `/operations` from anywhere else; never edit the cached document by hand.
+1. **The server owns the document.** Every edit goes through `useEditProject(projectId).commit(operations)` (`@/features/editor/model`). Never send `/operations` from anywhere else; never edit the cached document by hand. One named exception: applying a reviewed agent proposal (`useApplyProposal`, plan 09) sends no operations and runs in the same mutation scope.
 2. **Operations are built with `op(name, params)`** from `@/shared/api/types` so they are type-checked against the backend's schemas.
 3. **Server state in TanStack Query, UI state in the editor store.** Don't copy server data into Zustand or component state (except form drafts).
 4. **Import boundaries (enforced by oxlint):** `shared/` imports nothing from `features/` or `app/`; a feature imports another feature only through its `index.ts`, plus `@/features/editor/model`.
-5. **Pure logic lives outside components** (`geometry.ts`, `scheduler.ts`, `time.ts`, `describe.ts`) and has table-driven unit tests.
+5. **Pure logic lives outside components** (`geometry.ts`, `time.ts`, `describe.ts`, the preview's `pool.ts`/`drift.ts`/`stall.ts`) and has table-driven unit tests.
 6. **Testing philosophy** is the same as the backend's (local scenario data, table-driven, domain types, domain assertions, an embedded DSL): see `src/test/AGENTS.md`.
 7. Each feature folder has an `AGENTS.md` + `CLAUDE.md` shim; update them in the same change as the code.
 
@@ -46,5 +46,5 @@ CI (`.gitlab-ci.yml`) runs, from the repo root: `npm ci`, `npm run check -w fron
 - The backend marks document fields with defaults as *required in responses* (`json_schema_serialization_defaults_required`), which is why response types have no spurious optionals.
 - openapi-fetch is given `fetch: (r) => globalThis.fetch(r)` so MSW and polyfills that patch `fetch` later still apply.
 - Prettier skips Markdown (`.prettierignore`): AGENTS.md files follow the repo-wide style (no blank line after headings).
-- The frontend is an npm workspace: install at the repo root, never with a `frontend/package-lock.json`. The compose `frontend` service mounts the repo root and keeps every workspace's `node_modules` in named volumes. Playwright is pinned exactly to the renderer's version (1.65.0). The frontend does not import `@editor/compositor` yet (A4 does).
+- The frontend is an npm workspace: install at the repo root, never with a `frontend/package-lock.json`. The compose `frontend` service mounts the repo root and keeps every workspace's `node_modules` in named volumes. Playwright is pinned exactly to the renderer's version (1.65.0). The frontend depends on `@editor/compositor` (`"*"`, imported as TypeScript source); only `features/preview` imports it (convention, plan 07-a4).
 - Effects must not use concise arrow bodies that return a value (`useEffect(() => store.reset(), …)`): React treats the return value as a cleanup function.

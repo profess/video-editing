@@ -8,5 +8,6 @@ Property forms for the selected clip or text item; project facts when nothing is
 - `Inspector.tsx`: clip (timeline start → `move_clip`; source in/out → `trim_clip` with a ripple switch) and text (content, start, duration, size, position, colour, background → `update_text`).
 
 ## Gotchas
+- Reads `useDisplayedDocument`; in Proposed view (plan 09) it shows the proposed item's values with every input disabled / read-only.
 - Every field commits once (blur, Enter, slider release), so each change is one undo step.
 - Local drafts adopt server changes during render (the "adjust state while rendering" pattern), not in effects.

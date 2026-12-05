@@ -1,6 +1,12 @@
 import { useState } from 'react'
 
-import { useAssets, useEditProject, useEditorStore, useProjectDocument } from '@/features/editor/model'
+import {
+  useAssets,
+  useDisplayedDocument,
+  useEditProject,
+  useEditorStore,
+  useIsProposedView,
+} from '@/features/editor/model'
 import {
   clipEnd,
   op,
@@ -23,7 +29,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group'
 import { ReadOnlyField, TimeField } from './fields'
 
 export function Inspector({ projectId }: { projectId: string }) {
-  const doc = useProjectDocument(projectId)
+  const doc = useDisplayedDocument(projectId)
   const selection = useEditorStore((s) => s.selection)
   if (!doc) return null
   const clip = selection?.kind === 'clip' ? videoClips(doc).find((c) => c.id === selection.id) : undefined
@@ -52,6 +58,8 @@ function ClipInspector({
 }) {
   const asset = useAssets(projectId).data?.find((a) => a.id === clip.asset_id)
   const { commit } = useEditProject(projectId)
+  // Read-only while a proposal is shown: values come from the proposed document (plan 09).
+  const readOnly = useIsProposedView()
   const [ripple, setRipple] = useState(true)
   const fps = doc.settings.fps
 
@@ -71,6 +79,7 @@ function ClipInspector({
         label="Timeline start"
         value={clip.timeline_start_ms}
         fps={fps}
+        disabled={readOnly}
         onCommit={(ms) => void commit([op('move_clip', { clip_id: clip.id, timeline_start_ms: ms })])}
       />
       <div className="grid grid-cols-2 gap-3">
@@ -79,6 +88,7 @@ function ClipInspector({
           label="Source in"
           value={clip.source_in_ms}
           fps={fps}
+          disabled={readOnly}
           onCommit={(ms) => void commit([op('trim_clip', { clip_id: clip.id, source_in_ms: ms, ripple })])}
         />
         <TimeField
@@ -86,6 +96,7 @@ function ClipInspector({
           label="Source out"
           value={clip.source_out_ms}
           fps={fps}
+          disabled={readOnly}
           onCommit={(ms) => void commit([op('trim_clip', { clip_id: clip.id, source_out_ms: ms, ripple })])}
         />
       </div>
@@ -93,7 +104,7 @@ function ClipInspector({
         <Label htmlFor="clip-ripple" className="text-xs">
           Ripple later items when trimming
         </Label>
-        <Switch id="clip-ripple" checked={ripple} onCheckedChange={setRipple} />
+        <Switch id="clip-ripple" checked={ripple} disabled={readOnly} onCheckedChange={setRipple} />
       </div>
       <p className="text-xs text-muted-foreground">
         On the timeline: {formatShort(clip.timeline_start_ms)} – {formatShort(clipEnd(clip))}
@@ -112,6 +123,7 @@ function TextInspector({
   item: TextItem
 }) {
   const { commit } = useEditProject(projectId)
+  const readOnly = useIsProposedView()
   const fps = doc.settings.fps
   const [text, setText] = useState(item.text)
   const [fontSize, setFontSize] = useState(item.style.font_size)
@@ -137,6 +149,7 @@ function TextInspector({
         <Textarea
           id="text-content"
           value={text}
+          readOnly={readOnly}
           maxLength={200}
           rows={3}
           onChange={(event) => setText(event.target.value)}
@@ -152,6 +165,7 @@ function TextInspector({
           label="Start"
           value={item.timeline_start_ms}
           fps={fps}
+          disabled={readOnly}
           onCommit={(ms) => update({ timeline_start_ms: ms })}
         />
         <TimeField
@@ -159,6 +173,7 @@ function TextInspector({
           label="Duration"
           value={item.duration_ms}
           fps={fps}
+          disabled={readOnly}
           onCommit={(ms) => update({ duration_ms: ms })}
         />
       </div>
@@ -170,6 +185,7 @@ function TextInspector({
           max={400}
           step={2}
           value={[fontSize]}
+          disabled={readOnly}
           onValueChange={([value]) => setFontSize(value ?? fontSize)}
           onValueCommit={([value]) => value !== undefined && updateStyle({ font_size: value })}
           aria-label="Font size"
@@ -181,6 +197,7 @@ function TextInspector({
           type="single"
           variant="outline"
           size="sm"
+          disabled={readOnly}
           value={item.style.position ?? 'bottom'}
           onValueChange={(value) =>
             value && updateStyle({ position: value as NonNullable<TextStyle['position']> })
@@ -199,6 +216,7 @@ function TextInspector({
           id="text-color"
           type="color"
           defaultValue={item.style.color ?? '#FFFFFF'}
+          disabled={readOnly}
           key={item.style.color}
           className="h-7 w-12 cursor-pointer rounded border bg-transparent"
           onBlur={(event) => {
@@ -214,6 +232,7 @@ function TextInspector({
         <Switch
           id="text-background"
           checked={item.style.background ?? false}
+          disabled={readOnly}
           onCheckedChange={(background) => updateStyle({ background })}
         />
       </div>

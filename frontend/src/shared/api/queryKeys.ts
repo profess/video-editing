@@ -1,5 +1,6 @@
 /** Every TanStack Query key in one place, so invalidation never guesses. */
 export const queryKeys = {
+  uploadRules: () => ['upload-rules'] as const,
   health: () => ['health'] as const,
   projects: () => ['projects'] as const,
   project: (id: string) => ['projects', id] as const,
