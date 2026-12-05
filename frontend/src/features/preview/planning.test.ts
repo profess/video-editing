@@ -18,7 +18,15 @@ const clip = (id: string, assetId: string, start: number, duration: number) => (
   source_out_ms: duration,
 })
 
-const video = { id: 'video', kind: 'video', name: 'Video', locked: false, sync_lock: false } as const
+const video = {
+  id: 'video',
+  kind: 'video',
+  hidden: false,
+  muted: false,
+  name: 'Video',
+  locked: false,
+  sync_lock: false,
+} as const
 
 const doc: ProjectDocument = {
   schema_version: 2,

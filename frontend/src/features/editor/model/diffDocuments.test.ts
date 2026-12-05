@@ -18,6 +18,8 @@ function withHiddenTracks(doc: ProjectDocument, upperClips: string[], lowerTexts
   const upper: Track = {
     id: 'v2',
     kind: 'video',
+    hidden: false,
+    muted: false,
     name: 'Upper',
     locked: false,
     sync_lock: true,
@@ -32,6 +34,7 @@ function withHiddenTracks(doc: ProjectDocument, upperClips: string[], lowerTexts
   const lowerOverlay: Track = {
     id: 'o0',
     kind: 'overlay',
+    hidden: false,
     name: 'Lower',
     locked: false,
     sync_lock: true,

@@ -33,7 +33,7 @@ export function sceneAt(doc: ProjectDocument, n: number, facts: Facts): Layer[] 
   const { fps, width: W, height: H } = doc.settings
   const layers: Layer[] = []
   for (const track of doc.tracks) {
-    if (track.kind === 'video') {
+    if (track.kind === 'video' && !track.hidden) {
       for (const clip of track.clips) {
         const end = clip.timeline_start_ms + clip.source_out_ms - clip.source_in_ms
         if (!(frameAt(clip.timeline_start_ms, fps) <= n && n < frameAt(end, fps))) continue
@@ -48,7 +48,7 @@ export function sceneAt(doc: ProjectDocument, n: number, facts: Facts): Layer[] 
         })
         break // clips never overlap within a track
       }
-    } else if (track.kind === 'overlay') {
+    } else if (track.kind === 'overlay' && !track.hidden) {
       for (const item of track.items) {
         const start = frameAt(item.timeline_start_ms, fps)
         if (start <= n && n < frameAt(item.timeline_start_ms + item.duration_ms, fps)) {

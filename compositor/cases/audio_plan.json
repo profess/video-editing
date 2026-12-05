@@ -33,5 +33,16 @@
     "facts": { "a1": {} },
     "entries": [{ "clipId": "c1", "startSample": 0, "sourceStartSample": 0, "lengthSamples": 48686 }],
     "totalSamples": 48686
+  },
+  {
+    "id": "muted video and audio retain duration",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "muted": true, "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "audio", "muted": true, "clips": [{ "id": "music", "asset_id": "a2", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 2000 }] }
+    ],
+    "facts": {},
+    "entries": [],
+    "totalSamples": 96000
   }
 ]

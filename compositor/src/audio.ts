@@ -38,7 +38,7 @@ export function audioPlan(doc: ProjectDocument, facts: Facts): AudioPlan {
     })
   }
   for (const track of doc.tracks) {
-    if (track.kind === 'overlay') continue
+    if (track.kind === 'overlay' || track.muted) continue
     for (const clip of track.clips) {
       const asset = facts[clip.asset_id]
       if (asset === undefined) throw new CompositorError(`no facts for asset ${clip.asset_id}`)

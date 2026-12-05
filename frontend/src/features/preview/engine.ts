@@ -26,6 +26,7 @@ export interface PreviewInputs {
   width: number
   height: number
   fontReady: boolean
+  soloTrackIds: readonly string[]
 }
 
 /** Own the resources for one mounted preview and drive either paused or live frames. */
@@ -61,7 +62,7 @@ export class PreviewEngine {
     this.inputs = inputs
     this.host = host
     this.status = status
-    this.ready = previewInput(inputs.doc, inputs.assets, this.failed)
+    this.ready = previewInput(inputs.doc, inputs.assets, this.failed, inputs.soloTrackIds)
     this.decoder = new DecoderFrames(() => {
       if (!this.approximate) {
         this.approximate = true
@@ -110,13 +111,18 @@ export class PreviewEngine {
       }
     }
     this.surface.invalidate()
-    if (previous.doc !== inputs.doc || previous.assets !== inputs.assets) this.refresh()
+    if (
+      previous.doc !== inputs.doc ||
+      previous.assets !== inputs.assets ||
+      previous.soloTrackIds !== inputs.soloTrackIds
+    )
+      this.refresh()
     if (!useEditorStore.getState().playing) this.pausedFrame()
   }
 
   private refresh(): void {
     const old = this.ready.facts
-    this.ready = previewInput(this.inputs.doc, this.inputs.assets, this.failed)
+    this.ready = previewInput(this.inputs.doc, this.inputs.assets, this.failed, this.inputs.soloTrackIds)
     for (const id of Object.keys(this.ready.facts)) {
       if (!old[id]) this.audio?.pool.markJoining(id)
     }

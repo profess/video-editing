@@ -100,5 +100,15 @@
     ],
     "facts": { "a1": { "rate_num": 30, "rate_den": 1, "frame_count": 300 }, "m": { "rate_num": 0, "rate_den": 0, "frame_count": 0, "has_video": false } },
     "frames": { "5": [{ "kind": "video", "clipId": "c1", "sourceFrame": 5 }] }
+  },
+  {
+    "id": "hidden video and overlays leave a blank scene",
+    "fps": 30,
+    "tracks": [
+      { "kind": "video", "hidden": true, "clips": [{ "id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 1000 }] },
+      { "kind": "overlay", "hidden": true, "items": [{ "id": "title", "text": "Title", "timeline_start_ms": 0, "duration_ms": 1000 }] }
+    ],
+    "facts": {},
+    "frames": { "0": [] }
   }
 ]

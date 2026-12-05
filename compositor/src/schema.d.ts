@@ -737,6 +737,12 @@ export interface components {
              * @enum {string}
              */
             kind: "audio";
+            /**
+             * Muted
+             * @description Silence the track.
+             * @default false
+             */
+            muted: boolean;
             /** Clips */
             clips: components["schemas"]["AudioClip"][];
         };
@@ -1055,6 +1061,12 @@ export interface components {
              * @enum {string}
              */
             kind: "overlay";
+            /**
+             * Hidden
+             * @description Hide the overlays.
+             * @default false
+             */
+            hidden: boolean;
             /** Items */
             items: components["schemas"]["TextItem"][];
         };
@@ -1450,6 +1462,16 @@ export interface components {
             /** Name */
             name?: string | null;
             /**
+             * Hidden
+             * @description Hide picture or overlays.
+             */
+            hidden?: boolean | null;
+            /**
+             * Muted
+             * @description Silence track audio.
+             */
+            muted?: boolean | null;
+            /**
              * Locked
              * @description Locked tracks cannot be edited.
              */
@@ -1538,6 +1560,18 @@ export interface components {
              * @enum {string}
              */
             kind: "video";
+            /**
+             * Hidden
+             * @description Hide the picture.
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Muted
+             * @description Silence source audio.
+             * @default false
+             */
+            muted: boolean;
             /** Clips */
             clips: components["schemas"]["VideoClip"][];
         };

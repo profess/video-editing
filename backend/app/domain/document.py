@@ -87,6 +87,8 @@ class AudioClip(MediaClip):
 
 class VideoTrack(TrackBase):
     kind: Literal["video"] = "video"
+    hidden: bool = Field(default=False, description="Hide the picture.")
+    muted: bool = Field(default=False, description="Silence source audio.")
     clips: list[VideoClip] = Field(default_factory=list)
 
 
@@ -94,6 +96,7 @@ class AudioTrack(TrackBase):
     """Mixed into the output; its position in the track list doesn't matter (plans/07-a2)."""
 
     kind: Literal["audio"] = "audio"
+    muted: bool = Field(default=False, description="Silence the track.")
     clips: list[AudioClip] = Field(default_factory=list)
 
 
@@ -123,6 +126,7 @@ class OverlayTrack(TrackBase):
     """Items drawn over the tracks below it: text now; shapes, stickers, captions later."""
 
     kind: Literal["overlay"] = "overlay"
+    hidden: bool = Field(default=False, description="Hide the overlays.")
     items: list[TextItem] = Field(default_factory=list)
 
 

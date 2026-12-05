@@ -29,3 +29,5 @@ Called by `services/edits.py` (API and agent saves) and `agent/loop.py`. No I/O.
 - Adding an operation: new module + import in `__init__.py` + table-driven tests. The API union and agent tools pick it up automatically.
 - Schema-level param errors (types, ranges, colour format) surface as rule `params_invalid` with the field path; domain rules have their own codes.
 - `ctx.new_id` must be the only id source, so agent saves can replay the same ids.
+
+update_track supports output flags appropriate to each track kind even on locked tracks. These flags do not affect placement or ripple.

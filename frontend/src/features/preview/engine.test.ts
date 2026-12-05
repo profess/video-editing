@@ -183,7 +183,7 @@ function mount() {
   const engine = new PreviewEngine(
     canvas,
     host,
-    { doc, assets, width: 960, height: 540, fontReady: true },
+    { doc, assets, width: 960, height: 540, soloTrackIds: [], fontReady: true },
     (next) => {
       status = next
     },

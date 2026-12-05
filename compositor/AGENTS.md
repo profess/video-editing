@@ -27,3 +27,5 @@ An npm workspace (root `package.json`). Imported as source (`exports: ./src/inde
 - Every time computation is integer (`roundHalfUp`); the formulas match `backend/app/render/compiler.py` and `frontend/src/shared/lib/time.frameAt`, so changing one means changing all three plus the case tables.
 - `FrameSource` implementations keep **one decoder per clip**, never per asset.
 - Facts are about the **intermediate**, not the original (its size and rate may differ, e.g. > 120 fps sources are 60 fps intermediates).
+
+sceneAt skips hidden visuals and audioPlan skips muted audio. Both preserve document duration.

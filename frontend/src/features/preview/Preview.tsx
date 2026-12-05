@@ -29,6 +29,7 @@ export function Preview({ projectId }: { projectId: string }) {
   // The displayed document (saved, or the open proposal in Proposed view, plan 09).
   const doc = useDisplayedDocument(projectId)
   const proposed = useIsProposedView()
+  const soloTrackIds = useEditorStore((state) => state.soloTrackIds)
   const assets = useAssets(projectId).data
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [host, setHost] = useState<HTMLDivElement | null>(null)
@@ -48,12 +49,13 @@ export function Preview({ projectId }: { projectId: string }) {
     () =>
       doc && {
         doc,
+        soloTrackIds,
         assets,
         width: backingWidth,
         height: backingHeight,
         fontReady: fontReady === true,
       },
-    [doc, assets, backingWidth, backingHeight, fontReady],
+    [doc, assets, soloTrackIds, backingWidth, backingHeight, fontReady],
   )
   const current = useRef(inputs)
 

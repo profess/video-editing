@@ -27,3 +27,5 @@ Everything else depends on this; it depends on nothing in `app`. mypy strict.
 - Notation uses a plain hyphen between times (tests normalize en dashes).
 - Document models extend `DocumentModel` (`json_schema_serialization_defaults_required=True`): fields with defaults are always present in responses, so the OpenAPI *response* schema marks them required and the generated frontend types have no spurious optionals. Request params models (in `operations/`) keep defaults optional.
 - `ProjectSettings` raises a `ValueError` containing `settings_too_heavy` for the pixel-rate cap; the API maps that to the error code.
+
+Video tracks have independent hidden and muted flags, audio tracks can be muted, and overlay tracks can be hidden. All default to false.

@@ -38,6 +38,8 @@ interface EditorState {
   playheadMs: Ms
   seekRevision: number
   playing: boolean
+  soloTrackIds: string[]
+  toggleSolo: (id: string) => void
   pxPerSecond: number
   snapping: boolean
   dragPreview: DragPreview | null
@@ -77,6 +79,7 @@ const initial = {
   playheadMs: 0,
   seekRevision: 0,
   playing: false,
+  soloTrackIds: [] as string[],
   pxPerSecond: 40,
   snapping: true,
   dragPreview: null,
@@ -91,6 +94,12 @@ const initial = {
 
 export const useEditorStore = create<EditorState>()((set) => ({
   ...initial,
+  toggleSolo: (id) =>
+    set(({ soloTrackIds }) => ({
+      soloTrackIds: soloTrackIds.includes(id)
+        ? soloTrackIds.filter((trackId) => trackId !== id)
+        : [...soloTrackIds, id],
+    })),
   select: (selection) => set({ selection }),
   setPlayhead: (ms) =>
     set((state) => ({ playheadMs: Math.max(0, Math.round(ms)), seekRevision: state.seekRevision + 1 })),

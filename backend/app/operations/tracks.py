@@ -97,6 +97,8 @@ class UpdateTrackParams(BaseModel):
 
     track_id: TrackId = Field(description="Id of the track to change.")
     name: TrackName | None = Field(default=None, min_length=1, max_length=64)
+    hidden: bool | None = Field(default=None, description="Hide picture or overlays.")
+    muted: bool | None = Field(default=None, description="Silence track audio.")
     locked: bool | None = Field(default=None, description="Locked tracks cannot be edited.")
     sync_lock: bool | None = Field(
         default=None, description="Move with ripple edits made on other tracks."
@@ -107,8 +109,20 @@ class UpdateTrackParams(BaseModel):
 def update_track(doc: ProjectDocument, p: UpdateTrackParams, ctx: EditContext) -> OperationResult:
     op = "update_track"
     track = find_track(doc, op, p.track_id)
-    if p.name is None and p.locked is None and p.sync_lock is None:
+    if all(value is None for value in (p.name, p.locked, p.sync_lock, p.hidden, p.muted)):
         raise OperationError(op, "nothing_to_change", "give at least one field to change")
+    if p.hidden is not None:
+        if isinstance(track, AudioTrack):
+            raise OperationError(
+                op, "track_kind_mismatch", "audio tracks cannot be hidden", "hidden"
+            )
+        track.hidden = p.hidden
+    if p.muted is not None:
+        if isinstance(track, OverlayTrack):
+            raise OperationError(
+                op, "track_kind_mismatch", "overlay tracks cannot be muted", "muted"
+            )
+        track.muted = p.muted
     if p.name is not None:
         track.name = p.name
     if p.locked is not None:

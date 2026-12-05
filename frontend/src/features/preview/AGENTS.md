@@ -27,3 +27,5 @@ Preview consumes editor document and media queries and writes transport position
 - The playback start holds the clock (no "Buffering" label) until the first active elements can play; only a later stall over 100 ms shows "Buffering…".
 - Proxy caches (ranged `Track`s, per-clip readers, element URLs) are invalidated by bumping a `?preview=N` epoch when an asset's `preview_facts` or proxy status changes identity. **Known limitation:** a rebuild that keeps identical facts and finishes between two asset polls is invisible (no backend revision token; TanStack Query keeps equal objects' identity), so cached sample tables may stay until the preview remounts.
 - D11 spike outcome: 1×1 px, opacity 0 elements keep decoding in Chromium and `drawImage` gets current frames (V4 run: 99 % coverage).
+
+Solo filters compositor inputs using displayed track IDs while retaining the original transport duration.

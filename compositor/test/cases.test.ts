@@ -7,6 +7,8 @@ import type { AssetFacts, Facts, ProjectDocument } from '../src/types'
 
 interface CaseTrack {
   kind: 'video' | 'audio' | 'overlay'
+  hidden?: boolean
+  muted?: boolean
   clips?: { id: string; asset_id: string; timeline_start_ms: number; source_in_ms: number; source_out_ms: number }[]
   items?: { id: string; text: string; timeline_start_ms: number; duration_ms: number }[]
 }
@@ -21,11 +23,14 @@ export function documentOf(fps: number, tracks: CaseTrack[]): ProjectDocument {
     tracks: tracks.map((t, i) => {
       const base = { id: `t${i}`, name: `Track ${i}`, locked: false, sync_lock: true }
       if (t.kind === 'overlay') {
-        return { ...base, kind: 'overlay', items: (t.items ?? []).map((item) => ({ ...item, kind: 'text', style: STYLE })) }
+        return { ...base, kind: 'overlay', hidden: t.hidden ?? false, items: (t.items ?? []).map((item) => ({ ...item, kind: 'text', style: STYLE })) }
       }
-      return { ...base, kind: t.kind, clips: t.clips ?? [] }
+      const clipTrack = { ...base, muted: t.muted ?? false, clips: t.clips ?? [] }
+      return t.kind === 'video'
+        ? { ...clipTrack, kind: 'video', hidden: t.hidden ?? false }
+        : { ...clipTrack, kind: 'audio' }
     }),
-  } as ProjectDocument
+  }
 }
 
 // JSON rows infer as a union where keys absent from a row are `?: undefined`, so entries may be undefined.

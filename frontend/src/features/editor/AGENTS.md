@@ -25,3 +25,5 @@ The editor page and the shared editor model.
 - **Named exception to "all edits go through `commit()`":** `useApplyProposal` (`POST /jobs/{id}/apply`) sends no operations; it asks the server to replay a stored, reviewed proposal. It runs in the same mutation scope as edits (so after any queued manual edit), is allowed in Proposed view, writes the returned `applied_version` into the cached job, then waits for the project refetch before closing the review.
 - Timeline, preview, inspector, transport and playback shortcuts read `useDisplayedDocument`; export and history use the saved project.
 - `409 version_conflict` refetches the project and toasts; `422` toasts the backend message, except `asset_has_no_video` (an audio-only file dropped on the video track), which gets a plain-language toast until audio tracks reach the timeline (plans/07-a2 §2.2). `commit()` resolves to `null` on failure (already reported).
+
+Solo track IDs are transient editor store state and reset on editor entry.

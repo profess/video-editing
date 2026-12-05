@@ -104,6 +104,8 @@ class ProjectBuilder {
           {
             id: 'video',
             kind: 'video',
+            hidden: false,
+            muted: false,
             name: 'Main',
             locked: false,
             sync_lock: true,
@@ -112,6 +114,7 @@ class ProjectBuilder {
           {
             id: 'text',
             kind: 'overlay',
+            hidden: false,
             name: 'Text',
             locked: false,
             sync_lock: true,

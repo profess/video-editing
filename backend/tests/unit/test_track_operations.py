@@ -218,3 +218,14 @@ def test_append_without_start_uses_the_target_track() -> None:
     v2 = result.document.track("v2")
     assert v2 is not None and v2.kind == "video"
     assert v2.clips[0].timeline_start_ms == 0
+
+
+@pytest.mark.parametrize(
+    ("track", "flag"), [("video", "hidden"), ("video", "muted"), ("text", "hidden")]
+)
+def test_output_flags_on_existing_tracks(track: str, flag: str) -> None:
+    document, ctx = project().build()
+    result = apply_operation(document, "update_track", {"track_id": track, flag: True}, ctx)
+    assert getattr(result.document.track(track), flag) is True
+    assert getattr(document.track(track), flag) is False
+    assert result.document.duration_ms == document.duration_ms
