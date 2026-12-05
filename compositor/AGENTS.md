@@ -24,7 +24,7 @@ An npm workspace (root `package.json`). Imported as source (`exports: ./src/inde
 
 ## Gotchas
 - Python is the source of the document types (G10): after a backend schema change, regenerate `src/schema.d.ts` and, if `/capabilities` changed, `src/capabilities.json`, then implement the new keys in `registry.ts` (the contract test fails until both sides agree).
-- Every time computation is integer (`roundHalfUp`); the formulas match `backend/app/render/compiler.py` and `frontend/src/shared/lib/time.frameAt`, so changing one means changing all three plus the case tables.
+- Every time computation is integer (`roundHalfUp`); the frame rounding matches `frontend/src/shared/lib/time.frameAt`. Update the paired case tables when changing it.
 - `FrameSource` implementations keep **one decoder per clip**, never per asset.
 - Facts are about the **intermediate**, not the original (its size and rate may differ, e.g. > 120 fps sources are 60 fps intermediates).
 

@@ -1,14 +1,4 @@
-"""Parity of the compositor renderer with the FFmpeg compiler (plans/07-a2 §4.4, acceptance R1).
-
-Needs the running renderer service, MySQL and FFmpeg, so it runs in the backend container:
-
-    docker compose up -d renderer && docker compose run --rm backend pytest -m renderer
-
-The app is served by a real uvicorn server in the test's event loop, because the renderer
-fetches the intermediates from it and uploads the export to it over HTTP. Each case uploads
-generated clips, waits for their media jobs, edits, exports through the renderer, and checks
-the MP4; cases 1, 2 and 5 also export the same document with FFmpeg and compare the two.
-"""
+"""Real renderer export checks against captured legacy samples and synthetic layer fixtures."""
 
 import asyncio
 import os
@@ -16,7 +6,6 @@ import socket
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import httpx
 import pytest
@@ -30,11 +19,11 @@ from tests.support.fakes import FakeTranscriber
 from tests.support.media import (
     assert_frame_color,
     assert_mean_volume,
-    assert_same_picture,
     assert_video,
     frame_count,
     make_audio_only,
     make_clip,
+    mean_volume,
     needs_ffmpeg,
     sample_rgb,
 )
@@ -42,8 +31,6 @@ from tests.support.media import (
 RENDERER_URL = os.environ.get("RENDERER_URL", "http://renderer:8300")
 
 pytestmark = [pytest.mark.renderer, pytest.mark.integration, pytest.mark.media, needs_ffmpeg]
-
-Exporter = Literal["compositor", "ffmpeg"]
 
 
 @pytest.fixture(scope="session")
@@ -79,10 +66,7 @@ class Live:
                 assert done["status"] == "succeeded", done
         return asset_id
 
-    async def export(
-        self, project_id: str, version: int, out: Path, exporter: Exporter = "compositor"
-    ) -> Path:
-        self.settings.export_renderer = exporter
+    async def export(self, project_id: str, version: int, out: Path) -> Path:
         response = await self.client.post(
             f"/projects/{project_id}/exports", json={"base_version": version}
         )
@@ -102,7 +86,6 @@ async def live(database_url: str, renderer_url: str, tmp_path: Path) -> AsyncIte
         data_dir=tmp_path / "data",
         llm_agent_vision=False,
         media_min_free_bytes=0,
-        export_renderer="compositor",
         renderer_url=renderer_url,
         render_poll_interval_s=0.2,
     )
@@ -131,20 +114,54 @@ async def live(database_url: str, renderer_url: str, tmp_path: Path) -> AsyncIte
 COLOUR_TOLERANCE = 16
 
 
-def assert_same_render(
-    compositor: Path, ffmpeg: Path, *, duration_ms: int, crops: list[str | None]
-) -> None:
-    """Equal frame counts, and the same mean colour at every sampled time inside the video."""
-    assert frame_count(compositor) == frame_count(ffmpeg)
-    for at_ms in (500, 2000, 3500, 5000):
-        if at_ms < duration_ms:
-            for crop in crops:
-                assert_same_picture(
-                    compositor, ffmpeg, at_ms=at_ms, crop=crop, tolerance=COLOUR_TOLERANCE
-                )
+# Captured from the legacy FFmpeg compiler on the original parity fixtures.
+LEGACY_SAMPLES = {
+    6000: [
+        360,
+        [
+            (500, None, (13, 151, 8)),
+            (500, "200:200:860:440", (60, 157, 60)),
+            (500, "100:100:20:490", (0, 127, 0)),
+            (500, "600:150:660:465", (78, 174, 74)),
+            (2000, None, (9, 149, 4)),
+            (2000, "200:200:860:440", (0, 127, 0)),
+            (2000, "100:100:20:490", (0, 127, 0)),
+            (2000, "600:150:660:465", (9, 149, 4)),
+            (3500, None, (229, 0, 1)),
+            (3500, "200:200:860:440", (251, 0, 0)),
+            (3500, "100:100:20:490", (251, 0, 0)),
+            (3500, "600:150:660:465", (229, 0, 1)),
+            (5000, None, (0, 0, 95)),
+            (5000, "200:200:860:440", (0, 0, 252)),
+            (5000, "100:100:20:490", (0, 0, 0)),
+            (5000, "600:150:660:465", (0, 0, 241)),
+        ],
+        -27.1,
+    ],
+    1500: [180, [(500, None, (229, 0, 2)), (500, "100:100:0:0", (251, 0, 0))], -25.8],
+    3000: [
+        180,
+        [
+            (500, "640:150:640:844", (28, 28, 28)),
+            (500, "100:100:0:0", (0, 0, 0)),
+            (2000, "640:150:640:844", (28, 28, 28)),
+            (2000, "100:100:0:0", (0, 0, 0)),
+        ],
+        -24.1,
+    ],
+}
 
 
-async def test_edit_sequence_matches_the_ffmpeg_export(live: Live, tmp_path: Path) -> None:
+def assert_legacy_samples(path: Path, duration_ms: int) -> None:
+    count, samples, audio = LEGACY_SAMPLES[duration_ms]
+    assert frame_count(path) == count
+    for at_ms, crop, expected in samples:
+        actual = sample_rgb(path, at_ms, crop)
+        assert max(abs(a - b) for a, b in zip(actual, expected, strict=True)) <= COLOUR_TOLERANCE
+    assert abs(mean_volume(path, 0, duration_ms) - audio) <= 3
+
+
+async def test_edit_sequence_matches_the_legacy_samples(live: Live, tmp_path: Path) -> None:
     """Case 1: the edit sequence of `test_edit_and_export_end_to_end`, same asserts."""
     pid = (await create_project(live))["id"]
     red = await live.upload(pid, make_clip(tmp_path / "red.mp4", color="red", seconds=3))
@@ -199,16 +216,10 @@ async def test_edit_sequence_matches_the_ffmpeg_export(live: Live, tmp_path: Pat
     )
     assert with_text > without_text + 30, (with_text, without_text)
 
-    reference = await live.export(pid, 4, tmp_path / "ffmpeg.mp4", exporter="ffmpeg")
-    assert_same_render(
-        out,
-        reference,
-        duration_ms=6000,
-        crops=[None, "200:200:860:440", "100:100:20:490", text_crop],
-    )
+    assert_legacy_samples(out, 6000)
 
 
-async def test_text_past_the_end_at_120_fps_matches_the_ffmpeg_export(
+async def test_text_past_the_end_at_120_fps_matches_the_legacy_samples(
     live: Live, tmp_path: Path
 ) -> None:
     """Case 2: `test_export_pads_text_past_the_end_and_supports_high_fps`, same asserts."""
@@ -225,8 +236,7 @@ async def test_text_past_the_end_at_120_fps_matches_the_ffmpeg_export(
     assert_video(out, duration_ms=1500, width=1280, height=720, fps=120)
     assert_frame_color(out, at_ms=1400, color="black", crop="100:100:0:0")
 
-    reference = await live.export(pid, 2, tmp_path / "ffmpeg.mp4", exporter="ffmpeg")
-    assert_same_render(out, reference, duration_ms=1500, crops=[None, "100:100:0:0"])
+    assert_legacy_samples(out, 1500)
 
 
 async def test_an_upper_video_track_is_layered_over_the_main_track(
@@ -254,6 +264,9 @@ async def test_an_upper_video_track_is_layered_over_the_main_track(
     assert_frame_color(out, at_ms=500, color="blue", crop="200:200:860:440")
     assert_frame_color(out, at_ms=2000, color="green", crop="200:200:860:440")
     assert_frame_color(out, at_ms=2000, color="blue", crop="100:100:100:490")
+    await edit(live, pid, 3, op("update_track", track_id=upper, hidden=True))
+    hidden = await live.export(pid, 4, tmp_path / "hidden.mp4")
+    assert_frame_color(hidden, at_ms=2000, color="blue", crop="200:200:860:440")
 
 
 async def test_an_audio_track_is_mixed_in(live: Live, tmp_path: Path) -> None:
@@ -288,9 +301,14 @@ async def test_an_audio_track_is_mixed_in(live: Live, tmp_path: Path) -> None:
     assert_video(out, duration_ms=3000, width=1920, height=1080, fps=60)
     assert_mean_volume(out, start_ms=0, end_ms=900, high=-60)
     assert_mean_volume(out, start_ms=1100, end_ms=2900, low=-18, high=-13)
+    await edit(live, pid, 3, op("update_track", track_id=audio, muted=True))
+    muted = await live.export(pid, 4, tmp_path / "muted.mp4")
+    assert_mean_volume(muted, start_ms=1100, end_ms=2900, high=-60)
 
 
-async def test_text_with_a_background_matches_the_ffmpeg_export(live: Live, tmp_path: Path) -> None:
+async def test_text_with_a_background_matches_the_legacy_samples(
+    live: Live, tmp_path: Path
+) -> None:
     """Case 5: white "Hello" at the bottom, with a background box, over a black clip."""
     pid = (await create_project(live))["id"]
     black = await live.upload(pid, make_clip(tmp_path / "black.mp4", color="black", seconds=3))
@@ -315,5 +333,4 @@ async def test_text_with_a_background_matches_the_ffmpeg_export(live: Live, tmp_
     )
     assert_frame_color(out, at_ms=1000, color="black", crop="100:100:0:0")
 
-    reference = await live.export(pid, 2, tmp_path / "ffmpeg.mp4", exporter="ffmpeg")
-    assert_same_render(out, reference, duration_ms=3000, crops=[text_crop, "100:100:0:0"])
+    assert_legacy_samples(out, 3000)

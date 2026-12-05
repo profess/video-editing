@@ -13,7 +13,7 @@ import {
   type VideoLayer,
 } from '@editor/compositor'
 
-import { demuxWhole, Reader, MediaReadError, type Track } from '@editor/compositor/media'
+import { demuxRanged, Reader, MediaReadError, type Track } from '@editor/compositor/media'
 
 class RenderPageError extends Error {
   constructor(readonly code: string, message: string) { super(message) }
@@ -89,24 +89,37 @@ class ClipFrames implements FrameSource {
   constructor(private readonly job: Job) {}
 
   async frame(layer: VideoLayer): Promise<VideoFrame> {
-    const facts = this.job.facts[layer.assetId]!
-    let reader = this.readers.get(layer.clipId)
-    if (!reader) {
-      let track = this.tracks.get(layer.assetId)
-      if (!track) {
-        track = demuxWhole(`/media/${this.job.renderId}/${layer.assetId}/video`)
-        this.tracks.set(layer.assetId, track)
+    try {
+      const facts = this.job.facts[layer.assetId]!
+      let reader = this.readers.get(layer.clipId)
+      if (!reader) {
+        let track = this.tracks.get(layer.assetId)
+        if (!track) {
+          track = demuxRanged(`/media/${this.job.renderId}/${layer.assetId}/video`)
+          this.tracks.set(layer.assetId, track)
+        }
+        const frameUs = (1e6 * facts.rate_den) / facts.rate_num
+        reader = new Reader(await track, frameUs, Math.max(1, Math.round(facts.rate_num / facts.rate_den)))
+        this.readers.set(layer.clipId, reader)
       }
-      const frameUs = (1e6 * facts.rate_den) / facts.rate_num
-      reader = new Reader(await track, frameUs, Math.max(1, Math.round(facts.rate_num / facts.rate_den)))
-      this.readers.set(layer.clipId, reader)
+      const us = Math.round((layer.sourceFrame * 1e6 * facts.rate_den) / facts.rate_num)
+      return await reader.frameAt(us)
+    } catch (error) {
+      if (error instanceof MediaReadError) throw error
+      throw new MediaReadError('decode_failed', error instanceof Error ? error.message : String(error))
     }
-    const us = Math.round((layer.sourceFrame * 1e6 * facts.rate_den) / facts.rate_num)
-    return reader.frameAt(us)
+  }
+
+  retain(activeClipIds: ReadonlySet<string>): void {
+    for (const [clipId, reader] of this.readers) {
+      if (activeClipIds.has(clipId)) continue
+      reader.close()
+      this.readers.delete(clipId)
+    }
   }
 
   close(): void {
-    this.readers.forEach((r) => r.close())
+    this.retain(new Set())
   }
 }
 
@@ -147,7 +160,9 @@ async function renderVideo(job: Job): Promise<number> {
   }
   try {
     for (let n = 0; n < total; n++) {
-      await draw(sceneAt(job.document, n, job.facts), frames, ctx, W, H)
+      const scene = sceneAt(job.document, n, job.facts)
+      frames.retain(new Set(scene.flatMap((layer) => layer.kind === 'video' ? [layer.clipId] : [])))
+      await draw(scene, frames, ctx, W, H)
       const frame = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / fps), duration: Math.round(1e6 / fps) })
       encoder.encode(frame, { keyFrame: n % fps === 0 })
       frame.close()

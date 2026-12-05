@@ -80,7 +80,6 @@ async def harness(database_url: str, tmp_path: Path) -> AsyncIterator[Harness]:
         agent_timeout_s=10,
         llm_agent_vision=False,  # pinned, so a developer's .env can't change the tests
         media_min_free_bytes=0,
-        export_renderer="ffmpeg",  # pinned: a test switches to compositor explicitly
         render_poll_interval_s=0.01,
         render_busy_wait_s=0.05,
     )

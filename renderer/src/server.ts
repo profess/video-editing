@@ -5,6 +5,7 @@ import { createReadStream, existsSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
 
 import { Render, RenderFailure } from './render'
@@ -47,7 +48,7 @@ async function proxy(req: IncomingMessage, res: ServerResponse, url: string): Pr
     if (value) headers[key] = value
   }
   res.writeHead(upstream.status, headers)
-  if (upstream.body) Readable.fromWeb(upstream.body as never).pipe(res)
+  if (upstream.body) await pipeline(Readable.fromWeb(upstream.body as never), res)
   else res.end()
 }
 

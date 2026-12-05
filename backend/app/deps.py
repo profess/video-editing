@@ -28,7 +28,7 @@ class AppDeps:
     """Captions shots in the footage index (plan 03)."""
     transcriber: Transcriber
     renderer: RendererClient
-    """The export renderer service (plans/07-a2); used when EXPORT_RENDERER=compositor."""
+    """The compositor service that renders export jobs."""
     background: set["asyncio.Task[Any]"] = field(default_factory=set)
     """Tasks started outside a request (startup backfill), kept so they aren't collected."""
 

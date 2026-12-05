@@ -20,8 +20,8 @@ Both paths edit the same project. The user can always see, adjust, and undo what
 | Backend | Python, **FastAPI** |
 | Frontend | **Vite + React + TypeScript + shadcn/ui** (Tailwind) |
 | Relational DB | **MySQL** for metadata only: projects (document as JSON), assets, edit history, jobs. Never video files. |
-| Rendering / media | **FFmpeg** (invoked from the backend) |
-| Export renderer | A separate **Node service** (`renderer/`): Playwright's headless **Chromium** runs the TypeScript **compositor** (`compositor/`: Canvas 2D, WebCodecs, `OfflineAudioContext`), FFmpeg muxes the MP4 (plan 07 G9). Behind `EXPORT_RENDERER=compositor` until A5 makes it the default. |
+| Rendering / media | **FFmpeg** for media preparation and export muxing |
+| Export renderer | A **Node service** in `renderer/` runs the shared compositor in headless Chromium, mixes audio, and muxes the MP4 with FFmpeg. |
 | LLM | NRP managed LLMs, OpenAI-compatible API (`NRP_BASE_URL`, `NRP_API_KEY` in `.env`) |
 | Media storage | **Local disk** behind the storage interface for the POC; S3-compatible blob storage (S3 / R2 / MinIO) later. |
 
@@ -37,7 +37,7 @@ A project is a **declarative, serializable timeline model**: tracks, clips (sour
 
 - Media files are never modified in place. Edits change the project document; rendering produces new output.
 - The preview and the final export are both derived from the document.
-- **Preview is proxy-based:** on upload the backend generates a low-res, browser-friendly proxy of each asset; the frontend composes the live preview from proxies following the document; exports render from the original files with FFmpeg. Details in [backend/AGENTS.md](backend/AGENTS.md#preview-proxy-based-decided).
+- **Preview is proxy-based:** the editor draws browser-friendly proxies with the shared compositor. Export uses the same composition rules with prepared intermediates.
 - **Times are integer milliseconds** throughout the document and operations; projects default to 60 fps output.
 
 ### 2. All edits go through one set of operations
@@ -61,9 +61,9 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It re
 
 ### 4. Rendering is a separate stage
 
-A renderer compiles the project document into FFmpeg commands and runs them. Rendering can be slow, so it runs as a background job with status the frontend can poll (or stream), never inside a request handler. Keep the compile step (document → FFmpeg arguments) pure so it can be unit-tested without running FFmpeg.
+Export runs as a background job over a project snapshot. The renderer uses ranged video intermediates and WAV audio intermediates. The editor polls job status.
 
-Two export paths exist until A5 ([plans/07-execution.md](plans/07-execution.md)): the default FFmpeg compiler (`backend/app/render/compiler.py`; main track + text only) and, with `EXPORT_RENDERER=compositor`, the **renderer service**, which draws every frame with the shared `compositor/` package (pure `sceneAt`/`audioPlan`, also meant for the editor preview in A4) and reads media only through backend URLs. The pure-compile rule holds there too: scene, audio plan, and FFmpeg arguments are pure functions with case-table tests.
+The compositor has pure scene and audio planning functions with case-table tests.
 
 ### 5. Storage behind an interface
 
@@ -81,7 +81,7 @@ backend/
     models/          # Pydantic project document + API schemas
     operations/      # one module per edit operation + registry
     agent/           # LLM client, prompts, tool-call → operation mapping
-    render/          # document → FFmpeg compilation and job runner
+    render/          # renderer payload and HTTP client
     media/           # probing (ffprobe), frames, footage index analyzers; later thumbnails, waveforms
     storage/         # storage interface + local implementation
     db/              # MySQL models and migrations (when added)
@@ -105,7 +105,7 @@ plans/               # design docs and decisions; completed/ holds fully impleme
 - **Small, focused changes.** Do what the task asks. Don't refactor unrelated code in the same change.
 - **Types at the boundaries.** Pydantic for every API request and response. Keep frontend types in sync with backend models; generating them from the OpenAPI schema is preferred over hand-copying.
 - **Thin routes.** Route handlers parse input, call a service or operation, and return. Logic lives elsewhere.
-- **Tests.** Every operation and the render compiler get unit tests. Tests must not need network access or an LLM. Fake the LLM client in tests. Follow the testing philosophy: keep scenario data local, prefer table-driven tests, avoid primitive obsession, use domain-specific assertions, and use an embedded DSL where the language allows (details for Python in [backend/AGENTS.md](backend/AGENTS.md#testing-philosophy)).
+- **Tests.** Cover edit operations and compositor planning with unit tests. Use fake LLM clients in tests. See [backend guidance](backend/AGENTS.md#testing-philosophy).
 - **Python:** type hints everywhere; format and lint with `ruff`; tests with `pytest`.
 - **Frontend:** TypeScript strict mode; add UI components through the shadcn CLI. All edits go through `useEditProject().commit()`; feature import boundaries are lint-enforced. Details in [frontend/AGENTS.md](frontend/AGENTS.md).
 - **No dead scaffolding.** Don't add placeholder code, unused abstractions, or config for features that don't exist yet.

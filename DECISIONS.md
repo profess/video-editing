@@ -826,3 +826,59 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Concerns raised:** None.
 
 **Revisit if:** Anything rebuilds a proxy without passing through `pending`, or the backend gains a per-layer revision; then choose option 2.
+
+## 043. Independent track output controls (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Video hide and mute are independent. Audio has mute and overlay has hide. Solo is preview state and honors output flags.
+
+**Why:** Supports hiding interview footage while retaining dialogue.
+
+## 044. Track management (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Add, rename, reorder, and delete through existing edit operations. Occupied deletion requires confirmation. The last video track is protected.
+
+**Why:** Maintains one undo group and protects valid projects.
+
+## 045. Timeline row ordering (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Visual tracks show top layer first. Audio rows sit below visuals in document order.
+
+**Why:** Matches the visible stack while keeping sound rows grouped.
+
+## 046. Cross-track placement (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Make room on the destination track and preserve the source gap. Cross-row snapping uses item edges.
+
+**Why:** The destination follows existing placement and the source remains stable.
+
+## 047. Agent track editing (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Expose track tools. The agent can delete only empty tracks and perception chooses a track, defaulting to Main.
+
+**Why:** Gives the planner enough scope for music and B-roll while keeping footage reads deterministic.
+
+## 048. Compositor export cutover (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Use the renderer with ranged video and reject unavailable intermediates before creating an export job.
+
+**Why:** One composition path and an actionable readiness response.
+
+## 049. Atomic creation on drop (A5)
+
+**Date:** 2026-12-05
+
+**Decision:** Use new_track on add_clip or move_clip for drop-zone edits.
+
+**Why:** The user gets one undo step and operations need no forward ID reference.

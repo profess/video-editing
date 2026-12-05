@@ -22,7 +22,7 @@ Called by `services/edits.py` (API and agent saves) and `agent/loop.py`. No I/O.
 - Every operation that changes items on a locked track raises `track_locked`. `update_track` works on locked tracks (to unlock).
 - `remove_ranges` without `track_id` cuts the main track plus every unlocked sync-locked video and audio track (time disappears from the whole timeline, never blocked); with `track_id` only that track is cut and the ripple can be blocked by the others.
 - Clip and text ids are unique document-wide, so edits of an existing item find its track by id; only placement (`add_clip`, `move_clip`, `remove_ranges`, `add_text`) takes `track_id`.
-- The agent's `project_view` still shows only the main track and default overlay track (A5 redesigns it).
+- The agent's `project_view` shows every track and attributes each item to its track.
 - `make_room` coordinates are the timeline **as it is now** (before the moved clip is lifted). The old `move_clip insert` flag (with "after lifting" coordinates) was removed in plan 04. The frontend mirrors `make_room()` as `makeRoom()` in `features/timeline/geometry.ts`; both test the canonical cases R1-R16 of plan 04 §4.1, so change both together.
 - `remove_ranges` (plan 03 §4.14): ranges are timeline times of the document *before* the call; they are merged, edges less than one frame inside a clip on any target track snap to the clip edge until stable (no slivers), and cuts run left to right (target tracks in list order within a range) so new ids follow timeline order. Only a clip split in two gets a new id.
 - **Params docstrings and `Field(description=...)` are the LLM tool descriptions.** Write them for the agent.

@@ -44,3 +44,9 @@ it('rejects an unbounded reply to a bounded range request', async () => {
     code: 'media_unavailable',
   })
 })
+
+it('reports an interrupted range fetch as unavailable media', async () => {
+  const fetchRange = vi.fn<typeof fetch>().mockImplementationOnce(serve).mockRejectedValueOnce(new Error('connection closed'))
+  const track = await demuxRanged('asset', fetchRange)
+  await expect(track.chunks(3, 7)).rejects.toMatchObject({ code: 'media_unavailable' })
+})

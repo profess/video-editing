@@ -14,7 +14,7 @@ The timeline: rendering, selection, drag/trim gestures, snapping, and timeline c
 ## Gotchas
 - Plan 09: the timeline draws `useDisplayedDocument` (a proposal in Proposed view, labelled "Proposed (not saved)"). Then it is view-only: toolbar edit buttons disabled, drags/trims don't start (`useDragGesture` only selects), library drops ignored; `commit()` refuses anyway. The amber banner shows only for Normal agent jobs (`agentRunning`).
 - Gesture → operations mapping (plan 04): drag = `move_clip make_room=true` with the **drop** time (the server applies the rule; the preview shows `makeRoom`'s result); library drop = `add_clip make_room=true`; edge drags = `trim_clip` (Shift = ripple). No Alt behaviour. A plain head trim is `trim_clip` + `move_clip` in one group, ordered so no intermediate state overlaps.
-- `makeRoom` must match `backend/app/operations/placement.py`: both test plan 04's cases R1-R15; change them together. The server stays authoritative and its response replaces the preview.
+- `makeRoom` must match `backend/app/operations/placement.py`: both test plan 04's cases R1-R16; change them together. The server stays authoritative and its response replaces the preview.
 - The playhead line is deliberately `pointer-events-none` so it never steals clip clicks; only the head (in the ruler row) is grabbable. Drag on empty track space is left free for a future marquee selection.
 - Playhead snap targets exclude the playhead itself (`snapTargets(doc, null)`).
 - jsdom has no `DragEvent`: tests set `clientX` on drag events by hand (`fireDrag` in `Timeline.test.tsx`).

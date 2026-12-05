@@ -3,8 +3,15 @@ import { DownloadIcon, FileVideoIcon, Loader2Icon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
-import { isJobActive, useEditorStore, useJob, useProject, useProjectJobs } from '@/features/editor/model'
-import { api, exportDownloadUrl, unwrap } from '@/shared/api/client'
+import {
+  isJobActive,
+  useAssets,
+  useEditorStore,
+  useJob,
+  useProject,
+  useProjectJobs,
+} from '@/features/editor/model'
+import { ApiError, api, exportDownloadUrl, unwrap } from '@/shared/api/client'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { documentDuration, type Job } from '@/shared/api/types'
 import { formatShort } from '@/shared/lib/time'
@@ -22,6 +29,8 @@ import { Separator } from '@/shared/ui/separator'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip'
 
 export function ExportDialog({ projectId }: { projectId: string }) {
+  const assets = useAssets(projectId).data
+  const [blocked, setBlocked] = useState<{ message: string; assetIds: string[] } | null>(null)
   const project = useProject(projectId).data
   const queryClient = useQueryClient()
   const [jobId, setJobId] = useState<string | null>(null)
@@ -38,14 +47,40 @@ export function ExportDialog({ projectId }: { projectId: string }) {
           body: { base_version: project!.version },
         }),
       ),
+    onMutate: () => setBlocked(null),
     onSuccess: ({ job_id }) => setJobId(job_id),
-    onError: (error) => toast.error(error.message),
+    onError: (error) => {
+      if (error instanceof ApiError && (error.code === 'media_not_ready' || error.code === 'media_failed')) {
+        const ids = error.details.assets
+        setBlocked({
+          message:
+            error.code === 'media_failed'
+              ? 'Could not prepare these files for export.'
+              : 'Wait for these files to finish preparing.',
+          assetIds: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [],
+        })
+      } else {
+        toast.error(error.message)
+      }
+    },
   })
 
   useEffect(() => {
     if (job && !isJobActive(job)) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.jobs(projectId) })
-      if (job.status === 'failed') toast.error(`Export failed: ${job.error?.message ?? 'unknown error'}`)
+      if (job.status === 'failed') {
+        const details = job.error?.details
+        const cause = details && typeof details === 'object' && 'code' in details ? details.code : undefined
+        const message =
+          job.error?.code === 'renderer_unavailable'
+            ? 'The renderer is unavailable. Try again once it is running.'
+            : cause === 'media_unavailable'
+              ? 'The renderer could not read the prepared media.'
+              : cause === 'decode_failed'
+                ? 'The renderer could not decode the prepared video.'
+                : (job.error?.message ?? 'Unknown error')
+        toast.error(`Export failed: ${message}`)
+      }
     }
   }, [job, projectId, queryClient])
 
@@ -100,6 +135,16 @@ export function ExportDialog({ projectId }: { projectId: string }) {
           </Button>
         )}
 
+        {blocked && (
+          <div role="alert" className="text-sm text-destructive">
+            <p>{blocked.message}</p>
+            <ul className="list-disc pl-5">
+              {blocked.assetIds.map((id) => (
+                <li key={id}>{assets?.find((asset) => asset.id === id)?.original_filename ?? id}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Separator />
         <RecentExports projectId={projectId} />
       </DialogContent>

@@ -11,5 +11,7 @@ Playwright tests against the real running stack.
 - Requires `docker compose up -d` first. Each test deletes the project it created.
 - Not run in CI (needs the full stack and, for the agent test, the model).
 
-- `preview.spec.ts` (plan 07-a4 §5): V1 exact paused frames for 30, 29.97 and VFR proxies (oracle: the downloaded proxy decoded with FFmpeg; seeks, both sides of a split at 1 s, the last frame) with V5 seek latency, and V3 drag scrubbing on the 30 fps clip; V8 pending/late-joining audio with gains; V2 preview-to-export pixel parity; V4 two-layer 60 fps playback coverage and drift. `bars()` reads the 16 frame-number bars from the canvas. Set `EXPORT_RENDERER=compositor` for the parity case.
+- `preview.spec.ts` (plan 07-a4 §5): V1 exact paused frames for 30, 29.97 and VFR proxies (oracle: the downloaded proxy decoded with FFmpeg; seeks, both sides of a split at 1 s, the last frame) with V5 seek latency, and V3 drag scrubbing on the 30 fps clip; V8 pending/late-joining audio with gains; V2 preview-to-export pixel parity; V4 two-layer 60 fps playback coverage and drift. `bars()` reads the 16 frame-number bars from the canvas.
 - Isolated run (no dev database): `docker compose -p <name> -f docker-compose.yml -f <override without host ports> up -d --build`, a host Vite on another port (`API_PROXY_TARGET=http://127.0.0.1:<port> npx vite --port 5174`), then `E2E_BASE_URL=http://localhost:5174 E2E_COMPOSE_PROJECT=<name> E2E_COMPOSE_OVERRIDE=<override> npm run e2e`.
+
+The editor browser suite covers a cross-track drag and one-step undo across the source and destination rows.

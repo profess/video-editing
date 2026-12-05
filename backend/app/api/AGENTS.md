@@ -19,3 +19,5 @@ Registered in `main.py`. Depends on `services/`, `jobs/runner.py`, and `deps.py`
 ## Gotchas
 - With `httpx.ASGITransport` (tests), `BackgroundTasks` finish before the response returns, so job tests are deterministic. Media jobs are their own asyncio tasks instead: poll with `wait_for_job`.
 - `OperationItem` is typed `Any` for mypy (dynamic union); at runtime it is the real union.
+
+The export endpoint checks version, empty document, duration, and intermediate readiness before creating a job.

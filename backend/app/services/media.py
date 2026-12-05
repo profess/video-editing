@@ -92,6 +92,25 @@ async def media_statuses(
     return statuses
 
 
+async def check_export_media(session: AsyncSession, asset_ids: Sequence[str]) -> None:
+    """Reject an export before queuing if any used intermediate is unavailable."""
+    statuses = await media_statuses(session, asset_ids)
+    failed = [asset_id for asset_id in asset_ids if statuses[asset_id]["intermediate"] == "failed"]
+    if failed:
+        raise Conflict(
+            "some media could not be prepared for export",
+            code="media_failed",
+            details={"assets": failed},
+        )
+    waiting = [asset_id for asset_id in asset_ids if statuses[asset_id]["intermediate"] != "ready"]
+    if waiting:
+        raise Conflict(
+            "some media is still being prepared for export",
+            code="media_not_ready",
+            details={"assets": waiting},
+        )
+
+
 async def ready_proxies(
     session: AsyncSession, asset_ids: Sequence[str]
 ) -> dict[str, tuple[ProxyData, int]]:

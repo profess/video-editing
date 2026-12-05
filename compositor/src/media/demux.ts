@@ -67,23 +67,28 @@ export async function demuxWhole(url: string): Promise<Track> {
 export async function demuxRanged(url: string, fetchFn: typeof fetch = fetch): Promise<Track> {
   let total = Infinity
   const read: ReadBytes = async (start, end) => {
-    const response = await fetchFn(url, {
-      headers: { Range: `bytes=${start}-${end - 1}` },
-      signal: AbortSignal.timeout(5000),
-    })
-    const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')
-    if (response.status !== 206 || !contentRange) {
-      throw new MediaReadError('media_unavailable', `invalid range response (${response.status})`)
+    try {
+      const response = await fetchFn(url, {
+        headers: { Range: `bytes=${start}-${end - 1}` },
+        signal: AbortSignal.timeout(5000),
+      })
+      const contentRange = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')
+      if (response.status !== 206 || !contentRange) {
+        throw new MediaReadError('media_unavailable', `invalid range response (${response.status})`)
+      }
+      const size = Number(contentRange[3])
+      const expectedEnd = Math.min(size, end)
+      const buffer = await response.arrayBuffer()
+      if (Number(contentRange[1]) !== start || Number(contentRange[2]) !== expectedEnd - 1 ||
+          buffer.byteLength !== expectedEnd - start || (total !== Infinity && size !== total)) {
+        throw new MediaReadError('media_unavailable', 'inconsistent MP4 range')
+      }
+      total = size
+      return buffer
+    } catch (error) {
+      if (error instanceof MediaReadError) throw error
+      throw new MediaReadError('media_unavailable', error instanceof Error ? error.message : String(error))
     }
-    const size = Number(contentRange[3])
-    const expectedEnd = Math.min(size, end)
-    const buffer = await response.arrayBuffer()
-    if (Number(contentRange[1]) !== start || Number(contentRange[2]) !== expectedEnd - 1 ||
-        buffer.byteLength !== expectedEnd - start || (total !== Infinity && size !== total)) {
-      throw new MediaReadError('media_unavailable', 'inconsistent MP4 range')
-    }
-    total = size
-    return buffer
   }
   const prefix = await read(0, PREFIX)
   const view = new DataView(prefix)

@@ -5,7 +5,7 @@ export function roundHalfUp(a: number, b: number): number {
   return Math.floor((2 * a + b) / (2 * b))
 }
 
-/** Nearest frame index for a time (same as backend `render/compiler.frame_at`). */
+/** Nearest output frame index for a timeline time. */
 export function frameAt(ms: number, fps: number): number {
   return roundHalfUp(ms * fps, 1000)
 }

@@ -16,7 +16,9 @@ from app.api.schemas import (
 from app.deps import AppDeps, get_deps, get_session
 from app.errors import Conflict, NotFound, Unprocessable, VersionConflict
 from app.jobs.runner import create_job, get_job, list_jobs
+from app.render.payload import assets_for_export
 from app.services.agent_proposals import apply_proposal, resolve_revision
+from app.services.media import check_export_media
 from app.services.projects import document_of, get_project
 
 router = APIRouter()
@@ -73,6 +75,13 @@ async def start_export(
     document = document_of(row)
     if document.duration_ms == 0:
         raise Unprocessable("the project is empty; add a clip or text first", code="project_empty")
+    if document.duration_ms > deps.settings.render_max_duration_ms:
+        raise Conflict(
+            "the project exceeds the export duration limit",
+            code="too_long",
+            details={"max_duration_ms": deps.settings.render_max_duration_ms},
+        )
+    await check_export_media(session, sorted(assets_for_export(document)))
     job = await create_job(
         session,
         project_id,

@@ -4,10 +4,8 @@ media (plan 07-a3 §4.3)."""
 import asyncio
 import json
 import logging
-import tempfile
 import time
 from collections.abc import Callable
-from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -43,9 +41,7 @@ from app.render.client import (
     RenderNotFound,
     RenderRejected,
 )
-from app.render.compiler import RenderError, compile_export
 from app.render.payload import assets_for_export, render_payload
-from app.render.runner import FfmpegFailed, run_ffmpeg
 from app.services import analysis, media
 from app.services.edits import OperationRequest, apply_group
 from app.services.projects import (
@@ -216,62 +212,6 @@ async def _agent_prompt(session: AsyncSession, job_input: dict[str, Any], base_v
     )
 
 
-async def run_export_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
-    doc = ProjectDocument.model_validate(ctx.input["document"])
-    if deps.settings.export_renderer == "compositor":
-        return await _export_with_compositor(deps, ctx, doc)
-    async with deps.session_factory() as session:
-        assets = await load_asset_infos(session, ctx.project_id)
-        keys = {row.id: row.original_key for row in await list_assets(session, ctx.project_id)}
-
-    output_key = f"exports/{ctx.job_id}.mp4"
-    async with AsyncExitStack() as stack:
-        inputs: dict[str, str] = {}
-        for clip in doc.main_track.clips:
-            if clip.asset_id in inputs:
-                continue
-            key = keys.get(clip.asset_id)
-            try:
-                if key is None:
-                    raise FileNotFoundError(clip.asset_id)
-                path = await stack.enter_async_context(deps.storage.local_path(key))
-            except FileNotFoundError as err:
-                raise JobFailed("asset_missing", f"asset {clip.asset_id} is missing") from err
-            inputs[clip.asset_id] = str(path)
-
-        output_path = await stack.enter_async_context(deps.storage.new_local_file(output_key))
-        text_dir = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="render-")))
-        try:
-            plan = compile_export(
-                doc,
-                assets,
-                inputs,  # type: ignore[arg-type]
-                output=str(output_path),
-                text_dir=str(text_dir),
-                font_file=str(deps.settings.font_file),
-            )
-            await run_ffmpeg(plan, text_dir, deps.settings.ffmpeg_bin, ctx.report_progress)
-        except RenderError as err:
-            raise JobFailed("render_invalid", str(err)) from err
-        except FfmpegFailed as err:
-            raise JobFailed(
-                "ffmpeg_failed", f"ffmpeg exited with {err.returncode}", {"stderr": err.stderr_tail}
-            ) from err
-        info = await probe(output_path, deps.settings.ffprobe_bin)
-        size = output_path.stat().st_size
-
-    return JobOutcome(
-        {
-            "duration_ms": info.duration_ms,
-            "size_bytes": size,
-            "width": info.width,
-            "height": info.height,
-            "fps": round(info.fps_num / info.fps_den, 3),
-        },
-        output_key=output_key,
-    )
-
-
 ANALYZER_VERSIONS: dict[LayerName, int] = {
     "silences": silences.VERSION,
     "transcript": transcript.VERSION,
@@ -431,14 +371,13 @@ async def run_media_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
     return JobOutcome({"asset_id": asset_id, "layers": results})
 
 
-async def _export_with_compositor(
-    deps: "AppDeps", ctx: JobContext, doc: ProjectDocument
-) -> JobOutcome:
-    """Export through the renderer service (plans/07-a2 §2.6)."""
+async def run_export_job(deps: "AppDeps", ctx: JobContext) -> JobOutcome:
+    """Export the queued project snapshot through the compositor renderer."""
+    doc = ProjectDocument.model_validate(ctx.input["document"])
     settings = deps.settings
     if doc.duration_ms > settings.render_max_duration_ms:
         raise JobFailed(
-            "too_long_for_compositor",
+            "too_long",
             f"the new renderer exports at most {settings.render_max_duration_ms // 60000} "
             "minutes for now",
         )

@@ -180,3 +180,29 @@ test('Plan mode proposes a cut, plays it before Apply, then applies and undoes i
   await expect(clips(page)).toHaveCount(1)
   await expect(clips(page).first()).toHaveAccessibleName(/0:00 to 0:06/)
 })
+
+test('moves a clip to an occupied upper track and undoes both rows', async ({ page }) => {
+  await createProject(page, `e2e tracks ${Date.now()}`)
+  await page.getByLabel('Upload video files').setInputFiles(FIXTURE)
+  const asset = page.getByLabel('Asset clip.mp4')
+  await asset.hover()
+  await page.getByRole('button', { name: 'Add clip.mp4 to the timeline' }).click()
+  await expect(clips(page)).toHaveCount(1)
+  await page.getByRole('button', { name: '+ Track' }).click()
+  await page.getByRole('menuitem', { name: 'Video' }).click()
+  const upper = page.getByRole('list', { name: 'Video 2 track' })
+  await asset.dragTo(upper, { targetPosition: { x: 40, y: 32 } })
+  await expect(upper.getByRole('button')).toHaveCount(1)
+
+  const source = (await clips(page).first().boundingBox())!
+  const target = (await upper.boundingBox())!
+  await page.mouse.move(source.x + 15, source.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(target.x + 45, target.y + 20, { steps: 8 })
+  await page.mouse.up()
+  await expect(clips(page)).toHaveCount(0)
+  await expect(upper.getByRole('button')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(clips(page)).toHaveCount(1)
+  await expect(upper.getByRole('button')).toHaveCount(1)
+})

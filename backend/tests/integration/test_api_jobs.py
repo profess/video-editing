@@ -139,13 +139,11 @@ async def test_export_of_empty_project_is_rejected(harness: Harness) -> None:
     assert (response.status_code, error_of(response)["code"]) == (422, "project_empty")
 
 
-async def test_export_with_missing_files_fails_cleanly(harness: Harness) -> None:
+async def test_export_with_unprepared_files_does_not_queue(harness: Harness) -> None:
     pid, _ = await project_with_two_clips(harness)
     response = await harness.client.post(f"/projects/{pid}/exports", json={"base_version": 2})
-    job = (await harness.client.get(f"/jobs/{response.json()['job_id']}")).json()
-    assert (job["status"], job["error"]["code"]) == ("failed", "asset_missing")
-    output = await harness.client.get(f"/jobs/{job['id']}/output")
-    assert error_of(output)["code"] == "export_not_ready"
+    assert (response.status_code, error_of(response)["code"]) == (409, "media_not_ready")
+    assert (await harness.client.get(f"/projects/{pid}/jobs")).json() == []
 
 
 async def test_jobs_left_running_are_marked_interrupted_on_startup(harness: Harness) -> None:
@@ -160,3 +158,52 @@ async def test_jobs_left_running_are_marked_interrupted_on_startup(harness: Harn
     assert (job["status"], job["error"]["code"]) == ("failed", "interrupted")
     jobs = (await harness.client.get(f"/projects/{project['id']}/jobs")).json()
     assert [j["id"] for j in jobs] == ["j1"]
+
+
+async def test_agent_adds_muted_b_roll_and_music_as_one_group(harness: Harness) -> None:
+    pid, _ = await project_with_two_clips(harness)
+    b_roll = await insert_asset(harness, pid, 10000)
+    music = await insert_asset(harness, pid, 60000, has_video=False)
+    harness.llm.script = [
+        LLMResponse(
+            tool_calls=[
+                tool_call(
+                    "add_clip",
+                    asset_id=b_roll,
+                    timeline_start_ms=5000,
+                    source_out_ms=5000,
+                    new_track={"kind": "video"},
+                )
+            ]
+        ),
+        lambda messages: LLMResponse(
+            tool_calls=[
+                tool_call(
+                    "update_track",
+                    track_id=_created(messages),
+                    muted=True,
+                )
+            ]
+        ),
+        LLMResponse(tool_calls=[tool_call("add_track", kind="audio", sync_lock=False)]),
+        lambda messages: LLMResponse(
+            tool_calls=[
+                tool_call(
+                    "add_clip",
+                    asset_id=music,
+                    track_id=_created(messages),
+                    timeline_start_ms=0,
+                )
+            ]
+        ),
+        LLMResponse(content="Added B-roll and a music bed."),
+    ]
+    job = await run_agent(harness, pid, 2)
+    assert job["status"] == "succeeded", job
+    tracks = (await harness.client.get(f"/projects/{pid}")).json()["document"]["tracks"]
+    upper = [track for track in tracks if track["kind"] == "video"][1]
+    audio = next(track for track in tracks if track["kind"] == "audio")
+    assert upper["muted"] and upper["clips"][0]["asset_id"] == b_roll
+    assert not audio["sync_lock"] and audio["clips"][0]["source_out_ms"] == 60000
+    undone = await harness.client.post(f"/projects/{pid}/undo", json={"base_version": 3})
+    assert [track["kind"] for track in undone.json()["document"]["tracks"]] == ["video", "overlay"]

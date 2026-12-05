@@ -160,6 +160,7 @@ export function makeRoom(clips: VideoClip[], dropMs: Ms, durationMs: Ms, movingI
 export interface DragResult {
   preview: DragPreview | null
   operations: Operation[]
+  rejection?: string
 }
 
 /** A clip drag of `deltaMs` → preview + operations (empty when nothing would change). */
@@ -196,9 +197,10 @@ export function clipDrag(
   const source = doc.tracks.find(
     (track) => track.kind !== 'overlay' && track.clips.some((item) => item.id === clip.id),
   )
-  if (!source || source.locked) return { preview: null, operations: [] }
+  if (!source || source.locked) return { preview: null, operations: [], rejection: 'This track is locked.' }
   if (kind === 'move') {
-    if (destination === null) return { preview: null, operations: [] }
+    if (destination === null)
+      return { preview: null, operations: [], rejection: 'Drop the clip on a media track.' }
     const target =
       destination && 'trackId' in destination
         ? doc.tracks.find((track) => track.id === destination.trackId)
@@ -211,7 +213,13 @@ export function clipDrag(
       target.locked ||
       (newKind && newKind !== source.kind)
     ) {
-      return { preview: null, operations: [] }
+      return {
+        preview: null,
+        operations: [],
+        rejection: target?.locked
+          ? 'The destination track is locked.'
+          : 'Clips can only move between tracks of the same kind.',
+      }
     }
     // Every move makes room (plan 04): the operation carries the drop time, the preview the result.
     const drop = Math.max(0, snapBlock(clip.timeline_start_ms + deltaMs, duration, ctx))

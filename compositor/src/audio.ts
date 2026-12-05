@@ -20,7 +20,7 @@ export interface AudioPlan {
 }
 
 /** Every clip that makes sound: clips on video tracks whose asset has audio, and every clip
- * on an audio track. Boundaries snap to output frames, as the FFmpeg export's segments do. */
+ * on an audio track. Boundaries snap to output frames, for preview and export. */
 export function audioPlan(doc: ProjectDocument, facts: Facts): AudioPlan {
   const fps = doc.settings.fps
   const entries: AudioPlanEntry[] = []

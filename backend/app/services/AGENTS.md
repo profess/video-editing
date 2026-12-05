@@ -23,3 +23,5 @@ Used by `api/` routes and `jobs/handlers.py`. Uses `operations/` for edits and `
 - In `_save`, read `row.id` before `session.rollback()`: touching an expired ORM attribute afterwards triggers a sync reload, which async SQLAlchemy forbids (`MissingGreenlet`).
 - Undo restores `document_before` of the head; redo restores `document_after` of the next row (so redo reproduces generated ids exactly).
 - `python-multipart` spools the whole upload before `ingest_upload` runs; the 2 GB limit is enforced early from `Content-Length` and again while copying.
+
+check_export_media checks intermediate status for the assets referenced by an export snapshot.

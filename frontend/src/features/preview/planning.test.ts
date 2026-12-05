@@ -232,3 +232,28 @@ describe('drift and stalls', () => {
     expect(stallDecision(states, since, now)).toEqual(decision)
   })
 })
+
+it('honors mute during solo and restores the other tracks when solo clears', () => {
+  const layered: ProjectDocument = {
+    ...doc,
+    tracks: [
+      ...doc.tracks,
+      { ...video, id: 'upper', muted: true, clips: [clip('upper-clip', 'asset-2', 0, 1000)] },
+    ],
+  }
+  const assets = [asset('asset-1', 'ready'), asset('asset-2', 'ready')]
+  const soloed = previewInput(layered, assets, new Set(), ['upper'])
+  expect(sceneAt(soloed.playableDoc, 0, soloed.facts)).toMatchObject([{ clipId: 'upper-clip' }])
+  expect(audioPlan(soloed.playableDoc, soloed.facts).entries).toEqual([])
+  expect(previewFrame(layered, 2000)).toBe(119)
+
+  const cleared = previewInput(layered, assets, new Set(), [])
+  expect(sceneAt(cleared.playableDoc, 0, cleared.facts)).toMatchObject([
+    { clipId: 'first' },
+    { clipId: 'upper-clip' },
+  ])
+  expect(audioPlan(cleared.playableDoc, cleared.facts).entries.map((entry) => entry.clipId)).toEqual([
+    'first',
+    'second',
+  ])
+})

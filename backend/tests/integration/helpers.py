@@ -25,7 +25,7 @@ async def create_project(h: ApiClient, **body: Any) -> dict[str, Any]:
 
 
 async def insert_asset(
-    h: Harness, project_id: str, duration_ms: int, has_audio: bool = True
+    h: Harness, project_id: str, duration_ms: int, has_audio: bool = True, *, has_video: bool = True
 ) -> str:
     """An asset row without a real file: enough for editing, not for exporting."""
     asset_id = new_uuid()
@@ -38,11 +38,12 @@ async def insert_asset(
                 original_key=f"media/{asset_id}/original.mp4",
                 size_bytes=1,
                 duration_ms=duration_ms,
-                width=1920,
-                height=1080,
-                fps_num=30,
-                fps_den=1,
+                width=1920 if has_video else 0,
+                height=1080 if has_video else 0,
+                fps_num=30 if has_video else 0,
+                fps_den=1 if has_video else 0,
                 has_audio=has_audio,
+                has_video=has_video,
             )
         )
         await session.commit()

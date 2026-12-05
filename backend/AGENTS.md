@@ -29,12 +29,12 @@ Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each d
 |---|---|---|
 | Edit operations | **Written by us**, one pure function each | They are small; existing editors (e.g. OpenCut) are full apps in another stack, not libraries we can call. |
 | Project document | **Our own Pydantic models, shaped like [OpenTimelineIO](https://opentimeline.io/)** (tracks → clips/gaps, source ranges) | Simple, typed models for our API and frontend, while keeping a clean path to OTIO export (Premiere, Resolve, Final Cut). |
-| Rendering | **FFmpeg directly** (filter graphs), PyAV/ffprobe for metadata; from plan 07 the **renderer service** (`renderer/`, headless Chromium running the shared `compositor/`) behind `EXPORT_RENDERER=compositor` | Full control over trims, overlays, transitions. MoviePy is too slow and hides the filter graph. The compositor path layers tracks, mixes audio and shares its rules with the preview (07 G7, G9). |
+| Rendering | The Node renderer runs the shared compositor in Chromium and muxes MP4 via FFmpeg. | Preview and export use common scene and audio rules. |
 | Agent tool interface | **Native function calling** against NRP's OpenAI-compatible API | The agent runs in-process; MCP would add a process and protocol for no gain. |
 | MCP | **Later**, as a thin adapter over the operation registry | Only useful if outside agents (Claude Desktop, Claude Code) should edit projects. |
 | Time representation | **Integer milliseconds** everywhere in the document and operation params | Exact arithmetic: repeated splits and trims never drift, unlike float seconds. |
 | Frame rate | Project output frame rate is configurable: **default 60 fps**, any integer **24–240 fps** | See [Time and frame rate](#time-and-frame-rate). |
-| Preview | **Proxy-based**: backend makes browser-friendly proxies on upload; the browser composes the live preview; exports render from originals | Instant, scrub-friendly preview for any source format. See [Preview](#preview-proxy-based-decided). |
+| Preview | Proxy-based browser rendering, with prepared intermediates used for export. | See [Preview](#preview-proxy-based-decided). |
 | Persistence | **MySQL for metadata** (project document as JSON, assets, history, jobs); **media files on local disk** behind the storage interface | Simplest POC; S3/MinIO later only changes `app/storage/`. See [Persistence and storage](#persistence-and-storage-decided-for-the-poc). |
 | Background jobs | **FastAPI background tasks** first; a **message queue** once we scale | Simplest thing that works now. Keep job code behind a small interface so the switch only touches the runner. |
 
@@ -47,7 +47,7 @@ Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each d
 | Migrations | **Alembic** |
 | Local runtime | **Docker Compose**: `backend` (with FFmpeg) + `mysql:8.4`; media under a mounted `./data` volume |
 | LLM client | official **`openai`** SDK with `base_url=NRP_BASE_URL` |
-| FFmpeg | `ffmpeg` / `ffprobe` **binaries via `asyncio` subprocess**; command lines built by our own pure compiler |
+| FFmpeg | Backend binaries prepare and probe media. The renderer muxes the export. |
 | Tests | **pytest** + pytest-asyncio; DB tests against **real MySQL** in Docker (never SQLite); FFmpeg tests use clips generated on the fly with `lavfi` (no committed video files) |
 | Lint / format / types | **ruff** + **mypy** (strict on `operations/` and `render/`) |
 
@@ -56,7 +56,7 @@ Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each d
 These five rules apply to every backend test.
 
 1. **Keep scenario data local.** Each test builds its own starting project, inputs, and expected result in the test body (or the parametrize table right above it). No shared fixture files or `conftest.py` objects that a test silently depends on; a reader should understand a test without opening another file. Shared *helpers* (builders, assertions) are fine; shared *data* is not.
-2. **Prefer table-driven tests.** When cases differ only in data, use one test with `pytest.mark.parametrize` and readable `ids`, e.g. one table of every `trim_clip` validation rule (input → expected error), one table of render-compiler cases (timeline → expected filter graph pieces). Adding a case should mean adding a row.
+2. **Prefer table-driven tests.** When cases differ only in data, use one test with `pytest.mark.parametrize` and readable `ids`, e.g. one table of every `trim_clip` validation rule (input → expected error), one table of compositor cases (timeline → expected layers or audio entries). Adding a case should mean adding a row.
 3. **Avoid primitive obsession.** Don't pass bare ints and strings around where a domain type exists: times are `Ms` (a `NewType` over `int`), ids are `ClipId` / `TrackId` / `AssetId`, and tests write times with helpers like `s(10)` / `ms(16)` rather than `10000`. This applies to production code too; the tests just make it most visible.
 4. **Introduce domain-specific assertions.** Assert in editing terms, not dict lookups: e.g. `assert_timeline(doc, "[c1 0s–10s] [gap 10s–15s] [c2 15s–25s]")`, `assert_no_overlaps(doc)`, `assert_rejected(result, op_index=1, field="at", rule="outside_clip")`. Failures should print the timeline in the same readable form.
 5. **Use an embedded DSL for scenarios.** Python supports fluent builders, so tests describe projects declaratively, e.g. `project().clip("c1", asset=a(15)).gap(s(5)).clip("c2", asset=a(20)).text("Intro", at=s(0), dur=s(3))`. The same builders set up agent evaluation scenarios and render tests.
@@ -148,10 +148,10 @@ The agent sees the index **in timeline time** (never source time): a footage log
 
 ## Rendering
 
-- `app/render/` compiles the document into FFmpeg arguments with a **pure** compiler (unit-testable without FFmpeg), then a job runner executes it. The compiler renders the main track plus overlay text and rejects clips on upper video tracks or audio tracks (`render_invalid`).
-- **Compositor path (plans/07-a2, behind a setting):** with `EXPORT_RENDERER=compositor` the export job sends the document, each used asset's **intermediate** facts and URLs, and an upload URL to the renderer service (`RENDERER_URL`), polls it, and receives the MP4 on `PUT /internal/exports/{job}/output`. It fails fast with `media_not_ready` / `media_failed` unless every used intermediate is ready (DECISIONS 016), and refuses projects over `RENDER_MAX_DURATION_MS` (10 min; DECISIONS 020). Settings: `EXPORT_RENDERER` (`ffmpeg` default; A5 flips it), `RENDERER_URL`, `BACKEND_INTERNAL_URL` (how the renderer reaches the backend), `RENDER_POLL_INTERVAL_S`, `RENDER_BUSY_WAIT_S`, `RENDER_MAX_DURATION_MS`. Parity with the FFmpeg compiler and measurements: [plans/results/07-a2-compositor-renderer-2026-12-04.md](../plans/results/07-a2-compositor-renderer-2026-12-04.md).
+- `app/render/` builds the export payload and contacts the renderer.
+- **Export readiness:** The API rejects empty, over-limit, pending-media, and failed-media projects before queuing. The job sends the saved snapshot and intermediate URLs to the renderer, polls it, and receives the final MP4 via the internal upload route.
 - Renders run in the background with pollable status, never inside a request handler. They start as FastAPI background tasks; job submission and status go through a small job interface so a message queue can replace it later without changing callers.
-- Preview renders (low resolution, fast) and final exports use the same compiler with different settings.
+- Preview and export use the shared compositor with different prepared media.
 
 ## Preview: proxy-based (decided)
 
@@ -167,10 +167,10 @@ What this means for the backend:
 
 - **On upload**, the asset is probed (ffprobe), then a `media` job (plan 07-a3) generates a **proxy** (≤ 540p H.264/AAC MP4, 0.5 s keyframes; since v2 (plans/07-a4-0) constant rate from source time 0 without B-frames, frame-for-frame aligned with the intermediate) and an **intermediate** for exports (full-resolution CFR H.264 + WAV). Thumbnails and a waveform come later. All outputs go through the storage interface; existing assets are backfilled at startup.
 - Assets expose their **proxy status** (pending / ready / failed) so the frontend knows when an asset can be previewed, and once the v2 proxy is ready, `preview_facts` (the compositor's `AssetFacts`: rate, frame count, the intermediate's size, has video/audio) so the A4 preview needn't wait for the intermediate. Outdated layers (older `VERSIONS`) are rebuilt at startup. An asset can be placed on the timeline before its proxy is ready.
-- **Exports never render from proxies.** Today they render from the original files with FFmpeg; from step A2 they render from the intermediates (G8).
+- Exports read prepared intermediates. The preview uses proxies.
 - The backend does **not** render per-edit previews. An exact "render this range" preview (option B) may be added later for complex effects.
 
-Rollout: v1 previews a single video track by switching between proxy clips in one player, with text as DOM overlays. Multi-track compositing (canvas / WebCodecs) comes with v2 transitions and transforms.
+The editor preview composes all visual tracks on a canvas and mixes audio from pooled proxy elements.
 
 ## Persistence and storage (decided for the POC)
 
@@ -211,7 +211,7 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 ### Timeline shape
 
-- Every project has exactly **one video track and one text track**. No `add_track` / `delete_track` in sprint 1. *(Superseded by document v2, plans/07-a1: any number of video and overlay tracks; the old FFmpeg compiler still renders only the main track plus all overlay text.)*
+- A project has at least one video track and may also have audio and overlay tracks.
 - The document still holds a **list of tracks with a `kind`** (`video`, `text`, later `audio`), and the renderer is structured as a per-track-kind stage plus a final compose step, so separate audio tracks and layered video (expected to be needed for a competitive product) are additive changes.
 - Clips play in sequence; gaps render as black video and silence.
 - A source whose resolution or aspect ratio differs from the project is **scaled to fit and letterboxed/pillarboxed** (never cropped).
@@ -221,8 +221,8 @@ Goal: edit videos **normally** (operations through the API) and **agentically** 
 
 - Uploads are streamed to disk and validated by ffprobe metadata in the request. Files need a video or audio stream. `GET /upload-rules` publishes the configured limit (default 2 GiB) and example formats, and unsupported-media responses include a reason code. *(Since plans/07-a2: audio-only files too (music, voice-over): 0×0, `has_video: false`, an `.m4a` proxy and a WAV-only intermediate, no shots/captions; they may only go on audio tracks.)*
 - Projects: **1920×1080** default (even sizes up to 3840×2160), **60 fps** default, any integer **24–240 fps** allowed, capped at `width × height × fps ≤ 1920 × 1080 × 240`; fixed after creation in sprint 1.
-- Export: **MP4, H.264** (`libx264 -preset medium -crf 20`, `yuv420p`) **+ AAC** 192 kbps stereo 48 kHz, `+faststart`.
-- Text: FFmpeg `drawtext` with one bundled font (Inter); style = size, color, position preset (top/center/bottom), optional background box.
+- Export: MP4 with H.264 video and AAC audio.
+- Preview and export draw text with the shared compositor font and layout.
 - Concurrency: at most **1 export**, **2 agent jobs**, **1 analyze job**, and **1 media job** (plan 07-a3) at once; others wait as `queued`. The renderer service renders one export at a time (409 `busy`, retried by the job).
 - Whisper's model (~460 MB for `small`) downloads on the first transcription into the `whisper-models` Docker volume and is reused after that.
 - Exports are kept until the project is deleted.

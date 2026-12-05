@@ -43,7 +43,6 @@ async def project_with_clip(h: Harness, ready: str | None = "ready") -> tuple[st
 
 
 async def export(h: Harness, project_id: str) -> dict[str, Any]:
-    h.settings.export_renderer = "compositor"
     response = await h.client.post(f"/projects/{project_id}/exports", json={"base_version": 2})
     assert response.status_code == 202, response.text
     job: dict[str, Any] = (await h.client.get(f"/jobs/{response.json()['job_id']}")).json()
@@ -55,17 +54,26 @@ async def export(h: Harness, project_id: str) -> dict[str, Any]:
     [(None, "media_not_ready"), ("running", "media_not_ready"), ("failed", "media_failed")],
 )
 async def test_intermediates_must_be_ready(harness: Harness, ready: str | None, code: str) -> None:
-    project_id, _ = await project_with_clip(harness, ready)
-    job = await export(harness, project_id)
-    assert (job["status"], job["error"]["code"]) == ("failed", code)
+    project_id, asset_id = await project_with_clip(harness, ready)
+    response = await harness.client.post(
+        f"/projects/{project_id}/exports", json={"base_version": 2}
+    )
+    assert response.status_code == 409
+    assert error_of(response)["code"] == code
+    assert error_of(response)["details"] == {"assets": [asset_id]}
+    assert (await harness.client.get(f"/projects/{project_id}/jobs")).json() == []
     assert harness.renderer.starts == []
 
 
-async def test_too_long_for_the_compositor(harness: Harness) -> None:
+async def test_too_long_before_queue(harness: Harness) -> None:
     project_id, _ = await project_with_clip(harness)
     harness.settings.render_max_duration_ms = 1000
-    job = await export(harness, project_id)
-    assert job["error"]["code"] == "too_long_for_compositor"
+    response = await harness.client.post(
+        f"/projects/{project_id}/exports", json={"base_version": 2}
+    )
+    assert response.status_code == 409
+    assert error_of(response)["code"] == "too_long"
+    assert (await harness.client.get(f"/projects/{project_id}/jobs")).json() == []
 
 
 async def test_the_payload_points_the_renderer_at_this_backend(harness: Harness) -> None:
@@ -100,6 +108,18 @@ async def test_renderer_trouble(
     harness.renderer.statuses = statuses
     job = await export(harness, project_id)
     assert job["error"]["code"] == code
+
+
+async def test_renderer_refused_at_start(harness: Harness) -> None:
+    project_id, _ = await project_with_clip(harness)
+
+    async def unavailable(_payload: dict[str, Any]) -> None:
+        raise RendererUnavailable("connection refused")
+
+    harness.renderer.on_start = unavailable
+    job = await export(harness, project_id)
+    assert job["error"]["code"] == "renderer_unavailable"
+    assert len(harness.renderer.starts) == 1
 
 
 async def test_success_without_an_upload_fails(harness: Harness) -> None:

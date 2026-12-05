@@ -230,3 +230,7 @@ Where the implementation differs from or sharpens the text above:
 8. `EditorShortcuts` is exported from `EditorPage.tsx` so the view-only guard can be component-tested.
 9. No shadcn components were added: `ToggleGroup` (mode switch) and `Textarea` (Revise feedback) already existed.
 10. Regenerating `schema.d.ts` (frontend and compositor) also picked up `/upload-rules` / `UploadRulesOut`, which the committed file was missing; the openapi-typescript header was re-added by hand.
+
+### A5 integration
+
+The review timeline shows every track. The changes list includes track additions, removals, reordered tracks, and output flag changes. Labels use the track name and kind.

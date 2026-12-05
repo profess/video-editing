@@ -89,7 +89,6 @@ export const ClipBlock = memo(function ClipBlock({
       className={cn(
         'group absolute inset-y-1 overflow-hidden rounded-md border text-left text-xs shadow-sm outline-none select-none',
         'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
-        movingAway && 'opacity-0',
         selected ? 'ring-2 ring-primary' : '',
         movingAway ? 'opacity-0' : preview ? 'opacity-80' : '',
         // Clips pushed aside by a drag slide instead of jumping.
@@ -164,14 +163,23 @@ export const TextBlock = memo(function TextBlock({
       const source = doc.tracks.find(
         (track) => track.kind === 'overlay' && track.items.some((entry) => entry.id === item.id),
       )
-      if (!source || source.locked) return { preview: null, operations: [] }
+      if (!source || source.locked)
+        return { preview: null, operations: [], rejection: 'This track is locked.' }
       const result = textDrag(item, kind, deltaMs, snapContext(doc, item.id))
       if (kind !== 'move' || destination === undefined) return result
       const target =
         destination &&
         'trackId' in destination &&
         doc.tracks.find((track) => track.id === destination.trackId)
-      if (!target || target.kind !== 'overlay' || target.locked) return { preview: null, operations: [] }
+      if (!target || target.kind !== 'overlay' || target.locked)
+        return {
+          preview: null,
+          operations: [],
+          rejection:
+            target && target.locked
+              ? 'The destination track is locked.'
+              : 'Text can only move to an overlay track.',
+        }
       if (target === source || result.preview?.kind !== 'text') return result
       return {
         preview: { ...result.preview, targetRow: target.id },
@@ -201,7 +209,6 @@ export const TextBlock = memo(function TextBlock({
       className={cn(
         'group absolute inset-y-1 overflow-hidden rounded-md border border-violet-400/60 bg-violet-500/30 text-left text-xs outline-none select-none',
         'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring',
-        movingAway && 'opacity-0',
         selected ? 'ring-2 ring-primary' : '',
         movingAway ? 'opacity-0' : preview ? 'opacity-80' : '',
       )}

@@ -4,6 +4,7 @@
  * movement is a click (selection only).
  */
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { toast } from 'sonner'
 
 import { useEditorStore } from '@/features/editor/model'
 import type { Operation, OperationsResponse } from '@/shared/api/types'
@@ -22,6 +23,7 @@ export interface DragHandlers {
 export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
   const state = useRef<{
     kind: DragKind
+    element: HTMLElement
     startX: number
     startY: number
     moved: boolean
@@ -35,7 +37,14 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
     event.currentTarget.setPointerCapture(event.pointerId)
     // While a proposal is shown the item can be selected (inspected) but not dragged (plan 09).
     const viewOnly = useEditorStore.getState().reviewView === 'proposed'
-    state.current = { kind, startX: event.clientX, startY: event.clientY, moved: false, viewOnly }
+    state.current = {
+      kind,
+      element: event.currentTarget,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      viewOnly,
+    }
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -51,6 +60,7 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
       { ripple: event.shiftKey },
       drag.kind === 'move' ? rowAt(event.clientX, event.clientY) : undefined,
     )
+    drag.element.style.cursor = drag.last.rejection ? 'not-allowed' : ''
     useEditorStore.getState().setDragPreview(drag.last.preview)
   }
 
@@ -59,12 +69,14 @@ export function useDragGesture({ compute, commit, onClick }: DragHandlers) {
     const drag = state.current
     state.current = null
     if (!drag) return
+    drag.element.style.cursor = ''
     if (!drag.moved) {
       if (!cancelled) onClick()
       return
     }
     // Keep the preview until the server answers, so the item does not jump back and forth.
-    if (!cancelled && drag.last && drag.last.operations.length > 0) await commit(drag.last.operations)
+    if (!cancelled && drag.last?.rejection) toast.error(drag.last.rejection)
+    else if (!cancelled && drag.last && drag.last.operations.length > 0) await commit(drag.last.operations)
     useEditorStore.getState().setDragPreview(null)
   }
 

@@ -1,7 +1,7 @@
 # renderer/
 
 ## Purpose
-`@editor/renderer`: the export renderer service (plans/07-a2 §2.5, 07 G9). It runs the `compositor/` in headless Chromium (Playwright), encodes frames with WebCodecs, mixes audio with `OfflineAudioContext`, muxes with FFmpeg, and uploads the MP4 to the backend. Used when the backend's `EXPORT_RENDERER=compositor`.
+`@editor/renderer`: the export renderer service (plans/07-a2 §2.5, 07 G9). It runs the `compositor/` in headless Chromium (Playwright), encodes frames with WebCodecs, mixes audio with `OfflineAudioContext`, muxes with FFmpeg, and uploads the MP4 to the backend.
 
 ## Contents
 - `src/server.ts`: HTTP API on port 8300 (`POST /renders` → 202 `{render_id}`, 409 `busy`, 400 `invalid_request`/`too_long`; `GET`/`DELETE /renders/{id}`; `GET /health`), plus the page's same-origin endpoints: the page and its bundle, the DejaVu Sans font, `GET /job/{id}`, the media proxy `GET /media/{render}/{asset}/video|audio` (passes `Range` through; DECISIONS 017), `POST /upload/{id}/audio|video`, `POST /progress/{id}`, `POST /log`. Finished renders are kept 1 hour.
@@ -15,7 +15,7 @@
 - `Dockerfile`: `mcr.microsoft.com/playwright:v1.65.0-noble` + FFmpeg; build context is the repo root (workspaces).
 
 ## How it fits in
-A compose service (`renderer`, internal port 8300, `shm_size: 1gb`, `init: true`). The backend's export job (`backend/app/jobs/handlers.py`, `render/client.py`, `render/payload.py`) posts the document plus each used asset's intermediate facts and URLs, polls status, and receives the MP4 on `PUT /internal/exports/{job}/output`. The renderer never touches storage directly (root rule 5). Parity with the FFmpeg compiler is checked by `backend/tests/render_service/test_parity.py` (`docker compose up -d renderer && docker compose run --rm backend pytest -m renderer`); speed and memory by `backend/scripts/measure_render.py`. `npm run check -w @editor/renderer` runs in CI.
+A compose service (`renderer`, internal port 8300, `shm_size: 1gb`, `init: true`). The backend's export job (`backend/app/jobs/handlers.py`, `render/client.py`, `render/payload.py`) posts the document plus each used asset's intermediate facts and URLs, polls status, and receives the MP4 on `PUT /internal/exports/{job}/output`. The renderer never touches storage directly (root rule 5). Export parity is checked by `backend/tests/render_service/test_export_golden.py` (`docker compose up -d renderer && docker compose run --rm backend pytest -m renderer`); speed and memory by `backend/scripts/measure_render.py`. `npm run check -w @editor/renderer` runs in CI.
 
 ## Gotchas
 - **One render at a time** (409 `busy`); the backend retries for `RENDER_BUSY_WAIT_S`.
@@ -26,3 +26,5 @@ A compose service (`renderer`, internal port 8300, `shm_size: 1gb`, `init: true`
 - `stats.peak_memory_bytes` is the container's highest `memory.current` during the render (page cache and `/dev/shm` included); `memory.peak` is container-lifetime and not resettable on Docker Desktop's 6.10 kernel.
 - If FFmpeg dies mid-render (e.g. OOM-killed), its stdin raises EPIPE. Before 2026-12-04 that was an unhandled 'error' event that **crashed the whole service**; now the render fails with `ffmpeg_failed` ("killed by SIGKILL; out of memory?") and the service keeps running.
 - The page talks only to its own origin; Chromium runs with web security on.
+
+The page reads prepared video over byte ranges through the renderer relay. Audio uses whole WAV files. The page closes a clip decoder when the current scene no longer needs it.

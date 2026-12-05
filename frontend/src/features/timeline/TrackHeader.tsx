@@ -1,3 +1,4 @@
+import { FilmIcon, MusicIcon, TypeIcon } from 'lucide-react'
 import { useState } from 'react'
 
 import { useEditorStore } from '@/features/editor/model'
@@ -56,6 +57,7 @@ export function TrackHeader({
   tracks: Track[]
   commit: (operation: Operation) => void
 }) {
+  const KindIcon = track.kind === 'video' ? FilmIcon : track.kind === 'audio' ? MusicIcon : TypeIcon
   const solo = useEditorStore((state) => state.soloTrackIds.includes(track.id))
   const [confirm, setConfirm] = useState(false)
   const update = (
@@ -81,9 +83,7 @@ export function TrackHeader({
   return (
     <div className="min-w-0 flex-1">
       <div className="flex items-center gap-1">
-        <span className="capitalize" title={track.kind}>
-          {track.kind.slice(0, 1).toUpperCase()}
-        </span>
+        <KindIcon className="size-3 shrink-0" aria-label={`${track.kind} track`} />
         <input
           key={track.name}
           aria-label={`Name of ${track.name}`}
