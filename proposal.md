@@ -1,6 +1,6 @@
 # Agentic Video Editor: a timeline editor with an editing agent
 
-CMSC389A · Fall 2026 · Two-person team: Mark and Aryan
+CMSC389A · Fall 2026 · Two-person team
 
 Revised proposal. This replaces our earlier RangeTrace (infrastructure security investigator) proposal; the instructor approved the change of topic. It describes the project as built, as of December 4, 2026.
 
@@ -27,7 +27,7 @@ Users can:
 
 On upload, the backend builds a **footage index** per asset: silences (FFmpeg `silencedetect`), a word-timed transcript (faster-whisper on CPU), shot boundaries (FFmpeg `scdet`), and a one-sentence caption per shot from a vision model. The agent reads this index, which is what lets it act on requests about content ("cut everything before I say 'okay so'") rather than only on timestamps.
 
-The project document now supports multiple video and overlay tracks (schema v2), with per-track lock and sync-lock. In progress on Aryan's branch: audio tracks and audio-only uploads, and a second export path that draws every frame with a TypeScript compositor in headless Chromium, so the preview and the export can share one drawing implementation.
+The project document now supports multiple video and overlay tracks (schema v2), with per-track lock and sync-lock. In progress on a feature branch: audio tracks and audio-only uploads, and a second export path that draws every frame with a TypeScript compositor in headless Chromium, so the preview and the export can share one drawing implementation.
 
 Out of scope: transitions, speed changes, effects, keyframes, audio mixing controls, user accounts, real-time collaboration, and public hosting. The capability roadmap in `plans/capability-roadmap.md` lists what the agent cannot do yet.
 
@@ -39,7 +39,7 @@ The model never touches files or the database directly. It only proposes tool ca
 
 ## Team and development workflow
 
-Mark built the first editor end to end: the backend API, operations, persistence, agent, and export (sprint 1); the React editor (sprint 2); the footage index and perception tools (sprint 3); make-room dragging and playhead scrubbing; and the multi-track document v2 with its data migration. Aryan built the agent footage fixes (vision setting, silence and filler tools, Whisper filler handling), the preview proxy and export intermediate media layers, the fix for undone agent edits in the agent panel, and the in-progress compositor and renderer work. Both review each other's merge requests.
+One team member built the first editor end to end: the backend API, operations, persistence, agent, and export (sprint 1); the React editor (sprint 2); the footage index and perception tools (sprint 3); make-room dragging and playhead scrubbing; and the multi-track document v2 with its data migration. The other built the agent footage fixes (vision setting, silence and filler tools, Whisper filler handling), the preview proxy and export intermediate media layers, the fix for undone agent edits in the agent panel, and the in-progress compositor and renderer work. Both review each other's merge requests.
 
 We work spec-first. Each feature gets a numbered design spec in `plans/` (problem, technical plan, alternatives, detailed implementation). The spec is tested in a fresh session that has never seen the design discussion, and is revised until someone could build it from the spec alone. Every source directory has an `AGENTS.md` describing its purpose, contents, and invariants, so new sessions and teammates start from written context. Decisions and their reasoning are logged in `DECISIONS.md`, and evaluation results go in `plans/results/`. Shared Docker Compose configuration, pinned dependencies, and API types generated from the backend's OpenAPI schema keep the frontend and backend in sync.
 
@@ -86,7 +86,7 @@ Known limits: there are no user accounts. The editor is a single-user tool meant
 | Footage, vision off (Dec 1) | `qwen3-small` | **Pass**: F1, F2, F3, F6 at 5/5; F4 5/5 (not gated without vision); F5 0/5 (not gated) |
 | Footage, vision on (Dec 1) | `gemma4-12b` | **Fail** overall: F1–F4 and F6 at 5/5; F5 0/5 (timeouts) |
 
-Silence and filler removal went from 0/5 to 5/5 after the fixes in plan 06. Splitting on the exact frame where something visible starts (F5) remains an open problem. Test suites: on Aryan's current branch, 434 backend tests, 156 frontend tests, 39 compositor tests, and 16 renderer tests pass. The fixtures are synthetic (text-to-speech speech and generated shots), so these results do not establish accuracy on real recorded footage; replacing them with real recordings and hand-labeled ground truth is the next evaluation step.
+Silence and filler removal went from 0/5 to 5/5 after the fixes in plan 06. Splitting on the exact frame where something visible starts (F5) remains an open problem. Test suites: on the current feature branch, 434 backend tests, 156 frontend tests, 39 compositor tests, and 16 renderer tests pass. The fixtures are synthetic (text-to-speech speech and generated shots), so these results do not establish accuracy on real recorded footage; replacing them with real recordings and hand-labeled ground truth is the next evaluation step.
 
 ## Feasibility and risks
 
