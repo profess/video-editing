@@ -882,3 +882,199 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Decision:** Use new_track on add_clip or move_clip for drop-zone edits.
 
 **Why:** The user gets one undo step and operations need no forward ID reference.
+
+## 050. Retimed clips are silent until pitch handling ships (plan 10 O1)
+
+**Date:** 2026-12-05
+
+**Decision:** In plan 10 phase M1, a video-track clip with `speed ≠ 1` contributes no sound, and `speed ≠ 1` on audio-track clips is rejected. Pitch-preserved retimed audio (07 G21) moves to its own later plan.
+
+**Options:** (a) build G21's pitch-preserved derived audio in M1; (b) silent retimed clips now, G21 later.
+
+**Why:** Speed changes are mostly used for visuals, often under music, so retimed clip audio adds little at first, while derived media adds a job type, a cache and an export readiness case. (b) ships speed sooner without closing the door on G21.
+
+**Accepted downside:** Users who slow down a clip with speech or game sound hear nothing from it, and music can't be retimed.
+
+**Revisit:** When users need retimed clip audio or retimed music; G21's design stands and lifts both restrictions.
+
+## 051. Highlight detection by loudness and motion, in source time (plan 10 O4, O5)
+
+**Date:** 2026-12-05
+
+**Decision:** `find_highlights` ranks moments in library assets by an equal-weight score of normalized loudness and frame motion, returns the nearest dense caption for the agent to judge, and returns **source ranges with `asset_id`**.
+
+**Options:** loudness only; loudness + motion; captions in the score. Timeline time only vs source ranges.
+
+**Why:** Footage may be silent (screen captures, muted action cams), so loudness alone fails; caption text is not a reliable number. A highlight edit picks from footage that is not on the timeline yet, so there is no timeline time to report; `place_clips` takes the same source shape, so the agent never converts.
+
+**Accepted downside:** A second place where the agent handles source time (after the existing `trim_clip` in/out params); the prompt has to say which tool uses which time base, and models have confused the two before (`backend/app/agent/AGENTS.md`).
+
+**Revisit:** If the agent mixes time bases in evaluations, or a game-event detector earns its weight.
+
+## 052. Agent vision gated on evaluations (plan 10 O7)
+
+**Date:** 2026-12-05
+
+**Decision:** Turn on `LLM_AGENT_VISION` only if a vision-capable agent model passes both agent evaluations (4 of 5 runs per case, including plan 10 §4.6); otherwise keep vision off.
+
+**Options:** keep vision off; turn it on unconditionally; turn it on behind the evaluation gate.
+
+**Why:** `view_frames` lets the agent confirm a highlight ("is this a kill?"), but switching `LLM_AGENT_MODEL` can regress planning, which the current model was chosen for (2026-11-11 evaluation).
+
+**Accepted downside:** Evaluation cost and time; highlight edits may still run without vision.
+
+**Revisit:** When the evaluation results are in (`plans/results/`).
+
+## 053. Demo readiness only, no new editing features (plan 11 D1)
+
+**Date:** 2026-12-07
+
+**Decision:** The demo uses only features that already exist (plans 01–09, A1–A5). Plan 11 adds setup and preflight scripts, a chain evaluation, a browser test and a runbook, and no operations or tools. Music is deferred to plan 10.
+
+**Options:** a talking-head cleanup demo on existing features; add music under the talk (needs plan 10 M1 for volume); a montage demo (needs plan 10 M1–M2).
+
+**Why:** Everything the cleanup story needs exists. What was missing was confidence that the exact sequence works repeatably with the real model. Music at full volume would drown the speech, and plan 10 M1 is large.
+
+**Accepted downside:** The demo shows no audio work and no montage.
+
+**Revisit:** When plan 10 M1 (volume) ships, music can be added to the script.
+
+## 054. The chain evaluation lives in `eval_footage.py --demo` (plan 11 D2)
+
+**Date:** 2026-12-07
+
+**Decision:** The demo chain (C1 cleanup in Plan mode, C2 B-roll, C3 title, each on the previous result) is a `--demo` mode of `eval_footage.py`, not a new script.
+
+**Options:** extend `eval_footage.py`; write a new chain script.
+
+**Why:** `eval_footage.py` already loads the fixtures, caches the indexes, runs the real agent in memory and writes reports. The chain is about 200 lines on top of that.
+
+**Accepted downside:** The script now has two modes, and `--demo` ignores the existing cases and `--vision`.
+
+**Revisit:** If more chains appear, split the chains into their own module.
+
+## 055. Synthetic fixtures in automated checks, real footage rehearsed by hand (plan 11 D3)
+
+**Date:** 2026-12-07
+
+**Decision:** R2 and R3 use the synthetic `talk.mp4` and B-roll fixtures, which have exact ground truth. The presenter's real recording is checked only by the preflight and by rehearsal.
+
+**Options:** synthetic fixtures; the real demo footage.
+
+**Why:** Real footage has no `truth.json`, so pass checks could not be exact. The synthetic talk has known pauses, fillers and a known phrase.
+
+**Accepted downside:** The real recording's transcript and pauses are never evaluated automatically. A Whisper miss on the presenter's own phrase shows up only in rehearsal.
+
+**Revisit:** If a hand-written `truth.json` for real footage becomes available.
+
+## 056. When the chain misses its bar: prompt and description changes only, then the wording (plan 11 D4)
+
+**Date:** 2026-12-07
+
+**Decision:** If R2 misses its bar (⌈0.8 × N⌉ full chains), only prompt text (`agent/prompts/`) and tool or operation descriptions may change, and each change must keep `eval_agent.py` and `eval_footage.py` at their bars (both re-run and recorded). After three failed attempts, the demo prompt wording may change instead, everywhere (runbook, R3, chain), with both wordings and their pass counts recorded.
+
+**Options:** tune prompts freely; add demo-specific tools or code; change the demo wording first.
+
+**Why:** The demo must show the product as it is, not a demo-only path. Prompt changes can regress other requests, so the existing evaluations guard them. Changing the wording is the cheapest fix, but it hides a weakness, so it comes last.
+
+**Accepted downside:** Each attempt costs three real-model evaluation runs.
+
+**Revisit:** If the model changes (`LLM_AGENT_MODEL`).
+
+## 057. Undo/Redo right after the cleanup (plan 11 D5)
+
+**Date:** 2026-12-07
+
+**Decision:** S3 (Undo the whole cleanup in one click, then Redo) comes right after S2.
+
+**Options:** right after the cleanup; at the end of the demo.
+
+**Why:** The turn's one-click Undo applies to the latest agent group. Right after the cleanup it removes the most visible change, which shows best that an agent request is one undo group.
+
+**Accepted downside:** None found.
+
+**Revisit:** Never, unless the script changes.
+
+## 058. The B-roll in checks is `broll.mp4`, a copy of `event.mp4` (plan 11 D6)
+
+**Date:** 2026-12-07
+
+**Decision:** The automated checks use `broll.mp4`, a byte copy of the existing `event.mp4` written by `make_eval_fixtures.py assemble`. The chain reuses `event`'s cached index under the id and filename `broll`. The runbook asks the presenter to name the real B-roll file `broll.mp4` too.
+
+**Options:** use `event.mp4` as is; copy it as `broll.mp4`; generate new footage.
+
+**Why:** The agent finds "the B-roll" by filename in its asset list, so a file named `event.mp4` made the prompt ambiguous (goldfish review). A copy needs no new footage or truth, and reusing the index avoids a second captioning pass.
+
+**Accepted downside:** One more 3 MB file in `data/eval/`, and a demo that depends on the file name.
+
+**Revisit:** If the agent should find B-roll by content (captions) and not by name.
+
+## 059. The runbook is `DEMO.md` at the repo root (plan 11 D7)
+
+**Date:** 2026-12-07
+
+**Decision:** The presenter's runbook is `DEMO.md` at the repo root.
+
+**Options:** repo root; `plans/`; a README section.
+
+**Why:** It is an operating document for a person on the day, not a design spec, and it should be easy to find.
+
+**Accepted downside:** One more root file.
+
+**Revisit:** When the demo is over (it can then move to `plans/completed/` with its spec, or be deleted).
+
+## 060. The demo uses the configured agent model with vision off (plan 11 D8)
+
+**Date:** 2026-12-07
+
+**Decision:** R2 and the preflight use the configured `LLM_AGENT_MODEL`. The chain runs with vision off whatever `--vision` says.
+
+**Options:** the configured model; a demo-specific model; vision on.
+
+**Why:** The demo should show the product as configured. The sequence needs only the transcript and silences, and vision would add cost and variance (decision 052 keeps vision gated anyway).
+
+**Accepted downside:** The demo shows no visual search.
+
+**Revisit:** If vision passes its evaluation gate (decision 052).
+
+## 061. The export check compares the video-stream duration (plan 11 D9)
+
+**Date:** 2026-12-07
+
+**Decision:** R3 compares the exported MP4's video-stream duration (ffprobe) with the timeline duration, within one frame (≤ 1000/60 ms, inclusive).
+
+**Options:** format duration; video-stream duration; frame count.
+
+**Why:** The format duration includes AAC padding and priming, so it runs slightly longer than the picture. The video stream is what the timeline determines.
+
+**Accepted downside:** The audio length is only checked for existence, not duration.
+
+**Revisit:** If audio drift at the end of exports is reported.
+
+## 062. The chain evaluation runs at 1920×1080, 60 fps (plan 11 D10)
+
+**Date:** 2026-12-07
+
+**Decision:** The chain's start document uses the demo's project settings, 1920×1080 at 60 fps, not the 1280×720 at 30 fps of the existing footage cases.
+
+**Options:** demo settings; the existing case settings.
+
+**Why:** The agent's prompt carries the project settings and frame-based reasoning, so the evaluation should match what the presenter will run.
+
+**Accepted downside:** The chain and the footage cases differ in settings, so their results are not directly comparable.
+
+**Revisit:** If the demo project's settings change.
+
+## 063. S6 is a ripple trim of the last real main-track clip (plan 11, during implementation)
+
+**Date:** 2026-12-07
+
+**Decision:** The manual step S6 (runbook and R3) Shift-drags the right edge of the last main-track clip longer than 1.5 s, so the trim ripples. The spec said to plainly drag the right edge of the last main-track clip.
+
+**Options:** keep the plain trim of the literal last clip; delete the sliver first (one more step in the script); ripple-trim the last real clip; fix silence detection so no sliver is left (a product change, outside plan 11).
+
+**Why:** After the cleanup, the last main-track clip is a ~24 ms sliver, because the trailing SILENCE ends just before the file does. It cannot be trimmed by a second, and a plain trim of an earlier clip leaves a gap and the duration unchanged. A ripple trim shortens the video visibly with one gesture.
+
+**Accepted downside:** The presenter must hold Shift. A ripple is `ripple_blocked` if a sync-locked upper clip straddles the edit point (e.g. a B-roll that overruns the talk); R3 then fails, which is the same failure the presenter would see.
+
+**Revisit:** When silence detection extends the final silence to the end of the file, so that no sliver is left.

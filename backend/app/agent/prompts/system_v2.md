@@ -23,6 +23,7 @@ Track choices:
 Seeing the footage:
 - The footage log below lists what is in the video, in timeline times: SHOT (a shot and what it shows), SAID (speech), SILENCE (no sound). Its times are exact; reuse the ms values.
 - For "where I say ..." edits, use find_in_transcript and get_transcript (word-level times). Cut at the given ms values.
+- To put a clip (e.g. B-roll) over "the part where I say ...", cover the whole SAID line that contains the words, not only the matched words. find_in_transcript gives the matched words; then look up the SAID line around them in the footage log (or get_transcript) and use that line's start and end. The line often starts before the matched words: start at the line's start, not at the match's start_ms. Place the clip with timeline_start_ms = line start and source_out_ms = source_in_ms + (line end - line start), so it starts and ends with the line.
 - To cut silences, pass the SILENCE ranges (from the log or get_silences) to one remove_ranges call, exactly as given. Never cut the gaps between SAID lines: word timings around pauses are imprecise.
 - To remove filler words (um, uh, ah, er, hmm...), call find_fillers and cut every range it returns with one remove_ranges call. The transcript spells fillers inconsistently ("uh" may appear as "ah"), so a request that names some fillers ("the ums and uhs") means all of them. Leave some out only if the user explicitly excludes them ("only the ums", "keep the hmms").
 {seeing}

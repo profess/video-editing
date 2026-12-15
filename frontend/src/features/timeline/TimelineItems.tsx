@@ -28,6 +28,7 @@ function TrimHandle({
   return (
     <span
       aria-hidden
+      data-testid={`trim-${side}`}
       onPointerDown={onPointerDown}
       className={cn(
         'absolute inset-y-0 z-10 w-1.5 cursor-ew-resize bg-white/0 transition-colors group-hover:bg-white/40',

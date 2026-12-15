@@ -7,6 +7,10 @@ Runs the real analyzers once per fixture (cached in data/eval/<name>.index.json)
 agent loop in memory, then checks the resulting document against data/eval/truth.json.
 Pass bar: each case succeeds in at least 4 of 5 runs. Never run in CI.
 
+`--demo` (plan 11 §4.2) runs only the demo chain instead: C1 (Plan mode) cleanup, C2 B-roll
+over the phrase, C3 title, each on the previous step's result, at 1920x1080@60 with vision off;
+writes `plans/results/demo-eval-<date>-<model>.md`. Bar: at least ceil(0.8 x N) full chains.
+
 Inside the backend container (FFmpeg, Whisper), with the plans folder mounted for the report:
 
     docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend \\
@@ -17,10 +21,12 @@ import argparse
 import asyncio
 import datetime
 import json
+import math
 import os
+import statistics
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +37,7 @@ from app.agent.loop import AgentFailed, AgentMode, run_agent
 from app.agent.perception import PerceptionContext
 from app.agent.revise_context import build_revise_prompt
 from app.config import get_settings
-from app.domain.document import AssetInfo, ProjectDocument
+from app.domain.document import AssetInfo, MediaClip, ProjectDocument
 from app.domain.footage import (
     CaptionsData,
     FootageIndex,
@@ -465,6 +471,241 @@ def write_report(
     return path
 
 
+# --- the demo chain (plan 11 §4.2) ---
+
+BROLL = AssetId("broll")
+
+
+async def load_broll() -> Fixture:
+    """`broll.mp4` is a byte copy of `event.mp4` (made by `make_eval_fixtures assemble`), so it
+    reuses event's cached index under the B-roll's own id and filename."""
+    event = await load_fixture("event")
+    info = replace(event.info, id=BROLL, original_filename="broll.mp4")
+    index = replace(event.index, asset_id=BROLL, filename="broll.mp4")
+    return Fixture(info, EVAL_DIR / "broll.mp4", index)
+
+
+def check_clean(doc: ProjectDocument, t: Truth) -> str | None:
+    """C1: every long pause cut to at most 300 ms, every filler to at most half its length, and
+    at most 250 ms lost from any speech or phrase segment (fillers are not speech here)."""
+    for lo, hi in t["talk"]["long_pauses"]:
+        if (left := remaining(doc, lo, hi)) > 300:
+            return f"pause {lo}-{hi} still has {left} ms"
+    return check_fillers(doc, t)
+
+
+def phrase_intervals(doc: ProjectDocument, t: Truth) -> list[tuple[int, int]]:
+    """Timeline intervals where main-track clips show source time inside the phrase."""
+    phrase = next(s for s in t["talk"]["segments"] if s["kind"] == "phrase")
+    spans = []
+    for c in doc.main_track.clips:
+        lo, hi = max(c.source_in_ms, phrase["start_ms"]), min(c.source_out_ms, phrase["end_ms"])
+        if lo < hi:
+            offset = c.timeline_start_ms - c.source_in_ms
+            spans.append((lo + offset, hi + offset))
+    return sorted(spans)
+
+
+def check_broll(doc: ProjectDocument, before: ProjectDocument, t: Truth) -> str | None:
+    """C2: exactly one B-roll clip, on a video track above the main track, covering at least 80 %
+    of the phrase's timeline span and extending at most 1000 ms beyond it; main track unchanged."""
+    main = doc.main_track
+    placed: list[tuple[str, MediaClip]] = [
+        (track.name, c) for track in doc.clip_tracks for c in track.clips if c.asset_id == BROLL
+    ]
+    if len(placed) != 1:
+        return f"{len(placed)} B-roll clips, expected exactly 1"
+    track_name, clip = placed[0]
+    upper = [track.name for track in doc.video_tracks if track.id != main.id]
+    if track_name not in upper:
+        return f"B-roll clip is on {track_name!r}, not a video track above the main track"
+    if main != before.main_track:
+        return "C2 changed the main track"
+    spans = phrase_intervals(doc, t)
+    if not spans:
+        return "the phrase is not on the timeline"
+    total = sum(hi - lo for lo, hi in spans)
+    start, end = clip.timeline_start_ms, clip.timeline_end_ms
+    covered = sum(max(0, min(hi, end) - max(lo, start)) for lo, hi in spans)
+    first, last = spans[0][0], spans[-1][1]
+    where = f"B-roll {start}-{end}, phrase {first}-{last}"
+    if covered < 0.8 * total:
+        return f"covers {covered} of {total} ms of the phrase ({where})"
+    if start < first - 1000 or end > last + 1000:
+        return f"extends more than 1000 ms beyond the phrase ({where})"
+    return None
+
+
+def check_demo_title(doc: ProjectDocument, before: ProjectDocument, t: Truth) -> str | None:
+    """C3: exactly one new text item "Three editing tricks" at 0 for 3 s; nothing else changed
+    (apart from a new overlay track holding it)."""
+    old = {item.id for track in before.overlay_tracks for item in track.items}
+    new = [
+        (track.id, item)
+        for track in doc.overlay_tracks
+        for item in track.items
+        if item.id not in old
+    ]
+    if len(new) != 1:
+        return f"{len(new)} new text items, expected exactly 1"
+    track_id, item = new[0]
+    if item.text.strip().strip("'\"‘’“”").lower() != "three editing tricks":
+        return f"title text is {item.text!r}"
+    if abs(item.timeline_start_ms) > 50 or abs(item.duration_ms - 3000) > 100:
+        return f"title at {item.timeline_start_ms} for {item.duration_ms} ms"
+    before_tracks = {track.id for track in before.tracks}
+    rest = doc.model_copy(deep=True)
+    for track in rest.overlay_tracks:
+        track.items = [i for i in track.items if i.id != item.id]
+    if track_id not in before_tracks:
+        rest.tracks = [track for track in rest.tracks if track.id != track_id]
+    if rest != before:
+        return "C3 changed more than the title"
+    return None
+
+
+@dataclass
+class Step:
+    id: str
+    mode: AgentMode
+    prompt: str
+    check: Callable[[ProjectDocument, ProjectDocument, Truth], str | None]
+
+
+CHAIN = [
+    Step(
+        "C1",
+        "propose",
+        "Cut all the silences and the ums and uhs",
+        lambda d, b, t: check_clean(d, t),
+    ),
+    Step(
+        "C2",
+        "apply",
+        "Put the B-roll over the part where I say the second trick is to start with your best line",
+        check_broll,
+    ),
+    Step(
+        "C3",
+        "apply",
+        "Add a title 'Three editing tricks' for the first 3 seconds",
+        check_demo_title,
+    ),
+]
+
+
+@dataclass
+class ChainRun:
+    steps: list[Outcome] = field(default_factory=list)
+    """Outcomes of the steps that ran; a failed step ends the chain."""
+
+    @property
+    def passed(self) -> bool:
+        return len(self.steps) == len(CHAIN) and all(o.passed for o in self.steps)
+
+
+async def run_chain(talk: Fixture, broll: Fixture, truth: Truth, client: NRPClient) -> ChainRun:
+    doc, ctx = (
+        project(width=1920, height=1080, fps=60)
+        .clip("talk1", asset=talk.info)
+        .asset(broll.info)
+        .build()
+    )
+    ctx.new_id = new_uuid
+    perception = PerceptionContext(indexes={talk.info.id: talk.index, BROLL: broll.index})
+    run = ChainRun()
+    for step in CHAIN:
+        started = time.monotonic()
+        try:
+            result = await run_agent(
+                step.prompt,
+                doc,
+                ctx,
+                client,
+                perception=perception,
+                max_llm_calls=16,
+                timeout_s=300,
+                mode=step.mode,
+            )
+        except AgentFailed as err:
+            run.steps.append(
+                Outcome(False, time.monotonic() - started, 0, f"{err.code}: {err.message}")
+            )
+            return run
+        seconds = time.monotonic() - started
+        problem = step.check(result.document, doc, truth)
+        if problem:
+            timeline = format_timeline(result.document).replace(chr(10), " / ")
+            run.steps.append(Outcome(False, seconds, 0, f"{problem} | timeline: {timeline}"))
+            return run
+        run.steps.append(Outcome(True, seconds, 0))
+        doc = result.document
+    return run
+
+
+async def evaluate_demo(model: str, runs: int, parallel: int) -> list[ChainRun]:
+    truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
+    talk, broll = await load_fixture("talk"), await load_broll()
+    settings = get_settings()
+    client = NRPClient(
+        settings.nrp_base_url, settings.nrp_api_key, model, settings.llm_request_timeout_s
+    )
+    gate = asyncio.Semaphore(parallel)
+    results: list[ChainRun] = []
+
+    async def one() -> None:
+        async with gate:
+            run = await run_chain(talk, broll, truth, client)
+        results.append(run)
+        marks = " ".join(
+            f"{step.id}:{'pass' if o.passed else 'FAIL'}({o.seconds:.0f}s)"
+            for step, o in zip(CHAIN, run.steps, strict=False)
+        )
+        failed = next((o.note for o in run.steps if not o.passed), "")
+        print(f"[{'pass' if run.passed else 'FAIL'}] chain {marks} {failed}", flush=True)
+
+    await asyncio.gather(*(one() for _ in range(runs)))
+    return results
+
+
+def write_demo_report(model: str, runs: int, results: list[ChainRun]) -> Path:
+    today = datetime.date.today().isoformat()
+    path = RESULTS_DIR / f"demo-eval-{today}-{model}.md"
+    bar = math.ceil(0.8 * runs)
+    full = sum(r.passed for r in results)
+    lines = [
+        f"# Demo-chain evaluation: {model} ({today})",
+        "",
+        "Plan 11 §4.2. Fixtures: synthetic `talk.mp4` on the main track at 0 and `broll.mp4` (a "
+        "copy of `event.mp4`) in the library, 1920x1080 at 60 fps, vision off. Each step runs "
+        "the real agent on the previous step's result; a failed step ends the chain.",
+        "",
+        f"{runs} runs; bar: at least {bar}/{runs} full chains. Full chains passed: "
+        f"**{full}/{runs}**, overall **{'PASS' if full >= bar else 'FAIL'}**.",
+        "",
+        "| Step | Mode | Prompt | Passed | Ran | Median time |",
+        "|---|---|---|---|---|---|",
+    ]
+    for i, step in enumerate(CHAIN):
+        ran = [r.steps[i] for r in results if len(r.steps) > i]
+        passed = sum(o.passed for o in ran)
+        median = f"{statistics.median(o.seconds for o in ran):.0f} s" if ran else "-"
+        mode = "Plan" if step.mode == "propose" else "Normal"
+        lines.append(
+            f"| {step.id} | {mode} | {step.prompt} | {passed}/{runs} | {len(ran)} | {median} |"
+        )
+    failures = [
+        (n, CHAIN[len(r.steps) - 1].id, r.steps[-1].note)
+        for n, r in enumerate(results, 1)
+        if not r.passed
+    ]
+    lines += ["", "First failure per failed run:", ""]
+    lines += [f"- run {n}, {sid}: {note}" for n, sid, note in failures] or ["- none"]
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=get_settings().llm_agent_model)
@@ -476,7 +717,16 @@ def main() -> None:
         default=get_settings().llm_agent_vision,
         help="give the agent frames (view_frames); only for models that accept images",
     )
+    parser.add_argument(
+        "--demo", action="store_true", help="run only the demo chain (plan 11), vision off"
+    )
     args = parser.parse_args()
+    if args.demo:
+        path = write_demo_report(
+            args.model, args.runs, asyncio.run(evaluate_demo(args.model, args.runs, args.parallel))
+        )
+        print(f"\nreport: {path}\n" + path.read_text())
+        return
     reports, timings = asyncio.run(evaluate(args.model, args.runs, args.parallel, args.vision))
     path = write_report(args.model, args.runs, reports, timings, args.vision)
     print(f"\nreport: {path}\n" + path.read_text())

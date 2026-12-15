@@ -20,6 +20,9 @@ From the repo root, with `.env` holding `NRP_API_KEY`:
 | Demo: agentic editing (sub-goal B, real model) | `docker compose exec -e DEMO_DIR=/data/demo backend make demo-agent` |
 | Agent evaluation (real model, on the host) | `cd backend && uv run python -m scripts.eval_agent --model qwen3-small --runs 5` |
 | Footage evaluation (real analyzers + model, in the container) | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.eval_footage --model gemma4-12b` (fixtures: `scripts/make_eval_fixtures.py`) |
+| Demo setup (plan 11; runbook `DEMO.md`) | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/data:/data" backend python -m scripts.demo_setup --talk /data/demo/talk.mp4 --broll /data/demo/broll.mp4` |
+| Demo preflight | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/data:/data" backend python -m scripts.demo_preflight --project <id>` |
+| Demo-chain evaluation (real model) | `docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend python -m scripts.eval_footage --demo --runs 5` |
 
 Demo outputs land in `./data/demo/`. Code layout and per-directory notes: each directory under `app/`, `tests/`, `scripts/`, and `alembic/` has its own AGENTS.md.
 

@@ -7,12 +7,14 @@ speech comes from macOS `say` (host) and assembly needs FFmpeg (backend containe
     docker compose run --rm -v "$PWD/backend:/app" backend \
         python -m scripts.make_eval_fixtures assemble                         # in the container
 
-Outputs in data/eval/: talk.mp4, event.mp4, truth.json (times in source ms). Stdlib only, so
-the `speak` step runs with any python3.
+Outputs in data/eval/: talk.mp4, event.mp4, truth.json (times in source ms), and broll.mp4, a
+copy of event.mp4 that the demo chain (plan 11) and `frontend/e2e/demo.spec.ts` use as "the
+B-roll". Stdlib only, so the `speak` step runs with any python3.
 """
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -138,7 +140,9 @@ def assemble() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         truth = {"talk": assemble_talk(Path(tmp)), "event": assemble_event()}
     (EVAL_DIR / "truth.json").write_text(json.dumps(truth, indent=1))
-    print(f"wrote talk.mp4, event.mp4 and truth.json to {EVAL_DIR}")
+    # The demo's B-roll (plan 11): the same footage under a name the agent can match.
+    shutil.copyfile(EVAL_DIR / "event.mp4", EVAL_DIR / "broll.mp4")
+    print(f"wrote talk.mp4, event.mp4, broll.mp4 and truth.json to {EVAL_DIR}")
 
 
 if __name__ == "__main__":

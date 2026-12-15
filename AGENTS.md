@@ -98,6 +98,7 @@ compositor/          # @editor/compositor: shared TypeScript scene/audio/draw ru
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
 plans/               # design docs and decisions; completed/ holds fully implemented specs
+DEMO.md              # presenter runbook for the demo (plan 11)
 ```
 
 ## Conventions
