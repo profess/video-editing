@@ -1,8 +1,6 @@
 # Agentic Video Editor: a timeline editor with an editing agent
 
-CMSC389A · Fall 2026 · Two-person team
-
-Revised proposal. This replaces our earlier RangeTrace (infrastructure security investigator) proposal; the instructor approved the change of topic. It describes the project as built, as of December 4, 2026.
+This document describes the project as built, as of December 4, 2026.
 
 ## Problem, users, and pitch
 
@@ -100,7 +98,7 @@ Silence and filler removal went from 0/5 to 5/5 after the fixes in plan 06. Spli
 
 ## Schedule and demo
 
-The topic changed on November 11; the schedule below is what actually happened, followed by what remains.
+The schedule below is what actually happened, followed by what remains.
 
 | Dates | Work | Milestone |
 |---|---|---|
@@ -109,6 +107,6 @@ The topic changed on November 11; the schedule below is what actually happened, 
 | Nov 13–16 | Foundations plan for multi-track and one compositor; document v2 and migration (A1). | A1 done; agent evaluation 50/50. |
 | Dec 1 | Agent footage fixes (plan 06); proxy and intermediate media (A3); agent panel bug fix. | Footage evaluation passes without vision. |
 | Dec 3–4 | Audio tracks, audio-only uploads, compositor package, renderer service (A2); CI fixes. | A2 in review. |
-| Remaining | A2 parity check, render measurements, and docs; then merge. | Final submission and demo. |
+| Remaining | A2 parity check, render measurements, and docs; then merge. | Demo. |
 
 Demo: upload a talk recording and watch its index build → ask the agent to "cut all the silences" and "remove the ums and uhs" → inspect the cuts on the timeline and undo one agent edit → make a manual trim and add a title → scrub the preview → export and play the MP4. If the model provider is unavailable, we show a labeled recording of the same flow.

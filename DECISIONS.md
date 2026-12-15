@@ -55,7 +55,7 @@ A log of design and process decisions with the reasoning behind them. Append new
 **Date:** 2026-12-01
 **Status:** Accepted
 
-**Decision:** For each unspecced step: write the spec, goldfish-test it in a fresh session, then ask the user only the real decisions (with recommendations) before implementing. Real-model evals may be run. Work on branch `user/arthakar/open-plans` with one commit per finished step, no push unless asked.
+**Decision:** For each unspecced step: write the spec, goldfish-test it in a fresh session, then ask the user only the real decisions (with recommendations) before implementing. Real-model evals may be run. Work on branch `open-plans` with one commit per finished step, no push unless asked.
 
 **Context:** The user set the goal "implement all the open plans, but first ask me if there's anything unclear".
 

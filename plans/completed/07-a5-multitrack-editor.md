@@ -6,7 +6,7 @@ Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend
 
 ## 0. Implementation base
 
-A5 started on `user/mseelige/a5` at `21bc4b3`, which integrates A4, 08 and 09 over A2 and A4.0. Work and commits are local. See [verification results](../results/07-a5-2026-12-05.md) for the baseline and cutover gates.
+A5 started on `a5` at `21bc4b3`, which integrates A4, 08 and 09 over A2 and A4.0. Work and commits are local. See [verification results](../results/07-a5-2026-12-05.md) for the baseline and cutover gates.
 
 ## 1. Problem
 

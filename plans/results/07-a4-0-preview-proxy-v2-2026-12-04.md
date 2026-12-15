@@ -1,6 +1,6 @@
 # 07-A4.0 results: proxy v2 (2026-12-04)
 
-Spec: [07-a4-0-preview-proxy-v2.md](../completed/07-a4-0-preview-proxy-v2.md). Measured in the backend image (`final-project-arthakar-mseelige-backend:latest`, Debian FFmpeg 5.1) on the developer's Mac (Docker Desktop), one file at a time. v1 = the previous recipe (v2 without `fps=…:start_time=0`, `-fps_mode cfr`, `-bf 0`), run by a one-off command (not committed). Wall time includes reading the original; sizes are the proxy MP4.
+Spec: [07-a4-0-preview-proxy-v2.md](../completed/07-a4-0-preview-proxy-v2.md). Measured in the backend image (`video-editing-backend:latest`, Debian FFmpeg 5.1) on the developer's Mac (Docker Desktop), one file at a time. v1 = the previous recipe (v2 without `fps=…:start_time=0`, `-fps_mode cfr`, `-bf 0`), run by a one-off command (not committed). Wall time includes reading the original; sizes are the proxy MP4.
 
 ## Proxy build time and size, v1 vs v2
 

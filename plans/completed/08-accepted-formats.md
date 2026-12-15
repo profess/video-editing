@@ -36,7 +36,7 @@ A2 has landed: the backend accepts any file ffprobe reads with a video **or** au
 
 **What decides acceptance.** Only the backend's FFmpeg. The browser never plays an original: the preview plays the A3 proxy (H.264/AAC, or AAC `.m4a` for audio-only), and exports read the A3 intermediates; both are made by FFmpeg. Whisper reads a WAV that FFmpeg extracts. Ingest validates the metadata reported by ffprobe. The later FFmpeg jobs decode the file when preparing derived media.
 
-**Checked in the backend image** (`final-project-arthakar-mseelige-backend`, Debian FFmpeg 5.1.9): demuxers `mov,mp4,m4a,3gp`, `matroska,webm`, `avi`, `asf`, `flv`, `mpegts`, `mpeg`, `mxf`, `dv`, `ogg`, `mp3`, `wav`, `aac`, `flac`, `aiff`, `caf` are present; video decoders `h264`, `hevc`, `vp8`, `vp9`, `av1`, `prores`, `dnxhd`, `cfhd`, `mpeg2video`, `mpeg4`, `mjpeg`, `dvvideo`, `vc1`, `wmv3`, `theora`, and audio decoders `aac`, `mp3`, `flac`, `opus`, `vorbis`, `pcm_*`, `alac`, `ac3`, `eac3`, `wmav2` are present. Re-check when the image's FFmpeg changes.
+**Checked in the backend image** (`video-editing-backend`, Debian FFmpeg 5.1.9): demuxers `mov,mp4,m4a,3gp`, `matroska,webm`, `avi`, `asf`, `flv`, `mpegts`, `mpeg`, `mxf`, `dv`, `ogg`, `mp3`, `wav`, `aac`, `flac`, `aiff`, `caf` are present; video decoders `h264`, `hevc`, `vp8`, `vp9`, `av1`, `prores`, `dnxhd`, `cfhd`, `mpeg2video`, `mpeg4`, `mjpeg`, `dvvideo`, `vc1`, `wmv3`, `theora`, and audio decoders `aac`, `mp3`, `flac`, `opus`, `vorbis`, `pcm_*`, `alac`, `ac3`, `eac3`, `wmav2` are present. Re-check when the image's FFmpeg changes.
 
 | Group | Extensions (`UPLOAD_EXTENSIONS`) | Typical sources |
 |---|---|---|
