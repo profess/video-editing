@@ -237,7 +237,7 @@ function layout(clips: VideoClip[], dropS: number, durationS: number, movingId?:
     .join(' | ')
 }
 
-describe('makeRoom: the canonical cases of plan 04 §4.1 (same rows as backend test_make_room.py)', () => {
+describe('makeRoom: the canonical cases of plan 04 §4.1 (same rows as cases/operations/make_room.json)', () => {
   it.each<[string, () => VideoClip[], number, string | undefined, string]>([
     ['R1 library drop onto B, nearer its start', abc, 6, undefined, 'A 0-5 | new 5-8 | B 8-13 | C 13-18'],
     ['R2 library drop onto B, nearer its end', abc, 9, undefined, 'A 0-5 | B 5-10 | new 10-13 | C 13-18'],

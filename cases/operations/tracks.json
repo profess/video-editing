@@ -1,0 +1,782 @@
+{
+  "description": "Track operations and track-aware placement rules (plans/completed/07-a1-document-v2.md §4.6). `expect.layout` is the track stack bottom to top as `id:kind:name`.",
+  "cases": [
+    {
+      "id": "add video track goes above the top video track, below overlays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_track",
+          "params": {
+            "kind": "video"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "video:video:Main n1:video:Video 2 text:overlay:Text",
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "add overlay track goes on top",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_track",
+          "params": {
+            "kind": "overlay",
+            "name": "Captions"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "video:video:Main text:overlay:Text n1:overlay:Captions",
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "add track at an explicit index",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_track",
+          "params": {
+            "kind": "video",
+            "index": 0
+          }
+        }
+      ],
+      "expect": {
+        "layout": "n1:video:Video 2 video:video:Main text:overlay:Text",
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "add track index past the end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_track",
+          "params": {
+            "kind": "video",
+            "index": 3
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "index_out_of_range",
+        "field": "index"
+      }
+    },
+    {
+      "id": "delete the last video track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "video"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "last_video_track",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "delete a non-empty track without force",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "v2"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_not_empty",
+        "field": "force"
+      }
+    },
+    {
+      "id": "delete a non-empty track with force",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "v2",
+            "force": true
+          }
+        }
+      ],
+      "expect": {
+        "layout": "video:video:Main text:overlay:Text",
+        "created_ids": []
+      }
+    },
+    {
+      "id": "delete a locked track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "locked": true
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "v2"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "delete the main track: the next video track becomes main",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "video"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "text:overlay:Text v2:video:v2",
+        "created_ids": []
+      }
+    },
+    {
+      "id": "delete an unknown track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "nope"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_not_found",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "move a video track to the bottom makes it main",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "move_track",
+          "params": {
+            "track_id": "v2",
+            "index": 0
+          }
+        }
+      ],
+      "expect": {
+        "layout": "v2:video:v2 video:video:Main text:overlay:Text",
+        "created_ids": []
+      }
+    },
+    {
+      "id": "move track index past the end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "move_track",
+          "params": {
+            "track_id": "text",
+            "index": 2
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "index_out_of_range",
+        "field": "index"
+      }
+    },
+    {
+      "id": "update a track with no fields",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "update_track",
+          "params": {
+            "track_id": "video"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "nothing_to_change",
+        "field": null
+      }
+    },
+    {
+      "id": "rename a locked track (allowed)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "locked": true
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "update_track",
+          "params": {
+            "track_id": "video",
+            "name": "A-roll"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "video:video:A-roll text:overlay:Text",
+        "created_ids": []
+      }
+    },
+    {
+      "id": "delete the only overlay track (allowed)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "text"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "video:video:Main v2:video:v2",
+        "created_ids": []
+      }
+    },
+    {
+      "id": "add a clip to an overlay track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "a1",
+            "track_id": "text"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_kind_mismatch",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "add text to a video track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_text",
+          "params": {
+            "text": "Hi",
+            "timeline_start_ms": 0,
+            "duration_ms": 1000,
+            "track_id": "video"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_kind_mismatch",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "add a clip to a locked track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "locked": true
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "a1"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "update text on a locked overlay track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "locked": true,
+            "items": [
+              {
+                "id": "t1",
+                "text": "Hi",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "kind": "text"
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "update_text",
+          "params": {
+            "text_id": "t1",
+            "text": "Bye"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "move a clip onto an overlay track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "c1",
+            "timeline_start_ms": 0,
+            "track_id": "text"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_kind_mismatch",
+        "field": "track_id"
+      }
+    }
+  ]
+}

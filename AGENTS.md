@@ -95,6 +95,7 @@ frontend/
     test/            # test DSL, MSW fake backend, render helpers
   e2e/               # Playwright tests against the running stack
 compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
+cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
 plans/               # design docs and decisions; completed/ holds fully implemented specs
