@@ -1078,3 +1078,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** The presenter must hold Shift. A ripple is `ripple_blocked` if a sync-locked upper clip straddles the edit point (e.g. a B-roll that overruns the talk); R3 then fails, which is the same failure the presenter would see.
 
 **Revisit:** When silence detection extends the final silence to the end of the file, so that no sliver is left.
+
+## 064. Operation case tables are shared JSON files at the repo root
+
+**Date:** 2026-12-19
+
+**Decision:** The operation case tables (sync-lock S1-S22, make_room R1-R16, remove_ranges, every operation's validation table, the track-operation table and the audio-track rules) move from Python DSL tables into `cases/operations/*.json`. Pytest runs them through `backend/tests/support/cases.py` (`tests/unit/test_operation_cases.py`). Each case holds a compact input document (defaults omitted, `kind` kept), the asset facts by id, the operations to apply in order, and either an expected result (normalized notation per track, optional track layout, every created id in order) or an expected rejection (`op_index`, `rule`, `field`). New ids come from a counter, `n1`, `n2`, .... This is an exception to backend testing rules 1 (scenario data local to the test) and 5 (embedded DSL), for these files only; checks the format can't express stay in Python with the DSL.
+
+**Options:** keep the DSL tables and port them by hand to each new implementation; generate the JSON from the DSL on every run; store the files under `backend/tests/`; store full expected documents instead of notation.
+
+**Why:** A second implementation of the operations (the desktop app's C++ port) must pass exactly the same cases, and a hand port drifts. Shared files make the cases the oracle for both, as `compositor/cases/` already is for the compositor. They sit at the repo root because they belong to no single implementation. Notation keeps expectations readable and ignores fields a case doesn't care about; full documents would break on every unrelated default. The JSON was generated once from the old tables, running every case while converting and checking it against the test's own expectation.
+
+**Accepted downside:** A case is harder to read than a DSL row, and a new operation case now means editing JSON. Created ids and rejection fields are now checked for every case, so an implementation must ask for new ids in the same order as the Python operations do.
+
+**Revisit:** When the desktop app moves to its own repository; it takes a copy of the files.
