@@ -399,7 +399,7 @@ Each step is one goldfish session, ends with `make lint typecheck test` green, a
 
 A 60 s talking-head video has 20-40 pauses and fillers. Two splits and a delete per range would mean 60-120 tool calls (the limit is 16), and small models make mistakes over long tool chains. So range removal is one operation (`operations/remove_ranges.py`):
 - Params: `ranges: [{start_ms, end_ms}]` (1-500, timeline ms of the document *before* the call), `ripple: bool = true`.
-- Ranges are merged when they overlap or touch. A range edge less than one frame inside a clip snaps to that clip's edge, so no piece shorter than a frame is ever left.
+- Ranges are merged when they overlap, touch, or are less than one frame apart (the last since DECISIONS 065). A range edge less than one frame inside a clip snaps to that clip's edge, so no piece shorter than a frame is ever left.
 - Cuts run left to right. With ripple, each range shifts everything that starts at or after its end left by its length (the simple sync-lock rule; text starting inside a range stays). Without ripple, gaps stay.
 - Only a clip split in two gets a new id (its right piece), so new ids follow timeline order.
 - Error `nothing_to_remove` when every range starts at or after the end of the project.

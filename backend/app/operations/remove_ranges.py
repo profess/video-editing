@@ -48,11 +48,12 @@ class RemoveRangesParams(BaseModel):
     )
 
 
-def merge_ranges(ranges: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Sort and merge overlapping or touching ranges."""
+def merge_ranges(ranges: list[tuple[int, int]], min_gap_ms: int) -> list[tuple[int, int]]:
+    """Sort ranges and merge those that overlap, touch, or are less than `min_gap_ms` apart.
+    With one frame as the gap, no piece shorter than a frame is left between two ranges."""
     merged: list[tuple[int, int]] = []
     for start, end in sorted(ranges):
-        if merged and start <= merged[-1][1]:
+        if merged and (start <= merged[-1][1] or start - merged[-1][1] < min_gap_ms):
             merged[-1] = (merged[-1][0], max(merged[-1][1], end))
         else:
             merged.append((start, end))
@@ -125,7 +126,8 @@ def target_tracks(doc: ProjectDocument, op: str, track_id: TrackId | None) -> li
 def remove_ranges(doc: ProjectDocument, p: RemoveRangesParams, ctx: EditContext) -> OperationResult:
     op = "remove_ranges"
     targets = target_tracks(doc, op, p.track_id)
-    merged = merge_ranges([snap_to_clips(doc, targets, r.start_ms, r.end_ms) for r in p.ranges])
+    snapped = [snap_to_clips(doc, targets, r.start_ms, r.end_ms) for r in p.ranges]
+    merged = merge_ranges(snapped, doc.min_duration_ms)
     if all(start >= doc.duration_ms for start, _ in merged):
         raise OperationError(
             op,
