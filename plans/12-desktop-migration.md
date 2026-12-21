@@ -74,4 +74,4 @@ Each item has round 1's suggestion; none is decided.
 
 1. Settle §3.1 (spike criteria first), then run the spike.
 2. D10 steps 1–3 (cases to JSON, document model, operations) may start before the spike; they don't depend on the engine. Step 1 runs in its own worktree off `main` (D10(f)); steps 2–3 need the reflect-cpp check first. The whisper.cpp spike can run in parallel.
-3. When the spike passes: log D1–D16 in [DECISIONS.md](../DECISIONS.md) (numbering per D16), settle §3.2, turn this file into the spec, goldfish-test it, then implement in the worktree.
+3. **Replaced by [plan 13](13-desktop-app.md)**, which is the spec for the app; where the two differ, plan 13 applies. Was: when the spike passes: log D1–D16 in [DECISIONS.md](../DECISIONS.md) (numbering per D16), settle §3.2, turn this file into the spec, goldfish-test it, then implement in the worktree.

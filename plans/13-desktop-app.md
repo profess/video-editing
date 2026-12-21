@@ -1,8 +1,8 @@
 # 13: The desktop app
 
-**Status: DRAFT, 2026-12-20.** Scope, order and the decisions in §5 are agreed. Stage 1 (§4.1) is ready to build. Each later stage gets its details filled in here before it is built. Nothing is implemented yet.
+**Status: DRAFT, 2026-12-20.** Scope, order and the decisions in §5 are agreed. A goldfish test on the same day found gaps that are now fixed here. Each later stage gets its details filled in here before it is built. Nothing is implemented yet.
 
-Builds on [12-desktop-migration.md](12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
+Builds on [12-desktop-migration.md](12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
 
 ## 1. Problem
 
@@ -10,7 +10,7 @@ The desktop app has its core but no window, playback, project files or export. T
 
 **Done when** every step of [DEMO.md](../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](10-editing-toolkit.md)) wait until then.
 
-**Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), notarization, and the gateway server.
+**Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), and the gateway server. Notarization and the user's own API key come after parity, in stage 8.
 
 ## 2. Technical plan
 
@@ -21,7 +21,7 @@ The desktop app has its core but no window, playback, project files or export. T
 | `document`, `operations`, `footage`, `agent`, `media`, `analysis` | exist | as today |
 | `planner/` | port of `compositor/src/`: which picture, text and sound belong at each frame | plain C++ |
 | `project/` | the open project: document, undo history, media list, saving | plain C++, SQLite from macOS |
-| `engine/` | decode, draw, play sound, export | Qt Gui (RHI), Apple headers, FFmpeg |
+| `engine/` | decode, draw, play sound, export | Qt Gui and Qt Quick (only for the video item), Apple headers, FFmpeg |
 | `app/` | `main`, Qt objects and list models that QML binds to, background work | Qt |
 | `app/qml/` | the window. No editing rules here | QML |
 
@@ -32,7 +32,8 @@ Dependencies point upwards in this table: a layer may use those above it, never 
 `Project` replaces the web's edit service and lives on the UI thread. It holds the document and a version number that every change raises.
 
 - `commit(actor, operations)` applies a group of operations with `apply_operation`, all or nothing, and stores one history entry with the document before and after. **This is the only way to edit**, for the UI and the agent.
-- `undo()` and `redo()` move through those entries. An agent run is one entry.
+- **Agent edits are replayed with their recorded ids** (`AppliedOperation::created_ids`), because later operations refer to items that earlier ones created. `commit` takes them as an optional list per operation. It refuses the group if an operation wants more or fewer ids, or if the result differs from the agent's document. `apply_proposal()` does the same.
+- `undo()` and `redo()` move through those entries. An agent run is one entry. The history, including undone entries, is still there after reopening the project.
 - `apply_proposal()` commits a reviewed proposal if the version is still the one it was made for.
 - Other threads get a copy of the document, never the live one (12 D9).
 
@@ -53,8 +54,9 @@ One file the user can put anywhere. Inside it is an SQLite database: the documen
 
 Follows 12 D5, D6, D7, D9 and D12.
 
-- **Planner:** `scene_at`, `audio_plan`, `contain_rect` and `text_layout`, tested with the existing `compositor/cases/*.json`.
+- **Planner:** `scene_at`, `audio_plan`, `contain_rect` and `text_layout`, tested with the web app's cases. Those for the first two are in `compositor/cases/*.json`. Those for the other two are still TypeScript (`compositor/test/fit_text.test.ts`): move them to JSON there first, so both versions read the same file.
 - **Decoding:** FFmpeg reads the file and VideoToolbox decodes it; FFmpeg's software decoder is the fallback. One decoder per clip. Pictures go to Metal without a copy.
+- **Times** count from the start of the file (D-007), so its start time is added when a frame number becomes a timestamp. The nominal rate of a variable-rate file is the one `probe` reports.
 - **Drawing:** one routine draws the planner's layers through Qt's RHI: for the preview into the window, for export into an offscreen texture.
 - **Sound:** a mixer thread fills a ring buffer that the Core Audio callback reads. **The sound is the clock**; pictures follow it and may be dropped. Without sound in the project, silence is played, so there is always one clock.
 - **Paused:** the exact frame is shown. While scrubbing, only the newest position matters and older requests are dropped.
@@ -81,9 +83,9 @@ QML binds to objects in `app/`: `EditorSession` (project, selection, playhead, z
 
 ### 2.7 API key
 
-**For now** the app reads `NRP_API_KEY`, `NRP_BASE_URL` and the model names from the environment, or in development builds from the repo's `.env`. The code that reads `.env` is compiled in only with the CMake option `EDITOR_DEV_ENV`. A build for other people must not have it on, and no build may contain the key itself (12 D4).
+**For now** the app reads `NRP_API_KEY`, `NRP_BASE_URL` and the model names from the environment, or in development builds from the repo's `.env`. The code that reads `.env` is compiled in only with the CMake option `EDITOR_DEV_ENV`, which also stores the repo's path, because an app started from the Finder gets no shell variables. A build for other people must not have it on, and no build may contain the key itself (12 D4).
 
-**Later, needed before anyone else uses the app: the user sets their own API key.**
+**Stage 8, needed before anyone else uses the app: the user sets their own API key.**
 
 - A Settings window with the key, the server address and the model, and a "Test" button.
 - The key is kept in the macOS Keychain, never in the project file, in preferences or in logs.
@@ -99,12 +101,13 @@ Each stage ends with something to open and try, and with its tests, docs and res
 | # | Stage | You can then | Done when |
 |---|---|---|---|
 | 1 | Playback test | play and scrub one video in a window | the pass marks in §4.1 are met |
-| 2 | Open, edit, save | make a project, add media, edit on the timeline, undo, reopen it | S1 and S6 work, with a preview of the current frame |
+| 2 | Open, edit, save | make a project, add media, edit on the timeline, undo, reopen it | S6 works, and S1 except for the "Indexed" badges, with a preview of the current frame |
 | 3 | Playback | play the whole timeline | sound in sync, several layers, text, hide, mute, solo |
 | 4 | Manual editing | do every edit the web app has | all lines "4" in §6 |
 | 5 | Export | get an MP4 | S7 works; chosen frames match the preview |
 | 6 | Agent | use Normal and Plan mode | S2 to S5 work |
-| 7 | Finish | hand over an `.app` | all of §6 ticked, `DEMO.md` run twice without a fault |
+| 7 | Finish | start it like any Mac app (team only: built with `EDITOR_DEV_ENV`) | all of §6 ticked, `DEMO.md` run twice without a fault |
+| 8 | Ready to share | give it to others | Settings with the user's own key (§2.7), notarization. Not part of "what the web app does" |
 
 **Before stage 6:** the evaluation with the real model (12 §3.1; 4 of 5 demo chains). It can run any time.
 
@@ -115,35 +118,56 @@ Each stage ends with something to open and try, and with its tests, docs and res
 **Goal:** prove 12 D5 and D7 (own engine, no proxies) before building on them.
 
 **Setup**
-- Qt **6.10.3** in `~/Qt`: `uvx --from aqtinstall aqt install-qt mac desktop 6.10.3 clang_64 -O ~/Qt -m qtshadertools`. The presets find it through `QT_ROOT`. Qt is linked dynamically (12 D2).
-- A CMake option for the app, so the core still builds and tests without Qt.
+- Qt **6.10.3** in `~/Qt`: `uvx --from aqtinstall aqt install-qt mac desktop 6.10.3 clang_64 -O ~/Qt -m qtshadertools`. Linked dynamically (12 D2). Checked 2026-12-20: a small app with a `QQuickRhiItem`, a shader and a `CVMetalTextureCache` builds with Command Line Tools only and runs on Metal.
+- CMake option `EDITOR_APP`, off by default, so the core still builds and tests without Qt. Two new presets turn it on and take Qt from the environment variable `QT_ROOT` (`~/Qt/6.10.3/macos`): `app` (debug) and `app-release`.
 
-**Build:** `src/engine/` (decoder, frame queue, video item) and `src/app/` (`main`, one window). The window has the picture, play/pause and a scrub bar. One video at a time, no project. If the test passes, this code is the base for stages 2 and 3.
+**Build**
+- `src/engine/`: the decoder, the frame queue, the sound output, and the video item (a `QQuickRhiItem`).
+- `src/app/`: `main` and one window with the picture, play/pause and a scrub bar. One video at a time, no project. If the test passes, this code is the base for stages 2 and 3.
 
-- `VideoDecoder`: opens a file, seeks to the key frame before a time, decodes to the frame wanted. A source frame number becomes a time at the file's nominal rate, and the decoder returns the frame closest to it (12 D12).
-- The picture is drawn in a `QQuickRhiItem`. VideoToolbox pictures become Metal textures through `CVMetalTextureCache`; a shader turns YUV into BT.709 RGB, and applies rotation and the simple HDR tone mapping.
-- Sound in this stage: the file's own track, through the ring buffer of §2.4, as the clock.
-- `--measure <file>`: plays 20 s, makes 50 random seeks, scrubs for 10 s, and prints JSON.
+How it works:
+- `VideoDecoder` opens a file, seeks to the key frame before a time, and decodes to the wanted frame. A source frame number becomes a time at the nominal rate, and the decoder returns the frame closest to it (12 D12). `grab_frame` follows another rule (the first frame at or after a time), so it is no reference here.
+- **While seeking**, the nearest picture that is ready is shown at once and replaced when the exact one arrives.
+- Decoded frames around the playhead are kept, so that stepping and scrubbing backwards don't decode the same stretch again.
+- VideoToolbox pictures become Metal textures through `CVMetalTextureCache`. A shader turns YUV into RGB with the matrix and range the file states; without that, BT.709 for a height of 720 or more, else BT.601, limited range. It also applies rotation. HLG and PQ are mapped to SDR with the BT.2390 curve; how good that looks is judged by eye in this stage.
+- Sound: the file's own track through the ring buffer of §2.4, as the clock.
 
-**Clips,** made by a script, not committed: 4K60 HEVC; 4K H.264 with a key frame every 5 s; variable frame rate; 10-bit HLG; rotated. Real phone clips too, if we have some, because generated ones are easier to decode.
+**Clips,** made by `desktop/scripts/make_playback_clips.sh` and not committed. Each picture has its frame number drawn in as black and white blocks that a program can read, and each clip has a click every second at a white flash.
 
-**Pass marks,** on the M1 Pro, in a release build:
-
-| Measure | Pass |
+| Clip | What it stands for |
 |---|---|
-| 4K60 HEVC, 20 s of playback | less than 1 % of frames dropped |
-| Seek in the 5 s key-frame clip, slowest of 50 | the right frame within 250 ms |
-| Scrubbing the same clip | at least 15 new pictures per second |
-| Sound against picture | within 40 ms |
-| Frame shown after a seek | the same frame that `grab_frame` finds, for all five clips |
+| `phone`: 4K60 HEVC, key frame every second | an ordinary phone video |
+| `long_gop`: 4K30 H.264, key frame every 5 s | screen recordings and web downloads |
+| `vfr`: 1080p H.264, variable frame rate | phones in low light |
+| `hlg`: 4K30 HEVC, 10-bit HLG | HDR phone video |
+| `rotated`: 1080p H.264, 90° | upright phone video |
+
+Real phone clips too, if we have some, because generated ones are easier to decode.
+
+**Measuring:** `--measure <file>` handles one file and prints JSON. It plays 20 s, makes 50 seeks to random times (always the same ones), then drags the playhead forwards and back over 10 s of video, 10 s each way.
+
+**Pass marks,** on the M1 Pro, in the `app-release` build. The first three are for `phone`.
+
+| Measure | How | Pass |
+|---|---|---|
+| Dropped frames | frames of the file that were never drawn, out of those due | less than 1 % |
+| Seek | time from the request until a picture near the target, and until the exact one, is drawn | a picture within 250 ms every time; the exact frame within 600 ms every time |
+| Scrubbing | different pictures drawn per second | at least 15 |
+| Seek in `long_gop` | the same | a picture within 250 ms; the exact frame within 2.5 s |
+| Sound against picture, all clips | time of a flash being drawn against its click leaving the mixer, with the output delay that Core Audio reports | within 40 ms |
+| Exact frame, all clips | the number read from the picture, against the closest of all timestamps in the file | equal for all 50 seeks |
+
+**Why the exact frame takes longer than 250 ms:** all frames since the last key frame must be decoded first. Measured on this Mac with the `ffmpeg` tool, start-up included: 150 frames of 4K H.264 take 2.2 s in hardware and 1.2 s in software, and 300 frames of 4K HEVC take 2.7 s in hardware. No engine on this Mac avoids that, AVFoundation included.
+
+**Tests:** frame number to timestamp, choice of the closest frame, and the ring buffer have unit tests. The decoder is tested on the small files in `tests/fixtures/media/`.
 
 Results go to `plans/results/13-stage1-playback-<date>.md`.
 
-**If it fails:** first find out which part is slow. If the approach itself can't reach the marks, try AVFoundation under our planner (12 §4, engine C) before starting stage 2's preview.
+**If it fails:** first find out which part is slow. If only `long_gop` misses its marks, the engine passes, and such files get optimized media later (12 D7). If `phone` can't reach them, try AVFoundation under our planner (12 §4, engine C) before stage 2's preview.
 
 ### 4.2 Stage 2: open, edit, save
 
-To detail before building. Settled so far: §2.2, §2.3 and §2.5. Ports: `geometry.ts` (scales, snapping, ruler; not `makeRoom`) with its test table, and the web's order of operations for a head trim (`trim_clip`, then `move_clip`, in one group). Tests: `Project` against a temporary file, including a kill during a write.
+To detail before building. Settled so far: §2.2, §2.3 and §2.5. Ports: `geometry.ts` (scales, snapping, ruler; not `makeRoom`) with its test table, and the web's order of operations for a head trim (in one group: `trim_clip` then `move_clip` when the clip gets shorter, the other way round when it gets longer). Tests: `Project` against a temporary file, including a kill during a write; replaying an agent run with its ids. The planner needs each file's frame count, which `MediaFacts` lacks. Open: text is measured by Qt instead of the browser. The font (DejaVu Sans) and the layout rules stay; how far may the result differ?
 
 ### 4.3 Stages 3 to 7
 
@@ -152,7 +176,6 @@ To detail before building. Known questions:
 | Stage | Question |
 |---|---|
 | 3 | How many layers play live, and what is shown beyond that (the web app: 6, then a placeholder); size of the frame cache |
-| 3 | Text is measured by Qt instead of the browser. The font (DejaVu Sans) and layout rules stay; how far may it differ? |
 | 5 | The VideoToolbox quality setting that matches x264 at CRF 18. Measure it |
 | 6 | Where the speech models (490 MB) come from: download in the app with progress and a checksum, into Application Support |
 | 7 | App name, icon and the project file's extension |
@@ -169,6 +192,7 @@ To detail before building. Known questions:
 | 13-f | Order | Playback test first, agent late | The engine is the largest risk. The agent needs the timeline, preview and undo to show its work |
 | 13-g | Qt version | 6.10.3, replacing 6.8 LTS in 12 D16 | D-009 |
 | 13-h | Edits during a Normal agent run | Allowed; the agent's result is kept as out of date | Losing a finished result is worse than asking for a re-run |
+| 13-i | Seek marks | A nearby picture within 250 ms, the exact frame within 600 ms (`phone`) or 2.5 s (`long_gop`) | Replaces "the exact frame within 250 ms", which the hardware can't reach (§4.1) |
 
 ## 6. Checklist
 
@@ -179,14 +203,17 @@ What the web app does, with the stage that brings it.
 - [ ] 2 Add video and audio-only files by dialog and by drop; refuse others with a reason
 - [ ] 2 Library rows: name, duration, size, rate, audio-only mark
 - [ ] 2 Add to the timeline by drag (outline, others make room, new track) and by button
+- [ ] 2 Missing files marked, Locate…; Duplicate Project… (new, §2.3)
 - [ ] 6 Index badge per file with details per layer, and Retry
 
 **Timeline**
 - [ ] 2 All tracks, clips and text; ruler; zoom with ⌘ and scroll; selection
 - [ ] 2 Drag to move, also to other tracks; trim at the edges; Shift for ripple trim
 - [ ] 2 Snapping, with a switch; always whole frames
-- [ ] 2 Playhead: click, drag on the ruler or its head
+- [ ] 2 Playhead: click, drag on the ruler or its head; with the head focused, arrows step a frame, with Shift a second, Home and End
 - [ ] 2 Split, delete, ripple delete
+- [ ] 4 Add text at the playhead (button and T)
+- [ ] 6 Banner while a Normal run is working
 - [ ] 4 Tracks: add, rename, reorder, delete, lock, sync lock
 - [ ] 3 Hide, mute, solo
 
@@ -196,14 +223,14 @@ What the web app does, with the stage that brings it.
 - [ ] 3 Says when media is missing or can't keep up
 
 **Inspector, history, shortcuts**
-- [ ] 4 Clip: start, in and out, ripple switch. Text: content, start, duration, size, position, colour, background
+- [ ] 4 Clip: start, in and out, ripple switch. Text: content, start, duration, size, position, colour, background. Nothing selected: facts about the project
 - [ ] 4 Time fields take `m:ss.mmm` or seconds; Esc restores; one undo step per change
 - [ ] 2 Undo and redo
 - [ ] 4 History list with You and Agent, undone entries dimmed
 - [ ] 4 Shortcuts as in the web app's list, and the list itself (without "Alt + drag", which the web app no longer has)
 
 **Agent**
-- [ ] 6 Normal and Plan mode, Shift+Tab, ⌘Enter, example prompts, conversation
+- [ ] 6 Normal and Plan mode, Shift+Tab, the mode remembered, ⌘Enter, example prompts, conversation
 - [ ] 6 What it did in plain words; Undo agent edit; "Undone"
 - [ ] 6 Review: Current and Proposed, list of changes, Apply, Revise, Re-run, Discard, out of date
 - [ ] 6 Proposed view is read-only
@@ -213,7 +240,7 @@ What the web app does, with the stage that brings it.
 - [ ] 5 Progress, choose where to save, show in Finder. New: cancel, because quitting must be able to stop it
 - [ ] 5 Names what blocks it: empty project, missing media
 
-**Dropped, because a desktop app doesn't need it:** uploads and their size limit, proxies and intermediates, the renderer service, the job server and polling, version conflicts between browser tabs, the connection indicator, download links.
+**Dropped, because a desktop app doesn't need it:** uploads and their size limit, proxies and intermediates, the renderer service, the job server and polling, version conflicts between browser tabs, the connection indicator, download links, the list of recent exports (they are files in the Finder).
 
 ## 7. Alternatives
 

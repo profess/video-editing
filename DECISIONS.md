@@ -1241,7 +1241,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Options:** 6.8.3, the last free 6.8 release offered by the installer; 6.10.3; 6.12.1.
 
-**Why:** Qt 6.8.3 links Apple's AGL framework, which the current macOS SDK (26.5) no longer has. Qt 6.12.1 needs macOS 14.4, and we support macOS 13. Version 6.10.3 has neither problem. Checked by downloading all three and reading their files, not yet by building an app.
+**Why:** Qt 6.8.3 links Apple's AGL framework, which the current macOS SDK (26.5) no longer has. Qt 6.12.1 needs macOS 14.4, and we support macOS 13. Version 6.10.3 has neither problem. Checked by reading the files of all three, and by building and running a small Metal video window with 6.10.3 and Command Line Tools only.
 
 **Accepted downside:** No long-term support, so fixes come only with newer versions.
 
