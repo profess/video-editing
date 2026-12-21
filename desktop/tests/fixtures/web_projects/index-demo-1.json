@@ -1,0 +1,87 @@
+{
+  "stored": {
+    "tracks": [
+      {
+        "id": "fe4896c7-a8b8-4b5b-9e8a-b439f554c8a0",
+        "kind": "video",
+        "name": "Main",
+        "clips": [
+          {
+            "id": "53aff8d2-ceb0-4935-acad-352b18c7d37a",
+            "asset_id": "90c49ebc-06b8-4c88-898f-e8bf8085ab58",
+            "source_in_ms": 0,
+            "source_out_ms": 16000,
+            "timeline_start_ms": 0
+          },
+          {
+            "id": "9f09d420-fe4d-442f-bfad-06e40dbac90b",
+            "asset_id": "90c49ebc-06b8-4c88-898f-e8bf8085ab58",
+            "source_in_ms": 24000,
+            "source_out_ms": 30000,
+            "timeline_start_ms": 16000
+          }
+        ],
+        "locked": false,
+        "sync_lock": true
+      },
+      {
+        "id": "8b143ce5-4e65-4a4e-9cbc-d05eabf733a9",
+        "kind": "overlay",
+        "name": "Text",
+        "items": [],
+        "locked": false,
+        "sync_lock": true
+      }
+    ],
+    "settings": {
+      "fps": 60,
+      "width": 1920,
+      "height": 1080
+    },
+    "schema_version": 2
+  },
+  "loaded": {
+    "schema_version": 2,
+    "settings": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60
+    },
+    "tracks": [
+      {
+        "id": "fe4896c7-a8b8-4b5b-9e8a-b439f554c8a0",
+        "name": "Main",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "video",
+        "hidden": false,
+        "muted": false,
+        "clips": [
+          {
+            "id": "53aff8d2-ceb0-4935-acad-352b18c7d37a",
+            "asset_id": "90c49ebc-06b8-4c88-898f-e8bf8085ab58",
+            "timeline_start_ms": 0,
+            "source_in_ms": 0,
+            "source_out_ms": 16000
+          },
+          {
+            "id": "9f09d420-fe4d-442f-bfad-06e40dbac90b",
+            "asset_id": "90c49ebc-06b8-4c88-898f-e8bf8085ab58",
+            "timeline_start_ms": 16000,
+            "source_in_ms": 24000,
+            "source_out_ms": 30000
+          }
+        ]
+      },
+      {
+        "id": "8b143ce5-4e65-4a4e-9cbc-d05eabf733a9",
+        "name": "Text",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "overlay",
+        "hidden": false,
+        "items": []
+      }
+    ]
+  }
+}

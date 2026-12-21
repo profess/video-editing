@@ -1092,3 +1092,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** A case is harder to read than a DSL row, and a new operation case now means editing JSON. Created ids and rejection fields are now checked for every case, so an implementation must ask for new ids in the same order as the Python operations do.
 
 **Revisit:** When the desktop app moves to its own repository; it takes a copy of the files.
+
+## D-001. reflect-cpp stays, with conventions that avoid its default handling
+
+**Date:** 2026-12-20
+
+**Decision:** The document structs use reflect-cpp 0.27.1 (plan 12, D11). Optional fields are `rfl::DefaultVal<Description<..., T>>`; required fields are plain members, with a valid initializer where the limit rejects an empty value; `kind` is an ordinary field; string lengths use our own `Characters` limit. The build needs a recent Apple clang (tested with 21).
+
+**Options:** `rfl::DefaultIfMissing` with plain members; the conventions above; dropping reflect-cpp for nlohmann/json and hand-written schemas.
+
+**Why:** The check before step 2 showed that descriptions, limits and defaults do reach the generated schema, which is what D11 needed. It also showed that `DefaultIfMissing` makes every field optional and fails on structs whose empty value is invalid, that two layouts crash schema generation, and that `rfl::Size` counts bytes where Pydantic counts characters.
+
+**Accepted downside:** Reading an optional field takes several `.value()` calls. Errors leave out list positions, so operations must build the dotted path (`ranges.0.start_ms`) themselves in step 3. Apple clang 14 can't build the project.
+
+**Revisit:** If a reflect-cpp upgrade fixes these, or if step 3's error paths need a separate validation layer.
+
+## D-002. Web documents are compared after loading, not as stored
+
+**Date:** 2026-12-20
+
+**Decision:** The round-trip test compares what C++ writes with what the Pydantic model makes of the same stored JSON. A document C++ wrote must then come back byte for byte. The committed corpus is the six current development projects plus constructed cases for what they lack.
+
+**Options:** compare with the stored JSON; compare with the loaded form.
+
+**Why:** Documents stored before `hidden` and `muted` were added lack those fields, and both apps fill in the defaults (07 G17), so the stored text can't come back unchanged. The 68 distinct documents in the development project history also matched, but they are not committed because their text overlays contain people's names.
+
+**Accepted downside:** The six real projects have no audio tracks, so audio is covered only by constructed cases.
+
+**Revisit:** When a real project with audio tracks is available.
