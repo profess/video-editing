@@ -1,0 +1,107 @@
+#include "document/notation.hpp"
+
+#include <cstdio>
+#include <string_view>
+#include <vector>
+
+#include "document/timeline.hpp"
+
+namespace editor {
+namespace {
+
+/// Milliseconds as seconds: 10000 -> "10s", 10500 -> "10.5s", 16 -> "0.016s".
+std::string format_time(Ms ms) {
+  const std::string sign = ms < 0 ? "-" : "";
+  const Ms size = ms < 0 ? -ms : ms;
+  std::string text = sign + std::to_string(size / 1000);
+  if (const Ms fraction = size % 1000; fraction != 0) {
+    std::string digits = std::to_string(1000 + fraction).substr(1);
+    digits.erase(digits.find_last_not_of('0') + 1);
+    text += "." + digits;
+  }
+  return text + "s";
+}
+
+/// Text as a JSON string, leaving non-ASCII characters as they are.
+std::string json_text(std::string_view text) {
+  std::string out = "\"";
+  for (const char c : text) {
+    switch (c) {
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      case '\b':
+        out += "\\b";
+        break;
+      case '\f':
+        out += "\\f";
+        break;
+      default:
+        if (static_cast<unsigned char>(c) < 0x20) {
+          char escape[7];
+          std::snprintf(escape, sizeof escape, "\\u%04x", static_cast<unsigned>(c));
+          out += escape;
+        } else {
+          out += c;
+        }
+    }
+  }
+  return out + "\"";
+}
+
+std::string format_clips(const std::vector<Clip>& clips) {
+  std::string out;
+  Ms cursor = 0;
+  for (const Clip& clip : clips) {
+    if (clip.timeline_start_ms > cursor) {
+      out += " [gap " + format_time(cursor) + "-" + format_time(clip.timeline_start_ms) + "]";
+    }
+    out += " [" + clip.id + " " + format_time(clip.timeline_start_ms) + "-" +
+           format_time(end_ms(clip)) + " " + clip.asset_id + "@" + format_time(clip.source_in_ms) +
+           "]";
+    cursor = end_ms(clip);
+  }
+  return out;
+}
+
+std::string format_items(const std::vector<TextItem>& items) {
+  std::string out;
+  for (const TextItem& item : items) {
+    out += " [" + item.id + " " + format_time(item.timeline_start_ms) + "-" +
+           format_time(end_ms(item)) + " " + json_text(item.text) + " " +
+           item.style.value().position.value().name() + "]";
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string format_track(const Track& track) {
+  const auto* clips = clips_of(track);
+  const std::string out = clips ? format_clips(*clips) : format_items(*items_of(track));
+  return out.empty() ? out : out.substr(1);
+}
+
+std::string format_timeline(const ProjectDocument& document) {
+  std::string out;
+  for (const Track& track : document.tracks) {
+    if (!out.empty()) out += "\n";
+    out += track_id(track) + ":";
+    if (const std::string items = format_track(track); !items.empty()) out += " " + items;
+  }
+  return out;
+}
+
+}  // namespace editor

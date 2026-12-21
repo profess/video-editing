@@ -14,8 +14,7 @@ rfl::Result<ProjectDocument> check_settings(ProjectDocument document) {
     return rfl::error("settings: width and height must be even");
   }
   if (width * height * fps > kMaxPixelRate) {
-    return rfl::error(
-        "settings_too_heavy: width * height * fps must be at most 1920 * 1080 * 240");
+    return rfl::error("settings_too_heavy: width * height * fps must be at most 1920 * 1080 * 240");
   }
   return document;
 }

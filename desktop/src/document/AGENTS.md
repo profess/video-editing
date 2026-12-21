@@ -5,7 +5,11 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 
 ## Contents
 - `document.hpp`: the structs, field descriptions and limits. Mirrors `backend/app/domain/document.py`.
-- `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file that includes `rfl/json.hpp`, which is slow to compile.
+- `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
+
+- `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
+- `notation.hpp/.cpp`: the readable timeline text that the agent reads and the shared cases expect.
+- `invariants.hpp/.cpp`: `validate_document`, run after every operation as a guard against bugs.
 
 ## How it fits in
 Everything else in the app will depend on this; it depends on nothing in the app.
@@ -18,4 +22,4 @@ Everything else in the app will depend on this; it depends on nothing in the app
 - The parser ignores unknown fields, like the web app, so opening and saving a newer document drops them.
 - Older web documents lack fields added later (`hidden`, `muted`). They load with defaults, so the written JSON has more fields than the stored one.
 - Range rules (no negative time, overlaps, one-frame minimum) are invariants checked after an operation, not here, as in Python.
-- reflect-cpp's errors name nested fields but not list positions (`ranges`, `start_ms`; not `ranges.0.start_ms`). Operations must report the dotted path themselves (step 3).
+- reflect-cpp's errors name nested fields but not list positions (`ranges`, `start_ms`; not `ranges.0.start_ms`). `src/operations/params.cpp` finds the dotted path for operations.

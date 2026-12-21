@@ -110,6 +110,7 @@ DEMO.md              # presenter runbook for the demo (plan 11)
 - **Thin routes.** Route handlers parse input, call a service or operation, and return. Logic lives elsewhere.
 - **Tests.** Cover edit operations and compositor planning with unit tests. Use fake LLM clients in tests. See [backend guidance](backend/AGENTS.md#testing-philosophy).
 - **Python:** type hints everywhere; format and lint with `ruff`; tests with `pytest`.
+- **C++ (desktop):** Google style at 100 columns, checked by clang-format and clang-tidy through a Claude Code hook (`.claude/`). Details in [desktop/AGENTS.md](desktop/AGENTS.md#style).
 - **Frontend:** TypeScript strict mode; add UI components through the shadcn CLI. All edits go through `useEditProject().commit()`; feature import boundaries are lint-enforced. Details in [frontend/AGENTS.md](frontend/AGENTS.md).
 - **No dead scaffolding.** Don't add placeholder code, unused abstractions, or config for features that don't exist yet.
 

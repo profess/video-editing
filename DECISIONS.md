@@ -1120,3 +1120,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** The six real projects have no audio tracks, so audio is covered only by constructed cases.
 
 **Revisit:** When a real project with audio tracks is available.
+
+## D-003. Operation params are checked against their generated schema, before reflect-cpp reads them
+
+**Date:** 2026-12-20
+
+**Decision:** Each operation's params are a C++ struct. The JSON Schema generated from it is flattened into the form the web app sends the model, and the same schema drives a small checker (`desktop/src/operations/params.cpp`). The checker names the field at fault with its dotted path and converts the values Pydantic converts (`"5"`, `5.0`, `"true"`). Only then does reflect-cpp read the struct. Rules across fields are members of the struct: `check_item` for a list item, `check` for the whole. Rejections are thrown as `OperationError`. Integers beyond 2^53 - 1 are rejected.
+
+**Options:** reflect-cpp's own errors; a hand-written check per operation; the generic checker.
+
+**Why:** The agent corrects itself from `rule` and `field`, and reflect-cpp's errors leave out list positions (D-001) and reject numbers a model may send as text. One checker covers every operation, and the schema the model sees can't disagree with what is enforced. The limit on integers is the largest that JSON readers carry exactly, and it keeps sums of times from overflowing.
+
+**Accepted downside:** The checker supports only the schema features our params use; anything else throws a `logic_error`.
+
+**Revisit:** If params need a schema feature the checker lacks, or if reflect-cpp's errors gain list positions.
+
+## D-004. A Claude Code hook formats and lints C++ on every edit
+
+**Date:** 2026-12-20
+
+**Decision:** The project's `.claude/settings.json` runs `.claude/hooks/cpp-lint.sh` after each Edit or Write. For C++ under `desktop/src` and `desktop/tests` it applies clang-format in place and sends clang-tidy findings back to Claude. It follows [cpp-linter's recipe for Claude Code](https://cpp-linter.github.io/ai-coding-agents/), with the tools run through `uvx` at pinned versions (LLVM 21). The style is Google at 100 columns, which the code already nearly followed.
+
+**Options:** cpp-linter's recipe unchanged (reports formatting, needs the tools installed); cpp-linter's pre-commit hooks; its GitHub Action; this adaptation.
+
+**Why:** Formatting needs no judgement, so fixing it in place saves a round trip. `uvx` gives everyone the same version without an install step. The pre-commit hooks and the action check later, at commit or pull request, and can be added without changing the rules.
+
+**Accepted downside:** About 5 seconds per edited `.cpp` file. Headers are formatted but only linted through the `.cpp` files that include them. Edits made by hand or through shell commands are not checked. The tools are downloaded on first use.
+
+**Revisit:** When more people write C++ here (add the action), or if the delay gets in the way.
+
+## 065. `remove_ranges` merges ranges less than one frame apart
+
+**Date:** 2026-12-20
+
+**Decision:** After range edges snap to clip edges, ranges closer together than one frame are merged, in the Python backend and in the desktop app. Ranges exactly one frame apart stay separate.
+
+**Options:** merge such ranges; reject them with an error; keep the piece and allow clips shorter than a frame.
+
+**Why:** Comparing the C++ port with Python on random edits showed that two ranges a few milliseconds apart left a clip shorter than a frame, which failed the document check, so the whole edit was refused. Nobody asks for a clip of less than one frame, and rejecting would push the problem onto the agent. The Python backend is otherwise frozen (plan 12), but a bug in the reference would be copied, so it is fixed in both, with shared cases.
+
+**Accepted downside:** Up to one frame between two ranges is removed although it was not asked for.
+
+**Revisit:** If the one-frame minimum for clips changes.

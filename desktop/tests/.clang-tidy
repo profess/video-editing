@@ -1,0 +1,3 @@
+# clang-tidy does not see that ASSERT_TRUE(optional) ends a test when it is empty.
+InheritParentConfig: true
+Checks: '-bugprone-unchecked-optional-access'

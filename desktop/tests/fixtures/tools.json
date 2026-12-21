@@ -1,0 +1,788 @@
+{
+  "add_track": {
+    "description": "Add an empty track. A video track goes directly above the topmost video track (below overlay tracks) unless index is given; an overlay track goes on top; an audio track goes at the end (audio is mixed, so its position doesn't matter). Returns its id.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "kind": {
+          "description": "video (clips), audio (sound only), or overlay (text).",
+          "enum": [
+            "video",
+            "audio",
+            "overlay"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Defaults to \"Video N\", \"Audio N\" or \"Overlay N\"."
+        },
+        "index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Position in the track list (0 = bottom)."
+        },
+        "sync_lock": {
+          "default": true,
+          "description": "Move with ripple edits on other tracks.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  "delete_track": {
+    "description": "Delete a track. A track with clips or items needs force=true. The last video track cannot be deleted; deleting the main track makes the next video track the main track.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "track_id": {
+          "description": "Id of the track to delete.",
+          "type": "string"
+        },
+        "force": {
+          "default": false,
+          "description": "Delete even if the track is not empty.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "track_id"
+      ],
+      "type": "object"
+    }
+  },
+  "update_track": {
+    "description": "Rename a track, lock or unlock it, or turn its sync-lock on or off. Only the given fields change. Works on locked tracks (that is how they are unlocked).",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "track_id": {
+          "description": "Id of the track to change.",
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hidden": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hide picture or overlays."
+        },
+        "muted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Silence track audio."
+        },
+        "locked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Locked tracks cannot be edited."
+        },
+        "sync_lock": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Move with ripple edits made on other tracks."
+        }
+      },
+      "required": [
+        "track_id"
+      ],
+      "type": "object"
+    }
+  },
+  "move_track": {
+    "description": "Move a track to a new position in the stacking order (0 = bottom). Moving a video track below the current main track makes it the main track.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "track_id": {
+          "description": "Id of the track to move.",
+          "type": "string"
+        },
+        "index": {
+          "description": "Final position in the track list.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "track_id",
+        "index"
+      ],
+      "type": "object"
+    }
+  },
+  "add_clip": {
+    "description": "Place a range of an uploaded asset on a video track (or an audio track, where only its sound plays). Returns the new clip's id. With make_room=false it fails if it would overlap an existing clip. With make_room=true it never fails on overlap: placed inside a clip, it is inserted at that clip's nearest edge and everything after moves right (on this track and every sync-locked track); placed in a gap that is too short, later clips move right just enough.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "asset_id": {
+          "description": "Id of the asset to place.",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the clip starts on the timeline (ms). Omit to append after the last clip."
+        },
+        "source_in_ms": {
+          "default": 0,
+          "description": "Start of the used range within the asset (ms).",
+          "type": "integer"
+        },
+        "source_out_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "End of the used range within the asset (ms). Omit for the asset's end."
+        },
+        "make_room": {
+          "default": false,
+          "description": "Move other clips to make room instead of failing.",
+          "type": "boolean"
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Video or audio track to place it on. Omit for the main track (the bottom video track)."
+        },
+        "new_track": {
+          "anyOf": [
+            {
+              "description": "Create a track for this clip as part of its placement.",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "video",
+                    "audio"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "asset_id"
+      ],
+      "type": "object"
+    }
+  },
+  "add_text": {
+    "description": "Add a text overlay (title or caption) shown from timeline_start_ms for duration_ms. Text may overlap other text and may extend past the end of the video. Returns its id.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "text": {
+          "description": "The text to show (at most 200 characters, 3 lines).",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "description": "When the text appears (ms).",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "description": "How long the text is shown (ms).",
+          "type": "integer"
+        },
+        "style": {
+          "description": "Optional styling.",
+          "properties": {
+            "font_size": {
+              "anyOf": [
+                {
+                  "maximum": 400,
+                  "minimum": 8,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Pixels at project height."
+            },
+            "color": {
+              "anyOf": [
+                {
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "#RRGGBB"
+            },
+            "position": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "top",
+                    "center",
+                    "bottom"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "top, center, or bottom."
+            },
+            "background": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Semi-transparent box behind text."
+            }
+          },
+          "type": "object"
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overlay track to add it to. Omit for the topmost one."
+        }
+      },
+      "required": [
+        "text",
+        "timeline_start_ms",
+        "duration_ms"
+      ],
+      "type": "object"
+    }
+  },
+  "delete_clip": {
+    "description": "Remove a clip from its track. With ripple=true, everything that starts at or after the deleted clip's end, on its track and on every sync-locked track, moves left by its duration, closing the gap.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "clip_id": {
+          "description": "Id of the clip to delete.",
+          "type": "string"
+        },
+        "ripple": {
+          "default": false,
+          "description": "Close the gap left by the deleted clip.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clip_id"
+      ],
+      "type": "object"
+    }
+  },
+  "delete_text": {
+    "description": "Remove a text overlay.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "text_id": {
+          "description": "Id of the text item to delete.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text_id"
+      ],
+      "type": "object"
+    }
+  },
+  "move_clip": {
+    "description": "Move a clip to a new start time, measured on the timeline as it is now. With make_room=false the clip must not overlap any other clip. With make_room=true it never fails on overlap: placed inside another clip it is inserted at that clip's nearest edge (a reorder: its old slot closes, and everything after the insert point moves right); placed in empty space it lands exactly there and later clips move right just enough. Use make_room=true to reorder clips, e.g. timeline_start_ms=0 to move a clip to the beginning.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "clip_id": {
+          "description": "Id of the clip to move.",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "description": "New start time on the timeline (ms).",
+          "type": "integer"
+        },
+        "make_room": {
+          "default": false,
+          "description": "Move other clips to make room instead of failing.",
+          "type": "boolean"
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Track to move it to (same kind: video to video, audio to audio). Omit to keep it on its current track. Moving to another track leaves a gap where it was."
+        },
+        "new_track": {
+          "anyOf": [
+            {
+              "description": "Create a track for this clip as part of its placement.",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "video",
+                    "audio"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "anyOf": [
+                    {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "clip_id",
+        "timeline_start_ms"
+      ],
+      "type": "object"
+    }
+  },
+  "get_project": {
+    "description": "Return the current project: settings, duration, and every clip and text item with ids and times in ms.",
+    "mutates": false,
+    "agent": true,
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  "get_media_info": {
+    "description": "Return an asset's duration, resolution, frame rate, and whether it has audio.",
+    "mutates": false,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "asset_id": {
+          "description": "Id of the asset.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_id"
+      ],
+      "type": "object"
+    }
+  },
+  "list_assets": {
+    "description": "List every uploaded asset in the project's media library.",
+    "mutates": false,
+    "agent": true,
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    }
+  },
+  "remove_ranges": {
+    "description": "Remove one or more time ranges of the timeline in a single step. Clips are trimmed or split at the range edges and the video inside each range is removed. Without track_id the ranges are cut from the main track and from every sync-locked video track, so the time disappears from the whole timeline. With ripple=true (default) the timeline closes up: everything starting at or after a range's end moves left by the range's length (text that starts inside a range stays where it is). All ranges are timeline times of the project as it is before this call; overlapping or touching ranges are merged. Use it for cutting silences, filler words, or any list of time ranges.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "ranges": {
+          "description": "Timeline ranges to remove.",
+          "items": {
+            "properties": {
+              "start_ms": {
+                "description": "Timeline start (ms), inclusive.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "end_ms": {
+                "description": "Timeline end (ms), exclusive; greater than start_ms.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "start_ms",
+              "end_ms"
+            ],
+            "type": "object"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        },
+        "ripple": {
+          "default": true,
+          "description": "Close the gaps left by the removed ranges.",
+          "type": "boolean"
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cut only this video track. Omit to cut the main track and every sync-locked video track."
+        }
+      },
+      "required": [
+        "ranges"
+      ],
+      "type": "object"
+    }
+  },
+  "split_clip": {
+    "description": "Split a clip into two adjacent clips at a timeline time. The left half keeps the original id; the right half gets a new id, which is returned.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "clip_id": {
+          "description": "Id of the clip to split.",
+          "type": "string"
+        },
+        "at_ms": {
+          "description": "Timeline time (ms) to split at; must be inside the clip.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clip_id",
+        "at_ms"
+      ],
+      "type": "object"
+    }
+  },
+  "trim_clip": {
+    "description": "Change which part of the source a clip uses. The clip keeps its timeline start; its duration changes. With ripple=true, everything starting at or after the clip's old end, on its track and on every sync-locked track, shifts by the change in duration (left when shorter). Example: trimming the first 5 s off a clip = source_in_ms + 5000 with ripple=true.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "clip_id": {
+          "description": "Id of the clip to trim.",
+          "type": "string"
+        },
+        "source_in_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New source in point (ms). Omit to keep."
+        },
+        "source_out_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New source out point (ms). Omit to keep."
+        },
+        "ripple": {
+          "default": false,
+          "description": "Shift later items by the change in duration.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clip_id"
+      ],
+      "type": "object"
+    }
+  },
+  "update_text": {
+    "description": "Change a text overlay. Only the given fields change; style fields are merged into the existing style.",
+    "mutates": true,
+    "agent": true,
+    "parameters": {
+      "properties": {
+        "text_id": {
+          "description": "Id of the text item to change.",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New text."
+        },
+        "timeline_start_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New start time (ms)."
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "New duration (ms)."
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Destination overlay track."
+        },
+        "style": {
+          "anyOf": [
+            {
+              "description": "Style fields to set; omitted fields keep their current (or default) value.",
+              "properties": {
+                "font_size": {
+                  "anyOf": [
+                    {
+                      "maximum": 400,
+                      "minimum": 8,
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Pixels at project height."
+                },
+                "color": {
+                  "anyOf": [
+                    {
+                      "pattern": "^#[0-9A-Fa-f]{6}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "#RRGGBB"
+                },
+                "position": {
+                  "anyOf": [
+                    {
+                      "enum": [
+                        "top",
+                        "center",
+                        "bottom"
+                      ],
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "top, center, or bottom."
+                },
+                "background": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Semi-transparent box behind text."
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Style fields to change."
+        }
+      },
+      "required": [
+        "text_id"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+// One function per operation, defined in the module named after it. The registry lists them.
+#pragma once
+
+#include "operations/operation.hpp"
+
+namespace editor {
+
+OperationSpec add_clip_spec();
+OperationSpec add_text_spec();
+OperationSpec add_track_spec();
+OperationSpec delete_clip_spec();
+OperationSpec delete_text_spec();
+OperationSpec delete_track_spec();
+OperationSpec get_media_info_spec();
+OperationSpec get_project_spec();
+OperationSpec list_assets_spec();
+OperationSpec move_clip_spec();
+OperationSpec move_track_spec();
+OperationSpec remove_ranges_spec();
+OperationSpec split_clip_spec();
+OperationSpec trim_clip_spec();
+OperationSpec update_text_spec();
+OperationSpec update_track_spec();
+
+}  // namespace editor

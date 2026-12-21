@@ -1,0 +1,16 @@
+# Used by the Claude Code hook (../.claude/hooks/cpp-lint.sh) and by editors.
+# Three checks are off because they do not point at bugs here: several operations take neighbouring
+# strings or times, enum size is irrelevant, and exception-escape reports reflect-cpp's own headers.
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-use-nullptr,
+  modernize-use-override,
+  misc-unused-*,
+  readability-container-size-empty,
+  readability-redundant-*,
+  -bugprone-exception-escape,
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size
+HeaderFilterRegex: '/desktop/(src|tests)/'

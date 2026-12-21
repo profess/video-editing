@@ -1,0 +1,218 @@
+{
+  "document": {
+    "settings": {
+      "fps": 30
+    },
+    "tracks": [
+      {
+        "kind": "audio",
+        "id": "au",
+        "name": "Audio 1",
+        "muted": true,
+        "clips": [
+          {
+            "id": "m1",
+            "asset_id": "m",
+            "timeline_start_ms": 500,
+            "source_in_ms": 16,
+            "source_out_ms": 5250
+          }
+        ]
+      },
+      {
+        "kind": "video",
+        "id": "video",
+        "name": "Main",
+        "clips": [
+          {
+            "id": "c1",
+            "asset_id": "v",
+            "timeline_start_ms": 1000,
+            "source_in_ms": 0,
+            "source_out_ms": 2000
+          },
+          {
+            "id": "c2",
+            "asset_id": "v",
+            "timeline_start_ms": 3000,
+            "source_in_ms": 4000,
+            "source_out_ms": 9001
+          }
+        ]
+      },
+      {
+        "kind": "video",
+        "id": "v2",
+        "name": "Upper",
+        "hidden": true,
+        "sync_lock": false
+      },
+      {
+        "kind": "overlay",
+        "id": "text",
+        "name": "Text",
+        "locked": true,
+        "items": [
+          {
+            "id": "t1",
+            "text": "two\nlines \"q\" \\ é 日本 🎬 \u0001",
+            "timeline_start_ms": 0,
+            "duration_ms": 30000,
+            "style": {
+              "color": "#FF0000",
+              "position": "top"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "v": {
+      "duration_ms": 10000,
+      "width": 1920,
+      "height": 1080,
+      "fps_num": 30000,
+      "fps_den": 1001,
+      "has_audio": true,
+      "original_filename": "talk é.mp4"
+    },
+    "m": {
+      "duration_ms": 20000,
+      "width": 0,
+      "height": 0,
+      "fps_num": 0,
+      "fps_den": 0,
+      "has_audio": true,
+      "has_video": false,
+      "original_filename": "song.mp3"
+    }
+  },
+  "results": {
+    "get_project": {
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 30
+      },
+      "duration_ms": 30000,
+      "timeline": "au: [gap 0s-0.5s] [m1 0.5s-5.734s m@0.016s]\nvideo: [gap 0s-1s] [c1 1s-3s v@0s] [c2 3s-8.001s v@4s]\nv2:\ntext: [t1 0s-30s \"two\\nlines \\\"q\\\" \\\\ é 日本 🎬 \\u0001\" top]",
+      "tracks": [
+        {
+          "id": "au",
+          "name": "Audio 1",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "audio",
+          "muted": true,
+          "main": false
+        },
+        {
+          "id": "video",
+          "name": "Main",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "video",
+          "hidden": false,
+          "muted": false,
+          "main": true
+        },
+        {
+          "id": "v2",
+          "name": "Upper",
+          "locked": false,
+          "sync_lock": false,
+          "kind": "video",
+          "hidden": true,
+          "muted": false,
+          "main": false
+        },
+        {
+          "id": "text",
+          "name": "Text",
+          "locked": true,
+          "sync_lock": true,
+          "kind": "overlay",
+          "hidden": false,
+          "main": false
+        }
+      ],
+      "clips": [
+        {
+          "clip_id": "m1",
+          "track_id": "au",
+          "asset_id": "m",
+          "timeline_start_ms": 500,
+          "timeline_end_ms": 5734,
+          "source_in_ms": 16,
+          "source_out_ms": 5250
+        },
+        {
+          "clip_id": "c1",
+          "track_id": "video",
+          "asset_id": "v",
+          "timeline_start_ms": 1000,
+          "timeline_end_ms": 3000,
+          "source_in_ms": 0,
+          "source_out_ms": 2000
+        },
+        {
+          "clip_id": "c2",
+          "track_id": "video",
+          "asset_id": "v",
+          "timeline_start_ms": 3000,
+          "timeline_end_ms": 8001,
+          "source_in_ms": 4000,
+          "source_out_ms": 9001
+        }
+      ],
+      "texts": [
+        {
+          "text_id": "t1",
+          "track_id": "text",
+          "text": "two\nlines \"q\" \\ é 日本 🎬 \u0001",
+          "timeline_start_ms": 0,
+          "timeline_end_ms": 30000,
+          "style": {
+            "font_size": 64,
+            "color": "#FF0000",
+            "position": "top",
+            "background": false
+          }
+        }
+      ]
+    },
+    "get_media_info": {
+      "asset_id": "v",
+      "filename": "talk é.mp4",
+      "duration_ms": 10000,
+      "width": 1920,
+      "height": 1080,
+      "fps": 29.97,
+      "has_audio": true,
+      "has_video": true
+    },
+    "list_assets": [
+      {
+        "asset_id": "v",
+        "filename": "talk é.mp4",
+        "duration_ms": 10000,
+        "width": 1920,
+        "height": 1080,
+        "fps": 29.97,
+        "has_audio": true,
+        "has_video": true
+      },
+      {
+        "asset_id": "m",
+        "filename": "song.mp3",
+        "duration_ms": 20000,
+        "width": 0,
+        "height": 0,
+        "fps": 0.0,
+        "has_audio": true,
+        "has_video": false
+      }
+    ]
+  }
+}

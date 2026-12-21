@@ -1,0 +1,3 @@
+# Used by the Claude Code hook (../.claude/hooks/cpp-lint.sh) and by editors.
+BasedOnStyle: Google
+ColumnLimit: 100

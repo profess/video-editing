@@ -1,0 +1,303 @@
+// What the shared case format can't express: params checking, tool schemas, read tools, and
+// details of single operations.
+#include <gtest/gtest.h>
+
+#include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
+
+#include "document/invariants.hpp"
+#include "support.hpp"
+
+namespace {
+
+using editor::apply_operation;
+using nlohmann::json;
+namespace fs = std::filesystem;
+
+const fs::path kFixtures = FIXTURES_DIR;
+
+json asset(int duration_ms, bool has_audio = true, bool has_video = true) {
+  return {{"duration_ms", duration_ms},
+          {"width", 1920},
+          {"height", 1080},
+          {"fps_num", 30},
+          {"fps_den", 1},
+          {"has_audio", has_audio},
+          {"has_video", has_video}};
+}
+
+json clip(const std::string& id, const std::string& asset_id, int start, int in, int out) {
+  return {{"id", id},
+          {"asset_id", asset_id},
+          {"timeline_start_ms", start},
+          {"source_in_ms", in},
+          {"source_out_ms", out}};
+}
+
+/// Main track [c1 0-10 s] [c2 10-20 s], an empty upper track `v2`, and text t1.
+json two_clips() {
+  return json::parse(R"({
+    "settings": {},
+    "tracks": [
+      {"kind": "video", "id": "video", "name": "Main", "clips": [
+        {"id": "c1", "asset_id": "a", "timeline_start_ms": 0,
+         "source_in_ms": 0, "source_out_ms": 10000},
+        {"id": "c2", "asset_id": "a", "timeline_start_ms": 10000,
+         "source_in_ms": 0, "source_out_ms": 10000}]},
+      {"kind": "video", "id": "v2", "name": "Upper"},
+      {"kind": "overlay", "id": "text", "name": "Text", "items": [
+        {"id": "t1", "text": "x", "timeline_start_ms": 0, "duration_ms": 1000,
+         "style": {"color": "#FF0000", "font_size": 90}}]}
+    ]})");
+}
+
+const json kAssets = {{"a", asset(20000)}};
+
+editor::OperationResult apply(const json& document, const std::string& op, const json& params) {
+  return apply_operation(parse(document), op, generic(params), make_context(kAssets));
+}
+
+std::optional<editor::OperationError> rejection(const std::string& op, const json& params) {
+  try {
+    apply(two_clips(), op, params);
+  } catch (const editor::OperationError& error) {
+    return error;
+  }
+  return std::nullopt;
+}
+
+// --- params ---
+
+struct BadParams {
+  std::string name;
+  std::string op;
+  json params;
+  std::optional<std::string> field;
+};
+
+void PrintTo(const BadParams& c, std::ostream* out) { *out << c.name; }
+
+class InvalidParams : public testing::TestWithParam<BadParams> {};
+
+TEST_P(InvalidParams, NameTheFieldAtFault) {
+  const auto error = rejection(GetParam().op, GetParam().params);
+  ASSERT_TRUE(error) << "accepted";
+  EXPECT_EQ(error->rule, "params_invalid") << error->what();
+  EXPECT_EQ(error->field, GetParam().field) << error->what();
+}
+
+const json kRange = {{"start_ms", 0}, {"end_ms", 1000}};
+
+INSTANTIATE_TEST_SUITE_P(
+    Operations, InvalidParams,
+    testing::Values(
+        BadParams{"not an object", "split_clip", json::array(), std::nullopt},
+        BadParams{"missing", "split_clip", {{"clip_id", "c1"}}, "at_ms"},
+        BadParams{"null for a required field",
+                  "split_clip",
+                  {{"clip_id", "c1"}, {"at_ms", nullptr}},
+                  "at_ms"},
+        BadParams{"first of several", "split_clip", json::object(), "clip_id"},
+        BadParams{"fraction", "split_clip", {{"clip_id", "c1"}, {"at_ms", 1.5}}, "at_ms"},
+        BadParams{
+            "word for a number", "split_clip", {{"clip_id", "c1"}, {"at_ms", "soon"}}, "at_ms"},
+        BadParams{"number for a string", "split_clip", {{"clip_id", 1}, {"at_ms", 5}}, "clip_id"},
+        BadParams{"huge time",
+                  "move_clip",
+                  {{"clip_id", "c1"}, {"timeline_start_ms", 9223372036854775807}},
+                  "timeline_start_ms"},
+        BadParams{"inside a list",
+                  "remove_ranges",
+                  {{"ranges", {kRange, {{"start_ms", 0}}}}},
+                  "ranges.1.end_ms"},
+        BadParams{"nested",
+                  "add_text",
+                  {{"text", "x"},
+                   {"timeline_start_ms", 0},
+                   {"duration_ms", 1000},
+                   {"style", {{"position", "left"}}}},
+                  "style.position"},
+        BadParams{"over a limit",
+                  "update_text",
+                  {{"text_id", "t1"}, {"style", {{"font_size", 401}}}},
+                  "style.font_size"},
+        BadParams{"name too long",
+                  "update_track",
+                  {{"track_id", "v2"}, {"name", std::string(65, 'x')}},
+                  "name"},
+        BadParams{"too many ranges", "remove_ranges", {{"ranges", json(501, kRange)}}, "ranges"},
+        BadParams{"two destinations",
+                  "add_clip",
+                  {{"asset_id", "a"}, {"track_id", "v2"}, {"new_track", {{"kind", "video"}}}},
+                  std::nullopt}),
+    test_name<BadParams>);
+
+TEST(Params, LenientValuesAreConvertedLikeTheWebApp) {
+  for (const json& at : {json(5000), json(5000.0), json("5000"), json(" 5000.0 ")}) {
+    const auto result = apply(two_clips(), "split_clip", {{"clip_id", "c1"}, {"at_ms", at}});
+    EXPECT_EQ(result.created_ids.size(), 1u) << at;
+  }
+  const auto result =
+      apply(two_clips(), "delete_clip", {{"clip_id", "c1"}, {"ripple", "true"}, {"unknown", 1}});
+  EXPECT_EQ(editor::duration_ms(result.document), 10000);
+}
+
+TEST(Params, NullMeansOmittedForOptionalFields) {
+  const auto result = apply(two_clips(), "add_clip", {{"asset_id", "a"}, {"track_id", nullptr}});
+  EXPECT_EQ(editor::duration_ms(result.document), 40000);
+}
+
+// --- what the agent sees ---
+
+TEST(ToolSchemas, AreExactlyTheWebApps) {
+  const json expected = read_json(kFixtures / "tools.json");
+  json actual = json::object();
+  for (const auto& spec : editor::operations()) {
+    actual[spec.name] = {{"description", spec.description},
+                         {"mutates", static_cast<bool>(spec.edit)},
+                         {"agent", true},
+                         {"parameters", to_json(spec.params_schema)}};
+  }
+  for (const auto& [name, tool] : expected.items()) {
+    ASSERT_TRUE(actual.contains(name)) << name;
+    EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
+  }
+  EXPECT_EQ(actual.size(), expected.size());
+}
+
+TEST(ReadTools, ReturnWhatTheWebAppReturns) {
+  const auto fixture = read_ordered_json(kFixtures / "read_tools.json");
+  const auto document = parse(json::parse(fixture.at("document").dump()));
+  const auto context = make_context(fixture.at("assets"));
+  for (const auto& [name, expected] : fixture.at("results").items()) {
+    const json params = name == "get_media_info" ? json{{"asset_id", "v"}} : json::object();
+    const json actual = to_json(editor::run_read_tool(document, name, generic(params), context));
+    EXPECT_EQ(actual, json::parse(expected.dump())) << name;
+  }
+}
+
+TEST(ReadTools, RejectEditsAndUnknownAssets) {
+  const auto rule = [](const std::string& name, const json& params) {
+    try {
+      editor::run_read_tool(parse(two_clips()), name, generic(params), make_context(kAssets));
+    } catch (const editor::OperationError& error) {
+      return error.rule;
+    }
+    return std::string("accepted");
+  };
+  EXPECT_EQ(rule("delete_clip", {{"clip_id", "c1"}}), "not_read_only");
+  EXPECT_EQ(rule("get_media_info", {{"asset_id", "zzz"}}), "asset_not_found");
+}
+
+// --- single operations ---
+
+TEST(Operations, LeaveTheirInputUnchanged) {
+  const auto document = parse(two_clips());
+  const std::string before = editor::write_document(document);
+  apply_operation(document, "delete_clip", generic(json{{"clip_id", "c1"}, {"ripple", true}}),
+                  make_context(kAssets));
+  EXPECT_EQ(editor::write_document(document), before);
+}
+
+TEST(Operations, UpdateTextKeepsUnchangedStyleFields) {
+  const auto result =
+      apply(two_clips(), "update_text", {{"text_id", "t1"}, {"style", {{"background", true}}}});
+  const json style = json::parse(editor::write_document(result.document))
+                         .at("tracks")[2]
+                         .at("items")[0]
+                         .at("style");
+  EXPECT_EQ(
+      style,
+      (json{
+          {"color", "#FF0000"}, {"font_size", 90}, {"background", true}, {"position", "bottom"}}));
+}
+
+TEST(Operations, BlockedRippleNamesTheTrackAndClip) {
+  json document = two_clips();
+  document["tracks"][1]["clips"] = {clip("b1", "a", 5000, 0, 3000)};
+  try {
+    apply(document, "delete_clip", {{"clip_id", "c1"}, {"ripple", true}});
+    FAIL() << "accepted";
+  } catch (const editor::OperationError& error) {
+    const std::string message = error.what();
+    EXPECT_EQ(error.rule, "ripple_blocked");
+    EXPECT_NE(message.find("'Upper'"), std::string::npos) << message;
+    EXPECT_NE(message.find("b1"), std::string::npos) << message;
+    EXPECT_NE(message.find("remove_ranges"), std::string::npos) << message;
+  }
+}
+
+TEST(Operations, AddTextNeedsAnOverlayTrack) {
+  json document = two_clips();
+  document["tracks"].erase(2);
+  try {
+    apply(document, "add_text", {{"text", "Hi"}, {"timeline_start_ms", 0}, {"duration_ms", 1000}});
+    FAIL() << "accepted";
+  } catch (const editor::OperationError& error) {
+    EXPECT_EQ(error.rule, "no_overlay_track");
+  }
+}
+
+TEST(Operations, NewTrackAndClipShareOneOperation) {
+  const auto result =
+      apply(two_clips(), "move_clip",
+            {{"clip_id", "c2"}, {"timeline_start_ms", 0}, {"new_track", {{"kind", "video"}}}});
+  EXPECT_EQ(result.created_ids, editor::CreatedIds{"n1"});
+  const auto& added = result.document.tracks.at(2);
+  EXPECT_EQ(editor::track_id(added), "n1");
+  EXPECT_EQ(editor::track_name(added), "Video 3");
+  EXPECT_EQ(editor::clips_of(added)->at(0).id, "c2");
+}
+
+TEST(Operations, OutputFlagsCanBeSet) {
+  const auto result = apply(two_clips(), "update_track",
+                            {{"track_id", "video"}, {"hidden", true}, {"muted", true}});
+  const json track = json::parse(editor::write_document(result.document)).at("tracks")[0];
+  EXPECT_EQ(track.at("hidden"), true);
+  EXPECT_EQ(track.at("muted"), true);
+}
+
+TEST(Operations, TheAgentCannotForceDeleteATrack) {
+  auto context = make_context(kAssets);
+  context.actor = editor::Actor::agent;
+  const auto document = parse(two_clips());
+  const json params = {{"track_id", "video"}, {"force", true}};
+  try {
+    apply_operation(document, "delete_track", generic(params), context);
+    FAIL() << "accepted";
+  } catch (const editor::OperationError& error) {
+    EXPECT_EQ(error.rule, "agent_force_delete_not_allowed");
+  }
+  context.actor = editor::Actor::user;
+  EXPECT_EQ(
+      apply_operation(document, "delete_track", generic(params), context).document.tracks.size(),
+      2u);
+}
+
+// --- invariants ---
+
+TEST(Invariants, CatchDocumentsAnOperationMustNotProduce) {
+  const auto violation = [](const json& document, const json& assets) {
+    try {
+      editor::validate_document(parse(document), make_context(assets).assets);
+    } catch (const editor::InvariantViolation& error) {
+      return std::string(error.what());
+    }
+    return std::string("valid");
+  };
+  EXPECT_EQ(violation(two_clips(), kAssets), "valid");
+  EXPECT_EQ(violation(two_clips(), {{"a", asset(20000, true, false)}}),
+            "clip c1 on a video track has no video");
+
+  json overlapping = two_clips();
+  overlapping["tracks"][0]["clips"][1]["timeline_start_ms"] = 9000;
+  EXPECT_EQ(violation(overlapping, kAssets), "clip c2 overlaps the previous clip");
+
+  json silent = two_clips();
+  silent["tracks"][0]["kind"] = "audio";
+  EXPECT_EQ(violation(silent, {{"a", asset(20000, false)}}),
+            "clip c1 on an audio track has no audio");
+}
+
+}  // namespace

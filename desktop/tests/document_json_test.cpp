@@ -4,16 +4,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <nlohmann/json-schema.hpp>
-#include <nlohmann/json.hpp>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "support.hpp"
 
 namespace {
 
@@ -21,16 +18,6 @@ using nlohmann::json;
 namespace fs = std::filesystem;
 
 const fs::path kFixtures = FIXTURES_DIR;
-
-std::string read_file(const fs::path& path) {
-  std::ifstream in(path);
-  if (!in) throw std::runtime_error("cannot read " + path.string());
-  std::stringstream text;
-  text << in.rdbuf();
-  return text.str();
-}
-
-json read_json(const fs::path& path) { return json::parse(read_file(path)); }
 
 /// A document as the web app stored it, and what the web app loads it as.
 struct RoundTrip {
@@ -58,7 +45,8 @@ std::vector<RoundTrip> round_trips() {
   for (const auto& [name, value] : constructed.items()) {
     cases.push_back({name, value.at("stored"), value.at("loaded")});
   }
-  std::sort(cases.begin(), cases.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+  std::sort(cases.begin(), cases.end(),
+            [](const auto& a, const auto& b) { return a.name < b.name; });
   return cases;
 }
 
@@ -67,16 +55,6 @@ std::vector<Rejected> rejected() {
   const json file = read_json(kFixtures / "rejected.json");
   for (const auto& [name, document] : file.items()) cases.push_back({name, document});
   return cases;
-}
-
-/// GoogleTest names allow only letters, digits and underscores.
-template <class Case>
-std::string test_name(const testing::TestParamInfo<Case>& info) {
-  std::string name = info.param.name;
-  for (char& c : name) {
-    if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';
-  }
-  return name;
 }
 
 std::string rewrite(const std::string& text) {

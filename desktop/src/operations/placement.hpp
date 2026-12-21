@@ -1,0 +1,29 @@
+// The make-room rule for placing a clip without overlap (plans/completed/04 §2.1, §4.2).
+#pragma once
+
+#include <optional>
+#include <string>
+
+#include "operations/operation.hpp"
+
+namespace editor {
+
+/// Makes room on `track` for a clip dropped at `drop` and returns where the clip starts. The
+/// caller adds the clip.
+///
+/// `drop` is measured on the timeline as it is now. `lifted` is the clip being moved within
+/// `track`, still with its old times but already taken off the track; null for a new clip or one
+/// arriving from another track.
+///
+/// - Dropped inside another clip (start <= drop < end): inserted at that clip's nearest edge
+///   (ties go to the start). A moved clip's old slot closes first; everything from the insert
+///   point moves right by `duration`.
+/// - Dropped in empty space: lands exactly at `drop`. If the next clip starts too early, it and
+///   everything after it move right by the shortfall. A moved clip's old slot stays.
+///
+/// Other tracks follow through the sync-lock ripple, which may be blocked.
+Ms make_room(ProjectDocument& document, const std::string& op, const Track& track, Ms drop,
+             Ms duration, const Clip* lifted = nullptr,
+             const std::optional<std::string>& excluded_track = std::nullopt);
+
+}  // namespace editor
