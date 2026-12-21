@@ -31,9 +31,11 @@ services:
       TEST_DATABASE_URL: mysql+asyncmy://root:root@mysql:3306/editor_test
       DATA_DIR: /data
       CAPABILITIES_JSON: /compositor-src/capabilities.json
+      OPERATION_CASES_DIR: /operation-cases
     volumes:
       - ./data:/data
       - ./compositor/src:/compositor-src:ro # contract test (plans/07-a2 §2.7)
+      - ./cases/operations:/operation-cases:ro # shared operation cases (DECISIONS 064)
       - whisper-models:/models # Whisper model cache: downloaded on first transcription
     ports:
       - "8000:8000"

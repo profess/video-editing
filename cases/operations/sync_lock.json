@@ -1,0 +1,2817 @@
+{
+  "description": "Sync-lock ripple across tracks: S1-S16 (plans/completed/07-a1-document-v2.md §4.6) and S17-S22 with an audio track (plans/completed/07-a2-compositor-renderer.md §4.4).",
+  "cases": [
+    {
+      "id": "S1 sync-locked track after the edit moves left",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 25000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "v2": "[gap 0s-15s] [b1 15s-18s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S2 clip inside the closed range blocks the ripple",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    },
+    {
+      "id": "S3 track without sync-lock neither moves nor blocks",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "sync_lock": false,
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "v2": "[gap 0s-12s] [b1 12s-15s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S4 locked track neither moves nor blocks",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "locked": true,
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "v2": "[gap 0s-12s] [b1 12s-15s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S5 text after the edit point moves, text before it stays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "id": "t1",
+                "text": "One",
+                "timeline_start_ms": 15000,
+                "duration_ms": 2000,
+                "kind": "text"
+              },
+              {
+                "id": "t2",
+                "text": "Two",
+                "timeline_start_ms": 22000,
+                "duration_ms": 2000,
+                "kind": "text"
+              }
+            ]
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "text": "[t2 12s-14s \"Two\" bottom] [t1 15s-17s \"One\" bottom]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S6 text track without sync-lock stays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "sync_lock": false,
+            "items": [
+              {
+                "id": "t1",
+                "text": "One",
+                "timeline_start_ms": 15000,
+                "duration_ms": 2000,
+                "kind": "text"
+              },
+              {
+                "id": "t2",
+                "text": "Two",
+                "timeline_start_ms": 22000,
+                "duration_ms": 2000,
+                "kind": "text"
+              }
+            ]
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "text": "[t1 15s-17s \"One\" bottom] [t2 22s-24s \"Two\" bottom]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S7 positive ripple: clips spanning the point stay, later ones move right",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 18000,
+                "source_in_ms": 0,
+                "source_out_ms": 4000
+              },
+              {
+                "id": "b2",
+                "asset_id": "b",
+                "timeline_start_ms": 26000,
+                "source_in_ms": 0,
+                "source_out_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "c2",
+            "source_out_ms": 15000,
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-25s a2@0s] [c3 25s-35s a3@0s]",
+          "v2": "[gap 0s-18s] [b1 18s-22s b@0s] [gap 22s-31s] [b2 31s-32s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S8 ripple on v2 is blocked by the sync-locked main track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "b2",
+                "asset_id": "b",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "b1",
+            "ripple": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    },
+    {
+      "id": "S8b with main sync-lock off, only v2 closes",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "sync_lock": false,
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "b2",
+                "asset_id": "b",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "b1",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-20s a2@0s] [c3 20s-30s a3@0s]",
+          "v2": "[gap 0s-15s] [b2 15s-17s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S9 the edited track moves even with its own sync-lock off",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "sync_lock": false,
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "sync_lock": false,
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "b2",
+                "asset_id": "b",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "b1",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-20s a2@0s] [c3 20s-30s a3@0s]",
+          "v2": "[gap 0s-15s] [b2 15s-17s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S10 remove_ranges cuts every sync-locked video track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-12s a2@0s] [n1 12s-18s a2@4s] [c3 18s-28s a3@0s]",
+          "v2": "[gap 0s-11s] [b1 11s-12s b@0s] [n2 12s-14s b@3s]"
+        },
+        "created_ids": [
+          "n1",
+          "n2"
+        ]
+      }
+    },
+    {
+      "id": "S11 remove_ranges on v2 only is blocked by the main track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ],
+            "track_id": "v2"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    },
+    {
+      "id": "S11b remove_ranges on v2 only without ripple leaves a gap",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ],
+            "track_id": "v2",
+            "ripple": false
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-20s a2@0s] [c3 20s-30s a3@0s]",
+          "v2": "[gap 0s-11s] [b1 11s-12s b@0s] [gap 12s-14s] [n1 14s-16s b@3s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "S12 a locked track is neither cut nor moved",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "locked": true,
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-12s a2@0s] [n1 12s-18s a2@4s] [c3 18s-28s a3@0s]",
+          "v2": "[gap 0s-11s] [b1 11s-16s b@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "S13 make-room reorder is blocked when its closed slot hits v2",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "c2",
+            "timeline_start_ms": 0,
+            "make_room": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    },
+    {
+      "id": "S14 make-room insert on v2 pushes the sync-locked main track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "d": {
+          "duration_ms": 4000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "d.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "d",
+            "timeline_start_ms": 4000,
+            "make_room": true,
+            "track_id": "v2"
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [gap 10s-14s] [c2 14s-24s a2@0s] [c3 24s-34s a3@0s]",
+          "v2": "[b1 0s-5s b@0s] [n1 5s-9s d@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "S15 editing a locked track is rejected",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "locked": true,
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "b1"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "S16 move a clip to another track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2",
+            "clips": [
+              {
+                "id": "b1",
+                "asset_id": "b",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 30000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "b1",
+            "timeline_start_ms": 40000,
+            "track_id": "video"
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-20s a2@0s] [c3 20s-30s a3@0s] [gap 30s-40s] [b1 40s-45s b@0s]",
+          "v2": ""
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S17 ripple delete on main moves a sync-locked audio track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 25000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "au": "[gap 0s-15s] [m1 15s-18s m@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S18 an audio track with sync-lock off stays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "sync_lock": false,
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 25000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "au": "[gap 0s-25s] [m1 25s-28s m@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S19 an audio clip inside the closed range blocks the ripple",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    },
+    {
+      "id": "S20 a locked audio track never moves",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "locked": true,
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 12000,
+                "source_in_ms": 0,
+                "source_out_ms": 3000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "delete_clip",
+          "params": {
+            "clip_id": "c2",
+            "ripple": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c3 10s-20s a3@0s]",
+          "au": "[gap 0s-12s] [m1 12s-15s m@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "S21 remove_ranges without track_id cuts the audio track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[c1 0s-10s a1@0s] [c2 10s-12s a2@0s] [n1 12s-18s a2@4s] [c3 18s-28s a3@0s]",
+          "au": "[gap 0s-11s] [m1 11s-12s m@0s] [n2 12s-14s m@3s]"
+        },
+        "created_ids": [
+          "n1",
+          "n2"
+        ]
+      }
+    },
+    {
+      "id": "S22 remove_ranges on main only is blocked by an audio clip",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "c1",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c2",
+                "asset_id": "a2",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              },
+              {
+                "id": "c3",
+                "asset_id": "a3",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 10000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          },
+          {
+            "id": "v2",
+            "kind": "video",
+            "name": "v2"
+          },
+          {
+            "id": "au",
+            "kind": "audio",
+            "name": "au",
+            "clips": [
+              {
+                "id": "m1",
+                "asset_id": "m",
+                "timeline_start_ms": 11000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a1.mp4",
+          "has_video": true
+        },
+        "a2": {
+          "duration_ms": 20000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a2.mp4",
+          "has_video": true
+        },
+        "a3": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a3.mp4",
+          "has_video": true
+        },
+        "m": {
+          "duration_ms": 30000,
+          "width": 0,
+          "height": 0,
+          "fps_num": 0,
+          "fps_den": 0,
+          "has_audio": true,
+          "original_filename": "m.m4a",
+          "has_video": false
+        }
+      },
+      "operations": [
+        {
+          "name": "remove_ranges",
+          "params": {
+            "ranges": [
+              {
+                "start_ms": 12000,
+                "end_ms": 14000
+              }
+            ],
+            "track_id": "video"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "ripple_blocked",
+        "field": null
+      }
+    }
+  ]
+}
