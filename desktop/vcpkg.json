@@ -1,0 +1,12 @@
+{
+  "name": "video-editor-desktop",
+  "version-string": "0",
+  "builtin-baseline": "8d16c216d5f23070cd9c384273e9d917e35d1835",
+  "dependencies": ["reflectcpp"],
+  "features": {
+    "tests": {
+      "description": "Unit tests",
+      "dependencies": ["gtest", "json-schema-validator", "nlohmann-json"]
+    }
+  }
+}

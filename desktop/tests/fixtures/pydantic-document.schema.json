@@ -1,0 +1,409 @@
+{
+  "$defs": {
+    "AudioClip": {
+      "description": "A clip on an audio track: only the asset's sound plays (plans/07-a2).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "title": "Timeline Start Ms",
+          "type": "integer"
+        },
+        "source_in_ms": {
+          "title": "Source In Ms",
+          "type": "integer"
+        },
+        "source_out_ms": {
+          "title": "Source Out Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "timeline_start_ms",
+        "source_in_ms",
+        "source_out_ms"
+      ],
+      "title": "AudioClip",
+      "type": "object"
+    },
+    "AudioTrack": {
+      "description": "Mixed into the output; its position in the track list doesn't matter (plans/07-a2).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "description": "No operation may change this track's items.",
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "sync_lock": {
+          "default": true,
+          "description": "Moves with ripple edits made on other tracks.",
+          "title": "Sync Lock",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "audio",
+          "default": "audio",
+          "title": "Kind",
+          "type": "string"
+        },
+        "muted": {
+          "default": false,
+          "description": "Silence the track.",
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "clips": {
+          "items": {
+            "$ref": "#/$defs/AudioClip"
+          },
+          "title": "Clips",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "locked",
+        "sync_lock",
+        "kind",
+        "muted",
+        "clips"
+      ],
+      "title": "AudioTrack",
+      "type": "object"
+    },
+    "OverlayTrack": {
+      "description": "Items drawn over the tracks below it: text now; shapes, stickers, captions later.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "description": "No operation may change this track's items.",
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "sync_lock": {
+          "default": true,
+          "description": "Moves with ripple edits made on other tracks.",
+          "title": "Sync Lock",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "overlay",
+          "default": "overlay",
+          "title": "Kind",
+          "type": "string"
+        },
+        "hidden": {
+          "default": false,
+          "description": "Hide the overlays.",
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/TextItem"
+          },
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "locked",
+        "sync_lock",
+        "kind",
+        "hidden",
+        "items"
+      ],
+      "title": "OverlayTrack",
+      "type": "object"
+    },
+    "ProjectSettings": {
+      "description": "Output settings of a project. Fixed after creation in sprint 1.",
+      "properties": {
+        "width": {
+          "default": 1920,
+          "maximum": 3840,
+          "minimum": 16,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 1080,
+          "maximum": 2160,
+          "minimum": 16,
+          "title": "Height",
+          "type": "integer"
+        },
+        "fps": {
+          "default": 60,
+          "maximum": 240,
+          "minimum": 24,
+          "title": "Fps",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "fps"
+      ],
+      "title": "ProjectSettings",
+      "type": "object"
+    },
+    "TextItem": {
+      "description": "A text overlay. `kind` discriminates overlay items once a second item kind exists (G18).",
+      "properties": {
+        "kind": {
+          "const": "text",
+          "default": "text",
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "title": "Timeline Start Ms",
+          "type": "integer"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "style": {
+          "$ref": "#/$defs/TextStyle"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "text",
+        "timeline_start_ms",
+        "duration_ms",
+        "style"
+      ],
+      "title": "TextItem",
+      "type": "object"
+    },
+    "TextStyle": {
+      "properties": {
+        "font_size": {
+          "default": 64,
+          "description": "Pixels at project height.",
+          "maximum": 400,
+          "minimum": 8,
+          "title": "Font Size",
+          "type": "integer"
+        },
+        "color": {
+          "default": "#FFFFFF",
+          "description": "#RRGGBB",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Color",
+          "type": "string"
+        },
+        "position": {
+          "default": "bottom",
+          "enum": [
+            "top",
+            "center",
+            "bottom"
+          ],
+          "title": "Position",
+          "type": "string"
+        },
+        "background": {
+          "default": false,
+          "description": "Semi-transparent black box behind text.",
+          "title": "Background",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "font_size",
+        "color",
+        "position",
+        "background"
+      ],
+      "title": "TextStyle",
+      "type": "object"
+    },
+    "VideoClip": {
+      "description": "A clip on a video track: its picture (and its sound, if the asset has audio).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "asset_id": {
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "timeline_start_ms": {
+          "title": "Timeline Start Ms",
+          "type": "integer"
+        },
+        "source_in_ms": {
+          "title": "Source In Ms",
+          "type": "integer"
+        },
+        "source_out_ms": {
+          "title": "Source Out Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "asset_id",
+        "timeline_start_ms",
+        "source_in_ms",
+        "source_out_ms"
+      ],
+      "title": "VideoClip",
+      "type": "object"
+    },
+    "VideoTrack": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "description": "No operation may change this track's items.",
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "sync_lock": {
+          "default": true,
+          "description": "Moves with ripple edits made on other tracks.",
+          "title": "Sync Lock",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "video",
+          "default": "video",
+          "title": "Kind",
+          "type": "string"
+        },
+        "hidden": {
+          "default": false,
+          "description": "Hide the picture.",
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "muted": {
+          "default": false,
+          "description": "Silence source audio.",
+          "title": "Muted",
+          "type": "boolean"
+        },
+        "clips": {
+          "items": {
+            "$ref": "#/$defs/VideoClip"
+          },
+          "title": "Clips",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "locked",
+        "sync_lock",
+        "kind",
+        "hidden",
+        "muted",
+        "clips"
+      ],
+      "title": "VideoTrack",
+      "type": "object"
+    }
+  },
+  "description": "Schema v2 (plans/07-a1). Older stored documents are upgraded by Alembic 0003.",
+  "properties": {
+    "schema_version": {
+      "const": 2,
+      "default": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "settings": {
+      "$ref": "#/$defs/ProjectSettings"
+    },
+    "tracks": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "audio": "#/$defs/AudioTrack",
+            "overlay": "#/$defs/OverlayTrack",
+            "video": "#/$defs/VideoTrack"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/VideoTrack"
+          },
+          {
+            "$ref": "#/$defs/AudioTrack"
+          },
+          {
+            "$ref": "#/$defs/OverlayTrack"
+          }
+        ]
+      },
+      "title": "Tracks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "settings",
+    "tracks"
+  ],
+  "title": "ProjectDocument",
+  "type": "object"
+}

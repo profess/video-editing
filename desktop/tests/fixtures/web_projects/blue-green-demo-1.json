@@ -1,0 +1,76 @@
+{
+  "stored": {
+    "tracks": [
+      {
+        "id": "639961bc-9cb1-43f9-93d8-51ae60b64459",
+        "kind": "video",
+        "name": "Main",
+        "clips": [
+          {
+            "id": "bc7a05a9-8b6e-4b6b-9d71-c0fb42785337",
+            "asset_id": "9f041f02-e3a7-426c-a7dc-3a60fd5a992e",
+            "source_in_ms": 0,
+            "source_out_ms": 60000,
+            "timeline_start_ms": 0
+          }
+        ],
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "sync_lock": true
+      },
+      {
+        "id": "48ccb50a-befc-4a02-ab55-69daace169f3",
+        "kind": "overlay",
+        "name": "Text",
+        "items": [],
+        "hidden": false,
+        "locked": false,
+        "sync_lock": true
+      }
+    ],
+    "settings": {
+      "fps": 60,
+      "width": 1920,
+      "height": 1080
+    },
+    "schema_version": 2
+  },
+  "loaded": {
+    "schema_version": 2,
+    "settings": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60
+    },
+    "tracks": [
+      {
+        "id": "639961bc-9cb1-43f9-93d8-51ae60b64459",
+        "name": "Main",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "video",
+        "hidden": false,
+        "muted": false,
+        "clips": [
+          {
+            "id": "bc7a05a9-8b6e-4b6b-9d71-c0fb42785337",
+            "asset_id": "9f041f02-e3a7-426c-a7dc-3a60fd5a992e",
+            "timeline_start_ms": 0,
+            "source_in_ms": 0,
+            "source_out_ms": 60000
+          }
+        ]
+      },
+      {
+        "id": "48ccb50a-befc-4a02-ab55-69daace169f3",
+        "name": "Text",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "overlay",
+        "hidden": false,
+        "items": []
+      }
+    ]
+  }
+}

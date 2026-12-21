@@ -95,6 +95,7 @@ frontend/
     test/            # test DSL, MSW fake backend, render helpers
   e2e/               # Playwright tests against the running stack
 compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
+desktop/             # native macOS app in C++20/Qt 6, in progress (plans/12-desktop-migration.md)
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
 plans/               # design docs and decisions; completed/ holds fully implemented specs

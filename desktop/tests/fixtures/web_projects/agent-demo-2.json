@@ -1,0 +1,115 @@
+{
+  "stored": {
+    "tracks": [
+      {
+        "id": "b3a486ce-2171-443d-9695-b598a057fe8b",
+        "kind": "video",
+        "name": "Main",
+        "clips": [
+          {
+            "id": "22ced9e9-bc39-4985-ae60-2ab6ae4f5edd",
+            "asset_id": "cd1b0f84-1529-456e-9d09-818c291cd40b",
+            "source_in_ms": 0,
+            "source_out_ms": 10000,
+            "timeline_start_ms": 0
+          },
+          {
+            "id": "334abaf2-c62f-4d3f-9d25-3fca9ec91583",
+            "asset_id": "4cd86a0e-f313-4822-a45a-1df64073e0b4",
+            "source_in_ms": 5000,
+            "source_out_ms": 20000,
+            "timeline_start_ms": 10000
+          }
+        ],
+        "locked": false,
+        "sync_lock": true
+      },
+      {
+        "id": "fdeac32d-c99d-462d-a3b0-65679a5d6225",
+        "kind": "overlay",
+        "name": "Text",
+        "items": [
+          {
+            "id": "2c128380-8957-451c-932a-1d4f33058dd1",
+            "kind": "text",
+            "text": "Intro",
+            "style": {
+              "color": "#FFFFFF",
+              "position": "center",
+              "font_size": 80,
+              "background": true
+            },
+            "duration_ms": 3000,
+            "timeline_start_ms": 0
+          }
+        ],
+        "locked": false,
+        "sync_lock": true
+      }
+    ],
+    "settings": {
+      "fps": 60,
+      "width": 1920,
+      "height": 1080
+    },
+    "schema_version": 2
+  },
+  "loaded": {
+    "schema_version": 2,
+    "settings": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 60
+    },
+    "tracks": [
+      {
+        "id": "b3a486ce-2171-443d-9695-b598a057fe8b",
+        "name": "Main",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "video",
+        "hidden": false,
+        "muted": false,
+        "clips": [
+          {
+            "id": "22ced9e9-bc39-4985-ae60-2ab6ae4f5edd",
+            "asset_id": "cd1b0f84-1529-456e-9d09-818c291cd40b",
+            "timeline_start_ms": 0,
+            "source_in_ms": 0,
+            "source_out_ms": 10000
+          },
+          {
+            "id": "334abaf2-c62f-4d3f-9d25-3fca9ec91583",
+            "asset_id": "4cd86a0e-f313-4822-a45a-1df64073e0b4",
+            "timeline_start_ms": 10000,
+            "source_in_ms": 5000,
+            "source_out_ms": 20000
+          }
+        ]
+      },
+      {
+        "id": "fdeac32d-c99d-462d-a3b0-65679a5d6225",
+        "name": "Text",
+        "locked": false,
+        "sync_lock": true,
+        "kind": "overlay",
+        "hidden": false,
+        "items": [
+          {
+            "kind": "text",
+            "id": "2c128380-8957-451c-932a-1d4f33058dd1",
+            "text": "Intro",
+            "timeline_start_ms": 0,
+            "duration_ms": 3000,
+            "style": {
+              "font_size": 80,
+              "color": "#FFFFFF",
+              "position": "center",
+              "background": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,414 @@
+{
+  "every track kind, flag and style": {
+    "stored": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 24
+      },
+      "tracks": [
+        {
+          "kind": "video",
+          "id": "v1",
+          "name": "Main",
+          "locked": true,
+          "sync_lock": false,
+          "hidden": true,
+          "muted": true,
+          "clips": [
+            {
+              "id": "c1",
+              "asset_id": "a",
+              "timeline_start_ms": 0,
+              "source_in_ms": 0,
+              "source_out_ms": 1000
+            }
+          ]
+        },
+        {
+          "kind": "audio",
+          "id": "au",
+          "name": "Música 🎵",
+          "muted": true,
+          "clips": [
+            {
+              "id": "m1",
+              "asset_id": "m",
+              "timeline_start_ms": 500,
+              "source_in_ms": 250,
+              "source_out_ms": 9000000
+            }
+          ]
+        },
+        {
+          "kind": "overlay",
+          "id": "t",
+          "name": "Text",
+          "hidden": true,
+          "items": [
+            {
+              "kind": "text",
+              "id": "t1",
+              "text": "two\nlines \"quoted\" \\ é 日本 🎬",
+              "timeline_start_ms": 0,
+              "duration_ms": 42,
+              "style": {
+                "font_size": 400,
+                "color": "#a0B1c2",
+                "position": "top",
+                "background": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 24
+      },
+      "tracks": [
+        {
+          "id": "v1",
+          "name": "Main",
+          "locked": true,
+          "sync_lock": false,
+          "kind": "video",
+          "hidden": true,
+          "muted": true,
+          "clips": [
+            {
+              "id": "c1",
+              "asset_id": "a",
+              "timeline_start_ms": 0,
+              "source_in_ms": 0,
+              "source_out_ms": 1000
+            }
+          ]
+        },
+        {
+          "id": "au",
+          "name": "Música 🎵",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "audio",
+          "muted": true,
+          "clips": [
+            {
+              "id": "m1",
+              "asset_id": "m",
+              "timeline_start_ms": 500,
+              "source_in_ms": 250,
+              "source_out_ms": 9000000
+            }
+          ]
+        },
+        {
+          "id": "t",
+          "name": "Text",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "overlay",
+          "hidden": true,
+          "items": [
+            {
+              "kind": "text",
+              "id": "t1",
+              "text": "two\nlines \"quoted\" \\ é 日本 🎬",
+              "timeline_start_ms": 0,
+              "duration_ms": 42,
+              "style": {
+                "font_size": 400,
+                "color": "#a0B1c2",
+                "position": "top",
+                "background": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "every default omitted": {
+    "stored": {
+      "settings": {},
+      "tracks": [
+        {
+          "kind": "video",
+          "id": "v",
+          "name": "M"
+        },
+        {
+          "kind": "audio",
+          "id": "a",
+          "name": "A"
+        },
+        {
+          "kind": "overlay",
+          "id": "o",
+          "name": "O",
+          "items": [
+            {
+              "id": "t",
+              "text": "",
+              "timeline_start_ms": 0,
+              "duration_ms": 0
+            }
+          ]
+        }
+      ]
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 60
+      },
+      "tracks": [
+        {
+          "id": "v",
+          "name": "M",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "video",
+          "hidden": false,
+          "muted": false,
+          "clips": []
+        },
+        {
+          "id": "a",
+          "name": "A",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "audio",
+          "muted": false,
+          "clips": []
+        },
+        {
+          "id": "o",
+          "name": "O",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "overlay",
+          "hidden": false,
+          "items": [
+            {
+              "kind": "text",
+              "id": "t",
+              "text": "",
+              "timeline_start_ms": 0,
+              "duration_ms": 0,
+              "style": {
+                "font_size": 64,
+                "color": "#FFFFFF",
+                "position": "bottom",
+                "background": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "partial style": {
+    "stored": {
+      "settings": {
+        "fps": 240
+      },
+      "tracks": [
+        {
+          "kind": "overlay",
+          "id": "o",
+          "name": "O",
+          "items": [
+            {
+              "id": "t",
+              "text": "x",
+              "timeline_start_ms": 1,
+              "duration_ms": 2,
+              "style": {
+                "position": "center"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 240
+      },
+      "tracks": [
+        {
+          "id": "o",
+          "name": "O",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "overlay",
+          "hidden": false,
+          "items": [
+            {
+              "kind": "text",
+              "id": "t",
+              "text": "x",
+              "timeline_start_ms": 1,
+              "duration_ms": 2,
+              "style": {
+                "font_size": 64,
+                "color": "#FFFFFF",
+                "position": "center",
+                "background": false
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "a 64-character name longer than 64 bytes": {
+    "stored": {
+      "settings": {},
+      "tracks": [
+        {
+          "kind": "video",
+          "id": "v",
+          "name": "🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬"
+        }
+      ]
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 60
+      },
+      "tracks": [
+        {
+          "id": "v",
+          "name": "🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬🎬",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "video",
+          "hidden": false,
+          "muted": false,
+          "clips": []
+        }
+      ]
+    }
+  },
+  "unknown fields are ignored": {
+    "stored": {
+      "settings": {
+        "later": 1
+      },
+      "tracks": [
+        {
+          "kind": "video",
+          "id": "v",
+          "name": "M",
+          "later": [
+            1
+          ]
+        }
+      ],
+      "later": {}
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 60
+      },
+      "tracks": [
+        {
+          "id": "v",
+          "name": "M",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "video",
+          "hidden": false,
+          "muted": false,
+          "clips": []
+        }
+      ]
+    }
+  },
+  "range checks belong to the invariants, not the document": {
+    "stored": {
+      "settings": {},
+      "tracks": [
+        {
+          "kind": "video",
+          "id": "v",
+          "name": "M",
+          "clips": [
+            {
+              "id": "c",
+              "asset_id": "a",
+              "timeline_start_ms": -5,
+              "source_in_ms": 9,
+              "source_out_ms": 3
+            }
+          ]
+        }
+      ]
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": 60
+      },
+      "tracks": [
+        {
+          "id": "v",
+          "name": "M",
+          "locked": false,
+          "sync_lock": true,
+          "kind": "video",
+          "hidden": false,
+          "muted": false,
+          "clips": [
+            {
+              "id": "c",
+              "asset_id": "a",
+              "timeline_start_ms": -5,
+              "source_in_ms": 9,
+              "source_out_ms": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "the heaviest allowed settings": {
+    "stored": {
+      "settings": {
+        "width": 3840,
+        "height": 2160,
+        "fps": 60
+      },
+      "tracks": []
+    },
+    "loaded": {
+      "schema_version": 2,
+      "settings": {
+        "width": 3840,
+        "height": 2160,
+        "fps": 60
+      },
+      "tracks": []
+    }
+  }
+}

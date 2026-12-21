@@ -1,0 +1,362 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$ref": "#/$defs/editor__ProjectDocument",
+    "$defs": {
+        "editor__AudioTrack": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "audio"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "allOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    ]
+                },
+                "locked": {
+                    "description": "No operation may change this track's items.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "sync_lock": {
+                    "description": "Moves with ripple edits made on other tracks.",
+                    "default": true,
+                    "type": "boolean"
+                },
+                "muted": {
+                    "description": "Silence the track.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "clips": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "$ref": "#/$defs/editor__Clip"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "id",
+                "name"
+            ]
+        },
+        "editor__Clip": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "asset_id": {
+                    "type": "string"
+                },
+                "timeline_start_ms": {
+                    "type": "integer"
+                },
+                "source_in_ms": {
+                    "type": "integer"
+                },
+                "source_out_ms": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id",
+                "asset_id",
+                "timeline_start_ms",
+                "source_in_ms",
+                "source_out_ms"
+            ]
+        },
+        "editor__OverlayTrack": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "overlay"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "allOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    ]
+                },
+                "locked": {
+                    "description": "No operation may change this track's items.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "sync_lock": {
+                    "description": "Moves with ripple edits made on other tracks.",
+                    "default": true,
+                    "type": "boolean"
+                },
+                "hidden": {
+                    "description": "Hide the overlays.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "$ref": "#/$defs/editor__TextItem"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "id",
+                "name"
+            ]
+        },
+        "editor__ProjectDocument": {
+            "type": "object",
+            "properties": {
+                "schema_version": {
+                    "default": 2,
+                    "allOf": [
+                        {
+                            "maximum": 2,
+                            "type": "integer"
+                        },
+                        {
+                            "minimum": 2,
+                            "type": "integer"
+                        }
+                    ]
+                },
+                "settings": {
+                    "$ref": "#/$defs/editor__ProjectSettings"
+                },
+                "tracks": {
+                    "type": "array",
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/editor__VideoTrack"
+                            },
+                            {
+                                "$ref": "#/$defs/editor__AudioTrack"
+                            },
+                            {
+                                "$ref": "#/$defs/editor__OverlayTrack"
+                            }
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "settings",
+                "tracks"
+            ]
+        },
+        "editor__ProjectSettings": {
+            "type": "object",
+            "properties": {
+                "width": {
+                    "default": 1920,
+                    "allOf": [
+                        {
+                            "minimum": 16,
+                            "type": "integer"
+                        },
+                        {
+                            "maximum": 3840,
+                            "type": "integer"
+                        }
+                    ]
+                },
+                "height": {
+                    "default": 1080,
+                    "allOf": [
+                        {
+                            "minimum": 16,
+                            "type": "integer"
+                        },
+                        {
+                            "maximum": 2160,
+                            "type": "integer"
+                        }
+                    ]
+                },
+                "fps": {
+                    "default": 60,
+                    "allOf": [
+                        {
+                            "minimum": 24,
+                            "type": "integer"
+                        },
+                        {
+                            "maximum": 240,
+                            "type": "integer"
+                        }
+                    ]
+                }
+            },
+            "required": []
+        },
+        "editor__TextItem": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "default": "text",
+                    "enum": [
+                        "text"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "timeline_start_ms": {
+                    "type": "integer"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "style": {
+                    "$ref": "#/$defs/editor__TextStyle",
+                    "default": {
+                        "font_size": 64,
+                        "color": "#FFFFFF",
+                        "position": "bottom",
+                        "background": false
+                    }
+                }
+            },
+            "required": [
+                "id",
+                "text",
+                "timeline_start_ms",
+                "duration_ms"
+            ]
+        },
+        "editor__TextStyle": {
+            "type": "object",
+            "properties": {
+                "font_size": {
+                    "description": "Pixels at project height.",
+                    "default": 64,
+                    "allOf": [
+                        {
+                            "minimum": 8,
+                            "type": "integer"
+                        },
+                        {
+                            "maximum": 400,
+                            "type": "integer"
+                        }
+                    ]
+                },
+                "color": {
+                    "type": "string",
+                    "description": "#RRGGBB",
+                    "default": "#FFFFFF",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "position": {
+                    "type": "string",
+                    "default": "bottom",
+                    "enum": [
+                        "top",
+                        "center",
+                        "bottom"
+                    ]
+                },
+                "background": {
+                    "description": "Semi-transparent black box behind text.",
+                    "default": false,
+                    "type": "boolean"
+                }
+            },
+            "required": []
+        },
+        "editor__VideoTrack": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "video"
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "allOf": [
+                        {
+                            "type": "string",
+                            "minLength": 1
+                        },
+                        {
+                            "type": "string",
+                            "maxLength": 64
+                        }
+                    ]
+                },
+                "locked": {
+                    "description": "No operation may change this track's items.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "sync_lock": {
+                    "description": "Moves with ripple edits made on other tracks.",
+                    "default": true,
+                    "type": "boolean"
+                },
+                "hidden": {
+                    "description": "Hide the picture.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "muted": {
+                    "description": "Silence source audio.",
+                    "default": false,
+                    "type": "boolean"
+                },
+                "clips": {
+                    "type": "array",
+                    "default": [],
+                    "items": {
+                        "$ref": "#/$defs/editor__Clip"
+                    }
+                }
+            },
+            "required": [
+                "kind",
+                "id",
+                "name"
+            ]
+        }
+    }
+}
