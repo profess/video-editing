@@ -65,7 +65,10 @@ rfl::Generic track_view(const Track& track, bool main) {
       track.visit([](const auto& t) { return rfl::to_generic(t); }).to_object().value();
   rfl::Generic::Object view;
   for (const auto& [name, value] : fields) {
-    if (name != "clips" && name != "items") view.insert(name, value);
+    if (name == "clips" || name == "items" || name == "kind") continue;
+    view.insert(name, value);
+    // Where the web app has it: the model gets the same text it was evaluated with.
+    if (name == "sync_lock") view["kind"] = rfl::Generic(track_kind(track));
   }
   view["main"] = rfl::Generic(main);
   return view;

@@ -1,0 +1,37 @@
+// LlmClient over HTTP: any OpenAI-compatible chat completions endpoint. In development that is
+// the model provider itself; released apps talk to the gateway, which holds the key (plans/12 D4).
+#pragma once
+
+#include <chrono>
+#include <string>
+#include <vector>
+
+#include "agent/llm.hpp"
+
+namespace editor {
+
+struct ChatEndpoint {
+  /// Up to and including the version, e.g. `https://host/v1`.
+  std::string base_url;
+  /// Sent as a bearer token. Never logged or put in an error message.
+  std::string token;
+  std::string model;
+  /// For one attempt.
+  std::chrono::milliseconds timeout{90'000};
+  /// Wait before the first retry; doubles for the next one.
+  std::chrono::milliseconds retry_delay{500};
+};
+
+class ChatClient : public LlmClient {
+ public:
+  explicit ChatClient(ChatEndpoint endpoint);
+
+  /// Retries twice when the server is busy, failing or can't be reached.
+  LlmResponse complete(const std::vector<Message>& messages, const std::vector<rfl::Generic>& tools,
+                       Deadline deadline) override;
+
+ private:
+  ChatEndpoint endpoint_;
+};
+
+}  // namespace editor

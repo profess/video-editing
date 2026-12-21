@@ -11,6 +11,9 @@ Pass bar: each case succeeds in at least 4 of 5 runs. Never run in CI.
 over the phrase, C3 title, each on the previous step's result, at 1920x1080@60 with vision off;
 writes `plans/results/demo-eval-<date>-<model>.md`. Bar: at least ceil(0.8 x N) full chains.
 
+`--desktop` evaluates the desktop app's analyzers and agent instead (desktop_agent.py), with the
+index cached in data/eval/<name>.desktop-index.json. That runs on the host, not in the container.
+
 Inside the backend container (FFmpeg, Whisper), with the plans folder mounted for the report:
 
     docker compose run --rm -v "$PWD/backend:/app" -v "$PWD/plans:/plans" backend \\
@@ -53,6 +56,7 @@ from app.media.analysis import captions, shots, silences, transcript
 from app.media.analysis.base import AnalysisAsset
 from app.media.frames import FRAME_WIDTH, FrameUnavailable, grab_frame
 from app.media.probe import probe
+from scripts import desktop_agent
 from tests.support.dsl import project
 
 EVAL_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parents[2] / "data")) / "eval"
@@ -70,9 +74,14 @@ Truth = dict[str, Any]
 # --- the index, built with the real analyzers ---
 
 
-async def build_index(name: str, info: AssetInfo, path: Path) -> FootageIndex:
-    cache = EVAL_DIR / f"{name}.index.json"
-    if cache.exists() and json.loads(cache.read_text()).get("versions") == INDEX_VERSION:
+async def build_index(name: str, info: AssetInfo, path: Path, desktop: bool) -> FootageIndex:
+    cache = EVAL_DIR / f"{name}.{'desktop-' if desktop else ''}index.json"
+    if desktop:  # delete the cache to build it again
+        if not cache.exists():
+            built = await desktop_agent.build_layers(path)
+            cache.write_text(json.dumps({"layers": built}, indent=1))
+        stored = json.loads(cache.read_text())
+    elif cache.exists() and json.loads(cache.read_text()).get("versions") == INDEX_VERSION:
         stored = json.loads(cache.read_text())
     else:
         settings = get_settings()
@@ -308,7 +317,7 @@ class Fixture:
     index: FootageIndex
 
 
-async def load_fixture(name: str) -> Fixture:
+async def load_fixture(name: str, desktop: bool) -> Fixture:
     path = EVAL_DIR / f"{name}.mp4"
     facts = await probe(path)
     info = AssetInfo(
@@ -321,12 +330,13 @@ async def load_fixture(name: str) -> Fixture:
         has_audio=facts.has_audio,
         original_filename=f"{name}.mp4",
     )
-    return Fixture(info, path, await build_index(name, info, path))
+    return Fixture(info, path, await build_index(name, info, path, desktop))
 
 
 async def run_once(
-    case: Case, fx: Fixture, truth: Truth, client: NRPClient, vision: bool
+    case: Case, fx: Fixture, truth: Truth, client: NRPClient, vision: bool, desktop: bool
 ) -> Outcome:
+    agent = desktop_agent.run_agent if desktop else run_agent
     builder = project(width=1280, height=720, fps=30).clip(f"{case.fixture}1", asset=fx.info)
     doc, ctx = builder.build()
     ctx.new_id = new_uuid
@@ -339,7 +349,7 @@ async def run_once(
     mode: AgentMode = "propose" if case.revise else "apply"
     looks = 0
     try:
-        result = await run_agent(
+        result = await agent(
             case.prompt,
             doc,
             ctx,
@@ -360,7 +370,7 @@ async def run_once(
                 [a.to_dict() for a in result.applied],
                 stale=False,
             )
-            result = await run_agent(
+            result = await agent(
                 prompt,
                 doc,
                 ctx,
@@ -388,10 +398,10 @@ NEEDS_VISION = {"F4", "F5"}
 
 
 async def evaluate(
-    model: str, runs: int, parallel: int, vision: bool
+    model: str, runs: int, parallel: int, vision: bool, desktop: bool
 ) -> tuple[list[Report], dict[str, Any]]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
-    fixtures = {name: await load_fixture(name) for name in ("talk", "event")}
+    fixtures = {name: await load_fixture(name, desktop) for name in ("talk", "event")}
     settings = get_settings()
     client = NRPClient(
         settings.nrp_base_url, settings.nrp_api_key, model, settings.llm_request_timeout_s
@@ -402,7 +412,7 @@ async def evaluate(
     async def one(report: Report) -> None:
         async with gate:
             outcome = await run_once(
-                report.case, fixtures[report.case.fixture], truth, client, vision
+                report.case, fixtures[report.case.fixture], truth, client, vision, desktop
             )
         report.outcomes.append(outcome)
         mark = "pass" if outcome.passed else "FAIL"
@@ -416,15 +426,21 @@ async def evaluate(
     timings = {
         name: json.loads((EVAL_DIR / f"{name}.index.json").read_text()).get("seconds", {})
         for name in fixtures
+        if not desktop
     }
     return reports, timings
 
 
 def write_report(
-    model: str, runs: int, reports: list[Report], timings: dict[str, Any], vision: bool
+    model: str,
+    runs: int,
+    reports: list[Report],
+    timings: dict[str, Any],
+    vision: bool,
+    desktop: bool,
 ) -> Path:
     today = datetime.date.today().isoformat()
-    suffix = "" if vision else "-novision"
+    suffix = ("" if vision else "-novision") + ("-desktop" if desktop else "")
     path = RESULTS_DIR / f"footage-eval-{today}-{model}{suffix}.md"
     bar = max(1, round(runs * 0.8))
 
@@ -433,6 +449,7 @@ def write_report(
 
     all_pass = all(sum(o.passed for o in r.outcomes) >= bar for r in reports if gated(r))
     title = f"# Footage evaluation: {model} ({today})" + ("" if vision else " (no vision)")
+    title += ", desktop app" if desktop else ""
     lines = [
         title,
         "",
@@ -476,10 +493,10 @@ def write_report(
 BROLL = AssetId("broll")
 
 
-async def load_broll() -> Fixture:
+async def load_broll(desktop: bool) -> Fixture:
     """`broll.mp4` is a byte copy of `event.mp4` (made by `make_eval_fixtures assemble`), so it
     reuses event's cached index under the B-roll's own id and filename."""
-    event = await load_fixture("event")
+    event = await load_fixture("event", desktop)
     info = replace(event.info, id=BROLL, original_filename="broll.mp4")
     index = replace(event.index, asset_id=BROLL, filename="broll.mp4")
     return Fixture(info, EVAL_DIR / "broll.mp4", index)
@@ -604,7 +621,10 @@ class ChainRun:
         return len(self.steps) == len(CHAIN) and all(o.passed for o in self.steps)
 
 
-async def run_chain(talk: Fixture, broll: Fixture, truth: Truth, client: NRPClient) -> ChainRun:
+async def run_chain(
+    talk: Fixture, broll: Fixture, truth: Truth, client: NRPClient, desktop: bool
+) -> ChainRun:
+    agent = desktop_agent.run_agent if desktop else run_agent
     doc, ctx = (
         project(width=1920, height=1080, fps=60)
         .clip("talk1", asset=talk.info)
@@ -617,7 +637,7 @@ async def run_chain(talk: Fixture, broll: Fixture, truth: Truth, client: NRPClie
     for step in CHAIN:
         started = time.monotonic()
         try:
-            result = await run_agent(
+            result = await agent(
                 step.prompt,
                 doc,
                 ctx,
@@ -643,9 +663,9 @@ async def run_chain(talk: Fixture, broll: Fixture, truth: Truth, client: NRPClie
     return run
 
 
-async def evaluate_demo(model: str, runs: int, parallel: int) -> list[ChainRun]:
+async def evaluate_demo(model: str, runs: int, parallel: int, desktop: bool) -> list[ChainRun]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
-    talk, broll = await load_fixture("talk"), await load_broll()
+    talk, broll = await load_fixture("talk", desktop), await load_broll(desktop)
     settings = get_settings()
     client = NRPClient(
         settings.nrp_base_url, settings.nrp_api_key, model, settings.llm_request_timeout_s
@@ -655,7 +675,7 @@ async def evaluate_demo(model: str, runs: int, parallel: int) -> list[ChainRun]:
 
     async def one() -> None:
         async with gate:
-            run = await run_chain(talk, broll, truth, client)
+            run = await run_chain(talk, broll, truth, client, desktop)
         results.append(run)
         marks = " ".join(
             f"{step.id}:{'pass' if o.passed else 'FAIL'}({o.seconds:.0f}s)"
@@ -668,13 +688,13 @@ async def evaluate_demo(model: str, runs: int, parallel: int) -> list[ChainRun]:
     return results
 
 
-def write_demo_report(model: str, runs: int, results: list[ChainRun]) -> Path:
+def write_demo_report(model: str, runs: int, results: list[ChainRun], desktop: bool) -> Path:
     today = datetime.date.today().isoformat()
-    path = RESULTS_DIR / f"demo-eval-{today}-{model}.md"
+    path = RESULTS_DIR / f"demo-eval-{today}-{model}{'-desktop' if desktop else ''}.md"
     bar = math.ceil(0.8 * runs)
     full = sum(r.passed for r in results)
     lines = [
-        f"# Demo-chain evaluation: {model} ({today})",
+        f"# Demo-chain evaluation: {model} ({today})" + (", desktop app" if desktop else ""),
         "",
         "Plan 11 §4.2. Fixtures: synthetic `talk.mp4` on the main track at 0 and `broll.mp4` (a "
         "copy of `event.mp4`) in the library, 1920x1080 at 60 fps, vision off. Each step runs "
@@ -720,15 +740,19 @@ def main() -> None:
     parser.add_argument(
         "--demo", action="store_true", help="run only the demo chain (plan 11), vision off"
     )
+    parser.add_argument(
+        "--desktop", action="store_true", help="evaluate the desktop app's analyzers and agent"
+    )
     args = parser.parse_args()
     if args.demo:
-        path = write_demo_report(
-            args.model, args.runs, asyncio.run(evaluate_demo(args.model, args.runs, args.parallel))
-        )
+        chains = asyncio.run(evaluate_demo(args.model, args.runs, args.parallel, args.desktop))
+        path = write_demo_report(args.model, args.runs, chains, args.desktop)
         print(f"\nreport: {path}\n" + path.read_text())
         return
-    reports, timings = asyncio.run(evaluate(args.model, args.runs, args.parallel, args.vision))
-    path = write_report(args.model, args.runs, reports, timings, args.vision)
+    reports, timings = asyncio.run(
+        evaluate(args.model, args.runs, args.parallel, args.vision, args.desktop)
+    )
+    path = write_report(args.model, args.runs, reports, timings, args.vision, args.desktop)
     print(f"\nreport: {path}\n" + path.read_text())
 
 

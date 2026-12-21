@@ -13,6 +13,7 @@ add_library(document STATIC
   src/document/document_json.cpp
   src/document/invariants.cpp
   src/document/notation.cpp
+  src/document/text.cpp
   src/document/timeline.cpp)
 target_include_directories(document PUBLIC src)
 target_link_libraries(document PUBLIC reflectcpp::reflectcpp)
@@ -39,6 +40,57 @@ add_library(operations STATIC
 target_link_libraries(operations PUBLIC document)
 target_compile_options(operations PRIVATE -Wall -Wextra)
 
+# What is in the footage, on the timeline.
+add_library(footage STATIC src/footage/footage.cpp)
+target_link_libraries(footage PUBLIC document)
+target_compile_options(footage PRIVATE -Wall -Wextra)
+
+# The agent. Its system prompt is the web app's file, built in (plans/12 D10(d)).
+set(SYSTEM_PROMPT_FILE backend/app/agent/prompts/system_v2.md)
+set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/../${SYSTEM_PROMPT_FILE})
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${system_prompt_path})
+file(READ ${system_prompt_path} SYSTEM_PROMPT_TEXT)
+configure_file(src/agent/system_prompt_text.hpp.in
+  ${CMAKE_CURRENT_BINARY_DIR}/generated/agent/system_prompt_text.hpp @ONLY)
+
+add_library(agent STATIC
+  src/agent/agent_loop.cpp
+  src/agent/chat_client.cpp
+  src/agent/footage_log.cpp
+  src/agent/json_text.cpp
+  src/agent/llm.cpp
+  src/agent/perception.cpp
+  src/agent/revise_prompt.cpp
+  src/agent/system_prompt.cpp
+  src/agent/tools.cpp)
+target_include_directories(agent PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+# The libcurl that is part of macOS; find_package could pick up one from MacPorts or Homebrew.
+target_link_libraries(agent PUBLIC footage operations PRIVATE curl)
+target_compile_options(agent PRIVATE -Wall -Wextra)
+
+# Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
+find_package(FFMPEG REQUIRED)
+add_library(media STATIC src/media/frames.cpp src/media/media_file.cpp)
+target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
+target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
+target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
+target_compile_options(media PRIVATE -Wall -Wextra)
+
+# The analyzers that build an asset's footage index.
+find_package(whisper CONFIG REQUIRED)
+add_library(analysis STATIC
+  src/analysis/analyze.cpp
+  src/analysis/captions.cpp
+  src/analysis/shots.cpp
+  src/analysis/silences.cpp
+  src/analysis/transcript.cpp)
+target_link_libraries(analysis PUBLIC agent media whisper)
+target_compile_options(analysis PRIVATE -Wall -Wextra)
+
+add_executable(editor-cli src/cli/main.cpp)
+target_link_libraries(editor-cli PRIVATE analysis)
+target_compile_options(editor-cli PRIVATE -Wall -Wextra)
+
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
@@ -48,7 +100,7 @@ if(BUILD_TESTING)
 
   function(add_suite name source)
     add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE operations GTest::gtest_main
+    target_link_libraries(${name} PRIVATE analysis GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_options(${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${name} PRIVATE
@@ -61,4 +113,7 @@ if(BUILD_TESTING)
   add_suite(document_tests tests/document_json_test.cpp)
   add_suite(operation_case_tests tests/operation_cases_test.cpp)
   add_suite(operation_tests tests/operations_test.cpp)
+  add_suite(agent_tests tests/agent_test.cpp)
+  add_suite(chat_client_tests tests/chat_client_test.cpp)
+  add_suite(analysis_tests tests/analysis_test.cpp)
 endif()

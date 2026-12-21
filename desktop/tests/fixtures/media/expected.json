@@ -1,0 +1,83 @@
+{
+ "footage.mkv": {
+  "facts": {
+   "duration_ms": 7521,
+   "width": 320,
+   "height": 180,
+   "fps_num": 30,
+   "fps_den": 1,
+   "has_audio": true,
+   "has_video": true
+  },
+  "silences": {
+   "items": [
+    {
+     "start_ms": 1000,
+     "end_ms": 2200
+    },
+    {
+     "start_ms": 5000,
+     "end_ms": 6000
+    }
+   ]
+  },
+  "shots": {
+   "items": [
+    {
+     "start_ms": 0,
+     "end_ms": 2000
+    },
+    {
+     "start_ms": 2000,
+     "end_ms": 4000
+    },
+    {
+     "start_ms": 4000,
+     "end_ms": 7521
+    }
+   ]
+  }
+ },
+ "rotated.mp4": {
+  "facts": {
+   "duration_ms": 1000,
+   "width": 180,
+   "height": 320,
+   "fps_num": 25,
+   "fps_den": 1,
+   "has_audio": false,
+   "has_video": true
+  },
+  "shots": {
+   "items": [
+    {
+     "start_ms": 0,
+     "end_ms": 1000
+    }
+   ]
+  }
+ },
+ "sound.m4a": {
+  "facts": {
+   "duration_ms": 6000,
+   "width": 0,
+   "height": 0,
+   "fps_num": 0,
+   "fps_den": 0,
+   "has_audio": true,
+   "has_video": false
+  },
+  "silences": {
+   "items": [
+    {
+     "start_ms": 1000,
+     "end_ms": 2200
+    },
+    {
+     "start_ms": 5000,
+     "end_ms": 6000
+    }
+   ]
+  }
+ }
+}

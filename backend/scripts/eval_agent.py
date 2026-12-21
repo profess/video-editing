@@ -4,6 +4,8 @@ Runs the real agent loop on in-memory documents (no DB, no FFmpeg) and checks th
 document, not the exact tool calls. Pass bar: every case succeeds in at least 4 of 5 runs.
 
     uv run python -m scripts.eval_agent --model qwen3-small --runs 5
+
+`--desktop` runs the desktop app's agent instead (desktop_agent.py).
 """
 
 import argparse
@@ -20,6 +22,7 @@ from app.config import get_settings
 from app.domain.document import ProjectDocument
 from app.domain.notation import format_timeline
 from app.domain.types import new_uuid
+from scripts import desktop_agent
 from tests.support.dsl import ProjectBuilder, a, project, s
 
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "plans" / "results"
@@ -171,7 +174,10 @@ class CaseReport:
     outcomes: list[Outcome] = field(default_factory=list)
 
 
-async def run_once(case: Case, client: NRPClient, gate: asyncio.Semaphore) -> Outcome:
+async def run_once(
+    case: Case, client: NRPClient, gate: asyncio.Semaphore, desktop: bool
+) -> Outcome:
+    agent = desktop_agent.run_agent if desktop else run_agent
     async with gate:
         builder = start_project(case.with_title)
         doc = builder.document()
@@ -181,7 +187,7 @@ async def run_once(case: Case, client: NRPClient, gate: asyncio.Semaphore) -> Ou
         ctx.new_id = new_uuid
         started = time.monotonic()
         try:
-            result = await run_agent(case.prompt, doc, ctx, client, max_llm_calls=10, timeout_s=180)
+            result = await agent(case.prompt, doc, ctx, client, max_llm_calls=10, timeout_s=180)
         except AgentFailed as err:
             return Outcome(False, time.monotonic() - started, f"{err.code}: {err.message}")
         problem = case.check(result.document, len(result.applied))
@@ -191,7 +197,7 @@ async def run_once(case: Case, client: NRPClient, gate: asyncio.Semaphore) -> Ou
         return Outcome(problem is None, time.monotonic() - started, note)
 
 
-async def evaluate(model: str, runs: int, parallel: int) -> list[CaseReport]:
+async def evaluate(model: str, runs: int, parallel: int, desktop: bool) -> list[CaseReport]:
     settings = get_settings()
     client = NRPClient(
         settings.nrp_base_url, settings.nrp_api_key, model, settings.llm_request_timeout_s
@@ -200,7 +206,7 @@ async def evaluate(model: str, runs: int, parallel: int) -> list[CaseReport]:
     reports = [CaseReport(case) for case in CASES]
 
     async def one(report: CaseReport) -> None:
-        report.outcomes.append(await run_once(report.case, client, gate))
+        report.outcomes.append(await run_once(report.case, client, gate, desktop))
         last = report.outcomes[-1]
         mark = "pass" if last.passed else "FAIL"
         print(f"[{mark}] {report.case.prompt} ({last.seconds:.0f}s) {last.note}")
@@ -209,12 +215,12 @@ async def evaluate(model: str, runs: int, parallel: int) -> list[CaseReport]:
     return reports
 
 
-def write_report(model: str, runs: int, reports: list[CaseReport]) -> Path:
+def write_report(model: str, runs: int, reports: list[CaseReport], desktop: bool) -> Path:
     today = datetime.date.today().isoformat()
-    path = RESULTS_DIR / f"agent-eval-{today}-{model}.md"
+    path = RESULTS_DIR / f"agent-eval-{today}-{model}{'-desktop' if desktop else ''}.md"
     all_pass = all(sum(o.passed for o in r.outcomes) >= max(1, round(runs * 0.8)) for r in reports)
     lines = [
-        f"# Agent evaluation: {model} ({today})",
+        f"# Agent evaluation: {model} ({today})" + (", desktop app" if desktop else ""),
         "",
         f"{runs} runs per case; pass bar: at least {max(1, round(runs * 0.8))}/{runs}. "
         f"Overall: **{'PASS' if all_pass else 'FAIL'}**.",
@@ -240,9 +246,10 @@ def main() -> None:
     parser.add_argument("--model", default=get_settings().llm_agent_model)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--parallel", type=int, default=5)
+    parser.add_argument("--desktop", action="store_true", help="evaluate the desktop app's agent")
     args = parser.parse_args()
-    reports = asyncio.run(evaluate(args.model, args.runs, args.parallel))
-    path = write_report(args.model, args.runs, reports)
+    reports = asyncio.run(evaluate(args.model, args.runs, args.parallel, args.desktop))
+    path = write_report(args.model, args.runs, reports, args.desktop)
     print(f"\nreport: {path}\n" + path.read_text())
 
 

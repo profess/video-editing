@@ -7,7 +7,7 @@ Every edit as a pure function over the project document, registered by name with
 - `operation.hpp`: the types: `EditContext` (assets, id source, actor), `OperationError`, `OperationSpec`.
 - `registry.hpp/.cpp`: the list of operations; `apply_operation` (edits a copy, then checks invariants) and `run_read_tool`.
 - `specs.hpp`: declares one `<name>_spec()` per operation, for the registry.
-- `params.hpp/.cpp`: flattens the schema generated from a params struct, and checks and converts params against it.
+- `params.hpp/.cpp`: flattens the schema generated from a params struct, and checks and converts params against it and fills in defaults.
 - `make_spec.hpp`: builds an `OperationSpec` from a params struct and a function. Only operation modules include it (slow to compile).
 - `common.hpp/.cpp`: lookups, lock, overlap and duration checks, and the sync-lock `ripple`.
 - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap.
@@ -17,7 +17,7 @@ Every edit as a pure function over the project document, registered by name with
 - `read_tools.cpp`: the read-only tools the agent calls.
 
 ## How it fits in
-Depends on `src/document/` only. The UI and the agent will both go through `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
+Depends on `src/document/` only. The agent goes through, and the UI will go through, `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
 
 ## Adding an operation
 Write one module with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `cases/operations/`.

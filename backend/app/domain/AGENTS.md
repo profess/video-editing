@@ -22,7 +22,7 @@ Everything else depends on this; it depends on nothing in `app`. mypy strict.
 - `ProjectDocument` refuses any `schema_version` other than 2; stored data was rewritten by Alembic 0003.
 - Every `clips`/`items` branch switches on the track's `kind` (never `isinstance(track, VideoTrack)` else items): audio tracks have clips too. Audio tracks were added additively (no `schema_version` bump, G17).
 - Overlay items are a plain `list[TextItem]` today; when a second item kind lands, make it a union discriminated by `kind` (already stored on every item).
-- Index data is in **source** ms; only `map_to_timeline` converts it. A word belongs to a clip if its midpoint is inside the clip (never cut in half); silences and shots are clamped; touching silences across contiguous clips merge.
+- Index data is in **source** ms; only `map_to_timeline` converts it. A word belongs to a clip if its midpoint is inside the clip (never cut in half), and its times are limited to the clip (DECISIONS 066); silences and shots are clamped; touching silences across contiguous clips merge.
 - Gaps are implicit (absolute `timeline_start_ms`); the notation shows them.
 - Notation uses a plain hyphen between times (tests normalize en dashes).
 - Document models extend `DocumentModel` (`json_schema_serialization_defaults_required=True`): fields with defaults are always present in responses, so the OpenAPI *response* schema marks them required and the generated frontend types have no spurious optionals. Request params models (in `operations/`) keep defaults optional.

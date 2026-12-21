@@ -22,7 +22,8 @@ rfl::Generic flat_schema(const std::string& generated);
 using ItemCheck =
     std::function<void(const std::string& op, const std::string& path, const rfl::Generic& item)>;
 
-/// Checks `params` against a flat schema and returns them with lenient values converted.
+/// Checks `params` against a flat schema and returns them with lenient values converted and
+/// omitted fields set to their defaults.
 /// Throws OperationError `params_invalid` naming the first field at fault. `check_item` runs on
 /// each list item as soon as its own fields have passed, so errors come in the web app's order.
 rfl::Generic check_params(const std::string& op, const rfl::Generic& schema,

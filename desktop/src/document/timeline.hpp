@@ -49,6 +49,7 @@ bool is_overlay(const Track& track);
 
 /// Null if there is no such track.
 Track* find_track(ProjectDocument& document, std::string_view id);
+const Track* find_track(const ProjectDocument& document, std::string_view id);
 
 /// The first video track in list order (the bottom one). Throws std::logic_error if there is
 /// none, which no valid document allows.

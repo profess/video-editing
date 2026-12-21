@@ -1162,3 +1162,73 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** Up to one frame between two ranges is removed although it was not asked for.
 
 **Revisit:** If the one-frame minimum for clips changes.
+
+## D-005. The agent loop blocks its thread, and the model client uses libcurl
+
+**Date:** 2026-12-20
+
+**Decision:** `run_agent` is an ordinary function that returns when the run is over. It runs on a background thread with its own copy of the document. The model client uses the libcurl that comes with macOS, not `QNetworkAccessManager` as plan 12 first said.
+
+**Options:** `QNetworkAccessManager` with an asynchronous loop on the UI thread; libcurl with a blocking loop.
+
+**Why:** The loop reads like the Python one and can be compared with it step by step. The agent stays free of Qt, so tests and `editor-cli` run without an event loop. A blocking call on a background thread can't freeze the UI.
+
+**Accepted downside:** The app must hand the result back to the UI thread and check that the project has not changed meanwhile. A run can't be cancelled yet, only time out.
+
+**Revisit:** When the UI needs a Cancel button or streamed replies.
+
+## D-006. Transcripts come from whisper.cpp with alignment times and a voice detector
+
+**Date:** 2026-12-20
+
+**Decision:** The transcript uses whisper.cpp with the model "small", the same first prompt as the web app, word times from its token alignment (DTW), and the Silero voice detector to leave out silences of 2 s and more.
+
+**Options:** whisper.cpp's ordinary token times; alignment times; with or without the voice detector.
+
+**Why:** The ordinary times were up to a second off, too much for cutting a single "um". Without the detector Whisper invents text in long silences. With both, the demo talk gives the same words as faster-whisper, most within 20 ms.
+
+**Accepted downside:** A second model file. Alignment gives only the end of each word, so the start of a word after a pause is estimated.
+
+**Revisit:** If real recordings give worse times than the synthetic demo talk, or if the evaluation misses its bar.
+
+## D-007. Media times count from the start of the file
+
+**Date:** 2026-12-20
+
+**Decision:** Silences, shots and frames are timed from the start of the file, for sound and picture alike.
+
+**Options:** from the start of the file; from the start of each stream, as the `ffmpeg` tool does for shots.
+
+**Why:** In some files, mostly `.ts`, sound and picture start at different moments. With one clock for both, a cut at a silence and a cut at a shot mean the same moment.
+
+**Accepted downside:** Shot times in such files differ from the web app's by about 20 ms.
+
+**Revisit:** If the playback engine needs another clock.
+
+## D-008. One command, `editor-cli`, runs the C++ agent for the existing evaluations
+
+**Date:** 2026-12-20
+
+**Decision:** `editor-cli agent` reads a request as JSON and prints the result; `editor-cli analyze` prints a file's footage index. The Python evaluation scripts call it with `--desktop` and keep their cases and checks.
+
+**Options:** port the evaluations to C++; a command that the Python scripts call.
+
+**Why:** The same cases and checks judge both versions, so their results can be compared. Nothing has to be ported twice.
+
+**Accepted downside:** The evaluations of the desktop app need the Python environment.
+
+**Revisit:** When the Python backend is removed.
+
+## 066. A word's times are limited to its clip
+
+**Date:** 2026-12-20
+
+**Decision:** When the footage index is mapped to the timeline, the start and end of each word are limited to the clip that contains its midpoint, in the Python backend and in the desktop app.
+
+**Options:** limit the word; drop words that cross a clip's edge; let `remove_ranges` accept negative times.
+
+**Why:** A word that began just before the first clip got a negative timeline time, which `remove_ranges` rejects, so "remove the ums" could fail. Beyond an edge the time belonged to the neighbouring clip, so cutting the word also cut into that clip. As with 065, the reference is frozen but its bugs would be copied.
+
+**Accepted downside:** The shown time of such a word is shorter than the spoken word.
+
+**Revisit:** If words are ever cut in half on purpose.

@@ -206,6 +206,8 @@ struct Checker {
         out.insert(name, check(*get<Object>(field), *given, join(path, name)));
       } else if (is_required(name)) {
         fail(join(path, name), "Field required");
+      } else if (const Generic* preset = find(*get<Object>(field), "default")) {
+        out.insert(name, *preset);
       }
     }
     return Generic(out);

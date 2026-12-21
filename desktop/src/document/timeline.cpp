@@ -74,6 +74,10 @@ Track* find_track(ProjectDocument& document, std::string_view id) {
   return found == document.tracks.end() ? nullptr : &*found;
 }
 
+const Track* find_track(const ProjectDocument& document, std::string_view id) {
+  return find_track(const_cast<ProjectDocument&>(document), id);
+}
+
 Track& main_track(ProjectDocument& document) {
   const auto found = std::find_if(document.tracks.begin(), document.tracks.end(), is_video);
   if (found == document.tracks.end()) throw std::logic_error("document has no video track");

@@ -6,13 +6,13 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 ## Contents
 - `document.hpp`: the structs, field descriptions and limits. Mirrors `backend/app/domain/document.py`.
 - `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
-
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
+- `text.hpp/.cpp`: UTF-8 to code points and back, and `strip`, with Python's idea of white space.
 - `notation.hpp/.cpp`: the readable timeline text that the agent reads and the shared cases expect.
 - `invariants.hpp/.cpp`: `validate_document`, run after every operation as a guard against bugs.
 
 ## How it fits in
-Everything else in the app will depend on this; it depends on nothing in the app.
+Everything else in the app depends on this; it depends on nothing in the app.
 
 ## Gotchas
 - **Optional field:** `rfl::DefaultVal<Description<..., T>>`, with the description *inside*; the other way round crashes schema generation. **Required field:** a plain member. If its limit rejects an empty value (`name`), give it a valid initializer, because reflect-cpp default-constructs the struct before reading; a missing value is still an error.

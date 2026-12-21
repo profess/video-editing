@@ -116,13 +116,16 @@ def _clip_range(clip: AnyClip, start: int, end: int) -> tuple[Ms, Ms] | None:
 
 
 def _clip_words(clip: AnyClip, words: list[Word]) -> list[Word]:
-    """Words whose midpoint lies inside the clip, moved to timeline ms (never cut in half)."""
-    offset = clip.timeline_start_ms - clip.source_in_ms
-    return [
-        Word(start_ms=Ms(w.start_ms + offset), end_ms=Ms(w.end_ms + offset), text=w.text)
-        for w in words
-        if clip.source_in_ms <= (w.start_ms + w.end_ms) // 2 < clip.source_out_ms
-    ]
+    """Words whose midpoint lies inside the clip, moved to timeline ms. Each belongs to one clip;
+    the times of a word that a cut runs through end at the cut, so they never lie outside the
+    clip or before 0."""
+    kept: list[Word] = []
+    for word in words:
+        if clip.source_in_ms <= (word.start_ms + word.end_ms) // 2 < clip.source_out_ms:
+            mapped = _clip_range(clip, word.start_ms, word.end_ms)
+            if mapped is not None:
+                kept.append(Word(start_ms=mapped[0], end_ms=mapped[1], text=word.text))
+    return kept
 
 
 def map_to_timeline(

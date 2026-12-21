@@ -59,6 +59,12 @@ CASES = [
         said=[(0, s(1), "there")],
     ),
     Case(
+        "the times of a word that a cut runs through end at the cut",
+        project().clip("c1", asset=A1, src=(s(5), s(15))),
+        index("a1").said(s(4.5), s(6), "um").said(s(14), s(15.8), "okay"),
+        said=[(0, s(1), "um"), (s(9), s(10), "okay")],
+    ),
+    Case(
         "reordered clips of one asset follow timeline order",
         project().clip("c1", asset=A1, src=(s(10), s(20))).clip("c2", asset=A1, src=(0, s(10))),
         index("a1").silence(s(8), s(12)),
