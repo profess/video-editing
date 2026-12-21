@@ -39,7 +39,7 @@ uvx clang-tidy@21.1.6 -p build/debug --quiet --extra-arg=-isysroot --extra-arg="
 ```
 
 ## How it fits in
-Reads and writes the same document JSON as the web app, so web projects import as they are. The operations build on `src/document/` and pass the shared cases in `cases/operations/`. The agent sends the model the same text as the web app, and `editor-cli` lets the web app's evaluations judge it. There is no UI or playback engine yet.
+Reads and writes the same document JSON as the web app, so web projects import as they are. The operations build on `src/document/` and pass the shared cases in `cases/operations/`. The agent sends the model the same text as the web app, and `editor-cli` lets the web app's evaluations judge it. There is no UI or playback engine yet; [plan 13](../plans/13-desktop-app.md) describes them and the order to build them in.
 
 ## Gotchas
 - The core (document, operations, footage, planner, agent) is plain C++: no Qt widgets or Apple headers.

@@ -1232,3 +1232,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** The shown time of such a word is shorter than the spoken word.
 
 **Revisit:** If words are ever cut in half on purpose.
+
+## D-009. Qt 6.10.3 instead of 6.8 LTS
+
+**Date:** 2026-12-20
+
+**Decision:** The desktop app is built with Qt 6.10.3.
+
+**Options:** 6.8.3, the last free 6.8 release offered by the installer; 6.10.3; 6.12.1.
+
+**Why:** Qt 6.8.3 links Apple's AGL framework, which the current macOS SDK (26.5) no longer has. Qt 6.12.1 needs macOS 14.4, and we support macOS 13. Version 6.10.3 has neither problem. Checked by downloading all three and reading their files, not yet by building an app.
+
+**Accepted downside:** No long-term support, so fixes come only with newer versions.
+
+**Revisit:** If stage 1 of plan 13 finds a problem, or when macOS 13 support is dropped.
+
+## D-010. A project is one SQLite file that points to its media
+
+**Date:** 2026-12-20
+
+**Decision:** The project file holds the document, the media list, the undo history and the footage index. Media files stay where they are, stored by relative and absolute path. Every edit is saved at once. The code uses the SQLite that comes with macOS.
+
+**Options:** one file or a folder; JSON or SQLite; media referenced or copied in.
+
+**Why:** One file is easy to move and back up. SQLite writes an edit without rewriting everything and survives a crash. Copying media would double the disk use of large videos.
+
+**Accepted downside:** Moved or renamed media must be located by hand. The same video in two projects is indexed twice.
+
+**Revisit:** If people often lose media (add a command that collects it), or if projects are kept in cloud folders that sync while open.
+
+## D-011. The model key comes from `.env` for now, later from the user
+
+**Date:** 2026-12-20
+
+**Decision:** Development builds of the app read the NRP key from the environment or the repo's `.env`. Before anyone else uses the app, users get a Settings window for their own API key, kept in the macOS Keychain.
+
+**Options:** build the gateway first (plan 12, D4); the developer's key for now; the user's own key.
+
+**Why:** Only the team uses the app now, so a gateway would add work without a benefit yet. With users' own keys it may never be needed.
+
+**Accepted downside:** The app can't be given to others until Settings exist.
+
+**Revisit:** When building Settings: decide whether the gateway is still wanted.
