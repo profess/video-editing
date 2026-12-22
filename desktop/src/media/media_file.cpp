@@ -1,82 +1,26 @@
 #include "media/media_file.hpp"
 
-#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 
+#include "media/libav.hpp"
+
 extern "C" {
-#include <libavcodec/avcodec.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
 #include <libavfilter/buffersrc.h>
-#include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
-#include <libavutil/display.h>
 }
 
 namespace editor {
 namespace {
 
-template <class T, void (*Free)(T**)>
-struct Freer {
-  void operator()(T* object) const { Free(&object); }
-};
-using Input = std::unique_ptr<AVFormatContext, Freer<AVFormatContext, avformat_close_input>>;
-using Decoder = std::unique_ptr<AVCodecContext, Freer<AVCodecContext, avcodec_free_context>>;
-using Frame = std::unique_ptr<AVFrame, Freer<AVFrame, av_frame_free>>;
-using Packet = std::unique_ptr<AVPacket, Freer<AVPacket, av_packet_free>>;
+using namespace av;
+
 using Graph = std::unique_ptr<AVFilterGraph, Freer<AVFilterGraph, avfilter_graph_free>>;
 using Endpoints = std::unique_ptr<AVFilterInOut, Freer<AVFilterInOut, avfilter_inout_free>>;
-
-int check(int result, const char* what) {
-  if (result >= 0) return result;
-  std::array<char, AV_ERROR_MAX_STRING_SIZE> text{};
-  av_strerror(result, text.data(), text.size());
-  throw MediaError(std::string(what) + ": " + text.data());
-}
-
-template <class T>
-T* allocated(T* object) {
-  if (!object) throw std::bad_alloc();
-  return object;
-}
-
-Input open(const std::filesystem::path& path) {
-  AVFormatContext* opened = nullptr;
-  check(avformat_open_input(&opened, path.c_str(), nullptr, nullptr), "cannot open the file");
-  Input input(opened);
-  check(avformat_find_stream_info(opened, nullptr), "cannot read the file");
-  return input;
-}
-
-/// The first real video stream; cover art doesn't count. Null if there is none.
-AVStream* video_stream(const AVFormatContext& input) {
-  for (unsigned i = 0; i < input.nb_streams; ++i) {
-    AVStream* stream = input.streams[i];
-    const bool cover = (stream->disposition & AV_DISPOSITION_ATTACHED_PIC) != 0;
-    if (stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO && !cover) return stream;
-  }
-  return nullptr;
-}
-
-AVStream* audio_stream(AVFormatContext& input) {
-  const int index = av_find_best_stream(&input, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
-  return index < 0 ? nullptr : input.streams[index];
-}
-
-/// Degrees the picture must be turned clockwise to be upright: 0, 90, 180 or 270.
-int rotation(const AVStream& stream) {
-  const AVCodecParameters& codec = *stream.codecpar;
-  const AVPacketSideData* matrix = av_packet_side_data_get(
-      codec.coded_side_data, codec.nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
-  if (!matrix) return 0;
-  const double angle = av_display_rotation_get(reinterpret_cast<const std::int32_t*>(matrix->data));
-  if (std::isnan(angle)) return 0;
-  const int quarter_turns = static_cast<int>(std::lround(-angle / 90));
-  return ((quarter_turns % 4 + 4) % 4) * 90;
-}
 
 const char* upright_filter(int degrees) {
   switch (degrees) {
@@ -238,7 +182,7 @@ Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::str
   const std::string description = (audio ? "" : upright_filter(rotation(*stream))) + filters;
 
   // Files may start at a time other than 0.
-  const std::int64_t origin = input->start_time == AV_NOPTS_VALUE ? 0 : input->start_time;
+  const std::int64_t origin = av::origin(*input);
   const std::int64_t from = origin + start_ms * (AV_TIME_BASE / 1000);
   if (start_ms > 0) seek(*input, from);
 

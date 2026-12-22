@@ -14,10 +14,53 @@
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
         "VCPKG_MANIFEST_FEATURES": "tests"
       }
+    },
+    {
+      "name": "app",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/app",
+      "cacheVariables": {
+        "EDITOR_APP": "ON",
+        "CMAKE_PREFIX_PATH": "$env{QT_ROOT}"
+      }
+    },
+    {
+      "name": "app-release",
+      "inherits": "app",
+      "binaryDir": "${sourceDir}/build/app-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
     }
   ],
-  "buildPresets": [{ "name": "debug", "configurePreset": "debug" }],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "app",
+      "configurePreset": "app"
+    },
+    {
+      "name": "app-release",
+      "configurePreset": "app-release"
+    }
+  ],
   "testPresets": [
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } }
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "app",
+      "configurePreset": "app",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
   ]
 }

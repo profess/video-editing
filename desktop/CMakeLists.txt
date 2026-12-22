@@ -70,7 +70,7 @@ target_compile_options(agent PRIVATE -Wall -Wextra)
 
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
-add_library(media STATIC src/media/frames.cpp src/media/media_file.cpp)
+add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/media_file.cpp)
 target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
@@ -91,6 +91,42 @@ add_executable(editor-cli src/cli/main.cpp)
 target_link_libraries(editor-cli PRIVATE analysis)
 target_compile_options(editor-cli PRIVATE -Wall -Wextra)
 
+# Which picture and sound belong to a time, decoding, and sound output. No Qt.
+add_library(playback STATIC
+  src/engine/colour.cpp
+  src/engine/frame_times.cpp
+  src/engine/picture_store.cpp
+  src/engine/player.cpp
+  src/engine/sound_output.cpp
+  src/engine/video_decoder.cpp
+  src/engine/video_source.cpp)
+target_link_libraries(playback PUBLIC media
+  "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreVideo")
+target_compile_options(playback PRIVATE -Wall -Wextra)
+
+# The app's window. Off by default, so the rest builds without Qt (plan 13 §4.1).
+option(EDITOR_APP "Build the app; needs Qt 6.10" OFF)
+if(EDITOR_APP)
+  enable_language(OBJCXX)
+  set(QT_NO_PRIVATE_MODULE_WARNING ON)  # RHI counts as private; the Qt version is pinned (D-009)
+  find_package(Qt6 6.10 REQUIRED COMPONENTS Gui GuiPrivate Quick QuickControls2 ShaderTools)
+  qt_standard_project_setup(REQUIRES 6.10)
+  set_source_files_properties(src/app/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
+  qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/measure.cpp)
+  qt_add_qml_module(editor URI Editor
+    QML_FILES src/app/Main.qml
+    SOURCES
+      src/app/player_controller.cpp src/app/player_controller.hpp
+      src/engine/video_item.hpp src/engine/video_item.mm)
+  set_source_files_properties(src/engine/video_item.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+  qt_add_shaders(editor shaders PREFIX /engine/shaders BASE src/engine/shaders
+    FILES src/engine/shaders/video.frag src/engine/shaders/video.vert)
+  target_include_directories(editor PRIVATE src/app src/engine)
+  target_link_libraries(editor PRIVATE playback Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2
+    "-framework Metal")
+  target_compile_options(editor PRIVATE -Wall -Wextra)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
@@ -100,14 +136,14 @@ if(BUILD_TESTING)
 
   function(add_suite name source)
     add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE analysis GTest::gtest_main
+    target_link_libraries(${name} PRIVATE analysis playback GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_options(${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/operations"
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas")
-    gtest_discover_tests(${name})
+    gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
   endfunction()
 
   add_suite(document_tests tests/document_json_test.cpp)
@@ -116,4 +152,5 @@ if(BUILD_TESTING)
   add_suite(agent_tests tests/agent_test.cpp)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
   add_suite(analysis_tests tests/analysis_test.cpp)
+  add_suite(playback_tests tests/playback_test.cpp)
 endif()

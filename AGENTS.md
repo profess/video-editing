@@ -96,10 +96,10 @@ frontend/
   e2e/               # Playwright tests against the running stack
 compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
 cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
-desktop/             # native macOS app in C++20/Qt 6, in progress (plans/12-desktop-migration.md)
+desktop/             # native macOS app in C++20/Qt 6, in progress (plans/12-desktop-migration.md, desktop/13-desktop-app.md)
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
-plans/               # design docs and decisions; completed/ holds fully implemented specs
+plans/               # design docs and decisions; completed/ holds fully implemented specs (plan 13 is in desktop/)
 DEMO.md              # presenter runbook for the demo (plan 11)
 ```
 

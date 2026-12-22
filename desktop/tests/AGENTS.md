@@ -10,6 +10,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `agent_test.cpp`: the text and tools the model gets, whole runs with a scripted model, and what a run does when things fail. `AGENT_VIEWS` points it at another views file.
 - `chat_client_test.cpp`: the HTTP client against a small local server.
 - `analysis_test.cpp`: the analyzers on `fixtures/media/`, and the rules for words, shots and captions. No speech model needed.
+- `playback_test.cpp`: frame times, the picture store, the ring buffer, colours, and decoding. `PLAYBACK_CLIPS` adds the videos of a folder (`scripts/make_playback_clips.sh`; takes about two minutes).
 - `support.hpp`: JSON and fixture helpers.
 - `fixtures/tools.json`, `fixtures/read_tools.json`: the web app's agent tool schemas and read-tool results.
 - `fixtures/agent_tools.json`, `agent_views.json`, `agent_runs.json`: the web app's tool definitions, perception answers and logs, and complete requests of scripted runs. Made by `backend/scripts/export_agent_fixtures.py`.

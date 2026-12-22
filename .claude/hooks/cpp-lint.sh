@@ -30,12 +30,20 @@ fi
 
 # Headers have no compile command of their own; they are linted through the .cpp files.
 case "$file" in *.hpp) exit 0 ;; esac
-if [ ! -f "$root/build/debug/compile_commands.json" ]; then
-  echo "cpp-lint hook: clang-tidy skipped; run 'cmake --preset debug' in desktop/ first" >&2
+# The window's files are only part of the builds with Qt.
+build=
+for preset in debug app app-release; do
+  if grep -qsF "\"file\": \"$file\"" "$root/build/$preset/compile_commands.json"; then
+    build=$root/build/$preset
+    break
+  fi
+done
+if [ -z "$build" ]; then
+  echo "cpp-lint hook: clang-tidy skipped; configure a build in desktop/ that has this file" >&2
   exit 1
 fi
 sdk=$(xcrun --show-sdk-path) || exit 1
-if ! out=$(uvx --quiet "$TIDY" -p "$root/build/debug" --quiet --warnings-as-errors='*' \
+if ! out=$(uvx --quiet "$TIDY" -p "$build" --quiet --warnings-as-errors='*' \
   --extra-arg=-isysroot --extra-arg="$sdk" "$file" 2>&1); then
   printf 'clang-tidy findings in %s:\n%s\n' "$file" "$out" >&2
   exit 2
