@@ -121,118 +121,37 @@ std::vector<const Track*> displayed_tracks(const ProjectDocument& document) {
 
 // --- clips and texts ---
 
-namespace item_role {
-enum { id = Qt::UserRole, is_text, start, duration, label, detail, hue, missing, ghost };
-}
-
-QHash<int, QByteArray> ItemModel::roleNames() const {
-  return {{item_role::id, "itemId"},     {item_role::is_text, "isText"},
-          {item_role::start, "startMs"}, {item_role::duration, "durationMs"},
-          {item_role::label, "label"},   {item_role::detail, "detail"},
-          {item_role::hue, "hue"},       {item_role::missing, "missing"},
-          {item_role::ghost, "ghost"}};
-}
-
-QVariant ItemModel::data(const QModelIndex& index, int role) const {
-  const ItemRow* row = row_at(index);
-  if (!row) return {};
-  switch (role) {
-    case item_role::id:
-      return row->id;
-    case item_role::is_text:
-      return row->is_text;
-    case item_role::start:
-      return row->start_ms;
-    case item_role::duration:
-      return row->duration_ms;
-    case item_role::label:
-      return row->label;
-    case item_role::detail:
-      return row->detail;
-    case item_role::hue:
-      return row->hue;
-    case item_role::missing:
-      return row->missing;
-    case item_role::ghost:
-      return row->ghost;
-    default:
-      return {};
-  }
+const std::vector<Role<ItemRow>>& ItemRow::roles() {
+  static const std::vector<Role<ItemRow>> all = {
+      {"itemId", field<&ItemRow::id>},        {"isText", field<&ItemRow::is_text>},
+      {"startMs", field<&ItemRow::start_ms>}, {"durationMs", field<&ItemRow::duration_ms>},
+      {"label", field<&ItemRow::label>},      {"detail", field<&ItemRow::detail>},
+      {"hue", field<&ItemRow::hue>},          {"missing", field<&ItemRow::missing>},
+      {"ghost", field<&ItemRow::ghost>},
+  };
+  return all;
 }
 
 // --- tracks ---
 
-namespace track_role {
-enum {
-  id = Qt::UserRole,
-  name,
-  kind,
-  locked,
-  sync_lock,
-  hidden,
-  muted,
-  solo,
-  is_main,
-  can_delete,
-  can_move_up,
-  can_move_down,
-  empty,
-  items
-};
-}
-
-QHash<int, QByteArray> TrackModel::roleNames() const {
-  return {{track_role::id, "trackId"},
-          {track_role::name, "name"},
-          {track_role::kind, "kind"},
-          {track_role::locked, "locked"},
-          {track_role::sync_lock, "syncLock"},
-          {track_role::hidden, "hidden"},
-          {track_role::muted, "muted"},
-          {track_role::solo, "solo"},
-          {track_role::is_main, "isMain"},
-          {track_role::can_delete, "canDelete"},
-          {track_role::can_move_up, "canMoveUp"},
-          {track_role::can_move_down, "canMoveDown"},
-          {track_role::empty, "empty"},
-          {track_role::items, "items"}};
-}
-
-QVariant TrackModel::data(const QModelIndex& index, int role) const {
-  const TrackRow* row = row_at(index);
-  if (!row) return {};
-  switch (role) {
-    case track_role::id:
-      return row->id;
-    case track_role::name:
-      return row->name;
-    case track_role::kind:
-      return row->kind;
-    case track_role::locked:
-      return row->locked;
-    case track_role::sync_lock:
-      return row->sync_lock;
-    case track_role::hidden:
-      return row->hidden;
-    case track_role::muted:
-      return row->muted;
-    case track_role::solo:
-      return row->solo;
-    case track_role::is_main:
-      return row->is_main;
-    case track_role::can_delete:
-      return row->can_delete;
-    case track_role::can_move_up:
-      return row->can_move_up;
-    case track_role::can_move_down:
-      return row->can_move_down;
-    case track_role::empty:
-      return row->empty;
-    case track_role::items:
-      return QVariant::fromValue(row->items);
-    default:
-      return {};
-  }
+const std::vector<Role<TrackRow>>& TrackRow::roles() {
+  static const std::vector<Role<TrackRow>> all = {
+      {"trackId", field<&TrackRow::id>},
+      {"name", field<&TrackRow::name>},
+      {"kind", field<&TrackRow::kind>},
+      {"locked", field<&TrackRow::locked>},
+      {"syncLock", field<&TrackRow::sync_lock>},
+      {"hidden", field<&TrackRow::hidden>},
+      {"muted", field<&TrackRow::muted>},
+      {"solo", field<&TrackRow::solo>},
+      {"isMain", field<&TrackRow::is_main>},
+      {"canDelete", field<&TrackRow::can_delete>},
+      {"canMoveUp", field<&TrackRow::can_move_up>},
+      {"canMoveDown", field<&TrackRow::can_move_down>},
+      {"empty", field<&TrackRow::empty>},
+      {"items", field<&TrackRow::items>},
+  };
+  return all;
 }
 
 void TrackModel::show(const ProjectDocument& document, const std::vector<MediaEntry>& media,
@@ -277,57 +196,19 @@ void TrackModel::show(const ProjectDocument& document, const std::vector<MediaEn
 
 // --- media ---
 
-namespace media_role {
-enum {
-  id = Qt::UserRole,
-  name,
-  detail,
-  has_video,
-  silent,
-  missing,
-  index_state,
-  index_label,
-  index_detail
-};
-}
-
-QHash<int, QByteArray> MediaModel::roleNames() const {
-  return {{media_role::id, "assetId"},
-          {media_role::name, "name"},
-          {media_role::detail, "detail"},
-          {media_role::has_video, "hasVideo"},
-          {media_role::silent, "silent"},
-          {media_role::missing, "missing"},
-          {media_role::index_state, "indexState"},
-          {media_role::index_label, "indexLabel"},
-          {media_role::index_detail, "indexDetail"}};
-}
-
-QVariant MediaModel::data(const QModelIndex& index, int role) const {
-  const MediaRow* row = row_at(index);
-  if (!row) return {};
-  switch (role) {
-    case media_role::id:
-      return row->id;
-    case media_role::name:
-      return row->name;
-    case media_role::detail:
-      return row->detail;
-    case media_role::has_video:
-      return row->has_video;
-    case media_role::silent:
-      return row->silent;
-    case media_role::missing:
-      return row->missing;
-    case media_role::index_state:
-      return row->index_state;
-    case media_role::index_label:
-      return row->index_label;
-    case media_role::index_detail:
-      return row->index_detail;
-    default:
-      return {};
-  }
+const std::vector<Role<MediaRow>>& MediaRow::roles() {
+  static const std::vector<Role<MediaRow>> all = {
+      {"assetId", field<&MediaRow::id>},
+      {"name", field<&MediaRow::name>},
+      {"detail", field<&MediaRow::detail>},
+      {"hasVideo", field<&MediaRow::has_video>},
+      {"silent", field<&MediaRow::silent>},
+      {"missing", field<&MediaRow::missing>},
+      {"indexState", field<&MediaRow::index_state>},
+      {"indexLabel", field<&MediaRow::index_label>},
+      {"indexDetail", field<&MediaRow::index_detail>},
+  };
+  return all;
 }
 
 void MediaModel::show(const Project& project, const std::string& busy, const QString& layer) {
@@ -361,32 +242,14 @@ void MediaModel::show(const Project& project, const std::string& busy, const QSt
 
 // --- history ---
 
-namespace history_role {
-enum { by_agent = Qt::UserRole, text, time, undone };
-}
-
-QHash<int, QByteArray> HistoryModel::roleNames() const {
-  return {{history_role::by_agent, "byAgent"},
-          {history_role::text, "text"},
-          {history_role::time, "time"},
-          {history_role::undone, "undone"}};
-}
-
-QVariant HistoryModel::data(const QModelIndex& index, int role) const {
-  const HistoryRow* row = row_at(index);
-  if (!row) return {};
-  switch (role) {
-    case history_role::by_agent:
-      return row->by_agent;
-    case history_role::text:
-      return row->text;
-    case history_role::time:
-      return row->time;
-    case history_role::undone:
-      return row->undone;
-    default:
-      return {};
-  }
+const std::vector<Role<HistoryRow>>& HistoryRow::roles() {
+  static const std::vector<Role<HistoryRow>> all = {
+      {"byAgent", field<&HistoryRow::by_agent>},
+      {"text", field<&HistoryRow::text>},
+      {"time", field<&HistoryRow::time>},
+      {"undone", field<&HistoryRow::undone>},
+  };
+  return all;
 }
 
 void HistoryModel::show(const Project& project) {

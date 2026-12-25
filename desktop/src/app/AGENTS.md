@@ -9,7 +9,7 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
   - `editor_session`: the open project for the window: lists, selection, playhead, every command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
   - `timeline_controller`: the mouse on the track area: what is under it, drags, zoom, scrubbing.
-  - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed.
+  - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed. QML sees the fields that a row lists in `roles()`.
   - `media_importer`: reads new files on a thread.
 - **`conversation/`**: the window's side of the agent. The agent itself is `src/agent/`.
   - `agent_controller`: the conversation with the agent: runs on a thread, reviews, Undo agent edit.

@@ -61,6 +61,7 @@ class TurnRow {
   bool open = false;
   bool can_undo = false;
   bool followed_up = false;
+  static const std::vector<Role<TurnRow>>& roles();
   bool operator==(const TurnRow&) const = default;
 };
 
@@ -71,8 +72,6 @@ class TurnModel : public RowModel<TurnRow> {
   QML_UNCREATABLE("made by AgentController")
  public:
   using RowModel::RowModel;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
 };
 
 class AgentController : public QObject {

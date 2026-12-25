@@ -38,11 +38,10 @@ QString explain(const AgentFailed& failed) {
 
 // --- the list ---
 
-QHash<int, QByteArray> TurnModel::roleNames() const { return {{Qt::UserRole, "turn"}}; }
-
-QVariant TurnModel::data(const QModelIndex& index, int role) const {
-  const TurnRow* row = row_at(index);
-  return row && role == Qt::UserRole ? QVariant::fromValue(*row) : QVariant();
+const std::vector<Role<TurnRow>>& TurnRow::roles() {
+  static const std::vector<Role<TurnRow>> all = {
+      {"turn", [](const TurnRow& row) { return QVariant::fromValue(row); }}};
+  return all;
 }
 
 AgentController::Turn* AgentController::find(int id) {

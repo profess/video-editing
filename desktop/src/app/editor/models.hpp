@@ -26,6 +26,7 @@ struct ItemRow {
   bool missing = false;
   /// Would be new if the drag ended here.
   bool ghost = false;
+  static const std::vector<Role<ItemRow>>& roles();
   bool operator==(const ItemRow&) const = default;
 };
 
@@ -36,8 +37,6 @@ class ItemModel : public RowModel<ItemRow> {
   QML_UNCREATABLE("made by TrackModel")
  public:
   using RowModel::RowModel;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
 };
 
 struct TrackRow {
@@ -55,6 +54,7 @@ struct TrackRow {
   bool can_move_down = false;
   bool empty = false;
   ItemModel* items = nullptr;
+  static const std::vector<Role<TrackRow>>& roles();
   bool operator==(const TrackRow&) const = default;
 };
 
@@ -65,8 +65,6 @@ class TrackModel : public RowModel<TrackRow> {
   QML_UNCREATABLE("made by EditorSession")
  public:
   using RowModel::RowModel;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
 
   void show(const ProjectDocument& document, const std::vector<MediaEntry>& media,
             const std::set<std::string>& solo);
@@ -86,6 +84,7 @@ struct MediaRow {
   QString index_state;
   QString index_label;
   QString index_detail;
+  static const std::vector<Role<MediaRow>>& roles();
   bool operator==(const MediaRow&) const = default;
 };
 
@@ -95,8 +94,6 @@ class MediaModel : public RowModel<MediaRow> {
   QML_UNCREATABLE("made by EditorSession")
  public:
   using RowModel::RowModel;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
 
   /// `busy` is the asset whose index is being made, with a word for the layer.
   void show(const Project& project, const std::string& busy, const QString& layer);
@@ -108,6 +105,7 @@ struct HistoryRow {
   QString text;
   QString time;
   bool undone = false;
+  static const std::vector<Role<HistoryRow>>& roles();
   bool operator==(const HistoryRow&) const = default;
 };
 
@@ -118,8 +116,6 @@ class HistoryModel : public RowModel<HistoryRow> {
   QML_UNCREATABLE("made by EditorSession")
  public:
   using RowModel::RowModel;
-  QVariant data(const QModelIndex& index, int role) const override;
-  QHash<int, QByteArray> roleNames() const override;
 
   void show(const Project& project);
 };
