@@ -28,15 +28,14 @@ for port in ffmpeg whisper-cpp reflectcpp yyjson ggml; do
 done
 
 # --- what must not be in it ---
-binary="$app/Contents/MacOS/editor"
 fail() {
   echo "$1" >&2
   exit 1
 }
-if grep -q "$(cd .. && pwd)/.env" "$binary"; then
+if ! grep -q '^EDITOR_DEV_ENV:BOOL=OFF$' $build/CMakeCache.txt; then
   fail "The app was built with EDITOR_DEV_ENV: it would read this Mac's .env."
 fi
-key=$(sed -n 's/^NRP_API_KEY=//p' ../.env 2>/dev/null | tr -d "\"'" || true)
+key=$(sed -n 's/^NRP_API_KEY=//p' .env 2>/dev/null | tr -d "\"'" || true)
 if [ -n "$key" ] && grep -rqF -f <(printf '%s' "$key") "$app"; then
   fail "The app contains the API key."
 fi

@@ -21,7 +21,7 @@ The desktop migration removes several media bottlenecks (§4), but as written it
 | Preview proxy | 5.34× real time | 11 min | Separate media job |
 | Export intermediate | 0.97× real time | 1 h, about 7 GB | Separate media job; 4K is far slower |
 
-Sources: `plans/results/footage-eval-*.md`, [07-a3-media-layers-2026-12-01.md](../../../plans/results/07-a3-media-layers-2026-12-01.md).
+Sources: `plans/results/footage-eval-*.md`, [07-a3-media-layers-2026-12-01.md](https://github.com/profess/video-editing/blob/web-final/plans/results/07-a3-media-layers-2026-12-01.md).
 
 ## 3. Problems
 

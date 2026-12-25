@@ -4,28 +4,29 @@ Guidance for anyone, human or AI agent, working in this repository. Read it befo
 
 ## What we're building
 
-An **agentic video editing platform**, delivered as a web app. It has two ways to edit:
+An **agentic video editor for the Mac**: one native app. It has two ways to edit:
 
 1. **A conventional editor**: media library, preview player, and a multi-track timeline where you can trim, split, move, and layer clips. It should feel like an ordinary video editor.
-2. **An editing agent**: the user describes an edit in natural language ("cut the silences", "put the title card over the first 3 seconds", "make the intro clip half speed"), and the agent carries it out on the same project.
+2. **An editing agent**: the user describes an edit in natural language ("cut the silences", "put the title card over the first 3 seconds"), and the agent carries it out on the same project.
 
 Both paths edit the same project. The user can always see, adjust, and undo what the agent did.
 
-**We start simple and build up.** The first version handles one or a few clips and basic operations (trim, split, reorder, delete, concatenate, add text). Effects, transitions, audio work, and multi-step agent plans come later. Every design choice should make it easy to add the next operation without rewriting the previous ones.
+**We start simple and build up.** Every design choice should make it easy to add the next operation without rewriting the previous ones.
+
+**The web app is gone.** The first version was a web app (FastAPI, React, a TypeScript compositor). Plan 18 removed it on purpose. Its last state is the git tag `web-final`; read a file with `git show web-final:<path>`. Where code or plans say "the web app", they mean that version. Don't bring it back.
 
 ## Stack
 
 | Layer | Choice |
 |---|---|
-| Backend | Python, **FastAPI** |
-| Frontend | **Vite + React + TypeScript + shadcn/ui** (Tailwind) |
-| Relational DB | **MySQL** for metadata only: projects (document as JSON), assets, edit history, jobs. Never video files. |
-| Rendering / media | **FFmpeg** for media preparation and export muxing |
-| Export renderer | A **Node service** in `renderer/` runs the shared compositor in headless Chromium, mixes audio, and muxes the MP4 with FFmpeg. |
-| LLM | NRP managed LLMs, OpenAI-compatible API (`NRP_BASE_URL`, `NRP_API_KEY` in `.env`) |
-| Media storage | **Local disk** behind the storage interface for the POC; S3-compatible blob storage (S3 / R2 / MinIO) later. |
+| App | **C++20**, **Qt 6.10.3** (QML), Apple Silicon Macs from macOS 13 |
+| Media | **FFmpeg's libraries** (LGPL parts only) with VideoToolbox; drawing with Metal through Qt |
+| Speech | **whisper.cpp**, on the user's Mac |
+| Project file | One **SQLite** file per project; it points to the media and never holds it |
+| LLM | Any OpenAI-compatible server; we use NRP (`NRP_BASE_URL`, `NRP_API_KEY` in `.env`) |
+| Evaluations | A little **Python** in `evals/`. It doesn't ship |
 
-Don't add frameworks, services, or infrastructure beyond this without a reason recorded in a plan (see [Plans](#plans)).
+Don't add frameworks, services, or infrastructure beyond this without a reason recorded in a plan.
 
 ## Core architecture rules
 
@@ -33,91 +34,109 @@ These keep the project maintainable as features grow. Break one only after a del
 
 ### 1. The project document is the single source of truth
 
-A project is a **declarative, serializable timeline model**: tracks, clips (source media reference plus in/out points plus timeline position), text overlays, and later effects. It is plain data, defined once as Pydantic models on the backend, with matching TypeScript types on the frontend.
+A project is a **declarative, serializable timeline model**: tracks, clips (source media reference plus in/out points plus timeline position), text overlays, and later effects. It is plain data, defined once as C++ structs in `src/document/`.
 
-- Media files are never modified in place. Edits change the project document; rendering produces new output.
-- The preview and the final export are both derived from the document.
-- **Preview is proxy-based:** the editor draws browser-friendly proxies with the shared compositor. Export uses the same composition rules with prepared intermediates.
-- **Times are integer milliseconds** throughout the document and operations; projects default to 60 fps output.
+- Media files are never modified. Edits change the document; export makes a new file.
+- Preview and export are both derived from the document, through the same planner and the same drawing code.
+- **Times are integer milliseconds** in the document and the operations, never floats or seconds. Milliseconds don't land exactly on frames; the planner rounds to the nearest frame. Projects default to 60 fps.
 
 ### 2. All edits go through one set of operations
 
-Every change to a project is a typed **operation** (e.g. `trim_clip`, `split_clip`, `move_clip`, `delete_clip`, `add_text`). The UI and the agent use **the same operations**. Neither is allowed to write to the document by another route.
+Every change to a project is a typed **operation** (e.g. `trim_clip`, `split_clip`, `add_text`). The UI and the agent use **the same operations**. Neither may write to the document by another route.
 
 Each operation:
-- has a validated, typed input schema (Pydantic);
+- has a validated, typed input struct;
 - is a pure function: `(document, params) -> new document`, or a clear validation error;
 - lives in its own module and is registered in one place.
 
-This gives us undo/redo (keep the operation history), auditability of what the agent did, and testability (operations are pure and need no video files to test). **Adding a feature usually means adding an operation.**
+**Adding a feature usually means adding an operation.**
 
 ### 3. The agent is a planner over operations
 
-The agent never runs FFmpeg, writes files, or edits the document directly. It receives the current project state (and, later, media metadata such as duration, transcript, or detected silences) and responds with **tool calls that map one-to-one to registered operations**. The operation schemas are the tool definitions, so a new operation is automatically available to the agent.
+The agent never runs FFmpeg, writes files, or edits the document directly. It gets the project and what is known about the footage, and answers with **tool calls that map one-to-one to registered operations**, plus read-only tools for looking things up.
 
-- Validate every agent tool call exactly like a UI request. Treat model output as untrusted input.
-- Agent-produced edits are applied as a group that can be undone in one step.
-- Keep prompts and the LLM client in their own module, behind an interface, so the model or provider can change.
+- Validate every agent tool call exactly like an edit from the UI. Treat model output as untrusted input.
+- The agent's edits are applied as a group that can be undone in one step.
+- No code or prompt may depend on a particular model's name.
 
-### 4. Rendering is a separate stage
+### 4. Folders depend on each other in one direction
 
-Export runs as a background job over a project snapshot. The renderer uses ranged video intermediates and WAV audio intermediates. The editor polls job status.
+`tests/layers_test.cpp` says which folder of `src/` may include which. A new dependency needs a decision first (D-021). The core (document, operations, footage, planner, model, agent) is plain C++ without Qt or Apple headers.
 
-The compositor has pure scene and audio planning functions with case-table tests.
+## Repository layout
 
-### 5. Storage behind an interface
+- `src/`: the app. Each folder has an `AGENTS.md`.
+  - `document/`: the project document and its JSON.
+  - `operations/`: every edit and read-only tool, registered by name.
+  - `footage/`: the footage index and its place on the timeline.
+  - `model/`: talking to a language model. `agent/`: the editing agent and its tools.
+  - `media/`: reading media files with FFmpeg's libraries. `analysis/`: makes the footage index: silences, transcript, shots, captions.
+  - `project/`: the open project and its file: history, media, saving.
+  - `planner/`: what is on the screen and in the sound at each moment. `timeline/`: snapping and drags.
+  - `engine/`: playback: decoding, sound, drawing. `export/`: the MP4.
+  - `app/`: the window, agent panel, indexing, settings. `cli/`: `editor-cli`, the agent and analyzers as a command.
+- `tests/`: GoogleTest. `cases/` holds the case tables, `fixtures/` what the web app produced.
+- `evals/`: judges the agent with real models; Python, run by hand.
+- `schemas/document.schema.json`: the JSON Schema generated from the C++ structs, committed so that format changes show up in review.
+- `scripts/`: `package_app.sh` makes the disk image, `make_icon.sh` the icon, `make_playback_clips.sh` test clips, `measure_playback.sh` runs the playback test on them.
+- `packaging/`: `Info.plist` and icon of the app.
+- `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `triplets/`: the build, for macOS 13 on Apple Silicon.
+- `.clang-format`, `.clang-tidy`, `.claude/`: C++ style, lint rules, and the hook that applies them.
+- `.github/workflows/desktop-tests.yml`: GitHub runs the tests.
+- `plans/`: specs, critiques and results; start with [plans/README.md](plans/README.md). `DECISIONS.md`: why each decision was made. `DEMO.md`: the presenter's runbook.
+- `build/`, `data/` (footage and saved runs of the evaluations), `.env`: not in git.
 
-All reads and writes of media and render output go through a storage abstraction (start with a local-disk implementation). No code outside it should build file paths to media directly. This is what will let us move to blob storage later without touching the rest of the code.
+Large folders of `src/` have subfolders by job (D-019): the top holds what other folders mostly use or what ties the parts together. Look for a part to split off when a folder grows past about 15 files. Includes name the whole path from `src/`. Subfolders have no `AGENTS.md`; the parent's lists their files.
 
-## Repository layout (target)
+## Build and test
 
-Create directories as they become needed. Don't scaffold empty ones. Every significant directory gets an `AGENTS.md` (and `CLAUDE.md` shim) when it is created; see [the elephant](#the-elephant-what-it-holds).
+Needs Command Line Tools with Apple clang 21 (the version tested; clang 14 can't compile reflect-cpp), CMake 3.25+, Ninja, and vcpkg. From the repo root:
 
 ```
-backend/
-  app/
-    main.py          # FastAPI app, router registration
-    api/             # HTTP routes: thin, call into services
-    models/          # Pydantic project document + API schemas
-    operations/      # one module per edit operation + registry
-    agent/           # LLM client, prompts, tool-call → operation mapping
-    render/          # renderer payload and HTTP client
-    media/           # probing (ffprobe), frames, footage index analyzers; later thumbnails, waveforms
-    storage/         # storage interface + local implementation
-    db/              # MySQL models and migrations (when added)
-  tests/
-frontend/
-  src/
-    app/             # providers, router, route errors
-    shared/          # api/ (generated types + client), lib/, hooks/, ui/ (shadcn, generated)
-    features/        # one folder per feature: projects, editor (+ editor/model), library,
-                     # timeline, preview, inspector, agent, history, export
-    test/            # test DSL, MSW fake backend, render helpers
-  e2e/               # Playwright tests against the running stack
-compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
-cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
-desktop/             # native macOS app in C++20/Qt 6, in progress (desktop/plans/completed/12-desktop-migration.md, desktop/plans/13-desktop-app.md)
-renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
-.github/workflows/   # desktop-tests.yml: GitHub runs the desktop tests on main and in pull requests
-package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
-plans/               # design docs and decisions; completed/ holds fully implemented specs (desktop plans 10, 12, 13, critiques and roadmap are in desktop/plans/)
-DEMO.md              # presenter runbook for the demo (plan 11)
+export VCPKG_ROOT=~/vcpkg
+cmake --preset debug          # the first run also builds the dependencies
+cmake --build --preset debug
+ctest --preset debug
+```
+
+The window needs Qt 6.10.3 (`uvx --from aqtinstall aqt install-qt mac desktop 6.10.3 clang_64 -O ~/Qt -m qtshadertools`; no Qt account or Xcode needed):
+
+```
+export QT_ROOT=~/Qt/6.10.3/macos
+cmake --preset app-release
+cmake --build --preset app-release
+open build/app-release/editor.app
+```
+
+The preset `app` is a debug build with tests and with `EDITOR_DEV_ENV`: it reads the model key from `.env`. `app-release` doesn't; set a key in its Settings.
+
+To give the app to someone: `scripts/package_app.sh` makes `build/package/<name>.dmg`, which needs no Qt. It is for us only: it isn't notarized (D-018).
+
+The first configure takes long, because it builds FFmpeg and whisper.cpp. libcurl comes with macOS. `vcpkg.json` must never enable FFmpeg's `gpl` or `nonfree` features.
+
+GitHub runs the tests of the preset `app` on `main` and in pull requests (D-020), but not for changes to documents and evaluations only. The runner is slow: a test must not count on short waits being short. Tests run at the same time: give temporary files a name of their own (`getpid()`).
+
+After an intended format change: `UPDATE_SNAPSHOTS=1 build/debug/document_tests`, then review the schema diff.
+
+## Style
+
+C++ in Google style at 100 columns. When Claude Code edits a C++ file, a hook ([.claude/hooks/cpp-lint.sh](.claude/hooks/cpp-lint.sh), D-004) formats it and sends clang-tidy findings back to Claude. It needs `uv` and `jq`, and a configured `build/debug`. By hand:
+
+```
+uvx clang-format@21.1.8 -i <files>
+uvx clang-tidy@21.1.6 -p build/debug --quiet --extra-arg=-isysroot --extra-arg="$(xcrun --show-sdk-path)" <file.cpp>
 ```
 
 ## Conventions
 
 - **Small, focused changes.** Do what the task asks. Don't refactor unrelated code in the same change.
-- **Types at the boundaries.** Pydantic for every API request and response. Keep frontend types in sync with backend models; generating them from the OpenAPI schema is preferred over hand-copying.
-- **Thin routes.** Route handlers parse input, call a service or operation, and return. Logic lives elsewhere.
-- **Tests.** Cover edit operations and compositor planning with unit tests. Use fake LLM clients in tests. See [backend guidance](backend/AGENTS.md#testing-philosophy).
-- **Python:** type hints everywhere; format and lint with `ruff`; tests with `pytest`.
-- **C++ (desktop):** Google style at 100 columns, checked by clang-format and clang-tidy through a Claude Code hook (`.claude/`). Details in [desktop/AGENTS.md](desktop/AGENTS.md#style).
-- **Frontend:** TypeScript strict mode; add UI components through the shadcn CLI. All edits go through `useEditProject().commit()`; feature import boundaries are lint-enforced. Details in [frontend/AGENTS.md](frontend/AGENTS.md).
+- **Python (`evals/`):** type hints everywhere; `ruff` and `mypy`.
+- **Tests.** Cover operations and planning with unit tests, table-driven where cases differ only in data. Tests use a scripted model, never the network. Details in [tests/AGENTS.md](tests/AGENTS.md).
 - **No dead scaffolding.** Don't add placeholder code, unused abstractions, or config for features that don't exist yet.
 
 ## Secrets and config
 
-- Configuration comes from environment variables loaded from `.env` at the repo root. `.env` is git-ignored. **Never commit it or print secrets in logs.**
+- Development builds and the evaluations read `.env` at the repo root. `.env` is git-ignored. **Never commit it or print secrets in logs.** No build may contain the key itself.
 - When you add a new variable, add it with a placeholder value and a comment to `.env.example`.
 
 ## Development workflow: the elephant and the goldfish
@@ -144,7 +163,7 @@ This is the established way we build features in this project. It applies to hum
 
 ### Plan tracking
 
-Start with [plans/README.md](plans/README.md) or [desktop/plans/README.md](desktop/plans/README.md). Keep current plans at stable paths; use a Plan tracking block for lifecycle (`draft`, `ready`, `implementing`, `completed`, `retired`), goldfish outcome, reviewed revision/report, blockers and one next action. Track large plans per stage. Goldfish reviews and approvals are separate: substantive spec changes require a fresh scoped review; missing legacy evidence is `not-recorded`, never an assumed pass. Update the local index with every tracking change. `completed/` is for finished, validated plans; `critiques/` for reviews; `results/` for evidence; create `retired/` only when a plan is abandoned or superseded. The full convention is in [plans/README.md](plans/README.md#tracking-convention).
+Start with [plans/README.md](plans/README.md) or [desktop/plans/README.md](plans/README.md). Keep current plans at stable paths; use a Plan tracking block for lifecycle (`draft`, `ready`, `implementing`, `completed`, `retired`), goldfish outcome, reviewed revision/report, blockers and one next action. Track large plans per stage. Goldfish reviews and approvals are separate: substantive spec changes require a fresh scoped review; missing legacy evidence is `not-recorded`, never an assumed pass. Update the local index with every tracking change. `completed/` is for finished, validated plans; `critiques/` for reviews; `results/` for evidence; create `retired/` only when a plan is abandoned or superseded. The full convention is in [plans/README.md](plans/README.md#tracking-convention).
 
 ### The workflow for every non-trivial feature
 

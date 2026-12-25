@@ -1,6 +1,6 @@
 # Demo runbook
 
-For the presenter. About three minutes: one project, edited by the agent and by hand, with the agent's work visible, reviewable and undoable. Design and checks: [plans/completed/11-demo-readiness.md](plans/completed/11-demo-readiness.md).
+For the presenter. About three minutes: one project, edited by the agent and by hand, with the agent's work visible, reviewable and undoable. Design and checks: [plans/completed/11-demo-readiness.md](https://github.com/profess/video-editing/blob/web-final/plans/completed/11-demo-readiness.md).
 
 ## Before the day
 

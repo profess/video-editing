@@ -14,7 +14,7 @@
 
 The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, Descript) that the agent **cannot do yet**. Shipped capabilities are removed from this list. This is a living list, not a spec: each item becomes a numbered plan in `plans/` when it is designed. Created 2026-11-12; shipped items removed 2026-11-13 and 2026-12-01 (plan 06: silences, fillers). Remove an item when the plan that delivers it ships.
 
-**Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](../../plans/07-foundations.md) §3 has no place for it yet, so it needs a schema addition (decide before phase A, or record it as deliberately out of v2)
+**Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) §3 has no place for it yet, so it needs a schema addition (decide before phase A, or record it as deliberately out of v2)
 
 **Order:** the foundations at the end of this file come first. Most features below depend on them.
 
@@ -111,7 +111,7 @@ The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, D
 - ⬜ **Versions:** save "the 30 s cut" and "the full cut" from one project †
 
 ## Foundations (do these first)
-Designed in [07-foundations.md](../../plans/07-foundations.md), phases 0 → A → B → C → D → E. Phase 0 passed 2026-11-12.
+Designed in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md), phases 0 → A → B → C → D → E. Phase 0 passed 2026-11-12.
 1. **Multi-track document v2** with sync-lock ripple (phase A).
 2. **One TypeScript compositor** for preview and export, in a `renderer/` service on headless Chromium; replaces the FFmpeg filter-graph compiler (phase A).
 3. **Clip properties:** transform, opacity, volume, fades, speed (phase B).

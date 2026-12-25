@@ -95,7 +95,7 @@ cli, app                              → what they put together
 | S2 params checking, JSON writers | They define what the model sees. reflect-cpp's writer is not a replacement: it writes `\u001F` where ours writes `\u001f`, and throws on invalid UTF-8 (both tried) |
 | S3 shared menu actions and keys | The menus would show keys they don't show today, and typing would disable menu items |
 | S4 fewer operation files | Breaks the rule "one module per operation" |
-| S5 Qt in the core | Breaks the rule that the core is plain C++, and [D-005](../../../DECISIONS.md) |
+| S5 Qt in the core | Breaks the rule that the core is plain C++, and [D-005](../../DECISIONS.md) |
 | S6 one `edit(op, params)` for QML | Named commands become strings, so a typo is found only when it runs. Only the error helper is kept (step 4) |
 | S8 proposal replay | Loses the check that a proposal leads to the document the user reviewed |
 | S9 one tool type | An operation and a perception tool get different inputs, so a shared type would have fields that only one of them uses. Only the JSON part is kept (step 2) |

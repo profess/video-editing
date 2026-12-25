@@ -1,6 +1,6 @@
 # Decisions
 
-A log of design and process decisions with the reasoning behind them. Append new entries; never rewrite old ones (except to mark one `Superseded by NNN`). The specs in `plans/` hold the full designs; this file explains **why** each choice was made. Decisions before 2026-12-01 live in the specs' decision tables and in [plans/open-decisions.md](plans/open-decisions.md).
+A log of design and process decisions with the reasoning behind them. Append new entries; never rewrite old ones (except to mark one `Superseded by NNN`). The specs in `plans/` hold the full designs; this file explains **why** each choice was made. Decisions before 2026-12-01 live in the specs' decision tables and in [plans/open-decisions.md](https://github.com/profess/video-editing/blob/web-final/plans/open-decisions.md).
 
 ---
 
@@ -607,7 +607,7 @@ Filter unavailable clips from scene, audio, and pool planning while preserving t
 
 ---
 
-Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](plans/completed/09-agent-plan-mode.md)) decisions P9-a to P9-l. The spec's §6 recommendations were treated as accepted at the user's request on 2026-12-05 when the plan was implemented.
+Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](https://github.com/profess/video-editing/blob/web-final/plans/completed/09-agent-plan-mode.md)) decisions P9-a to P9-l. The spec's §6 recommendations were treated as accepted at the user's request on 2026-12-05 when the plan was implemented.
 
 ## 030. Plan mode is a dry run of the real agent, reviewed as a result (P9-a)
 **Date:** 2026-12-05
@@ -1312,7 +1312,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Options:** a separate drawing path for export (Core Image or the CPU); a helper process; a fixed bit rate.
 
-**Why:** With one path, an exported frame can't differ from the preview; a test compares them. On the demo clips quality 70 has the similarity (SSIM) of x264 at CRF 18 and about the same size ([results](desktop/plans/results/13-stage5-export.md)).
+**Why:** With one path, an exported frame can't differ from the preview; a test compares them. On the demo clips quality 70 has the similarity (SSIM) of x264 at CRF 18 and about the same size ([results](plans/results/13-stage5-export.md)).
 
 **Accepted downside:** A crash while exporting takes the app with it. Nothing is lost, since every edit is saved. Texts can sit up to 2 px from where the web app puts them, because Qt measures them.
 
@@ -1378,7 +1378,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Date:** 2026-12-25
 
-**Decision:** `agent`, `app`, `app/qml`, `engine` and `operations` in `desktop/src/` are divided into subfolders by job ([plan 16](desktop/plans/completed/16-subfolders.md)). The folders of `src/` themselves, CMake targets, namespaces and class names stay. Subfolders have no `AGENTS.md`; the parent's lists their files. The move came before both plans 15.
+**Decision:** `agent`, `app`, `app/qml`, `engine` and `operations` in `desktop/src/` are divided into subfolders by job ([plan 16](plans/completed/16-subfolders.md)). The folders of `src/` themselves, CMake targets, namespaces and class names stay. Subfolders have no `AGENTS.md`; the parent's lists their files. The move came before both plans 15.
 
 **Options:** leave the folders flat; group the folders of `src/` under `core/`, `media/` and `app/`; subfolders, before or after plan 15 (simplify).
 
@@ -1392,7 +1392,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Date:** 2026-12-25
 
-**Decision:** One macOS job ([plan 17](desktop/plans/completed/17-github-actions.md)) builds the preset `app` and runs every test, on `main` and in pull requests, when something the desktop app uses has changed. A red run informs; it doesn't block. Actions are pinned to commits.
+**Decision:** One macOS job ([plan 17](plans/completed/17-github-actions.md)) builds the preset `app` and runs every test, on `main` and in pull requests, when something the desktop app uses has changed. A red run informs; it doesn't block. Actions are pinned to commits.
 
 **Options:** also the backend, frontend, compositor and renderer; only the tests without Qt; required checks.
 
@@ -1406,7 +1406,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Date:** 2026-12-25
 
-**Decision:** The client for language models moves from `desktop/src/agent/` to `desktop/src/model/`. `tests/layers_test.cpp` holds a table of which folder of `desktop/src/` may include which, and fails on any other include ([plan 15](desktop/plans/completed/15-simplify-code.md), 15-d and 15-f).
+**Decision:** The client for language models moves from `desktop/src/agent/` to `desktop/src/model/`. `tests/layers_test.cpp` holds a table of which folder of `desktop/src/` may include which, and fails on any other include ([plan 15](plans/completed/15-simplify-code.md), 15-d and 15-f).
 
 **Options:** describe the layers only in documentation, as plan 13 does; a test; a public interface per folder.
 

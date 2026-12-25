@@ -14,7 +14,7 @@
 
 **Status: DRAFT, 2026-12-05.** O1–O7 settled by the user (§6, DECISIONS 050–052). O9–O18 are recommendations added while fixing goldfish round 1, marked *(rec.)*; O8 is open and blocks nothing. O19–O23 were added while fixing goldfish round 2, O24–O27 while fixing round 3, O28–O29 while fixing round 4, O30 while fixing round 5 (extended in round 6), O31 while fixing round 6. Goldfish rounds 1–9 done: round 9 found no blocking issues (all phases ready with nits); its useful nits are folded in. Ready to implement once O9–O31 are confirmed.
 
-**Builds on:** [07-foundations.md](../../plans/07-foundations.md) phases B (clip properties), C (keyframes), D (effects and transitions) and E (analysis layers). This plan implements subsets of those phases in an order chosen for editing value, and adds three pieces of its own: the `place_clips` batch operation, highlight perception, and edit-to-music prompt guidance. Field names, registries and rules come from 07 §3–§5 unless this plan says otherwise.
+**Builds on:** [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) phases B (clip properties), C (keyframes), D (effects and transitions) and E (analysis layers). This plan implements subsets of those phases in an order chosen for editing value, and adds three pieces of its own: the `place_clips` batch operation, highlight perception, and edit-to-music prompt guidance. Field names, registries and rules come from 07 §3–§5 unless this plan says otherwise.
 
 ## 1. Problem
 
@@ -260,7 +260,7 @@ H1 starts from an empty timeline with the four assets in the library. H2–H7 st
 
 ### 4.7 Feed the elephant (per phase)
 
-Create AGENTS.md and CLAUDE.md shims for the new `app/effects/` and `app/transitions/`, and list them in `backend/app/AGENTS.md`. The `agent/AGENTS.md` gotcha "the agent never sees source time for footage" names the `find_highlights` exception. Update `backend/AGENTS.md` (the `asset_analyses.layer` list; operation catalog: `set_speed`, `set_volume`, `fade`, `transform_clip`, `add_transition` rows become "superseded by plan 10"; perception tools table), the AGENTS.md files of `operations/`, `agent/`, `media/analysis/`, `domain/`, `compositor/`, and the touched frontend features; `desktop/plans/capability-roadmap.md` (remove shipped items); DECISIONS for any divergence.
+Create AGENTS.md and CLAUDE.md shims for the new `app/effects/` and `app/transitions/`, and list them in `backend/app/AGENTS.md`. The `agent/AGENTS.md` gotcha "the agent never sees source time for footage" names the `find_highlights` exception. Update `backend/AGENTS.md` (the `asset_analyses.layer` list; operation catalog: `set_speed`, `set_volume`, `fade`, `transform_clip`, `add_transition` rows become "superseded by plan 10"; perception tools table), the AGENTS.md files of `operations/`, `agent/`, `media/analysis/`, `domain/`, `compositor/`, and the touched frontend features; `plans/capability-roadmap.md` (remove shipped items); DECISIONS for any divergence.
 
 ## 5. Practical note
 

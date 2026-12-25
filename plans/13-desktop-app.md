@@ -14,13 +14,13 @@
 
 **Status: all stages are built, 2026-12-22.** The user asked for the whole plan to be implemented; stages 3 to 8 were built without a detailed design or goldfish review first. What was built, and where it differs from the design below, is in §4.3. Still open: some stage 1 pass marks, the evaluation bar of stage 6, the checks by hand, and the app's name.
 
-Builds on [12-desktop-migration.md](completed/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
+Builds on [12-desktop-migration.md](completed/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `src/`).
 
 ## 1. Problem
 
 The desktop app has its core but no window, playback, project files or export. This plan brings everything the web app does today to one native Mac app.
 
-**Done when** every step of [DEMO.md](../../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
+**Done when** every step of [DEMO.md](../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
 
 **Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), the gateway server, and notarization (D-018). The user's own API key comes after parity, in stage 8.
 
@@ -28,7 +28,7 @@ The desktop app has its core but no window, playback, project files or export. T
 
 ### 2.1 Layers
 
-| Folder in `desktop/src/` | Job | May use |
+| Folder in `src/` | Job | May use |
 |---|---|---|
 | `document`, `operations`, `footage`, `agent`, `media`, `analysis` | exist | as today |
 | `planner/` | port of `compositor/src/`: which picture, text and sound belong at each frame | plain C++ |
@@ -161,7 +161,7 @@ How it works:
 - VideoToolbox pictures become Metal textures through `CVMetalTextureCache`. A shader turns YUV into RGB with the matrix and range the file states; without that, BT.709 for a height of 720 or more, else BT.601, limited range. It also applies rotation. HLG and PQ are mapped to SDR with the BT.2390 curve; how good that looks is judged by eye in this stage.
 - Sound: the file's own track through the ring buffer of §2.4, as the clock.
 
-**Clips,** made by `desktop/scripts/make_playback_clips.sh` and not committed. Each picture has its frame number drawn in as black and white blocks that a program can read, and each clip has a click every second at a white flash.
+**Clips,** made by `scripts/make_playback_clips.sh` and not committed. Each picture has its frame number drawn in as black and white blocks that a program can read, and each clip has a click every second at a white flash.
 
 All are 30 s long.
 

@@ -98,7 +98,7 @@ These decide where a file goes that isn't listed, now and later:
 3. When a folder grows past about 15 files, look for a part to split off. Don't make a subfolder for a single class, unless a plan already adds to it: `app/conversation` gets a second one from plan 15 (simplify), step 12.
 4. An `#include` names the whole path from `src/`: `#include "engine/sound/mixer.hpp"`.
 5. C++ namespaces, CMake targets and class names don't follow the folders. They stay as they are.
-6. Subfolders get no `AGENTS.md` of their own. The parent's lists the files, grouped by subfolder. The root [AGENTS.md](../../../AGENTS.md) asks for one in every *significant* source directory; these are parts of one that has it.
+6. Subfolders get no `AGENTS.md` of their own. The parent's lists the files, grouped by subfolder. The root [AGENTS.md](../../AGENTS.md) asks for one in every *significant* source directory; these are parts of one that has it.
 7. No subfolder of `app/` or `engine/` is named like a folder of `src/`. `src/app` comes before `src` on the include path of `editor_ui`, so `app/agent/x.hpp` would hide `agent/x.hpp`.
 
 ### 2.3 Order with other plans

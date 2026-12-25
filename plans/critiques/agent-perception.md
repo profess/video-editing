@@ -36,7 +36,7 @@ Ordered by impact.
 |---|---|---|
 | Beats | Cutting to music | Plan 10, M2. Audio-only files only |
 | Loudness, motion | Finding intense moments; even levels | Plan 10, M2 |
-| Faces | Vertical reframing, keeping text off faces | [07-foundations.md](../../../plans/07-foundations.md), phase E |
+| Faces | Vertical reframing, keeping text off faces | [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md), phase E |
 | Speaker identity | Podcast and interview edits | No |
 | On-screen text (OCR) | Tutorials, slides, screen recordings | No |
 | Shot quality (blurry, shaky, dark) | Skipping bad footage | No |

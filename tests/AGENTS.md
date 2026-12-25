@@ -38,7 +38,7 @@ The fixtures and the shared cases are the evidence that the C++ and web apps beh
 ## Gotchas
 - The app suites must not see the user's key, Keychain or preferences: use `editor_fixture.hpp`.
 - Expected values come from Pydantic. Never regenerate them, or the tool, agent and media fixtures, from C++ output.
-- After a change to the agent on the Python side, from `backend/`: `python -m scripts.export_agent_fixtures ../desktop/tests/fixtures`. With `--random N --seed S` it writes random cases to compare; don't commit those.
-- Whole runs with the speech model are not tested here. `desktop/plans/results/12-step4-5-agent-analyzers-2026-12-20.md` says what was compared by hand.
+- After a change to the agent on the Python side, from `backend/`: `python -m scripts.export_agent_fixtures tests/fixtures`. With `--random N --seed S` it writes random cases to compare; don't commit those.
+- Whole runs with the speech model are not tested here. `plans/results/12-step4-5-agent-analyzers-2026-12-20.md` says what was compared by hand.
 - Compare parsed JSON, not text: key order differs.
 - Don't add documents from project history: their text overlays contain people's names.

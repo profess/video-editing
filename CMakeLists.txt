@@ -69,8 +69,8 @@ add_library(model STATIC src/model/chat_client.cpp src/model/llm.cpp)
 target_link_libraries(model PUBLIC document PRIVATE curl)
 
 # The agent. Its system prompt is a file that is built in (plans/14 §4.7).
-set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v3.md)
-set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/../${SYSTEM_PROMPT_FILE})
+set(SYSTEM_PROMPT_FILE src/agent/prompts/system_v3.md)
+set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/${SYSTEM_PROMPT_FILE})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${system_prompt_path})
 file(READ ${system_prompt_path} SYSTEM_PROMPT_TEXT)
 configure_file(src/agent/prompts/system_prompt_text.hpp.in
@@ -203,9 +203,8 @@ if(EDITOR_APP)
     Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickControls2
     "-framework CoreFoundation" "-framework Security")
   if(EDITOR_DEV_ENV)
-    cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
     set_source_files_properties(src/app/settings/environment.cpp PROPERTIES COMPILE_DEFINITIONS
-      EDITOR_ENV_FILE="${repo}/.env")
+      EDITOR_ENV_FILE="${CMAKE_CURRENT_SOURCE_DIR}/.env")
   endif()
 
   qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/playback_test/measure.cpp)

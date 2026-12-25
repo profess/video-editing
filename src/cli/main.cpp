@@ -5,7 +5,7 @@
 //   editor-cli retakes < index.json    finds repeated lines in what `analyze` printed
 //
 // Each writes one JSON object to standard output. Configuration comes from the environment, with
-// the names in .env.example. Formats: desktop/src/cli/AGENTS.md.
+// the names in .env.example. Formats: src/cli/AGENTS.md.
 #include <cstdlib>
 #include <exception>
 #include <iostream>

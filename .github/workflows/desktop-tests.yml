@@ -1,4 +1,4 @@
-# The desktop app's tests (desktop/plans/completed/17-github-actions.md).
+# The app's tests (plans/completed/17-github-actions.md).
 # Needs no secrets: no test uses the network or a real model.
 name: Desktop tests
 
@@ -6,8 +6,11 @@ on:
   push:
     branches: [main]
     paths: &paths
-      - desktop/**
-      - "!desktop/plans/**"
+      - "**"
+      - "!plans/**"
+      - "!evals/**"
+      - "!.claude/**"
+      - "!*.md"  # only at the top: the agent's prompt is a .md file in src/
       - .github/workflows/desktop-tests.yml
   pull_request:
     paths: *paths
@@ -25,9 +28,6 @@ jobs:
   tests:
     runs-on: macos-26
     timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: desktop
     env:
       QT_VERSION: 6.10.3
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
@@ -50,7 +50,7 @@ jobs:
         id: libraries
         with:
           path: .vcpkg-cache
-          key: vcpkg-${{ steps.compiler.outputs.version }}-${{ hashFiles('desktop/vcpkg.json', 'desktop/triplets/*') }}
+          key: vcpkg-${{ steps.compiler.outputs.version }}-${{ hashFiles('vcpkg.json', 'triplets/*') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: qt
         with:
