@@ -8,7 +8,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [12-desktop-migration](12-desktop-migration.md) | implementing | needs-retest | Reconcile remaining migration gates with plan 13 and record evidence. |
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [14-agent-perception](14-agent-perception.md) | draft | passed | The user confirms the open decisions in section 5; then step A can start. |
-| [15-simplify-code](15-simplify-code.md) | draft | not-run | Commit the app's uncommitted work, then run the goldfish test in a fresh session. |
+| [15-simplify-code](15-simplify-code.md) | draft | not-run | Run the goldfish test in a fresh session (part 1: less code; part 2: modules). |
 | [15-long-videos](15-long-videos.md) | draft | not-run | The user decides 15-a to 15-e in section 5; then the goldfish test. |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 

@@ -37,7 +37,7 @@ The editing agent can investigate until it has enough evidence for an edit. For 
 ## I-002: Modularize the desktop app to limit technical debt
 
 **Captured:** 2026-12-22  
-**State:** captured; not designed or goldfish-tested  
+**State:** designed in part 2 of [plan 15](15-simplify-code.md); not goldfish-tested  
 **Related:** [plan 13: desktop application layers](13-desktop-app.md#21-layers)
 
 ### User idea
@@ -61,4 +61,4 @@ Each file and module has a clear responsibility. Features can be understood, cha
 2. Which dependencies or repeated logic cause actual maintenance problems?
 3. What is the smallest extraction that improves understanding or testing without complicating navigation?
 
-**Next action:** audit the current C++ app and identify three concrete modularity problems before selecting a focused refactor.
+**Next action:** goldfish-test part 2 of [plan 15](15-simplify-code.md), which has the audit and the design.
