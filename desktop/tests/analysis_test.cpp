@@ -1,6 +1,7 @@
 // The media layer and the analyzers. Expected values in fixtures/media/expected.json come from
 // the web app's analyzers on the same files.
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -97,7 +98,9 @@ TEST(Probe, UnreadableFilesAreErrorsWithoutTheirPath) {
 
 /// The average red, green and blue of the left or right half (or top or bottom) of a JPEG.
 std::vector<int> average_color(const std::string& jpeg, const std::string& crop) {
-  const fs::path file = fs::path(testing::TempDir()) / "frame.jpg";
+  // Tests run at the same time, so each process has its own file.
+  const fs::path file =
+      fs::path(testing::TempDir()) / ("frame-" + std::to_string(getpid()) + ".jpg");
   std::ofstream(file, std::ios::binary) << jpeg;
   std::vector<int> color;
   editor::run_filters(file, editor::MediaKind::video,
@@ -106,6 +109,7 @@ std::vector<int> average_color(const std::string& jpeg, const std::string& crop)
                         color.assign(frame.data[0], frame.data[0] + 3);
                         return true;
                       });
+  fs::remove(file);
   return color;
 }
 

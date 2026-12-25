@@ -51,6 +51,8 @@ To give the app to someone: `scripts/package_app.sh` makes `build/package/<name>
 
 The first configure takes long, because it builds FFmpeg and whisper.cpp. libcurl comes with macOS.
 
+GitHub runs the tests of the preset `app` on `main` and in pull requests ([desktop-tests.yml](../.github/workflows/desktop-tests.yml), D-020), but only if one of its `paths` has changed. **If the build or a test starts to read another folder outside `desktop/`, add it there.** The runner is slow: a test must not count on short waits being short. Tests run at the same time: give temporary files a name of their own (`getpid()`).
+
 After an intended format change: `UPDATE_SNAPSHOTS=1 build/debug/document_tests`, then review the schema diff.
 
 ## Folders
@@ -69,5 +71,5 @@ Reads and writes the same document JSON as the web app, so web projects import a
 
 ## Gotchas
 - The core (document, operations, footage, planner, model, agent) is plain C++: no Qt widgets or Apple headers.
-- The table in `tests/layers_test.cpp` decides which folder of `src/` may include which. A new dependency needs a decision first (D-020).
+- The table in `tests/layers_test.cpp` decides which folder of `src/` may include which. A new dependency needs a decision first (D-021).
 - `vcpkg.json` must never enable FFmpeg's `gpl` or `nonfree` features (D2).

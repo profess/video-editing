@@ -1388,7 +1388,21 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Revisit:** When a folder grows past about 15 files, or a subfolder needs rules of its own.
 
-## D-020. A folder for the model client, and a test for the layers
+## D-020. GitHub Actions runs the desktop app's tests, and nothing else
+
+**Date:** 2026-12-25
+
+**Decision:** One macOS job ([plan 17](desktop/plans/completed/17-github-actions.md)) builds the preset `app` and runs every test, on `main` and in pull requests, when something the desktop app uses has changed. A red run informs; it doesn't block. Actions are pinned to commits.
+
+**Options:** also the backend, frontend, compositor and renderer; only the tests without Qt; required checks.
+
+**Why:** Only the desktop app is developed further. The runners are free for a public repo, and they can draw with Metal and encode video, so nothing has to be left out. Required checks would stop direct pushes to `main`, which we use.
+
+**Accepted downside:** The web parts can break unnoticed, also when a shared case in `cases/` changes. The runner has no display, so `Window.DrawsNewPicturesWhilePlaying` is always skipped there.
+
+**Revisit:** If the repo becomes private (macOS minutes then cost money), or if red runs on `main` are overlooked.
+
+## D-021. A folder for the model client, and a test for the layers
 
 **Date:** 2026-12-25
 
