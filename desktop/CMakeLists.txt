@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+add_compile_options(-Wall -Wextra)
 
 find_package(reflectcpp CONFIG REQUIRED)
 
@@ -17,7 +18,6 @@ add_library(document STATIC
   src/document/timeline.cpp)
 target_include_directories(document PUBLIC src)
 target_link_libraries(document PUBLIC reflectcpp::reflectcpp)
-target_compile_options(document PRIVATE -Wall -Wextra)
 
 # Every edit as a pure function over the document. Plain C++ as well.
 add_library(operations STATIC
@@ -42,18 +42,15 @@ add_library(operations STATIC
   src/operations/edits/trim_clip.cpp
   src/operations/edits/update_text.cpp)
 target_link_libraries(operations PUBLIC document)
-target_compile_options(operations PRIVATE -Wall -Wextra)
 
 # What belongs on the screen and in the sound at each frame.
 add_library(planner STATIC
   src/planner/audio_plan.cpp src/planner/scene.cpp src/planner/text_layout.cpp)
 target_link_libraries(planner PUBLIC operations)
-target_compile_options(planner PRIVATE -Wall -Wextra)
 
 # Snapping, and what a drag on the timeline means.
 add_library(timeline STATIC src/timeline/drag.cpp src/timeline/snapping.cpp)
 target_link_libraries(timeline PUBLIC planner)
-target_compile_options(timeline PRIVATE -Wall -Wextra)
 
 # What is in the footage, on the timeline.
 add_library(footage STATIC
@@ -63,7 +60,6 @@ add_library(footage STATIC
   src/footage/search.cpp
   src/footage/tokens.cpp)
 target_link_libraries(footage PUBLIC document)
-target_compile_options(footage PRIVATE -Wall -Wextra)
 
 # The agent. Its system prompt is a file that is built in (plans/14 §4.7).
 set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v3.md)
@@ -87,7 +83,6 @@ add_library(agent STATIC
 target_include_directories(agent PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 # The libcurl that is part of macOS; find_package could pick up one from MacPorts or Homebrew.
 target_link_libraries(agent PUBLIC footage operations PRIVATE curl)
-target_compile_options(agent PRIVATE -Wall -Wextra)
 
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
@@ -96,12 +91,10 @@ add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/medi
 target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
-target_compile_options(media PRIVATE -Wall -Wextra)
 
 # The open project and its file: SQLite from macOS, as curl above.
 add_library(project STATIC src/project/project.cpp src/project/project_file.cpp)
 target_link_libraries(project PUBLIC media operations PUBLIC sqlite3)
-target_compile_options(project PRIVATE -Wall -Wextra)
 
 # The analyzers that build an asset's footage index.
 find_package(whisper CONFIG REQUIRED)
@@ -112,11 +105,9 @@ add_library(analysis STATIC
   src/analysis/silences.cpp
   src/analysis/transcript.cpp)
 target_link_libraries(analysis PUBLIC agent media whisper)
-target_compile_options(analysis PRIVATE -Wall -Wextra)
 
 add_executable(editor-cli src/cli/main.cpp)
 target_link_libraries(editor-cli PRIVATE analysis)
-target_compile_options(editor-cli PRIVATE -Wall -Wextra)
 
 # Which picture and sound belong to a time, decoding, and sound output. No Qt.
 add_library(playback STATIC
@@ -132,7 +123,6 @@ add_library(playback STATIC
   src/engine/video/video_source.cpp)
 target_link_libraries(playback PUBLIC media planner
   "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreVideo")
-target_compile_options(playback PRIVATE -Wall -Wextra)
 
 # The app's window. Off by default, so the rest builds without Qt (plan 13 §4.1).
 option(EDITOR_APP "Build the app; needs Qt 6.10" OFF)
@@ -156,12 +146,10 @@ if(EDITOR_APP)
   qt_add_resources(drawing fonts PREFIX /engine/fonts BASE ../compositor/assets
     FILES ../compositor/assets/DejaVuSans.ttf)
   target_link_libraries(drawing PUBLIC playback Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
-  target_compile_options(drawing PRIVATE -Wall -Wextra)
 
   # The finished video as a file.
   qt_add_library(video_export STATIC src/export/export_video.cpp src/export/movie_writer.cpp)
   target_link_libraries(video_export PUBLIC drawing)
-  target_compile_options(video_export PRIVATE -Wall -Wextra)
 
   # The window and what it binds to. A library, so that tests can use it without a window.
   file(GLOB_RECURSE editor_qml RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/app/qml/*.qml)
@@ -201,7 +189,6 @@ if(EDITOR_APP)
   target_link_libraries(editor_ui PUBLIC analysis video_export project timeline
     Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickControls2
     "-framework CoreFoundation" "-framework Security")
-  target_compile_options(editor_ui PRIVATE -Wall -Wextra)
   if(EDITOR_DEV_ENV)
     cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
     set_source_files_properties(src/app/settings/environment.cpp PROPERTIES COMPILE_DEFINITIONS
@@ -217,7 +204,6 @@ if(EDITOR_APP)
   set_source_files_properties(packaging/app.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
   set_target_properties(editor PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/Info.plist.in)
-  target_compile_options(editor PRIVATE -Wall -Wextra)
 endif()
 
 include(CTest)
@@ -231,7 +217,6 @@ if(BUILD_TESTING)
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE analysis playback project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
-    target_compile_options(${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/operations"
       TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/timeline"
@@ -269,7 +254,6 @@ if(BUILD_TESTING)
     # By hand: it needs the network, a key and the speech model.
     add_executable(demo_run tests/demo_run.cpp)
     target_link_libraries(demo_run PRIVATE editor_ui editor_uiplugin Qt6::Test)
-    target_compile_options(demo_run PRIVATE -Wall -Wextra)
     qt_import_qml_plugins(demo_run)
   endif()
 endif()
