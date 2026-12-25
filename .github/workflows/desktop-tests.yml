@@ -54,7 +54,7 @@ jobs:
         with:
           path: .vcpkg-cache
           key: vcpkg-${{ steps.compiler.outputs.version }}-${{ hashFiles('desktop/vcpkg.json', 'desktop/triplets/*') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: qt
         with:
           path: ${{ runner.temp }}/Qt
@@ -72,8 +72,14 @@ jobs:
           uvx --from aqtinstall==3.3.0 aqt install-qt mac desktop "$QT_VERSION" clang_64
           -O "$RUNNER_TEMP/Qt" -m qtshadertools
 
+      # The caches are saved here and not at the end, so that a failing test doesn't cost them.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: ${{ steps.qt.outputs.cache-primary-key }}
+
       - run: cmake --preset app
-      # Saved here and not at the end, so that a failing test doesn't cost the libraries.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.libraries.outputs.cache-hit != 'true'
         with:
