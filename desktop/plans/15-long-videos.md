@@ -94,18 +94,18 @@ Four ideas:
 | File | Change | Step |
 |---|---|---|
 | `src/footage/footage.*` | `Layer::covered_ms`, `available()`, `TimelineFootage::partly` | A |
-| `src/footage/search.*`, `edit_issues.cpp`, `src/agent/library_summary.cpp`, `perception.cpp`, `footage_log.cpp` | read partial layers, say how far they go | A |
+| `src/footage/search.*`, `edit_issues.cpp`, `src/agent/prompts/library_summary.cpp`, `src/agent/prompts/footage_log.cpp`, `src/agent/tools/perception.cpp` | read partial layers, say how far they go | A |
 | `src/analysis/sound_parts.hpp/.cpp` (new) | reads sound in parts, cut at quiet points | A |
 | `src/analysis/transcript.*` | transcribes part by part | A |
 | `src/analysis/captions.*` | order, saving while running, no cap | A |
 | `src/analysis/analyze.*` | two lanes, progress | A |
-| `src/app/indexer.*`, `models.cpp`, `editor_session.*` | saving, progress, priority | A |
+| `src/app/background/indexer.*`, `src/app/editor/models.cpp`, `src/app/editor/editor_session.*` | saving, progress, priority | A |
 | `src/analysis/shots.*`, `src/media/media_file.*` | keyframes first | B |
-| `src/agent/outline.hpp/.cpp` (new) | outlines of footage and project | C |
-| `src/agent/system_prompt.cpp`, `agent_loop.cpp`, `perception.cpp`, `prompts/system_v4.md` | use them; `get_clips` | C |
-| `src/agent/bulk_cuts.hpp/.cpp` (new), `agent_loop.cpp`, `tools.cpp` | `cut_silences`, `cut_fillers` | D |
-| `src/app/timeline_controller.*`, `src/timeline/`, `qml/TimelinePanel.qml` | zoom out to an hour | E |
-| `src/app/measure.*`, `src/engine/`, `src/export/export_video.cpp` | measurements and what they call for | E |
+| `src/agent/prompts/outline.hpp/.cpp` (new) | outlines of footage and project | C |
+| `src/agent/agent_loop.cpp`, `src/agent/prompts/system_prompt.cpp`, `src/agent/prompts/system_v4.md`, `src/agent/tools/perception.cpp` | use them; `get_clips` | C |
+| `src/agent/tools/bulk_cuts.hpp/.cpp` (new), `src/agent/tools/tools.cpp`, `src/agent/agent_loop.cpp` | `cut_silences`, `cut_fillers` | D |
+| `src/app/editor/timeline_controller.*`, `src/timeline/`, `src/app/qml/timeline/TimelinePanel.qml` | zoom out to an hour | E |
+| `src/app/playback_test/measure.*`, `src/engine/`, `src/export/export_video.cpp` | measurements and what they call for | E |
 
 ### 4.2 Partial layers (step A)
 
@@ -223,7 +223,7 @@ struct Analyzers {
 - **`on_progress`:** transcript = covered / duration; shots = position / duration; captions = described / shots; silences only 0 and 1.
 - **`Indexer`:** `on_change` → `put_footage` and `on_progress` → a text, both through queued calls as today. The text joins the active steps: "Speech 40 % · Shots 75 %", later "Speech 60 % · Descriptions 120 of 412". It is updated at most twice per second.
 - `finish` doesn't save layers older than the last `on_change`: it gets the final ones, and queued calls arrive in order.
-- **Priority:** `on_thread` sets `pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)`. It lives in `src/app/indexer.cpp`, because `analysis` shouldn't know about macOS. The pool's own thread gets it too. **To check first:** whether the threads that FFmpeg and whisper.cpp start take over that class (`ps -M` or Instruments shows it). If FFmpeg's don't, `run_filters` gets an option for the number of threads, and indexing uses 2.
+- **Priority:** `on_thread` sets `pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0)`. It lives in `src/app/background/indexer.cpp`, because `analysis` shouldn't know about macOS. The pool's own thread gets it too. **To check first:** whether the threads that FFmpeg and whisper.cpp start take over that class (`ps -M` or Instruments shows it). If FFmpeg's don't, `run_filters` gets an option for the number of threads, and indexing uses 2.
 - The media list's badge: `describe_index` shows "Partly indexed" if a layer has data but isn't complete, with the texts of §4.2 as detail, in minutes: "Transcript: up to 24:00 of 60:00".
 - Agent runs copy the index when they start, as today. What arrives during a run is not used by it.
 

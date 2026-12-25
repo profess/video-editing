@@ -1373,3 +1373,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** Macs that download the app block it until the user allows it in System Settings.
 
 **Revisit:** Before giving the app to anyone outside the team. It then needs a Developer ID certificate, the hardened runtime with `com.apple.security.cs.allow-jit` (Qt compiles JavaScript while running), and `notarytool`.
+
+## D-019. Subfolders in the large folders of the desktop app
+
+**Date:** 2026-12-25
+
+**Decision:** `agent`, `app`, `app/qml`, `engine` and `operations` in `desktop/src/` are divided into subfolders by job ([plan 16](desktop/plans/completed/16-subfolders.md)). The folders of `src/` themselves, CMake targets, namespaces and class names stay. Subfolders have no `AGENTS.md`; the parent's lists their files. The move came before both plans 15.
+
+**Options:** leave the folders flat; group the folders of `src/` under `core/`, `media/` and `app/`; subfolders, before or after plan 15 (simplify).
+
+**Why:** Folders with 22 to 35 files didn't show what belongs together. Only paths changed, which is a small risk, while plan 15 (simplify) is a much larger change that has had no goldfish test. One `AGENTS.md` per module keeps the description of a file in one place; the subfolders are parts of a significant directory, not significant ones themselves.
+
+**Accepted downside:** Old plans, results and commits name the old paths. Qt's generated code needs each subfolder with a `QML_ELEMENT` class as an include path, so no subfolder may be named like a folder of `src/`.
+
+**Revisit:** When a folder grows past about 15 files, or a subfolder needs rules of its own.

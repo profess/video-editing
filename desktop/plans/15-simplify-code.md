@@ -119,7 +119,7 @@ cli, app                              → what they put together
 
 ## 4. Detailed implementation
 
-Paths are relative to `desktop/`. Line numbers are left out because the files are still changing: find code by name.
+Paths are relative to `desktop/`. Line numbers are left out because the files are still changing: find code by name. The trial was made before [plan 16](completed/16-subfolders.md) moved files into subfolders; the paths here are the new ones.
 
 ### 4.1 Before starting
 
@@ -138,7 +138,7 @@ If a file no longer matches what a step describes, keep the step's rule and adap
 
 #### Step 1. List models
 
-Files: `src/app/row_model.hpp`, `models.hpp`, `models.cpp`, `agent_controller.hpp`, `agent_controller.cpp`.
+Files: `src/app/editor/row_model.hpp`, `models.hpp`, `models.cpp`, `src/app/conversation/agent_controller.hpp`, `agent_controller.cpp`.
 
 In `row_model.hpp`, include `<QVariant>` and add before `RowModel`:
 
@@ -210,7 +210,7 @@ The other tables, as `role: member`, with the names QML uses today. **Copy them 
 
 #### Step 2. Agent JSON
 
-Files: `src/agent/tools.cpp`, `llm.cpp`, `agent_loop.cpp`, `perception.cpp`. Include `operations/apply_group.hpp`, which declares `object`, where it is missing.
+Files: `src/agent/llm.cpp`, `agent_loop.cpp`, `tools/tools.cpp`, `tools/perception.cpp`. Include `operations/apply_group.hpp`, which declares `object`, where it is missing.
 
 **Rule:** where an object is built with a fixed set of fields, build it in one `object({...})` call. **Keep the order of the fields: it is the order the model reads.** Where a field is added only sometimes, keep the `Object` variable.
 
@@ -233,7 +233,7 @@ return object({{"ok", true}, {key, std::move(value)}});
 
 #### Step 3. QML
 
-New file `src/app/qml/Divider.qml`. CMake finds it by itself.
+New file `src/app/qml/controls/Divider.qml`. CMake finds it by itself.
 
 ```qml
 import QtQuick
@@ -261,7 +261,7 @@ Make `createDialog`, `openDialog` and `duplicateDialog` a `ProjectDialog` and de
 
 #### Step 4. `attempt`
 
-Files: new `src/app/attempt.hpp`, `src/app/editor_session.hpp`, `editor_session.cpp`. It is a template and not a member because step 11 needs it in three classes. Remove `report`.
+Files: new `src/app/editor/attempt.hpp`, `src/app/editor/editor_session.hpp`, `editor_session.cpp`. It is a template and not a member because step 11 needs it in three classes. Remove `report`.
 
 ```cpp
 /// Runs something that may throw. If it does, `owner` emits its signal `message` with the reason,
@@ -316,10 +316,10 @@ The interfaces below are the ones that compiled in the trial. Includes and `name
 
 New `src/document/generic.hpp/.cpp`, library `document`. Move there:
 
-- `raw()` from `src/operations/params.hpp`
+- `raw()` from `src/operations/support/params.hpp`
 - `Fields` and `object()` from `src/operations/apply_group.hpp/.cpp`
 
-`params.hpp` and `apply_group.hpp` include the new header, so their users keep working. Files that included one of them **only** for these helpers include `document/generic.hpp` instead: `planner/scene`, `planner/audio_plan`, `planner/text_layout`, `engine/frame_drawer.mm`, `engine/text_painter`, `engine/preview`, `export/export_video`, `app/models`, `app/editor_session`. `raw` is needed by files that used it through another header too: the compiler names them.
+`params.hpp` and `apply_group.hpp` include the new header, so their users keep working. Files that included one of them **only** for these helpers include `document/generic.hpp` instead: `planner/scene`, `planner/audio_plan`, `planner/text_layout`, `engine/drawing/frame_drawer.mm`, `engine/drawing/text_painter`, `engine/preview`, `export/export_video`, `app/editor/models`, `app/editor/editor_session`. `raw` is needed by files that used it through another header too: the compiler names them.
 
 In CMake, `planner` links `document` instead of `operations`, and `timeline` links `operations planner`.
 
@@ -411,13 +411,13 @@ std::optional<Hit> hit_test(const ProjectDocument& document, double x, double y,
                             double px_per_second);
 ```
 
-`displayed_tracks` comes from `src/app/models`, the rest from `TimelineController`, which now calls these functions. Tests use `editor::kRowHeight` and `editor::kZoneHeight`. `TimelineController::actionAt` must still return its empty answer when there is no session, so check that before calling `hit_test`.
+`displayed_tracks` comes from `src/app/editor/models`, the rest from `TimelineController`, which now calls these functions. Tests use `editor::kRowHeight` and `editor::kZoneHeight`. `TimelineController::actionAt` must still return its empty answer when there is no session, so check that before calling `hit_test`.
 
 #### Step 11. `Playback` and `MediaLibrary` out of `EditorSession`
 
 `EditorSession` keeps the document, the selection, solo, proposals and all edit commands. **It stays the only caller of `Project::commit`.** Its two new parts are objects QML can reach.
 
-New `src/app/playback.hpp/.cpp`:
+New `src/app/editor/playback.hpp/.cpp`:
 
 ```cpp
 /// Playing the open project: the playhead, the preview, and what is wrong with the picture.
@@ -462,7 +462,7 @@ MediaFiles files_of(const std::vector<MediaEntry>& media);
 
 It takes `preview_`, `view_`, `timer_`, `playhead_` and `note_` from the session, with `set_playhead`, `update_note` and `tick`. `show` is the old `refresh_preview`. It keeps copies of the document and the media list.
 
-New `src/app/media_library.hpp/.cpp`:
+New `src/app/editor/media_library.hpp/.cpp`:
 
 ```cpp
 /// The files of the open project: adding them, finding them again, and the state of their index.
@@ -535,7 +535,7 @@ They are in `EditorView`, `IssueList`, `LibraryPanel`, `Main`, `PreviewPanel` an
 
 #### Step 12. `Conversation` out of `AgentController`
 
-New `src/app/conversation.hpp/.cpp`: requests, results, and which proposal is under review. A plain class without threads and signals that never changes the project.
+New `src/app/conversation/conversation.hpp/.cpp`: requests, results, and which proposal is under review. A plain class without threads and signals that never changes the project.
 
 ```cpp
 class Conversation {
@@ -662,7 +662,7 @@ class ToolRunner {
 
 #### Step 14. `perception.cpp`
 
-| New file in `src/agent/` | Holds |
+| New file in `src/agent/tools/` | Holds |
 |---|---|
 | `transcript_tools.cpp` | `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers` |
 | `library_tools.cpp` | `search_footage`, `get_asset_footage` |

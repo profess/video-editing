@@ -3,8 +3,8 @@
 #include <algorithm>
 #include <iterator>
 
-#include "operations/params.hpp"
 #include "operations/registry.hpp"
+#include "operations/support/params.hpp"
 
 namespace editor {
 

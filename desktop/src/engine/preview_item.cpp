@@ -4,7 +4,7 @@
 
 #include <utility>
 
-#include "engine/frame_drawer.hpp"
+#include "engine/drawing/frame_drawer.hpp"
 
 namespace editor {
 

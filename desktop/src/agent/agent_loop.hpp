@@ -11,8 +11,8 @@
 #include <vector>
 
 #include "agent/llm.hpp"
-#include "agent/perception.hpp"
 #include "agent/stop.hpp"
+#include "agent/tools/perception.hpp"
 #include "footage/edit_issues.hpp"
 #include "operations/apply_group.hpp"
 

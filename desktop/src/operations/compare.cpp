@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "document/timeline.hpp"
-#include "operations/params.hpp"
+#include "operations/support/params.hpp"
 
 namespace editor {
 namespace {

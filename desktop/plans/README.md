@@ -10,7 +10,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [14-agent-perception](14-agent-perception.md) | draft | passed | The user confirms the open decisions in section 5; then step A can start. |
 | [15-simplify-code](15-simplify-code.md) | draft | not-run | Run the goldfish test in a fresh session (part 1: less code; part 2: modules). |
 | [15-long-videos](15-long-videos.md) | draft | not-run | The user decides 15-a to 15-e in section 5; then the goldfish test. |
-| [16-subfolders](16-subfolders.md) | draft | not-run | Run the goldfish test in a fresh session. Implementing waits for 15-simplify-code. |
+| [16-subfolders](completed/16-subfolders.md) | completed | needs-retest | None. [Results](results/16-subfolders.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 
 Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization.
@@ -25,6 +25,7 @@ Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 roun
 - [Goldfish review of plan 14, round 1](critiques/14-agent-perception-goldfish-round-1.md)
 - [Goldfish review of plan 14, round 2](critiques/14-agent-perception-goldfish-round-2.md)
 - [Goldfish review of plan 14, round 3](critiques/14-agent-perception-goldfish-round-3.md)
+- [Goldfish review of plan 16, round 1](critiques/16-subfolders-goldfish-round-1.md)
 - [Long-video critique](critiques/long-videos.md)
 - [Code-size critique](critiques/code-size.md)
 - [Operation port results](results/12-step3-operations-2026-12-20.md)
@@ -33,4 +34,4 @@ Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 roun
 - [Long-video baseline, plan 15](results/15-long-video-baseline-2026-12-22.md)
 - [Agent/analyzer port results](results/12-step4-5-agent-analyzers-2026-12-20.md)
 
-See the [shared tracking convention](../../plans/README.md#tracking-convention) and [web/shared plans index](../../plans/README.md). Create `completed/` and `retired/` here only when a desktop plan qualifies; neither is a review-status folder.
+See the [shared tracking convention](../../plans/README.md#tracking-convention) and [web/shared plans index](../../plans/README.md). `completed/` holds finished plans. Create `retired/` only when a desktop plan qualifies; neither is a review-status folder.

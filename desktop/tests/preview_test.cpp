@@ -12,9 +12,9 @@
 #include <thread>
 #include <vector>
 
-#include "engine/frame_times.hpp"
-#include "engine/mixer.hpp"
-#include "engine/video_decoder.hpp"
+#include "engine/sound/mixer.hpp"
+#include "engine/video/frame_times.hpp"
+#include "engine/video/video_decoder.hpp"
 #include "media/media_file.hpp"
 #include "support.hpp"
 

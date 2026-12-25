@@ -11,8 +11,8 @@
 #include <QUrl>
 
 #include "app/app_controller.hpp"
-#include "app/measure.hpp"
-#include "app/player_controller.hpp"
+#include "app/playback_test/measure.hpp"
+#include "app/playback_test/player_controller.hpp"
 
 extern "C" {
 #include <libavutil/log.h>

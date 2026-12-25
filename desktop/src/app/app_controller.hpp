@@ -8,11 +8,11 @@
 #include <QVariantList>
 #include <memory>
 
-#include "app/agent_controller.hpp"
-#include "app/editor_session.hpp"
-#include "app/indexer.hpp"
-#include "app/model_settings.hpp"
-#include "app/speech_model.hpp"
+#include "app/background/indexer.hpp"
+#include "app/background/speech_model.hpp"
+#include "app/conversation/agent_controller.hpp"
+#include "app/editor/editor_session.hpp"
+#include "app/settings/model_settings.hpp"
 
 namespace editor {
 

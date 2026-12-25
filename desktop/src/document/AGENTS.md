@@ -22,4 +22,4 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - The parser ignores unknown fields, like the web app, so opening and saving a newer document drops them.
 - Older web documents lack fields added later (`hidden`, `muted`). They load with defaults, so the written JSON has more fields than the stored one.
 - Range rules (no negative time, overlaps, one-frame minimum) are invariants checked after an operation, not here, as in Python.
-- reflect-cpp's errors name nested fields but not list positions (`ranges`, `start_ms`; not `ranges.0.start_ms`). `src/operations/params.cpp` finds the dotted path for operations.
+- reflect-cpp's errors name nested fields but not list positions (`ranges`, `start_ms`; not `ranges.0.start_ms`). `src/operations/support/params.cpp` finds the dotted path for operations.

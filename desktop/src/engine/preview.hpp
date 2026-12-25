@@ -12,9 +12,9 @@
 #include <variant>
 #include <vector>
 
-#include "engine/picture.hpp"
-#include "engine/sound_output.hpp"
-#include "engine/source_pool.hpp"
+#include "engine/sound/sound_output.hpp"
+#include "engine/video/picture.hpp"
+#include "engine/video/source_pool.hpp"
 #include "planner/scene.hpp"
 
 namespace editor {

@@ -13,12 +13,12 @@
 #include <vector>
 
 #include "agent/agent_loop.hpp"
-#include "agent/footage_log.hpp"
 #include "agent/json_text.hpp"
-#include "agent/library_summary.hpp"
-#include "agent/revise_prompt.hpp"
-#include "agent/system_prompt.hpp"
-#include "agent/tools.hpp"
+#include "agent/prompts/footage_log.hpp"
+#include "agent/prompts/library_summary.hpp"
+#include "agent/prompts/revise_prompt.hpp"
+#include "agent/prompts/system_prompt.hpp"
+#include "agent/tools/tools.hpp"
 #include "support.hpp"
 
 namespace {

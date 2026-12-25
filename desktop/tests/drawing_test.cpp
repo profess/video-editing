@@ -6,10 +6,10 @@
 #include <cmath>
 #include <thread>
 
-#include "engine/offscreen.hpp"
+#include "engine/drawing/offscreen.hpp"
+#include "engine/drawing/text_painter.hpp"
 #include "engine/preview.hpp"
-#include "engine/text_painter.hpp"
-#include "engine/video_decoder.hpp"
+#include "engine/video/video_decoder.hpp"
 #include "media/frames.hpp"
 #include "support.hpp"
 

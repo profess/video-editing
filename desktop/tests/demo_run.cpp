@@ -16,7 +16,7 @@
 #include <stdexcept>
 
 #include "app/app_controller.hpp"
-#include "app/export_controller.hpp"
+#include "app/background/export_controller.hpp"
 
 extern "C" {
 #include <libavutil/log.h>

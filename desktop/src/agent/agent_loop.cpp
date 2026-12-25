@@ -9,8 +9,8 @@
 #include <utility>
 
 #include "agent/json_text.hpp"
-#include "agent/system_prompt.hpp"
-#include "agent/tools.hpp"
+#include "agent/prompts/system_prompt.hpp"
+#include "agent/tools/tools.hpp"
 #include "document/document_json.hpp"
 #include "document/text.hpp"
 #include "operations/registry.hpp"

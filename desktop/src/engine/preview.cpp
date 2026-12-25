@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <utility>
 
-#include "engine/frame_times.hpp"
-#include "engine/mixer.hpp"
-#include "operations/params.hpp"
+#include "engine/sound/mixer.hpp"
+#include "engine/video/frame_times.hpp"
+#include "operations/support/params.hpp"
 
 namespace editor {
 namespace {

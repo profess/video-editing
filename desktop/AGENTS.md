@@ -4,7 +4,7 @@
 The native macOS editor in C++20 and Qt 6 (design and decisions: [plans/12-desktop-migration.md](plans/12-desktop-migration.md)). It replaces the web stack once it reaches parity; until then the Python backend is the reference.
 
 ## Contents
-- `plans/`: [README.md](plans/README.md) indexes lifecycle, goldfish evidence and next actions; the desktop plans: `12-desktop-migration.md` (design decisions), `13-desktop-app.md` (the app: stages, class design, checklist), `14-agent-perception.md` (what the agent knows about the footage), `15-long-videos.md` (an hour of footage, hundreds of clips), `15-simplify-code.md` (less code, clearer modules), `16-subfolders.md` (subfolders for the large source folders), `10-editing-toolkit.md` and `capability-roadmap.md` (features after parity), `critiques/`, `results/`.
+- `plans/`: [README.md](plans/README.md) indexes lifecycle, goldfish evidence and next actions; the desktop plans: `12-desktop-migration.md` (design decisions), `13-desktop-app.md` (the app: stages, class design, checklist), `14-agent-perception.md` (what the agent knows about the footage), `15-long-videos.md` (an hour of footage, hundreds of clips), `15-simplify-code.md` (less code, clearer modules), `10-editing-toolkit.md` and `capability-roadmap.md` (features after parity), `critiques/`, `results/`, `completed/` (`16-subfolders.md`: how `src/` is divided).
 - `src/document/`: the project document and its JSON (plan 12, D10 step 2).
 - `src/operations/`: every edit and read-only tool, registered by name (step 3).
 - `src/footage/`: the footage index and its place on the timeline.
@@ -51,6 +51,9 @@ To give the app to someone: `scripts/package_app.sh` makes `build/package/<name>
 The first configure takes long, because it builds FFmpeg and whisper.cpp. libcurl comes with macOS.
 
 After an intended format change: `UPDATE_SNAPSHOTS=1 build/debug/document_tests`, then review the schema diff.
+
+## Folders
+Large folders of `src/` have subfolders by job (D-019): the top holds what other folders mostly use or what ties the parts together. Look for a part to split off when a folder grows past about 15 files. Includes name the whole path from `src/`. Subfolders have no `AGENTS.md`; the parent's lists their files.
 
 ## Style
 Google style at 100 columns. When Claude Code edits a C++ file here, a hook ([.claude/hooks/cpp-lint.sh](../.claude/hooks/cpp-lint.sh), DECISIONS D-004) formats it and sends clang-tidy findings back to Claude. It needs `uv` and `jq`, and a configured `build/debug`. By hand, from this directory:

@@ -10,12 +10,12 @@
 #include <thread>
 #include <vector>
 
-#include "engine/colour.hpp"
-#include "engine/frame_times.hpp"
-#include "engine/picture_store.hpp"
-#include "engine/ring_buffer.hpp"
-#include "engine/video_decoder.hpp"
-#include "engine/video_source.hpp"
+#include "engine/drawing/colour.hpp"
+#include "engine/sound/ring_buffer.hpp"
+#include "engine/video/frame_times.hpp"
+#include "engine/video/picture_store.hpp"
+#include "engine/video/video_decoder.hpp"
+#include "engine/video/video_source.hpp"
 #include "media/media_file.hpp"
 
 namespace {

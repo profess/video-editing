@@ -4,23 +4,27 @@
 Playback (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws what belongs to the moment: the whole project for the editor (`Preview`), or one file for the playback test (`Player`).
 
 ## Contents
-- `frame_times.hpp/.cpp`: time to frame number and back, at a file's nominal rate.
-- `picture.hpp`: one decoded picture in memory the GPU reads directly, and how its colours are stored.
-- `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
-- `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
-- `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
-- `ring_buffer.hpp`: sound samples between two threads, without locks.
-- `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
-- `player.hpp/.cpp`: one file: play, pause, seek, and the picture for now. Only for the playback test.
-- `source_pool.hpp/.cpp`: the open files of a project, one decoder per clip, opened and closed on a thread.
-- `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
 - `preview.hpp/.cpp`: the project: shows a time or plays, and gives the layers to draw now.
-- `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
-- `text_painter.hpp/.cpp`: a text as a picture, with Qt and the web app's font.
-- `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
 - `preview_item.hpp/.cpp`: the QML item that shows a `Preview`.
-- `colour.hpp/.cpp`: the matrix from stored values to colours.
-- `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring. `shaders/`: for videos and for texts.
+- **`video/`**: decoding pictures.
+  - `frame_times.hpp/.cpp`: time to frame number and back, at a file's nominal rate.
+  - `picture.hpp`: one decoded picture in memory the GPU reads directly, and how its colours are stored.
+  - `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
+  - `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
+  - `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
+  - `source_pool.hpp/.cpp`: the open files of a project, one decoder per clip, opened and closed on a thread.
+- **`sound/`**: playing sound.
+  - `ring_buffer.hpp`: sound samples between two threads, without locks.
+  - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
+  - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
+- **`drawing/`**: drawing with the GPU. `shaders/`: for videos and for texts.
+  - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
+  - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the web app's font.
+  - `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
+  - `colour.hpp/.cpp`: the matrix from stored values to colours.
+- **`playback_test/`**: only for the playback test (plan 13 §4.1).
+  - `player.hpp/.cpp`: one file: play, pause, seek, and the picture for now. Only for the playback test.
+  - `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring.
 
 ## How it fits in
 The library `playback` has everything without Qt (`tests/playback_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/planner/`. Uses `src/media/` to open files and decode sound.

@@ -7,9 +7,9 @@
 #include <cmath>
 #include <thread>
 
-#include "engine/offscreen.hpp"
+#include "engine/drawing/offscreen.hpp"
 #include "engine/preview.hpp"
-#include "engine/video_decoder.hpp"
+#include "engine/video/video_decoder.hpp"
 #include "export/export_video.hpp"
 #include "media/media_file.hpp"
 #include "media/sound_reader.hpp"

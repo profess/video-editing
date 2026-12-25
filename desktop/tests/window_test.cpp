@@ -14,7 +14,7 @@
 #include <set>
 
 #include "app/app_controller.hpp"
-#include "app/timeline_controller.hpp"
+#include "app/editor/timeline_controller.hpp"
 
 namespace {
 

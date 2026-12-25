@@ -52,6 +52,8 @@ codesign --verify --deep --strict "$app"
 
 image="$out/$name.dmg"
 ln -s /Applications "$out/Applications"
-hdiutil create -quiet -volname "$name" -srcfolder "$out" -ov -format UDZO "$image"
+# Written outside the folder it is made from: inside, it would have to hold itself.
+hdiutil create -quiet -volname "$name" -srcfolder "$out" -ov -format UDZO "$out.dmg"
+mv "$out.dmg" "$image"
 rm "$out/Applications"
 echo "$PWD/$image"

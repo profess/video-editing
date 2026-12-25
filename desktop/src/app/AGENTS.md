@@ -6,22 +6,30 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 ## Contents
 - `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
-- `editor_session`: the open project for the window: lists, selection, playhead, every command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
-- `timeline_controller`: the mouse on the track area: what is under it, drags, zoom, scrubbing.
-- `agent_controller`: the conversation with the agent: runs on a thread, reviews, Undo agent edit.
-- `indexer`: makes footage indexes in the background, one file at a time.
-- `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
-- `speech_model`: downloads the speech recognizer, with checksums.
-- `media_importer`, `export_controller`: probing files and exporting on threads.
-- `row_model.hpp`, `models`: list models that are given the new rows and work out what changed.
-- `player_controller`, `measure`: only for the playback test.
-- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels, `Theme` the web app's colours and sizes.
+- **`editor/`**: the open project: its commands, lists, playback, and adding files.
+  - `editor_session`: the open project for the window: lists, selection, playhead, every command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
+  - `timeline_controller`: the mouse on the track area: what is under it, drags, zoom, scrubbing.
+  - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed.
+  - `media_importer`: reads new files on a thread.
+- **`conversation/`**: the window's side of the agent. The agent itself is `src/agent/`.
+  - `agent_controller`: the conversation with the agent: runs on a thread, reviews, Undo agent edit.
+- **`background/`**: long jobs with progress.
+  - `indexer`: makes footage indexes in the background, one file at a time.
+  - `speech_model`: downloads the speech recognizer, with checksums.
+  - `export_controller`: exports on a thread.
+- **`settings/`**: settings, key, environment.
+  - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
+- **`playback_test/`**: only for the playback test.
+  - `player_controller`, `measure`: its player and its measurements.
+- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels. `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector, preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in
 Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp` and `measure.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
 
 ## Gotchas
+- Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.
+- A new subfolder with a `QML_ELEMENT` class goes into the include paths of `editor_ui` in `CMakeLists.txt`, because Qt's generated code includes headers by their bare name.
 - The document stays on the UI thread. Threads get copies and answer with queued calls; destructors stop their thread and wait for it. That takes up to two seconds while speech is being recognized.
 - The brief is saved when its box loses the focus or is closed.
 - While a proposal is shown nothing can be edited: `edit()` refuses.
