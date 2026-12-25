@@ -1,5 +1,17 @@
 # 05: Drag the playhead (scrubbing)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented** (2026-11-12); see §7. Frontend only; no backend or API change. Rows marked *(rec.)* in §6 are recommendations the user has not confirmed yet.
 
 Read first: [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/preview/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.

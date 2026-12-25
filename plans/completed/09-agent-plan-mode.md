@@ -1,5 +1,17 @@
 # 09: Agent plan mode (review before apply)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | Record the live evals and gated agent E2E check still open in the legacy status. |
+
 Status: **implemented** (2026-12-05); §6 treated as accepted at the user's request on 2026-12-05 (DECISIONS 030 to 041). Results: [results/09-agent-plan-mode-2026-12-05.md](../results/09-agent-plan-mode-2026-12-05.md). Divergences from the text below: §7. Design history: goldfish rounds 1 to 16 (round 16 found no blocking or should-fix items). Research behind it: §3. Resolves open decision **B5** and part of **D3**. Moved to `plans/completed/` on 2026-12-05 at the user's request; **open:** the live evals (eval_agent, eval_footage incl. F7) and the gated `E2E_AGENT=1` Playwright test, not yet run.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md) (Agent, Agentic editing); `backend/app/agent/AGENTS.md`, `app/jobs/AGENTS.md`, `app/services/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/{agent,preview,timeline,history,inspector,library}/AGENTS.md`, `features/editor/AGENTS.md`; [open-decisions.md](../open-decisions.md) B5, D3. For tests: `backend/scripts/AGENTS.md` (evals), `frontend/e2e/AGENTS.md`.

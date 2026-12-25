@@ -1,5 +1,17 @@
 # Sprint 3: footage index and look tools
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented** (2026-11-12); see §6 for where the implementation differs from the design. Research and measurements: [results/2026-11-12-agent-vision-research.md](../results/2026-11-12-agent-vision-research.md).
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/agent/AGENTS.md`, `app/media/AGENTS.md`, `app/jobs/AGENTS.md`, `app/db/AGENTS.md`, `app/api/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md) and `frontend/src/features/library/AGENTS.md` for step 6.

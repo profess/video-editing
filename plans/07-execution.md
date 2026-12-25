@@ -1,6 +1,18 @@
 # 07-execution: how plan 07 gets built
 
-Status: **active**, created 2026-11-13. The *what* is in [07-foundations.md](07-foundations.md); this file is the *how and in what order*. Update the tracker at the bottom as steps finish. Feature list served: [capability-roadmap.md](capability-roadmap.md).
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | tracker |
+| status | implementing |
+| goldfish | not-applicable |
+| reviewed_revision | not-recorded |
+| review_evidence | Not applicable: living navigation/tracking document. |
+| blocked_by | See outstanding checks in the phase tracker. |
+| next_action | Reconcile phase A follow-up checks with the tracker and results. |
+
+Status: **active**, created 2026-11-13. The *what* is in [07-foundations.md](07-foundations.md); this file is the *how and in what order*. Update the tracker at the bottom as steps finish. Feature list served: [capability-roadmap.md](../desktop/plans/capability-roadmap.md).
 
 ## 1. Goal
 

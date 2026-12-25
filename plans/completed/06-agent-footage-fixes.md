@@ -1,5 +1,17 @@
 # 06: Agent footage fixes (vision gate, silences, fillers)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented 2026-12-01**; all acceptance criteria met (§7). Backend only. A follow-up to [03](03-sprint-3-footage-index.md) §7. All decisions in §5 are confirmed by the user (2026-12-01). Where §2 and §4 word something differently, **§4 is canonical** (it holds the exact text to write).
 
 Read first: [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/agent/AGENTS.md`; `backend/app/media/analysis/AGENTS.md`; `backend/scripts/AGENTS.md`.

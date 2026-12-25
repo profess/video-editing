@@ -1,5 +1,17 @@
 # Sprint 1: Backend for normal and agentic video editing
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented** (2026-11-11). Where the implementation differs from the original design, this plan has been updated and the change is listed in [§17](#17-implementation-notes).
 
 Context: [AGENTS.md](../../AGENTS.md) and [backend/AGENTS.md](../../backend/AGENTS.md) hold the architecture rules and decisions this plan builds on. If this plan and those files disagree, fix whichever is wrong; don't silently pick one.

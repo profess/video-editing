@@ -1,5 +1,17 @@
 # 07-a2: Compositor package, renderer service, audio tracks
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented, done 2026-12-04** (spec goldfish-tested 2026-12-01, decisions confirmed by the user 2026-12-01). Results: [results/07-a2-compositor-renderer-2026-12-04.md](../results/07-a2-compositor-renderer-2026-12-04.md). Divergences found while finishing are marked *(2026-12-04)* below; DECISIONS 021-022 (confirmed by the user 2026-12-04). Step A2 of [07-execution.md](../07-execution.md), built after A3. Architecture: [07-foundations.md](../07-foundations.md) §2-§5, §7, decisions G7, G9, G10, G11b. Phase 0: [results/headless-export-spike-2026-11-12.md](../results/headless-export-spike-2026-11-12.md) ("Chosen combination", "Lessons for phase A"). Intermediates: [07-a3-media-layers.md](07-a3-media-layers.md) §2.1 (alignment contract). Reasoning for each decision: [DECISIONS.md](../../DECISIONS.md) 014-020. **This spec supersedes** 07-foundations §5's renderer API sketch (`assets: {id: intermediate_url}`) and §4's "`npm run gen:api` also writes `capabilities.json`" (here: `gen:capabilities`).
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/domain/`, `operations/`, `render/`, `jobs/`, `api/`, `media/`, `services/`, `db/` AGENTS.md, `backend/alembic/AGENTS.md`, `backend/tests/AGENTS.md`, `backend/tests/support/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md), `frontend/src/shared/AGENTS.md`, `frontend/src/features/library/AGENTS.md`; `spikes/headless-export/README.md` and its `page/render.js`, `page/lib.js` (the `Reader` and encoder loop reused here).

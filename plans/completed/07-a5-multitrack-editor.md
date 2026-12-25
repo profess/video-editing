@@ -1,5 +1,17 @@
 # 07-A5 Multi-track editor and compositor export
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | Reconcile the live-evaluation follow-up in the [phase tracker](../07-execution.md#6-tracker). |
+
 Status: **implemented 2026-12-05**. Offline verification passed. Live-model evaluations remain open in the verification results. Step A5 of [07-execution.md](../07-execution.md), the last step of phase A. Architecture: [07-foundations.md](../07-foundations.md) (G7, G9, G17, G24, G25). Builds on A2 (renderer), A4.0 (proxy facts), A4 (compositor preview), 08 (accepted formats) and 09 (agent plan mode). The design discussion that produced it is recorded in §6; nothing outside this file and the AGENTS.md hierarchy is needed to implement it.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/{domain,operations,agent,jobs,render,api,services}/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/{timeline,editor,preview,library,inspector,agent,export}/AGENTS.md`, `frontend/src/shared/AGENTS.md`, `frontend/e2e/AGENTS.md`; [compositor/AGENTS.md](../../compositor/AGENTS.md), `compositor/src/media/AGENTS.md`; [renderer/AGENTS.md](../../renderer/AGENTS.md); `backend/scripts/AGENTS.md`.

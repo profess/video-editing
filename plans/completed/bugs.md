@@ -1,5 +1,17 @@
 # Bugs
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | tracker |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 A running list of bugs found in use. Newest last.
 
 Each entry has an id (`BUG-NNN`), date, status (`open`, `investigating`, `fixed`, `wontfix`), reporter, summary, steps/evidence, analysis, suspected cause, and next step. Fixed bugs keep their entry, with status `fixed` and a link to the fix or plan.

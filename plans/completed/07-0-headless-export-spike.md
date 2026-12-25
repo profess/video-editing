@@ -1,5 +1,17 @@
 # 07-0: Headless export spike (phase 0 of plan 07)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **run 2026-11-12: PASS** ([results](../results/headless-export-spike-2026-11-12.md)). Part of [07-foundations.md](../07-foundations.md) (decisions G7–G12). Throwaway code; the deliverable is a results file.
 
 Read first: [07-foundations.md](../07-foundations.md) §5 and §10; [backend/AGENTS.md](../../backend/AGENTS.md) (Docker, FFmpeg); [frontend/AGENTS.md](../../frontend/AGENTS.md).

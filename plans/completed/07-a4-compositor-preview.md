@@ -1,5 +1,17 @@
 # 07-A4: Editor preview on the compositor
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | Record the Firefox/Safari manual check still open in the legacy status. |
+
 Status: **implemented** (2026-12-05; manual check open: preview in Firefox and Safari, D12 best effort). Implementation baseline: A4.0 at `9e04687` ([07-a4-0](07-a4-0-preview-proxy-v2.md)), which includes completed A2 and both generated schemas with `preview_facts`. All decisions in §6 (D1-D17) are confirmed by the user (2026-12-04); the goldfish review is done. The module layout and a few test mechanics differ from §4 as recorded in §4.8. Results: [2026-12-04](../results/07-a4-compositor-preview-2026-12-04.md) (with the 2026-12-05 completion section). Moved to `plans/completed/` on 2026-12-05 at the user's request; **open:** manual preview check in Firefox and Safari.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/AGENTS.md`, `features/preview/AGENTS.md`, `features/timeline/AGENTS.md`, `features/editor/AGENTS.md`, `frontend/src/shared/AGENTS.md`, `frontend/src/test/AGENTS.md`, `frontend/e2e/AGENTS.md`; `compositor/AGENTS.md`, `renderer/AGENTS.md`; [07-foundations.md](../07-foundations.md) §2, §5, §6; [07-a2-compositor-renderer.md](07-a2-compositor-renderer.md) §2.4, §2.5; [07-a4-0](07-a4-0-preview-proxy-v2.md); [05-playhead-scrubbing.md](05-playhead-scrubbing.md); DECISIONS 018-020.

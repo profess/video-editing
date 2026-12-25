@@ -1,5 +1,17 @@
 # 07-a3: Proxy and intermediate media layers
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented 2026-12-01** ([results](../results/07-a3-media-layers-2026-12-01.md)); goldfish-tested and decisions confirmed by the user the same day. Reasoning: [DECISIONS.md](../../DECISIONS.md) 010-013. Step A3 of [07-execution.md](../07-execution.md), built **before A2** (user, 2026-12-01: the renderer reads intermediates). Architecture: [07-foundations.md](../07-foundations.md) §5 ("Media per asset"), decisions G8, G14.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/services/AGENTS.md`, `app/jobs/AGENTS.md`, `app/api/AGENTS.md`, `app/db/AGENTS.md`, `app/storage/AGENTS.md`, `backend/alembic/AGENTS.md`, `backend/tests/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md), `frontend/src/features/preview/AGENTS.md`, `frontend/src/shared/AGENTS.md`.

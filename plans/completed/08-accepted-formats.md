@@ -1,5 +1,17 @@
 # 08: Make accepted upload formats clear
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented on the isolated A4 workspace**. Automated checks passed. Native Chrome and Safari file chooser checks remain open. See [verification results](../results/08-accepted-formats-2026-12-04.md). **Precondition:** 07-a2 §2.2's frontend minimal step is merged (`frontend/src/shared/api/schema.d.ts` has `has_video`, and the library shows audio-only assets). Do not start before it. Requested by the user on 2026-12-01; built **after A2** (user, 2026-12-01). Moved to `plans/completed/` on 2026-12-05 at the user's request; **open:** manual native file-chooser checks in Chrome and Safari.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/media/AGENTS.md`, `app/api/AGENTS.md`, `app/services/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md), `frontend/src/features/library/AGENTS.md`, `frontend/src/features/editor/AGENTS.md`, `frontend/src/shared/AGENTS.md`, `frontend/src/test/AGENTS.md`, `frontend/e2e/AGENTS.md`; `backend/app/AGENTS.md`; [07-a2-compositor-renderer.md](07-a2-compositor-renderer.md) §2.2 (audio-only assets), §2.7 (`/capabilities` and the contract test, which this spec deliberately leaves untouched).

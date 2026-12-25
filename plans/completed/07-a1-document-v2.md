@@ -1,5 +1,17 @@
 # 07-A1: Document v2, migration, track operations
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-run |
+| reviewed_revision | not-recorded |
+| review_evidence | Explicitly skipped in the implementation/status notes below. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented 2026-11-16** ([results](../results/07-a1-document-v2-2026-11-16.md)); no goldfish test was run (the user asked to implement directly). Step A1 of [07-execution.md](../07-execution.md); architecture in [07-foundations.md](../07-foundations.md) (§3, §3.1, §4, decisions G4, G15, G17, G18). Rows marked *(rec.)* in §6 are recommendations the user has not confirmed.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/domain/AGENTS.md`; `backend/app/operations/AGENTS.md`; `backend/alembic/` and `backend/tests/` AGENTS.md; [frontend/AGENTS.md](../../frontend/AGENTS.md); plan 04 §4.1 (make-room cases R1-R16).

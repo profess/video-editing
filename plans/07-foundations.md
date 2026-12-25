@@ -1,6 +1,18 @@
 # 07: Foundations (multi-track, clip properties, keyframes, one compositor, analysis layers)
 
-Status: **master plan; phase 0 done and passed** (2026-11-12, [results](results/headless-export-spike-2026-11-12.md)). Updated after a grill-me session the same day (decisions in §10). This file holds the architecture and the phase breakdown. **Each phase gets its own detailed spec** (`07-0-…`, `07a-…`, …) with a goldfish test before it is implemented. Rows marked *(rec.)* in §10 are recommendations the user has not confirmed. Feature list it serves: [capability-roadmap.md](capability-roadmap.md). Phase 0: [07-0-headless-export-spike.md](completed/07-0-headless-export-spike.md).
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | master |
+| status | implementing |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | No whole-plan review outcome recorded; review detailed phase specs separately. |
+| blocked_by | Later phases need detailed specs and decisions. |
+| next_action | Scope the next detailed phase after completed phase A. |
+
+Status: **master plan; phase 0 done and passed** (2026-11-12, [results](results/headless-export-spike-2026-11-12.md)). Updated after a grill-me session the same day (decisions in §10). This file holds the architecture and the phase breakdown. **Each phase gets its own detailed spec** (`07-0-…`, `07a-…`, …) with a goldfish test before it is implemented. Rows marked *(rec.)* in §10 are recommendations the user has not confirmed. Feature list it serves: [capability-roadmap.md](../desktop/plans/capability-roadmap.md). Phase 0: [07-0-headless-export-spike.md](completed/07-0-headless-export-spike.md).
 
 Read first: root [AGENTS.md](../AGENTS.md); [backend/AGENTS.md](../backend/AGENTS.md); [frontend/AGENTS.md](../frontend/AGENTS.md); `backend/app/domain/`, `operations/`, `render/`, `agent/`, `media/` AGENTS.md; `frontend/src/features/{preview,timeline,inspector}/AGENTS.md`.
 
@@ -124,7 +136,7 @@ class ProjectDocument(DocumentModel):
 
 **Additive-growth rule (G17):** a field added later whose default means "today's behavior" needs no migration and no `schema_version` bump: Pydantic fills the default when an older v2 document loads. So v2 reserves **no** fields early (root rule: no dead scaffolding). Only reshapes (a rename, a changed type or meaning, a new union member without a discriminator) need a version bump, and those are decided here, before phase A.
 
-Where each roadmap gap goes (the † items in [capability-roadmap.md](capability-roadmap.md)):
+Where each roadmap gap goes (the † items in [capability-roadmap.md](../desktop/plans/capability-roadmap.md)):
 
 | Gap | Decision | Shape | Lands |
 |---|---|---|---|

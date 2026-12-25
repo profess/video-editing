@@ -27,7 +27,7 @@ On upload, the backend builds a **footage index** per asset: silences (FFmpeg `s
 
 The project document now supports multiple video and overlay tracks (schema v2), with per-track lock and sync-lock. In progress on a feature branch: audio tracks and audio-only uploads, and a second export path that draws every frame with a TypeScript compositor in headless Chromium, so the preview and the export can share one drawing implementation.
 
-Out of scope: transitions, speed changes, effects, keyframes, audio mixing controls, user accounts, real-time collaboration, and public hosting. The capability roadmap in `plans/capability-roadmap.md` lists what the agent cannot do yet.
+Out of scope: transitions, speed changes, effects, keyframes, audio mixing controls, user accounts, real-time collaboration, and public hosting. The capability roadmap in `desktop/plans/capability-roadmap.md` lists what the agent cannot do yet.
 
 ## Why AI helps
 

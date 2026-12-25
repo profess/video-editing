@@ -1,5 +1,17 @@
 # 11: Demo readiness (talking-head cleanup)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 **Status: IMPLEMENTED, 2026-12-07.** R1–R4 meet the §2 acceptance: R2 5/5 chains after D4 prompt attempt 2; R3 passed twice in a row; preflight all PASS on the synthetic project. Results: [plans/results/11-demo-readiness-2026-12-07.md](../results/11-demo-readiness-2026-12-07.md). Open outside this plan: with `gemma4-12b`, `eval_agent.py` (cases 9, 11) and `eval_footage.py` (F7) are below their bars both before and after the D4 prompt change, so the change caused no regression, but D4's "existing evals at their bars" could not be met. The cleanup leaves a ~24 ms end sliver (S6 changed to a ripple trim). Decisions D1–D10 are logged as DECISIONS.md 053–062, and the S6 change as 063.
 
 ## 1. Problem

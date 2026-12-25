@@ -1,5 +1,17 @@
 # 04: Make room when dropping clips (squeeze-in drag)
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | spec |
+| status | completed |
+| goldfish | not-recorded |
+| reviewed_revision | not-recorded |
+| review_evidence | See legacy narrative below and [phase tracker](../07-execution.md#6-tracker); no review revision is recorded. |
+| blocked_by | none |
+| next_action | none; retain any accepted limitations documented below. |
+
 Status: **implemented** (2026-11-12); see §7. Decisions come from a grill-me session on 2026-11-12. Rows marked *(rec.)* in §6 are recommendations the user has not explicitly confirmed.
 
 Read first: root [AGENTS.md](../../AGENTS.md); [backend/AGENTS.md](../../backend/AGENTS.md); `backend/app/operations/AGENTS.md`; [frontend/AGENTS.md](../../frontend/AGENTS.md); `frontend/src/features/timeline/AGENTS.md`; `frontend/src/features/library/AGENTS.md`; `frontend/src/features/editor/AGENTS.md`.

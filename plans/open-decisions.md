@@ -1,5 +1,17 @@
 # Open decisions
 
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | tracker |
+| status | implementing |
+| goldfish | not-applicable |
+| reviewed_revision | not-recorded |
+| review_evidence | Not applicable: living navigation/tracking document. |
+| blocked_by | none |
+| next_action | Resolve a decision when its documented revisit trigger occurs. |
+
 One place for every decision we have deferred. Each row says what we are doing **for now** (the default the code follows), where it came from, and what would make us revisit it. When a decision is made, move it to the "Decided" table with the date and update the source plan and AGENTS.md files.
 
 ## Open

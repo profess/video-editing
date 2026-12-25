@@ -96,10 +96,10 @@ frontend/
   e2e/               # Playwright tests against the running stack
 compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
 cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
-desktop/             # native macOS app in C++20/Qt 6, in progress (plans/12-desktop-migration.md, desktop/13-desktop-app.md)
+desktop/             # native macOS app in C++20/Qt 6, in progress (desktop/plans/12-desktop-migration.md, desktop/plans/13-desktop-app.md)
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
-plans/               # design docs and decisions; completed/ holds fully implemented specs (plan 13 is in desktop/)
+plans/               # design docs and decisions; completed/ holds fully implemented specs (desktop plans 10, 12, 13, critiques and roadmap are in desktop/plans/)
 DEMO.md              # presenter runbook for the demo (plan 11)
 ```
 
@@ -140,6 +140,10 @@ This is the established way we build features in this project. It applies to hum
 2. **Specs.** `plans/NN-<feature-slug>.md`, one file per feature, numbered in order, **kept forever** (never overwritten by the next feature). Each spec has: **Problem**, **Technical plan**, **Alternatives** (what was considered and why it lost), and **Detailed implementation** (precise enough to name what changes and how). Results of evaluations and experiments go in `plans/results/`. Once a spec is **fully implemented** (and its results recorded), it moves to `plans/completed/` under the same name, and every link to it is updated in the same change. Specs still in progress, master plans with open phases (e.g. `07-foundations.md`), trackers, and `open-decisions.md` stay in `plans/`.
 3. **Decision log.** [`DECISIONS.md`](DECISIONS.md) at the repo root records **why** each design or process decision was made (options, reasoning, accepted downsides, when to revisit), one numbered entry per decision, append-only (skill: `decision-implications`). Specs keep their own decision tables; the log holds the reasoning.
 4. **`CLAUDE.md` shims.** Every directory with an `AGENTS.md` also has a `CLAUDE.md` containing only `@AGENTS.md`, so Claude Code loads the hierarchy automatically while other agents read `AGENTS.md` directly. Always edit `AGENTS.md`, never the shim.
+
+### Plan tracking
+
+Start with [plans/README.md](plans/README.md) or [desktop/plans/README.md](desktop/plans/README.md). Keep current plans at stable paths; use a Plan tracking block for lifecycle (`draft`, `ready`, `implementing`, `completed`, `retired`), goldfish outcome, reviewed revision/report, blockers and one next action. Track large plans per stage. Goldfish reviews and approvals are separate: substantive spec changes require a fresh scoped review; missing legacy evidence is `not-recorded`, never an assumed pass. Update the local index with every tracking change. `completed/` is for finished, validated plans; `critiques/` for reviews; `results/` for evidence; create `retired/` only when a plan is abandoned or superseded. The full convention is in [plans/README.md](plans/README.md#tracking-convention).
 
 ### The workflow for every non-trivial feature
 
