@@ -10,9 +10,9 @@
 #include <memory>
 #include <thread>
 
-#include "agent/llm.hpp"
-#include "agent/stop.hpp"
 #include "app/settings/key_store.hpp"
+#include "model/llm.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

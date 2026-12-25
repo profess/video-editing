@@ -4,9 +4,9 @@
 #include <filesystem>
 #include <string>
 
-#include "agent/llm.hpp"
-#include "agent/stop.hpp"
 #include "footage/footage.hpp"
+#include "model/llm.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

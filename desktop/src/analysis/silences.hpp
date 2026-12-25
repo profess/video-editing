@@ -3,8 +3,8 @@
 
 #include <filesystem>
 
-#include "agent/stop.hpp"
 #include "footage/footage.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

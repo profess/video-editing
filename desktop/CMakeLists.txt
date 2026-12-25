@@ -62,6 +62,11 @@ add_library(footage STATIC
   src/footage/tokens.cpp)
 target_link_libraries(footage PUBLIC document)
 
+# Talking to a language model.
+add_library(model STATIC src/model/chat_client.cpp src/model/llm.cpp)
+# The libcurl that is part of macOS; find_package could pick up one from MacPorts or Homebrew.
+target_link_libraries(model PUBLIC document PRIVATE curl)
+
 # The agent. Its system prompt is a file that is built in (plans/14 §4.7).
 set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v3.md)
 set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/../${SYSTEM_PROMPT_FILE})
@@ -72,18 +77,15 @@ configure_file(src/agent/prompts/system_prompt_text.hpp.in
 
 add_library(agent STATIC
   src/agent/agent_loop.cpp
-  src/agent/chat_client.cpp
   src/agent/prompts/footage_log.cpp
   src/agent/json_text.cpp
   src/agent/prompts/library_summary.cpp
-  src/agent/llm.cpp
   src/agent/tools/perception.cpp
   src/agent/prompts/revise_prompt.cpp
   src/agent/prompts/system_prompt.cpp
   src/agent/tools/tools.cpp)
 target_include_directories(agent PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
-# The libcurl that is part of macOS; find_package could pick up one from MacPorts or Homebrew.
-target_link_libraries(agent PUBLIC footage operations PRIVATE curl)
+target_link_libraries(agent PUBLIC footage model operations)
 
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
@@ -105,10 +107,10 @@ add_library(analysis STATIC
   src/analysis/shots.cpp
   src/analysis/silences.cpp
   src/analysis/transcript.cpp)
-target_link_libraries(analysis PUBLIC agent media whisper)
+target_link_libraries(analysis PUBLIC media model whisper)
 
 add_executable(editor-cli src/cli/main.cpp)
-target_link_libraries(editor-cli PRIVATE analysis)
+target_link_libraries(editor-cli PRIVATE agent analysis)
 
 # Which picture and sound belong to a time, decoding, and sound output. No Qt.
 add_library(playback STATIC
@@ -187,7 +189,7 @@ if(EDITOR_APP)
   target_include_directories(editor_ui PUBLIC src/app src/app/background src/app/conversation
     src/app/editor src/app/playback_test src/app/settings src/engine
     src/engine/playback_test)  # Qt's generated code needs them
-  target_link_libraries(editor_ui PUBLIC analysis video_export project timeline
+  target_link_libraries(editor_ui PUBLIC agent analysis video_export project timeline
     Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickControls2
     "-framework CoreFoundation" "-framework Security")
   if(EDITOR_DEV_ENV)
@@ -216,7 +218,7 @@ if(BUILD_TESTING)
 
   function(add_suite name source)
     add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE analysis playback project timeline GTest::gtest_main
+    target_link_libraries(${name} PRIVATE agent analysis playback project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/operations"

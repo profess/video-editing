@@ -4,11 +4,11 @@
 #include <filesystem>
 #include <functional>
 
-#include "agent/llm.hpp"
-#include "agent/stop.hpp"
 #include "analysis/transcript.hpp"
 #include "footage/footage.hpp"
 #include "media/media_file.hpp"
+#include "model/llm.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

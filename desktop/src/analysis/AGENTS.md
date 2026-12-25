@@ -11,7 +11,7 @@ Makes the footage index of a media file (plan 12, D10 step 5). Port of `backend/
 - `captions.hpp/.cpp`: one sentence per shot, from the vision model.
 
 ## How it fits in
-Reads files through `src/media/`, asks the vision model through `LlmClient`, and returns `FootageLayers` for the agent.
+Reads files through `src/media/`, asks the vision model through `LlmClient` (`src/model/`), and returns `FootageLayers` for the agent.
 
 ## Models
 The transcript needs two files, which are not in the repository: Whisper "small" and the Silero voice detector, both in whisper.cpp's format. `.env.example` says where to get them. The app downloads them. Without them the transcript stays `pending`, as captions do without a model key.

@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "agent/llm.hpp"
-#include "agent/stop.hpp"
 #include "agent/tools/perception.hpp"
 #include "footage/edit_issues.hpp"
+#include "model/llm.hpp"
+#include "model/stop.hpp"
 #include "operations/apply_group.hpp"
 
 namespace editor {

@@ -7,8 +7,8 @@
 #include <string>
 #include <vector>
 
-#include "agent/stop.hpp"
 #include "footage/footage.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

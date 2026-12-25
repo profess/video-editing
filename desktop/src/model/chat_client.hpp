@@ -6,8 +6,8 @@
 #include <string>
 #include <vector>
 
-#include "agent/llm.hpp"
-#include "agent/stop.hpp"
+#include "model/llm.hpp"
+#include "model/stop.hpp"
 
 namespace editor {
 

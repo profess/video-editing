@@ -1,5 +1,5 @@
 // The HTTP model client against a small server on this machine.
-#include "agent/chat_client.hpp"
+#include "model/chat_client.hpp"
 
 #include <arpa/inet.h>
 #include <gtest/gtest.h>

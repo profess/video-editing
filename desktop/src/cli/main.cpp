@@ -18,12 +18,12 @@
 #include <vector>
 
 #include "agent/agent_loop.hpp"
-#include "agent/chat_client.hpp"
 #include "agent/prompts/revise_prompt.hpp"
 #include "analysis/analyze.hpp"
 #include "document/document_json.hpp"
 #include "footage/retakes.hpp"
 #include "media/frames.hpp"
+#include "model/chat_client.hpp"
 #include "operations/ids.hpp"
 
 extern "C" {

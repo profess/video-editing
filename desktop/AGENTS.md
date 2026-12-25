@@ -8,7 +8,8 @@ The native macOS editor in C++20 and Qt 6 (design and decisions: [plans/12-deskt
 - `src/document/`: the project document and its JSON (plan 12, D10 step 2).
 - `src/operations/`: every edit and read-only tool, registered by name (step 3).
 - `src/footage/`: the footage index and its place on the timeline.
-- `src/agent/`: the editing agent, its tools and the model client (step 4).
+- `src/model/`: talking to a language model.
+- `src/agent/`: the editing agent and its tools (step 4).
 - `src/media/`: reading media files with FFmpeg's libraries.
 - `src/analysis/`: makes the footage index: silences, transcript, shots, captions (step 5).
 - `src/cli/`: `editor-cli`, the agent and analyzers as a command.
@@ -67,5 +68,5 @@ uvx clang-tidy@21.1.6 -p build/debug --quiet --extra-arg=-isysroot --extra-arg="
 Reads and writes the same document JSON as the web app, so web projects import as they are. The operations build on `src/document/` and pass the shared cases in `cases/operations/`. The agent sends the model the same text as the web app, and `editor-cli` lets the web app's evaluations judge it. [Plan 13](plans/13-desktop-app.md) describes the app and what is still open.
 
 ## Gotchas
-- The core (document, operations, footage, planner, agent) is plain C++: no Qt widgets or Apple headers.
+- The core (document, operations, footage, planner, model, agent) is plain C++: no Qt widgets or Apple headers.
 - `vcpkg.json` must never enable FFmpeg's `gpl` or `nonfree` features (D2).

@@ -1,4 +1,4 @@
-#include "agent/chat_client.hpp"
+#include "model/chat_client.hpp"
 
 #include <curl/curl.h>
 

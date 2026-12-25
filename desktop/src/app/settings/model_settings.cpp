@@ -5,8 +5,8 @@
 #include <chrono>
 #include <utility>
 
-#include "agent/chat_client.hpp"
 #include "app/settings/environment.hpp"
+#include "model/chat_client.hpp"
 
 namespace editor {
 namespace {
