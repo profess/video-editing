@@ -16,7 +16,11 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `revise_prompt.hpp/.cpp`: the prompt for changing an earlier proposal.
 - **`tools/`**: what the model can call.
   - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool and perception tool.
-  - `perception.hpp/.cpp`: the tools that look at footage: transcript, silences, fillers, frames, and `search_footage` and `get_asset_footage` for files that are not on the timeline.
+  - `perception.hpp/.cpp`: the list of tools that look at footage. The model gets them in this order.
+  - `transcript_tools.cpp`: `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`.
+  - `library_tools.cpp`: `search_footage` and `get_asset_footage`, for files that are not on the timeline.
+  - `frame_tools.cpp`: `view_frames`.
+  - `perception_specs.hpp`: declares one `<tool>_spec()` per tool, for the list. `perception_common.hpp`: what these files share. Only they include it (slow to compile).
 
 ## How it fits in
 Talks to the model through `src/model/`. Edits only through `src/operations/registry.hpp`. Knows no media files: it reads the index from `src/footage/` and gets frames through `FrameSource`.
