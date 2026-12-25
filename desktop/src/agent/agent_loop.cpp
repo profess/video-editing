@@ -34,22 +34,15 @@ constexpr std::chrono::seconds kReviewTime{30};
 constexpr Ms kReviewSlack = 2'000;
 
 Generic success(const char* key, Generic value) {
-  Object result;
-  result["ok"] = Generic(true);
-  result[key] = std::move(value);
-  return Generic(result);
+  return object({{"ok", true}, {key, std::move(value)}});
 }
 
 Generic failure(const OperationError& error) {
-  Object details;
-  details["op"] = Generic(error.op);
-  details["rule"] = Generic(error.rule);
-  details["field"] = error.field ? Generic(*error.field) : Generic();
-  details["message"] = Generic(std::string(error.what()));
-  Object result;
-  result["ok"] = Generic(false);
-  result["error"] = Generic(details);
-  return Generic(result);
+  return object({{"ok", false},
+                 {"error", object({{"op", error.op},
+                                   {"rule", error.rule},
+                                   {"field", error.field ? Generic(*error.field) : Generic()},
+                                   {"message", std::string(error.what())}})}});
 }
 
 template <class Spec>
@@ -106,14 +99,12 @@ Generic changes_view(const Object& before, const Object& after) {
     if (present.contains(id)) continue;
     if (++removed_count <= kMaxListedChanges) removed.emplace_back(id);
   }
-  Object view;
-  view["duration_ms"] = after.at("duration_ms");
-  view["tracks"] = after.at("tracks");
-  view["changed"] = Generic(changed);
-  view["more_changed"] = Generic(static_cast<std::int64_t>(changed_count - changed.size()));
-  view["removed_ids"] = Generic(removed);
-  view["more_removed"] = Generic(static_cast<std::int64_t>(removed_count - removed.size()));
-  return Generic(view);
+  return object({{"duration_ms", after.at("duration_ms")},
+                 {"tracks", after.at("tracks")},
+                 {"changed", changed},
+                 {"more_changed", static_cast<std::int64_t>(changed_count - changed.size())},
+                 {"removed_ids", removed},
+                 {"more_removed", static_cast<std::int64_t>(removed_count - removed.size())}});
 }
 
 std::size_t item_count(const ProjectDocument& document) {
@@ -180,10 +171,7 @@ struct Session {
   }
 
   Generic look(const PerceptionTool& tool, const std::string& call_id, const Generic& arguments) {
-    Object looked;
-    looked["tool"] = Generic(tool.name);
-    looked["args"] = arguments;
-    result.looked_at.emplace_back(looked);
+    result.looked_at.push_back(object({{"tool", tool.name}, {"args", arguments}}));
     PerceptionResult seen = tool.run(result.document, arguments, perception);
     if (!seen.images.empty()) image_calls += (image_calls.empty() ? "" : ", ") + call_id;
     std::ranges::move(seen.images, std::back_inserter(images));

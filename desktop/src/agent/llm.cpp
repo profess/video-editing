@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <utility>
 
+#include "operations/apply_group.hpp"
+
 namespace editor {
 namespace {
 
@@ -28,33 +30,18 @@ std::string base64(const std::string& bytes) {
 }  // namespace
 
 Message text_message(const std::string& role, const std::string& text) {
-  Object message;
-  message["role"] = Generic(role);
-  message["content"] = Generic(text);
-  return Generic(message);
+  return object({{"role", role}, {"content", text}});
 }
 
-Generic text_part(const std::string& text) {
-  Object part;
-  part["type"] = Generic("text");
-  part["text"] = Generic(text);
-  return Generic(part);
-}
+Generic text_part(const std::string& text) { return object({{"type", "text"}, {"text", text}}); }
 
 Generic image_part(const std::string& jpeg) {
-  Object url;
-  url["url"] = Generic("data:image/jpeg;base64," + base64(jpeg));
-  Object part;
-  part["type"] = Generic("image_url");
-  part["image_url"] = Generic(url);
-  return Generic(part);
+  return object({{"type", "image_url"},
+                 {"image_url", object({{"url", "data:image/jpeg;base64," + base64(jpeg)}})}});
 }
 
 Message parts_message(std::vector<Generic> parts) {
-  Object message;
-  message["role"] = Generic("user");
-  message["content"] = Generic(std::move(parts));
-  return Generic(message);
+  return object({{"role", "user"}, {"content", std::move(parts)}});
 }
 
 Message assistant_message(const LlmResponse& response) {
@@ -63,25 +50,17 @@ Message assistant_message(const LlmResponse& response) {
   message["content"] = Generic(response.content.value_or(""));
   Generic::Array calls;
   for (const ToolCall& call : response.tool_calls) {
-    Object function;
-    function["name"] = Generic(call.name);
-    function["arguments"] = Generic(call.arguments);
-    Object item;
-    item["id"] = Generic(call.id);
-    item["type"] = Generic("function");
-    item["function"] = Generic(function);
-    calls.push_back(Generic(item));
+    calls.push_back(
+        object({{"id", call.id},
+                {"type", "function"},
+                {"function", object({{"name", call.name}, {"arguments", call.arguments}})}}));
   }
   if (!calls.empty()) message["tool_calls"] = Generic(calls);
   return Generic(message);
 }
 
 Message tool_message(const std::string& call_id, const std::string& result) {
-  Object message;
-  message["role"] = Generic("tool");
-  message["tool_call_id"] = Generic(call_id);
-  message["content"] = Generic(result);
-  return Generic(message);
+  return object({{"role", "tool"}, {"tool_call_id", call_id}, {"content", result}});
 }
 
 }  // namespace editor

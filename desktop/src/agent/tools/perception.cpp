@@ -9,6 +9,7 @@
 #include "document/timeline.hpp"
 #include "footage/search.hpp"
 #include "footage/tokens.hpp"
+#include "operations/apply_group.hpp"
 #include "operations/support/make_spec.hpp"
 
 namespace editor {
@@ -49,17 +50,10 @@ const Track& inspect_track(const ProjectDocument& document, const std::string& o
 
 Array to_array(const std::vector<std::string>& names) { return {names.begin(), names.end()}; }
 
-Generic span(Ms start, Ms end) {
-  Object item;
-  item["start_ms"] = Generic(start);
-  item["end_ms"] = Generic(end);
-  return Generic(item);
-}
+Generic span(Ms start, Ms end) { return object({{"start_ms", start}, {"end_ms", end}}); }
 
 Generic span(Ms start, Ms end, const std::string& text) {
-  Object item = span(start, end).to_object().value();
-  item["text"] = Generic(strip(text));
-  return Generic(item);
+  return object({{"start_ms", start}, {"end_ms", end}, {"text", strip(text)}});
 }
 
 Generic word_view(const Word& word) { return span(word.start_ms, word.end_ms, word.text); }
@@ -266,23 +260,18 @@ PerceptionResult search_footage_tool(const ProjectDocument& document, const Sear
 
   Array matches;
   for (const FootageMatch& match : found.matches) {
-    Object item;
-    item["asset_id"] = Generic(match.asset_id);
-    item["filename"] = Generic(match.filename);
-    item["kind"] = Generic(match.kind);
-    item["source_in_ms"] = Generic(match.source_in_ms);
-    item["source_out_ms"] = Generic(match.source_out_ms);
-    item["text"] = Generic(match.text);
     Array shown;
     for (const FootageMatch::Shown& part : match.on_timeline) {
-      Object place;
-      place["track_id"] = Generic(part.track_id);
-      place["start_ms"] = Generic(part.start_ms);
-      place["end_ms"] = Generic(part.end_ms);
-      shown.emplace_back(place);
+      shown.push_back(object(
+          {{"track_id", part.track_id}, {"start_ms", part.start_ms}, {"end_ms", part.end_ms}}));
     }
-    item["on_timeline"] = Generic(shown);
-    matches.emplace_back(item);
+    matches.push_back(object({{"asset_id", match.asset_id},
+                              {"filename", match.filename},
+                              {"kind", match.kind},
+                              {"source_in_ms", match.source_in_ms},
+                              {"source_out_ms", match.source_out_ms},
+                              {"text", match.text},
+                              {"on_timeline", shown}}));
   }
   Object data;
   data["matches"] = Generic(matches);
@@ -422,22 +411,20 @@ PerceptionResult view_frames(const ProjectDocument& document, const ViewFramesPa
       const Ms source = clip->source_in_ms + (at - clip->timeline_start_ms);
       jpeg = grab(*context.frames, *clip, std::min(source, clip->source_out_ms - 1));
     }
-    Object frame;
-    frame["at_ms"] = Generic(at);
-    frame["kind"] = Generic(!clip ? "gap" : jpeg ? "clip" : "unavailable");
-    frames.push_back(Generic(frame));
+    frames.push_back(object({{"at_ms", at},
+                             {"kind", !clip  ? "gap"
+                                      : jpeg ? "clip"
+                                             : "unavailable"}}));
     if (jpeg) {
       result.images.push_back({"Frame at " + std::to_string(at) + " ms", std::move(*jpeg)});
     }
   }
-  Object data;
-  data["frames"] = Generic(frames);
-  data["spacing_ms"] = Generic(count > 1 ? (end - start) / (count - 1) : Ms{0});
-  data["calls_left"] = Generic(static_cast<std::int64_t>(context.view_calls_left));
-  data["note"] =
-      Generic(result.images.empty() ? "no images: every sampled time is a gap or unavailable"
-                                    : "the images follow in the next message");
-  result.data = Generic(data);
+  result.data = object(
+      {{"frames", frames},
+       {"spacing_ms", count > 1 ? (end - start) / (count - 1) : Ms{0}},
+       {"calls_left", static_cast<std::int64_t>(context.view_calls_left)},
+       {"note", result.images.empty() ? "no images: every sampled time is a gap or unavailable"
+                                      : "the images follow in the next message"}});
   return result;
 }
 

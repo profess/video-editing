@@ -1,6 +1,7 @@
 #include "agent/tools/tools.hpp"
 
 #include "agent/tools/perception.hpp"
+#include "operations/apply_group.hpp"
 #include "operations/registry.hpp"
 
 namespace editor {
@@ -8,14 +9,10 @@ namespace {
 
 template <class Spec>
 rfl::Generic definition(const Spec& spec) {
-  rfl::Generic::Object function;
-  function["name"] = rfl::Generic(spec.name);
-  function["description"] = rfl::Generic(spec.description);
-  function["parameters"] = spec.params_schema;
-  rfl::Generic::Object tool;
-  tool["type"] = rfl::Generic("function");
-  tool["function"] = rfl::Generic(function);
-  return rfl::Generic(tool);
+  return object({{"type", "function"},
+                 {"function", object({{"name", spec.name},
+                                      {"description", spec.description},
+                                      {"parameters", spec.params_schema}})}});
 }
 
 }  // namespace
