@@ -1,4 +1,4 @@
-# The desktop app's tests (desktop/plans/17-github-actions.md). Needs no secrets: no test uses the
+# The desktop app's tests (desktop/plans/completed/17-github-actions.md). Needs no secrets: no test uses the
 # network or a real model.
 name: Desktop tests
 

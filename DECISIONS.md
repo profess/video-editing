@@ -1392,7 +1392,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Date:** 2026-12-25
 
-**Decision:** One macOS job ([plan 17](desktop/plans/17-github-actions.md)) builds the preset `app` and runs every test, on `main` and in pull requests, when something the desktop app uses has changed. A red run informs; it doesn't block. Actions are pinned to commits.
+**Decision:** One macOS job ([plan 17](desktop/plans/completed/17-github-actions.md)) builds the preset `app` and runs every test, on `main` and in pull requests, when something the desktop app uses has changed. A red run informs; it doesn't block. Actions are pinned to commits.
 
 **Options:** also the backend, frontend, compositor and renderer; only the tests without Qt; required checks.
 

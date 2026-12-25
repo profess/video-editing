@@ -5,12 +5,14 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | completed |
 | goldfish | not-run |
 | reviewed_revision | none |
-| review_evidence | none |
+| review_evidence | None: the user asked for the implementation directly |
 | blocked_by | none |
-| next_action | Implement step 1 when the user says so |
+| next_action | none |
+
+**Done on 2026-12-25.** [Results](../results/17-github-actions.md): everything runs, nothing is excluded, 3.5 minutes with the caches. Two things differ from the first draft: Qt is cached even if a test fails, and one test was changed because it relied on short waits.
 
 ## 1. Problem
 
@@ -43,7 +45,7 @@ On 2026-12-25 the job's commands ran on a Mac with 10 cores, from a fresh clone 
 
 All tests passed both times, and only `Window.DrawsNewPicturesWhilePlaying` was skipped: it needs a display. `actionlint` accepts the workflow.
 
-**It has not run on GitHub.** The runner has 3 cores and 7 GB of memory, so expect it to take several times longer, most of all the first time.
+That was before the first run on GitHub. The runner has 3 cores and 7 GB of memory, so expect it to take several times longer, most of all the first time.
 
 The trial also found that **a shallow clone of vcpkg doesn't work:** `cmake` fails with `read-tree ... failed`. A clone with `--filter=blob:none` works.
 
@@ -53,7 +55,7 @@ The trial also found that **a shallow clone of vcpkg doesn't work:** `cmake` fai
 |---|---|
 | Only the 477 tests that don't need Qt (preset `debug`) | Leaves out the window, drawing and export. It is the fallback if the runner has no usable GPU (§4.2) |
 | `macos-latest` | Changes its version without a commit of ours. `macos-26` has Apple clang 21, the version we use |
-| `jurplel/install-qt-action` | One more third party with access to the job. One command from [desktop/AGENTS.md](../AGENTS.md) does the same |
+| `jurplel/install-qt-action` | One more third party with access to the job. One command from [desktop/AGENTS.md](../../AGENTS.md) does the same |
 | Leave out all `*.md` files, not only the plans | The agent's system prompt is a `.md` file and part of the app |
 | Cache the object files too | Risks stale builds. Look at it if the job takes longer than 15 minutes |
 | clang-format and clang-tidy | Not asked for. A hook runs them while editing |
@@ -66,7 +68,7 @@ The trial also found that **a shallow clone of vcpkg doesn't work:** `cmake` fai
 Create `.github/workflows/desktop-tests.yml` at the root of the repo, where GitHub looks for it. Actions are pinned to commits, because a tag can be moved.
 
 ```yaml
-# The desktop app's tests (desktop/plans/17-github-actions.md). Needs no secrets: no test uses the
+# The desktop app's tests (desktop/plans/completed/17-github-actions.md). Needs no secrets: no test uses the
 # network or a real model.
 name: Desktop tests
 
@@ -122,7 +124,7 @@ jobs:
         with:
           path: .vcpkg-cache
           key: vcpkg-${{ steps.compiler.outputs.version }}-${{ hashFiles('desktop/vcpkg.json', 'desktop/triplets/*') }}
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: qt
         with:
           path: ${{ runner.temp }}/Qt
@@ -140,8 +142,14 @@ jobs:
           uvx --from aqtinstall==3.3.0 aqt install-qt mac desktop "$QT_VERSION" clang_64
           -O "$RUNNER_TEMP/Qt" -m qtshadertools
 
+      # The caches are saved here and not at the end, so that a failing test doesn't cost them.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: ${{ steps.qt.outputs.cache-primary-key }}
+
       - run: cmake --preset app
-      # Saved here and not at the end, so that a failing test doesn't cost the libraries.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.libraries.outputs.cache-hit != 'true'
         with:
@@ -172,11 +180,11 @@ Notes:
 
 ### 4.3 Docs, in the same change
 
-- [desktop/AGENTS.md](../AGENTS.md), under Build and test: the workflow, and when it runs. **A build or test that reads a new folder outside `desktop/` must add it to `paths`.**
+- [desktop/AGENTS.md](../../AGENTS.md), under Build and test: the workflow, and when it runs. **A build or test that reads a new folder outside `desktop/` must add it to `paths`.**
 - The root `AGENTS.md`: `.github/workflows/` in the layout.
 - `DECISIONS.md`: one entry with the next free number: 17-a and 17-b.
-- [ideas.md](ideas.md): I-3 is done.
-- This file and [README.md](README.md): tracking, the real times, and any excluded tests. Results go to `results/17-github-actions.md`; then this plan moves to `completed/`.
+- [ideas.md](../ideas.md): I-3 is done.
+- This file and [README.md](../README.md): tracking, the real times, and any excluded tests. Results go to `results/17-github-actions.md`; then this plan moves to `completed/`.
 
 ## 5. Decisions
 
@@ -187,6 +195,6 @@ Notes:
 
 ## 6. Risks
 
-- **The virtual Mac may lack a GPU or a video encoder.** GitHub doesn't document either for its standard runners. Only the first run can tell (§4.2).
+- **The virtual Mac may lack a GPU or a video encoder.** It has both today, but GitHub doesn't promise it.
 - **Runner images change.** `macos-26` gets new Xcode versions. A new compiler rebuilds the libraries once, and may bring new warnings.
 - **GitHub deletes caches that nobody used for 7 days.** The next run is then as slow as the first.
