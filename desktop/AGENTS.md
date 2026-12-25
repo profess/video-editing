@@ -4,7 +4,7 @@
 The native macOS editor in C++20 and Qt 6 (design and decisions: [plans/12-desktop-migration.md](plans/12-desktop-migration.md)). It replaces the web stack once it reaches parity; until then the Python backend is the reference.
 
 ## Contents
-- `plans/`: [README.md](plans/README.md) indexes lifecycle, goldfish evidence and next actions; the desktop plans: `12-desktop-migration.md` (design decisions), `13-desktop-app.md` (the app: stages, class design, checklist), `14-agent-perception.md` (what the agent knows about the footage), `15-long-videos.md` (an hour of footage, hundreds of clips), `15-simplify-code.md` (less code, clearer modules), `10-editing-toolkit.md` and `capability-roadmap.md` (features after parity), `critiques/`, `results/`, `completed/` (`16-subfolders.md`: how `src/` is divided).
+- `plans/`: [README.md](plans/README.md) indexes lifecycle, goldfish evidence and next actions; the desktop plans: `12-desktop-migration.md` (design decisions), `13-desktop-app.md` (the app: stages, class design, checklist), `14-agent-perception.md` (what the agent knows about the footage), `15-long-videos.md` (an hour of footage, hundreds of clips), `10-editing-toolkit.md` and `capability-roadmap.md` (features after parity), `critiques/`, `results/`, `completed/` (`15-simplify-code.md`: less code, clearer modules; `16-subfolders.md`: how `src/` is divided).
 - `src/document/`: the project document and its JSON (plan 12, D10 step 2).
 - `src/operations/`: every edit and read-only tool, registered by name (step 3).
 - `src/footage/`: the footage index and its place on the timeline.

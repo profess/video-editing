@@ -1,6 +1,6 @@
 # Critique: overcomplicated code in the desktop app
 
-**Status: partly answered by [plan 15](../15-simplify-code.md), implemented 2026-12-25; its §3 says why the rest was left out. Written 2026-12-22, so the paths below are old.** This is a review, not a spec: every cut below is a proposal and none is decided. It covers the C++/Qt app in `desktop/` only, not the web app. The question was: can the code shrink 5× with the functionality kept? Related: [13-desktop-app.md](../13-desktop-app.md) (layers and stages), [ideas.md](../ideas.md) I-002 (modularity audit).
+**Status: partly answered by [plan 15](../completed/15-simplify-code.md), implemented 2026-12-25; its §3 says why the rest was left out. Written 2026-12-22, so the paths below are old.** This is a review, not a spec: every cut below is a proposal and none is decided. It covers the C++/Qt app in `desktop/` only, not the web app. The question was: can the code shrink 5× with the functionality kept? Related: [13-desktop-app.md](../13-desktop-app.md) (layers and stages), [ideas.md](../ideas.md) I-002 (modularity audit).
 
 **How it was checked:** by reading the source and counting lines in a working tree with uncommitted changes on top of `473d7df`. Nothing was built or run for this review. Savings marked "~" are estimates.
 

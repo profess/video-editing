@@ -103,7 +103,7 @@ These decide where a file goes that isn't listed, now and later:
 
 ### 2.3 Order with other plans
 
-**Before [15-simplify-code.md](../15-simplify-code.md) and [15-long-videos.md](../15-long-videos.md)**, as the user decided on 2026-12-25. Neither had started. Both name paths in these folders, so this change updates them (§4.4). Plan 15 (simplify) also adds files:
+**Before [15-simplify-code.md](15-simplify-code.md) and [15-long-videos.md](../15-long-videos.md)**, as the user decided on 2026-12-25. Neither had started. Both name paths in these folders, so this change updates them (§4.4). Plan 15 (simplify) also adds files:
 
 | New file | Goes to |
 |---|---|

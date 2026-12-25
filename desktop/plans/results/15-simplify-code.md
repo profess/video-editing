@@ -1,6 +1,6 @@
 # Plan 15 (simplify): results, 2026-12-25
 
-All 15 steps of [15-simplify-code.md](../15-simplify-code.md), on commit `52e727a`, one commit per step, in the order 1 to 10, 13, 14, 15, 11, 12. The code is that of the plan's trial, taken over step by step into the subfolders of [plan 16](../completed/16-subfolders.md).
+All 15 steps of [15-simplify-code.md](../completed/15-simplify-code.md), on commit `52e727a`, one commit per step, in the order 1 to 10, 13, 14, 15, 11, 12. The code is that of the plan's trial, taken over step by step into the subfolders of [plan 16](../completed/16-subfolders.md).
 
 ## Size
 

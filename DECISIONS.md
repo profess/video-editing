@@ -1406,7 +1406,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 
 **Date:** 2026-12-25
 
-**Decision:** The client for language models moves from `desktop/src/agent/` to `desktop/src/model/`. `tests/layers_test.cpp` holds a table of which folder of `desktop/src/` may include which, and fails on any other include ([plan 15](desktop/plans/15-simplify-code.md), 15-d and 15-f).
+**Decision:** The client for language models moves from `desktop/src/agent/` to `desktop/src/model/`. `tests/layers_test.cpp` holds a table of which folder of `desktop/src/` may include which, and fails on any other include ([plan 15](desktop/plans/completed/15-simplify-code.md), 15-d and 15-f).
 
 **Options:** describe the layers only in documentation, as plan 13 does; a test; a public interface per folder.
 

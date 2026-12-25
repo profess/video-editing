@@ -5,18 +5,18 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | implementing |
+| status | completed |
 | goldfish | not-run |
 | reviewed_revision | none |
 | review_evidence | none. The user asked for the implementation on 2026-12-25 without a goldfish test |
 | blocked_by | none |
-| next_action | Someone tries by hand what is left of §4.4: the new, open and duplicate project dialogs, scrubbing, soloing a short track, and locating a moved file. Then move this plan to `completed/` |
+| next_action | None required. Never tried by hand (§4.4): the new, open and duplicate project dialogs, scrubbing, soloing a short track, and locating a moved file. The user closed the plan without it on 2026-12-25 |
 
-**All 15 steps are in, 2026-12-25:** [results](results/15-simplify-code.md).
+**All 15 steps are in, 2026-12-25:** [results](../results/15-simplify-code.md).
 
 ## 1. Problem
 
-**Part 1, less code.** The critique [code-size.md](critiques/code-size.md) lists code in the desktop app that could go. The user wants the cuts that **cost nothing**: no feature, safety check, logged decision, tool or test lost, and nothing the user or the model sees changed.
+**Part 1, less code.** The critique [code-size.md](../critiques/code-size.md) lists code in the desktop app that could go. The user wants the cuts that **cost nothing**: no feature, safety check, logged decision, tool or test lost, and nothing the user or the model sees changed.
 
 **Part 2, clearer modules.** The user wants files with one job each (once idea I-002 in `ideas.md`). The folders have no circular dependencies, but the audit of 2026-12-25 found:
 
@@ -95,7 +95,7 @@ cli, app                              → what they put together
 | S2 params checking, JSON writers | They define what the model sees. reflect-cpp's writer is not a replacement: it writes `\u001F` where ours writes `\u001f`, and throws on invalid UTF-8 (both tried) |
 | S3 shared menu actions and keys | The menus would show keys they don't show today, and typing would disable menu items |
 | S4 fewer operation files | Breaks the rule "one module per operation" |
-| S5 Qt in the core | Breaks the rule that the core is plain C++, and [D-005](../../DECISIONS.md) |
+| S5 Qt in the core | Breaks the rule that the core is plain C++, and [D-005](../../../DECISIONS.md) |
 | S6 one `edit(op, params)` for QML | Named commands become strings, so a typo is found only when it runs. Only the error helper is kept (step 4) |
 | S8 proposal replay | Loses the check that a proposal leads to the document the user reviewed |
 | S9 one tool type | An operation and a perception tool get different inputs, so a shared type would have fields that only one of them uses. Only the JSON part is kept (step 2) |
@@ -121,7 +121,7 @@ cli, app                              → what they put together
 
 ## 4. Detailed implementation
 
-Paths are relative to `desktop/`. Line numbers are left out because the files are still changing: find code by name. The trial was made before [plan 16](completed/16-subfolders.md) moved files into subfolders; the paths here are the new ones.
+Paths are relative to `desktop/`. Line numbers are left out because the files are still changing: find code by name. The trial was made before [plan 16](16-subfolders.md) moved files into subfolders; the paths here are the new ones.
 
 ### 4.1 Before starting
 
@@ -687,7 +687,7 @@ class ToolRunner {
 
 ### 4.4 Checking
 
-After each step: build, `ctest --preset app`, and compare with the baseline. New failures or warnings mean the step isn't done. The C++ hook formats and lints; by hand, see [desktop/AGENTS.md](../AGENTS.md#style).
+After each step: build, `ctest --preset app`, and compare with the baseline. New failures or warnings mean the step isn't done. The C++ hook formats and lints; by hand, see [desktop/AGENTS.md](../../AGENTS.md#style).
 
 **Steps 2, 7, 8, 13 and 14 also need the byte comparison,** because most agent tests compare parsed JSON and don't see a changed order. Temporarily change `tests/agent_test.cpp`:
 
@@ -721,12 +721,12 @@ Make sure the first run really uses the old source. `cmp` must print nothing. Un
 
 - Part 2, with each step:
   - Step 7: `src/document/` lists `generic`; `src/operations/` no longer lists what moved.
-  - Step 8: new `src/model/AGENTS.md` and its shim `CLAUDE.md` with only `@AGENTS.md`. Move the lines about `stop`, `llm` and `chat_client` there from `src/agent/`, with the two gotchas about `ChatClient` (stopping, the token). `src/analysis/` and [desktop/AGENTS.md](../AGENTS.md) name the new folder.
-  - Step 9: `tests/AGENTS.md` lists the test. [desktop/AGENTS.md](../AGENTS.md) says under Gotchas that the table in `tests/layers_test.cpp` decides which folder may include which.
+  - Step 8: new `src/model/AGENTS.md` and its shim `CLAUDE.md` with only `@AGENTS.md`. Move the lines about `stop`, `llm` and `chat_client` there from `src/agent/`, with the two gotchas about `ChatClient` (stopping, the token). `src/analysis/` and [desktop/AGENTS.md](../../AGENTS.md) name the new folder.
+  - Step 9: `tests/AGENTS.md` lists the test. [desktop/AGENTS.md](../../AGENTS.md) says under Gotchas that the table in `tests/layers_test.cpp` decides which folder may include which.
   - Steps 10 to 15: the `AGENTS.md` of `timeline`, `app`, `agent` and `project` list the new files. In `src/app/`, `editor_session` no longer has the playhead.
 - `src/app/AGENTS.md`: `row_model.hpp` also gives QML the fields that a row lists in `roles()`.
-- [critiques/code-size.md](critiques/code-size.md): status "partly answered by plan 15", with a link.
-- This file and [README.md](README.md): tracking. When all steps are in, record the line counts and test results in `results/15-simplify-code.md` and move this plan to `completed/`.
+- [critiques/code-size.md](../critiques/code-size.md): status "partly answered by plan 15", with a link.
+- This file and [README.md](../README.md): tracking. When all steps are in, record the line counts and test results in `results/15-simplify-code.md` and move this plan to `completed/`.
 - `DECISIONS.md`: one entry with step 9, for the layer check and the folder `model` (15-d, 15-f). Part 1 needs none.
 
 ## 5. Decisions
@@ -744,6 +744,6 @@ Make sure the first run really uses the old source. `cmp` must print nothing. Un
 
 ## 6. Risks
 
-- **Plan 14 and [plan 15, long videos](15-long-videos.md), change the same agent files.** Don't do steps 2, 8, 13 or 14 while someone is working on them. If part 2 comes first, their file names need an update: the tools of `perception.cpp` are in the files of step 14.
+- **Plan 14 and [plan 15, long videos](../15-long-videos.md), change the same agent files.** Don't do steps 2, 8, 13 or 14 while someone is working on them. If part 2 comes first, their file names need an update: the tools of `perception.cpp` are in the files of step 14.
 - **Two plans have the number 15.** Decisions 15-a to 15-e exist in both, so name the file when you refer to one.
 - **Role names are checked only when the window runs.** The window tests cover the main ones; the look at the window covers the rest.
