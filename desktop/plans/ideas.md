@@ -34,31 +34,10 @@ The editing agent can investigate until it has enough evidence for an edit. For 
 
 **Next action:** collect three representative requests that need visual follow-up, with expected answers and time ranges.
 
-## I-002: Modularize the desktop app to limit technical debt
 
-**Captured:** 2026-12-22  
-**State:** designed in part 2 of [plan 15](15-simplify-code.md); not goldfish-tested  
-**Related:** [plan 13: desktop application layers](13-desktop-app.md#21-layers)
+### I-2
 
-### User idea
+Make the CLI an actual CLI app, while still being able to edit the video
 
-Modularize the files in the app more to avoid technical debt as the C++ editor grows.
+### I-3 Add Github Actions CI
 
-### Desired outcome
-
-Each file and module has a clear responsibility. Features can be understood, changed and tested without tracing unrelated implementation details or introducing dependencies across unrelated parts of the app.
-
-### Initial engineering assessment — proposal, not a decision
-
-- Review files that mix UI coordination, editing rules, persistence, media processing or model communication; split along those responsibilities where there is concrete benefit.
-- Preserve the existing separation between the plain C++ core, platform-specific engine and Qt application layer. Keep editing rules in operations and route project changes through the established commit path.
-- Prefer small public interfaces and explicit dependency direction. File count alone is not a measure of modularity; avoid extra wrappers or abstractions without a current use.
-- Refactor in focused steps with behavior preserved, relevant checks run and context documentation updated. Do not combine a broad cleanup with unrelated feature changes.
-
-### Questions before writing a spec
-
-1. Which files are currently difficult to understand or change, and which responsibilities are mixed together?
-2. Which dependencies or repeated logic cause actual maintenance problems?
-3. What is the smallest extraction that improves understanding or testing without complicating navigation?
-
-**Next action:** goldfish-test part 2 of [plan 15](15-simplify-code.md), which has the audit and the design.
