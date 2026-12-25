@@ -102,7 +102,8 @@ target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
 
 # The open project and its file: SQLite from macOS, as curl above.
-add_library(project STATIC src/project/project.cpp src/project/project_file.cpp)
+add_library(project STATIC src/project/media_files.cpp src/project/project.cpp
+  src/project/project_file.cpp src/project/sqlite.cpp)
 target_link_libraries(project PUBLIC media operations PUBLIC sqlite3)
 
 # The analyzers that build an asset's footage index.

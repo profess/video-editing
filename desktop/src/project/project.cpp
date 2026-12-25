@@ -1,7 +1,5 @@
 #include "project/project.hpp"
 
-#include <sys/stat.h>
-
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -9,51 +7,12 @@
 
 #include "document/document_json.hpp"
 #include "operations/ids.hpp"
+#include "project/media_files.hpp"
 
 namespace editor {
 namespace {
 
 namespace fs = std::filesystem;
-
-struct FileState {
-  std::int64_t size_bytes = 0;
-  std::int64_t modified_ns = 0;
-};
-
-/// Null if there is no such file.
-std::optional<FileState> look_at(const fs::path& path) {
-  struct stat info{};
-  if (path.empty() || stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode)) {
-    return std::nullopt;
-  }
-  return FileState{info.st_size,
-                   info.st_mtimespec.tv_sec * 1'000'000'000LL + info.st_mtimespec.tv_nsec};
-}
-
-fs::path absolute_path(const fs::path& path) {
-  std::error_code error;
-  fs::path result = fs::weakly_canonical(path, error);
-  return error ? fs::absolute(path).lexically_normal() : result;
-}
-
-/// Finds the media file: first next to the project, then where it was. A file of the recorded
-/// size is preferred, because another file can have the same name.
-void find_file(MediaEntry& entry, const fs::path& project) {
-  const std::vector<fs::path> places = {
-      entry.relative.empty() ? fs::path()
-                             : (project.parent_path() / entry.relative).lexically_normal(),
-      entry.path};
-  for (const bool same_size : {true, false}) {
-    for (const fs::path& place : places) {
-      const auto state = look_at(place);
-      if (!state || (same_size && state->size_bytes != entry.size_bytes)) continue;
-      entry.path = place;
-      entry.missing = false;
-      return;
-    }
-  }
-  entry.missing = true;
-}
 
 void set_facts(AssetInfo& info, const MediaFacts& facts) {
   info.width = facts.width;
@@ -62,15 +21,6 @@ void set_facts(AssetInfo& info, const MediaFacts& facts) {
   info.fps_den = facts.fps_den;
   info.has_audio = facts.has_audio;
   info.has_video = facts.has_video;
-}
-
-void set_file(MediaEntry& entry, const fs::path& path, const fs::path& project) {
-  const FileState state = look_at(path).value_or(FileState());
-  entry.path = path;
-  entry.relative = relative_to_project(path, project);
-  entry.size_bytes = state.size_bytes;
-  entry.modified_ns = state.modified_ns;
-  entry.missing = false;
 }
 
 std::int64_t now_ms() {

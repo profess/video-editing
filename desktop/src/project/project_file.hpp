@@ -7,40 +7,23 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "footage/footage.hpp"
 #include "operations/apply_group.hpp"
+#include "project/media_entry.hpp"
+#include "project/project_file_error.hpp"
 
 struct sqlite3;
 
 namespace editor {
-
-struct MediaEntry {
-  AssetInfo info;
-  std::filesystem::path path;      // absolute, as last seen
-  std::filesystem::path relative;  // from the project file's folder
-  std::int64_t size_bytes = 0;
-  std::int64_t modified_ns = 0;
-  bool missing = false;  // found out when looking for the file; not stored
-};
 
 struct HistoryEntry {
   int seq = 0;
   Actor actor = Actor::user;
   std::vector<AppliedOperation> operations;
   std::int64_t at_ms = 0;  // Unix time
-};
-
-struct ProjectFileError : std::runtime_error {
-  enum class Code { cannot_open, in_use, newer_format, not_a_project, write_failed };
-
-  ProjectFileError(Code code, const std::string& message)
-      : std::runtime_error(message), code(code) {}
-
-  Code code;
 };
 
 /// Reads and writes the file. Knows no editing rules. Every writing method is one transaction,
@@ -93,9 +76,5 @@ class ProjectFile {
   std::filesystem::path path_;
   Database database_;
 };
-
-/// The path from the project file's folder to a media file.
-std::filesystem::path relative_to_project(const std::filesystem::path& media,
-                                          const std::filesystem::path& project);
 
 }  // namespace editor

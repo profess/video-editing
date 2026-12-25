@@ -6,6 +6,9 @@ The open project and its file (plan 13 §2.2 and §2.3, D-010).
 ## Contents
 - `project.hpp/.cpp`: `Project`: document, version, undo history, media and footage indexes. The only way to change any of them.
 - `project_file.hpp/.cpp`: the same things in one SQLite file: format number, lock, and the tables.
+- `sqlite.hpp/.cpp`: a thin layer over SQLite that turns its errors into `ProjectFileError`. Nothing else here steps statements.
+- `media_entry.hpp`, `media_files.hpp/.cpp`: a media file of the project, and finding it again after it or the project was moved.
+- `project_file_error.hpp`: why a file can't be read or written, in words for the user.
 
 ## How it fits in
 Edits go through `src/operations/apply_group`. `EditorSession` in `src/app/` is the only caller of `commit` and `apply_proposal`.
