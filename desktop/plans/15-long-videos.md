@@ -9,12 +9,12 @@
 | goldfish | not-run |
 | reviewed_revision | none |
 | review_evidence | none |
-| blocked_by | The user's decisions in §5. Steps C and D also need plan 14 step C, because they change the same files; its code was in the working tree on 2026-12-25, but its plan doesn't record it as done. |
+| blocked_by | The user's decisions in §5. Steps C and D change the same files as plan 14 step C, which is built. |
 | next_action | Discuss 15-a to 15-e in §5, then run the goldfish test. |
 
 **Status: DRAFT, 2026-12-25.** Nothing here is agreed yet. Decisions marked "proposed" in §5 are the author's.
 
-Answers the critique [long-videos.md](critiques/long-videos.md); its problems are cited as C1 to C7 and B1 to B5. Measurements are in [results/15-long-video-baseline-2026-12-22.md](results/15-long-video-baseline-2026-12-22.md), called "the baseline" here. Builds on [13-desktop-app.md](13-desktop-app.md) and [14-agent-perception.md](14-agent-perception.md). Applies to the desktop app only.
+Answers the critique [long-videos.md](critiques/long-videos.md); its problems are cited as C1 to C7 and B1 to B5. Measurements are in [results/15-long-video-baseline-2026-12-22.md](results/15-long-video-baseline-2026-12-22.md), called "the baseline" here. Builds on [13-desktop-app.md](13-desktop-app.md) and [14-agent-perception.md](completed/14-agent-perception.md). Applies to the desktop app only.
 
 ## 1. Problem
 

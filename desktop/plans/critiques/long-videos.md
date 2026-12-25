@@ -1,6 +1,6 @@
 # Critique: long videos (1 hour and up)
 
-**Status: ANSWERED by the draft of [plan 15](../15-long-videos.md) (2026-12-25), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 15 applies. Its times in §2 are estimates for the web app; [the baseline](../results/15-long-video-baseline-2026-12-22.md) has measured ones for the desktop app. It covers the current web app and the design in [12-desktop-migration.md](../12-desktop-migration.md), which ports the same indexing and agent design.
+**Status: ANSWERED by the draft of [plan 15](../15-long-videos.md) (2026-12-25), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 15 applies. Its times in §2 are estimates for the web app; [the baseline](../results/15-long-video-baseline-2026-12-22.md) has measured ones for the desktop app. It covers the current web app and the design in [12-desktop-migration.md](../completed/12-desktop-migration.md), which ports the same indexing and agent design.
 
 ## 1. Conclusion
 

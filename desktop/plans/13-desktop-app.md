@@ -14,13 +14,13 @@
 
 **Status: all stages are built, 2026-12-22.** The user asked for the whole plan to be implemented; stages 3 to 8 were built without a detailed design or goldfish review first. What was built, and where it differs from the design below, is in §4.3. Still open: some stage 1 pass marks, the evaluation bar of stage 6, the checks by hand, and the app's name.
 
-Builds on [12-desktop-migration.md](../plans/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
+Builds on [12-desktop-migration.md](completed/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
 
 ## 1. Problem
 
 The desktop app has its core but no window, playback, project files or export. This plan brings everything the web app does today to one native Mac app.
 
-**Done when** every step of [DEMO.md](../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
+**Done when** every step of [DEMO.md](../../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
 
 **Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), the gateway server, and notarization (D-018). The user's own API key comes after parity, in stage 8.
 

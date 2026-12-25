@@ -5,16 +5,18 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | completed |
 | goldfish | passed |
 | reviewed_revision | uncommitted, SHA-1 `dc1a8ab4…` (round 3, 2026-12-22). Its 4 non-blocking findings were worked in afterwards |
-| review_evidence | [Round 1](critiques/14-agent-perception-goldfish-round-1.md), [round 2](critiques/14-agent-perception-goldfish-round-2.md), [round 3](critiques/14-agent-perception-goldfish-round-3.md) (scoped) |
-| blocked_by | Step A: the user's go-ahead. Step B: a caption model that is available. Steps C to E: plan 13 stage 7. Step E: a recording with retakes. |
-| next_action | The user confirms the decisions marked "accepted" and 14-n in §5; then the status becomes ready and step A can start. |
+| review_evidence | [Round 1](../critiques/14-agent-perception-goldfish-round-1.md), [round 2](../critiques/14-agent-perception-goldfish-round-2.md), [round 3](../critiques/14-agent-perception-goldfish-round-3.md) (scoped) |
+| blocked_by | none |
+| next_action | None required. The user closed this plan on 2026-12-25 with this undone: step E (the agent has no `find_retakes` tool; only `editor-cli retakes` exists), its test on a recording, and the evaluation of §4.8, whose runs were saved but never written up |
 
-**Status: DRAFT, 2026-12-22.** All decisions are in §5. Goldfish round 3 (2026-12-22) passed, after rounds 1 and 2 asked for changes.
+**Closed 2026-12-25: steps A to D are built, step E is not.** The "Done when" of §1 has not been shown to be met: runs of 2026-12-22 are in `data/eval/runs/` (not in git), without a results page.
 
-Answers the critique [agent-perception.md](critiques/agent-perception.md); its gaps are cited as P1 to P4. Builds on the C++ agent (`desktop/src/agent/`) and on [13-desktop-app.md](13-desktop-app.md).
+All decisions are in §5. Goldfish round 3 (2026-12-22) passed, after rounds 1 and 2 asked for changes.
+
+Answers the critique [agent-perception.md](../critiques/agent-perception.md); its gaps are cited as P1 to P4. Builds on the C++ agent (`desktop/src/agent/`) and on [13-desktop-app.md](../13-desktop-app.md).
 
 ## 1. Problem
 
@@ -27,7 +29,7 @@ The agent edits with too little knowledge:
 
 **Done when** the evaluation cases in §4.8 pass in at least 4 of 5 runs, and no existing case that passed the baseline (step B) falls below that bar.
 
-**Not included:** new analyzers (beats, loudness and motion are in [plan 10](10-editing-toolkit.md); faces, speakers and on-screen text wait for a use case), a tool that asks a second model about frames, visual review of the result (§4.9), and the scaling problems of [long-videos.md](critiques/long-videos.md), except the size of edit results (§4.4).
+**Not included:** new analyzers (beats, loudness and motion are in [plan 10](../10-editing-toolkit.md); faces, speakers and on-screen text wait for a use case), a tool that asks a second model about frames, visual review of the result (§4.9), and the scaling problems of [long-videos.md](../critiques/long-videos.md), except the size of edit results (§4.4).
 
 ## 2. Technical plan
 
@@ -379,7 +381,7 @@ The scripts keep writing their reports to `plans/results/`. Whoever runs them su
 ### 4.9 Later, not designed here
 
 - **Looking at the edited video.** Needs the drawing into a texture from plan 13 stage 5. To be decided then: which frames, when an edit is large enough, and which model looks. This also settles plan 10's O8.
-- **Asking a vision model about footage:** idea I-001 in [ideas.md](ideas.md).
+- **Asking a vision model about footage:** idea I-001 in [ideas.md](../ideas.md).
 - **Frames of files that aren't on the timeline**, by giving `view_frames` an `asset_id`.
 - **Choosing models,** and separate addresses and keys for the editing model and the caption model, which share one today. Checked on 2026-12-22 in [NRP's list](https://nrp-portal.pages.dev/documentation/userdocs/ai/llm-managed/models): `qwen3-small` is listed as accepting images, `gemma4-12b` isn't listed any more, and use must be non-commercial.
 

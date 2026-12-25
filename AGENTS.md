@@ -96,7 +96,7 @@ frontend/
   e2e/               # Playwright tests against the running stack
 compositor/          # @editor/compositor: shared TypeScript scene/audio/draw rules (types generated from OpenAPI)
 cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
-desktop/             # native macOS app in C++20/Qt 6, in progress (desktop/plans/12-desktop-migration.md, desktop/plans/13-desktop-app.md)
+desktop/             # native macOS app in C++20/Qt 6, in progress (desktop/plans/completed/12-desktop-migration.md, desktop/plans/13-desktop-app.md)
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
 .github/workflows/   # desktop-tests.yml: GitHub runs the desktop tests on main and in pull requests
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)

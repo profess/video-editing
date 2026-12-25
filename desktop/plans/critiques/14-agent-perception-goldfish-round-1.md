@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Plan | [14-agent-perception](../14-agent-perception.md) |
+| Plan | [14-agent-perception](../completed/14-agent-perception.md) |
 | Date | 2026-12-22 |
 | Reviewed revision | uncommitted; SHA-1 of the file `1b2fe9bcdbfb0e2a88b6580b6b4c411fbc8dff52` |
 | Scope | whole spec, steps A to E |

@@ -1,6 +1,6 @@
 # Critique: what the agent knows about the footage
 
-**Status: ANSWERED by [plan 14](../14-agent-perception.md) (2026-12-22), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 14 applies. It covers the current web app and the design in [12-desktop-migration.md](../12-desktop-migration.md), which ports the same agent. Related: [long-videos.md](long-videos.md) (scale and speed), [10-editing-toolkit.md](../10-editing-toolkit.md) (beats, loudness, motion, highlights), [capability-roadmap.md](../capability-roadmap.md).
+**Status: ANSWERED by [plan 14](../completed/14-agent-perception.md) (2026-12-22), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 14 applies. It covers the current web app and the design in [12-desktop-migration.md](../completed/12-desktop-migration.md), which ports the same agent. Related: [long-videos.md](long-videos.md) (scale and speed), [10-editing-toolkit.md](../10-editing-toolkit.md) (beats, loudness, motion, highlights), [capability-roadmap.md](../capability-roadmap.md).
 
 ## 1. Conclusion
 

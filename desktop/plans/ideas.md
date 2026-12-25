@@ -6,7 +6,7 @@ A place to capture rough ideas before designing a feature. Entries are proposals
 
 **Captured:** 2026-12-22  
 **State:** captured; not designed or goldfish-tested  
-**Related:** [plan 14: agent perception](14-agent-perception.md)
+**Related:** [plan 14: agent perception](completed/14-agent-perception.md)
 
 ### User idea
 

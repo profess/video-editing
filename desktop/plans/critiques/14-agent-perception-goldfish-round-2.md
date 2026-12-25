@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Plan | [14-agent-perception](../14-agent-perception.md) |
+| Plan | [14-agent-perception](../completed/14-agent-perception.md) |
 | Date | 2026-12-22 |
 | Reviewed revision | uncommitted; SHA-1 of the file `cf0c7429e5d07a39a9ce2765720a9a1543be4f8c` |
 | Scope | whole spec, steps A to E, and the findings of [round 1](14-agent-perception-goldfish-round-1.md) |

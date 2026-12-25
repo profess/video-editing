@@ -300,7 +300,7 @@ git diff HEAD --name-only --relative --diff-filter=d -- src tests | grep -E '\.(
 | `src/document/AGENTS.md` | `src/operations/params.cpp` → `src/operations/support/params.cpp` |
 | [desktop/AGENTS.md](../../AGENTS.md) | Rules 1, 3, 4, 6 and 7 of §2.2, shortened, under Style |
 | [15-long-videos.md](../15-long-videos.md) | Its table of files and its text, as below |
-| [14-agent-perception.md](../14-agent-perception.md) | Only step E, if it is still open: its tool goes into `src/agent/tools/` |
+| [14-agent-perception.md](14-agent-perception.md) | Only step E, if it is still open: its tool goes into `src/agent/tools/` |
 | `DECISIONS.md` | One entry with the next free number `D-…`: 16-a to 16-d |
 | This file, [README.md](../README.md) | Tracking. Results in `results/16-subfolders.md`. Once every check of §4.3 is done, move this plan to `completed/` and update the links to it and in it |
 
