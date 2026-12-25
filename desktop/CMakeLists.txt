@@ -152,9 +152,9 @@ if(EDITOR_APP)
   qt_add_shaders(drawing shaders NOGLSL NOHLSL PREFIX /engine/shaders BASE src/engine/drawing/shaders
     FILES src/engine/drawing/shaders/image.frag src/engine/drawing/shaders/image.vert
       src/engine/drawing/shaders/video.frag src/engine/drawing/shaders/video.vert)
-  # The web app's font, so that texts look the same.
-  qt_add_resources(drawing fonts PREFIX /engine/fonts BASE ../compositor/assets
-    FILES ../compositor/assets/DejaVuSans.ttf)
+  # Bundled, so that texts look the same on every Mac.
+  qt_add_resources(drawing fonts PREFIX /engine/fonts BASE src/engine/drawing/fonts
+    FILES src/engine/drawing/fonts/DejaVuSans.ttf)
   target_link_libraries(drawing PUBLIC playback Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
 
   # The finished video as a file.
@@ -231,9 +231,9 @@ if(BUILD_TESTING)
     target_link_libraries(${name} PRIVATE agent analysis playback project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_definitions(${name} PRIVATE
-      CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/operations"
-      TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/timeline"
-      COMPOSITOR_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../compositor/cases"
+      CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/operations"
+      TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/timeline"
+      PLANNER_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/planner"
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas"
       SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")

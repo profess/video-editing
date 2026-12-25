@@ -8,9 +8,6 @@ on:
     paths: &paths
       - desktop/**
       - "!desktop/plans/**"
-      - cases/**
-      - compositor/cases/**
-      - compositor/assets/**
       - .github/workflows/desktop-tests.yml
   pull_request:
     paths: *paths

@@ -1,5 +1,4 @@
-// The shared operation cases (cases/operations/*.json), run by the web app's backend too. The
-// format is documented in backend/tests/support/cases.py.
+// The operation cases (cases/operations/*.json). Format: cases/AGENTS.md.
 #include <gtest/gtest.h>
 
 #include <algorithm>

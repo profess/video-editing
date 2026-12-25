@@ -21,6 +21,7 @@ cp -R $build/editor.app "$app"
 rm -rf "$app/Contents/PlugIns/sqldrivers"
 mkdir -p "$app/Contents/Resources/licenses"
 cp src/app/icons/LICENSE "$app/Contents/Resources/licenses/lucide.txt"
+cp src/engine/drawing/fonts/DejaVu-LICENSE "$app/Contents/Resources/licenses/dejavu.txt"
 for port in ffmpeg whisper-cpp reflectcpp yyjson ggml; do
   notice=$build/vcpkg_installed/arm64-osx-13/share/$port/copyright
   [ ! -f "$notice" ] || cp "$notice" "$app/Contents/Resources/licenses/$port.txt"

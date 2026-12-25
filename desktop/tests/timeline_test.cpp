@@ -1,4 +1,4 @@
-// Snapping and drags: the cases shared with the web app (cases/timeline/), and what the desktop
+// Snapping and drags: the cases in cases/timeline/, and what the desktop
 // app adds: the preview is the real edit, and refusals in plain words.
 #include <gtest/gtest.h>
 

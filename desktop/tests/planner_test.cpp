@@ -1,4 +1,4 @@
-// The planner against the web compositor's own cases (compositor/cases/), and solo.
+// The planner against its cases (cases/planner/), and solo.
 #include <gtest/gtest.h>
 
 #include <nlohmann/json.hpp>
@@ -14,7 +14,7 @@ namespace {
 
 using nlohmann::json;
 
-const std::filesystem::path kCases = COMPOSITOR_CASES_DIR;
+const std::filesystem::path kCases = PLANNER_CASES_DIR;
 
 /// The short form of the case files, with what the web's test fills in.
 editor::ProjectDocument document_of(const json& row) {
