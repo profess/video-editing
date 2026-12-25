@@ -17,6 +17,25 @@ constexpr int kViewCalls = 6;  // as in the web app
 
 QString text(const std::string& value) { return QString::fromStdString(value); }
 
+/// The names that QML uses.
+QString name_of(Conversation::Status status) {
+  switch (status) {
+    case Conversation::Status::none:
+      return {};
+    case Conversation::Status::undone:
+      return QStringLiteral("undone");
+    case Conversation::Status::applied:
+      return QStringLiteral("applied");
+    case Conversation::Status::current:
+      return QStringLiteral("current");
+    case Conversation::Status::out_of_date:
+      return QStringLiteral("outOfDate");
+    case Conversation::Status::broken:
+      return QStringLiteral("broken");
+  }
+  return {};
+}
+
 QString explain(const AgentFailed& failed) {
   switch (failed.code) {
     case AgentFailed::Code::timeout:
@@ -44,53 +63,22 @@ const std::vector<Role<TurnRow>>& TurnRow::roles() {
   return all;
 }
 
-AgentController::Turn* AgentController::find(int id) {
-  const auto found = std::ranges::find(turns_, id, &Turn::id);
-  return found == turns_.end() ? nullptr : &*found;
-}
-
-/// Something that has not been saved, but could be reviewed.
-bool AgentController::is_proposal(const Turn& turn) const {
-  return turn.state == Turn::State::done && !turn.result.operations.empty() && !turn.commit;
-}
-
-bool AgentController::is_undone(const Turn& turn) const {
-  const Project& project = session_->project();
-  if (!turn.commit) return false;
-  const auto& history = project.history();
-  const auto entry = std::ranges::find(history, turn.commit->seq, &HistoryEntry::seq);
-  // Another edit after undoing takes its number.
-  return entry == history.end() || entry->at_ms != turn.commit->at_ms ||
-         entry->seq > project.head();
-}
-
-QString AgentController::status(const Turn& turn) const {
-  if (turn.commit) {
-    if (is_undone(turn)) return QStringLiteral("undone");
-    return turn.plan ? QStringLiteral("applied") : QString();
-  }
-  if (!is_proposal(turn)) return {};
-  if (turn.broken) return QStringLiteral("broken");
-  return turn.base_version == session_->project().version() ? QStringLiteral("current")
-                                                            : QStringLiteral("outOfDate");
-}
-
 TurnRow AgentController::row(const Turn& turn) const {
   TurnRow row;
   row.id = turn.id;
   row.prompt = text(turn.prompt);
   row.plan = turn.plan;
   row.revision = turn.revision.has_value();
-  row.status = status(turn);
-  row.open = turn.id == open_;
-  row.followed_up = busy() && turns_.back().from_review == turn.id;
-  row.can_undo = turn.commit && turn.commit->version == session_->project().version();
+  row.status = name_of(conversation_.status(turn, session_->project()));
+  row.open = conversation_.is_open(turn);
+  row.followed_up = conversation_.followed_up(turn);
+  row.can_undo = conversation_.can_undo(turn, session_->project());
   if (turn.state == Turn::State::running) {
     row.state = QStringLiteral("running");
     return row;
   }
   row.state = turn.state == Turn::State::done ? QStringLiteral("done") : QStringLiteral("failed");
-  row.reply = turn.state == Turn::State::done ? text(turn.result.reply) : turn.error;
+  row.reply = turn.state == Turn::State::done ? text(turn.result.reply) : text(turn.error);
   if (turn.state == Turn::State::failed) return row;
   for (const AppliedOperation& operation : turn.result.operations) {
     row.operations << text(describe_operation(operation.op, operation.params));
@@ -122,8 +110,8 @@ TurnRow AgentController::row(const Turn& turn) const {
 void AgentController::refresh() {
   // The project can only change while it is shown itself, so this never hides a proposal.
   std::vector<TurnRow> rows;
-  rows.reserve(turns_.size());
-  for (const Turn& turn : turns_) rows.push_back(row(turn));
+  rows.reserve(conversation_.turns().size());
+  for (const Turn& turn : conversation_.turns()) rows.push_back(row(turn));
   model_.set_rows(std::move(rows));
 }
 
@@ -159,33 +147,27 @@ bool AgentController::send(const QString& prompt) {
 void AgentController::stop() { stop_ = true; }
 
 void AgentController::again(int id) {
-  const Turn* turn = find(id);
+  const Turn* turn = conversation_.find(id);
   if (!turn || turn->state == Turn::State::running) return;
-  start(turn->prompt, turn->plan, turn->revision, id == open_ ? id : turn->from_review);
+  start(turn->prompt, turn->plan, turn->revision,
+        conversation_.is_open(*turn) ? id : turn->from_review);
 }
 
 bool AgentController::revise(const QString& feedback) {
-  const Turn* turn = find(open_);
   const std::string wish = feedback.trimmed().left(kMaxPrompt).toStdString();
-  if (!turn || wish.empty()) return false;
-  Revision revision{.of = turn->id, .base_version = turn->base_version};
-  // A revision of a revision still starts from what was asked first.
-  revision.request.root_prompt =
-      turn->revision ? turn->revision->request.root_prompt : turn->prompt;
-  if (turn->revision) revision.request.feedback = turn->revision->request.feedback;
-  revision.request.feedback.push_back(wish);
-  revision.request.previous_reply = turn->result.reply;
-  revision.request.previous_operations = turn->result.operations;
-  return start(wish, true, std::move(revision), turn->id);
+  std::optional<Conversation::Revision> revision = conversation_.revise(wish);
+  if (!revision || wish.empty()) return false;
+  const int of = revision->of;
+  return start(wish, true, std::move(revision), of);
 }
 
-bool AgentController::start(std::string prompt, bool plan, std::optional<Revision> revision,
-                            int from_review) {
+bool AgentController::start(std::string prompt, bool plan,
+                            std::optional<Conversation::Revision> revision, int from_review) {
   // A Normal run saves, and nothing may be saved while a proposal is shown.
   if (prompt.empty() || busy() || (!plan && session_->proposed())) return false;
   const Project& project = session_->project();
   if (revision) {
-    const Turn* proposal = find(revision->of);
+    const Turn* proposal = conversation_.find(revision->of);
     if (proposal && proposal->commit) {
       emit session_->message(tr("That proposal was applied. Send a new request instead."));
       return false;
@@ -200,14 +182,12 @@ bool AgentController::start(std::string prompt, bool plan, std::optional<Revisio
   }
 
   const std::string question = revision ? build_revise_prompt(revision->request) : prompt;
-  turns_.push_back({.id = turns_.empty() ? 1 : turns_.back().id + 1,
-                    .prompt = std::move(prompt),
-                    .plan = plan,
-                    .revision = std::move(revision),
-                    .from_review = from_review,
-                    .base_version = project.version(),
-                    .before = project.document()});
-  if (plan) owner_ = turns_.back().id;
+  conversation_.begin({.prompt = std::move(prompt),
+                       .plan = plan,
+                       .revision = std::move(revision),
+                       .from_review = from_review,
+                       .base_version = project.version(),
+                       .before = project.document()});
 
   PerceptionContext perception{.view_calls_left = kViewCalls};
   for (const MediaEntry& entry : project.media()) {
@@ -255,52 +235,51 @@ void AgentController::end_run() {
 
 void AgentController::fail(const QString& error) {
   end_run();
-  turns_.back().state = Turn::State::failed;
-  turns_.back().error = error;
+  conversation_.fail(error.toStdString());
   refresh();
   emit busyChanged();
 }
 
 void AgentController::finish(AgentResult result) {
   end_run();
-  Turn& turn = turns_.back();
-  turn.state = Turn::State::done;
-  turn.result = std::move(result);
+  conversation_.finish(std::move(result));
+  const Turn& turn = conversation_.turns().back();
   // If the project was edited meanwhile, the result stays as a proposal that is out of date.
-  if (!turn.plan && is_proposal(turn)) commit(turn);
-  if (is_proposal(turn) && turn.plan && owner_ == turn.id) openReview(turn.id);
+  if (!turn.plan && Conversation::is_proposal(turn)) commit(turn);
+  if (conversation_.opens_by_itself()) openReview(turn.id);
   refresh();
   emit busyChanged();
 }
 
 // --- reviewing ---
 
-bool AgentController::commit(Turn& turn) {
+bool AgentController::commit(const Turn& turn) {
   if (turn.base_version != session_->project().version()) return false;
   if (!session_->apply_proposal(turn.result.operations, turn.result.document, turn.base_version)) {
-    turn.broken = true;
+    conversation_.broke(turn.id);
     return false;
   }
   const Project& project = session_->project();
-  turn.commit = {project.history().back().seq, project.history().back().at_ms, project.version()};
+  const HistoryEntry& entry = project.history().back();
+  conversation_.saved(turn.id, {entry.seq, entry.at_ms, project.version()});
   return true;
 }
 
+bool AgentController::is_current(const Turn& turn) const {
+  return conversation_.status(turn, session_->project()) == Conversation::Status::current;
+}
+
 void AgentController::openReview(int id) {
-  const Turn* turn = find(id);
-  if (!turn || !is_proposal(*turn)) return;
+  const Turn* turn = conversation_.find(id);
+  if (!turn || !Conversation::is_proposal(*turn)) return;
   showProposed(false);
-  open_ = id;
-  owner_ = id;
+  conversation_.open(id);
   refresh();
 }
 
 void AgentController::discard() {
   showProposed(false);
-  // A request typed after it keeps the right to open its own review.
-  const Turn* owner = find(owner_);
-  if (owner_ == open_ || (owner && owner->from_review == open_)) owner_ = 0;
-  open_ = 0;
+  conversation_.discard();
   refresh();
 }
 
@@ -311,31 +290,23 @@ void AgentController::showProposed(bool proposed) {
     session_->show_proposal(std::nullopt);
     return;
   }
-  const Turn* turn = find(open_);
-  if (turn && !editing() && status(*turn) == QStringLiteral("current")) {
+  const Turn* turn = conversation_.opened();
+  if (turn && !editing() && is_current(*turn)) {
     session_->show_proposal(turn->result.document);
   }
 }
 
 void AgentController::apply() {
-  Turn* turn = find(open_);
-  if (!turn || status(*turn) != QStringLiteral("current") ||
-      (busy() && turns_.back().from_review == turn->id)) {
-    return;
-  }
+  const Turn* turn = conversation_.opened();
+  if (!turn || !is_current(*turn) || conversation_.followed_up(*turn)) return;
   showProposed(false);
-  if (commit(*turn)) {
-    if (owner_ == open_) owner_ = 0;
-    open_ = 0;
-  }
+  if (commit(*turn)) conversation_.close_applied();
   refresh();
 }
 
 void AgentController::undo(int id) {
-  const Turn* turn = find(id);
-  if (turn && turn->commit && turn->commit->version == session_->project().version()) {
-    session_->undo();
-  }
+  const Turn* turn = conversation_.find(id);
+  if (turn && conversation_.can_undo(*turn, session_->project())) session_->undo();
 }
 
 }  // namespace editor

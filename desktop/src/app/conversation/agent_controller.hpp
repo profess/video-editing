@@ -14,8 +14,7 @@
 #include <thread>
 #include <vector>
 
-#include "agent/agent_loop.hpp"
-#include "agent/prompts/revise_prompt.hpp"
+#include "app/conversation/conversation.hpp"
 #include "app/editor/editor_session.hpp"
 #include "app/editor/row_model.hpp"
 #include "app/settings/model_settings.hpp"
@@ -117,7 +116,7 @@ class AgentController : public QObject {
   void set_plan(bool plan);
   bool available() const { return settings_->has_key(); }
   bool busy() const { return thread_.joinable(); }
-  bool editing() const { return busy() && !turns_.back().plan; }
+  bool editing() const { return busy() && !conversation_.turns().back().plan; }
   int elapsed_seconds() const { return elapsed_seconds_; }
 
  signals:
@@ -127,53 +126,23 @@ class AgentController : public QObject {
   void elapsedChanged();
 
  private:
-  struct Revision {
-    int of = 0;  // the turn with the proposal
-    ReviseRequest request;
-    std::int64_t base_version = 0;  // of that proposal
-  };
-  /// Where the history has the agent's edit.
-  struct Commit {
-    int seq = 0;
-    std::int64_t at_ms = 0;
-    std::int64_t version = 0;
-  };
-  struct Turn {
-    int id = 0;
-    std::string prompt;  // or the feedback, for a revision
-    bool plan = false;
-    std::optional<Revision> revision;
-    /// The review it was started from; 0 if none.
-    int from_review = 0;
-    enum class State { running, failed, done } state = State::running;
-    QString error;
-    std::int64_t base_version = 0;
-    ProjectDocument before;
-    AgentResult result;
-    std::optional<Commit> commit;
-    bool broken = false;
-  };
+  using Turn = Conversation::Turn;
 
-  bool start(std::string prompt, bool plan, std::optional<Revision> revision, int from_review);
+  bool start(std::string prompt, bool plan, std::optional<Conversation::Revision> revision,
+             int from_review);
   void finish(AgentResult result);
   void fail(const QString& error);
   /// Saves a turn's result as one step of the history. False if it can't be.
-  bool commit(Turn& turn);
+  bool commit(const Turn& turn);
   void end_run();
-  Turn* find(int id);
-  bool is_proposal(const Turn& turn) const;
-  bool is_undone(const Turn& turn) const;
-  QString status(const Turn& turn) const;
+  bool is_current(const Turn& turn) const;
   TurnRow row(const Turn& turn) const;
   void refresh();
 
   EditorSession* session_;
   const ModelSettings* settings_;
-  std::vector<Turn> turns_;
+  Conversation conversation_;
   TurnModel model_;
-  int open_ = 0;
-  /// The newest Plan request. Its proposal opens by itself, unless the user discarded it.
-  int owner_ = 0;
   bool plan_ = false;
   QTimer clock_;
   QElapsedTimer started_;

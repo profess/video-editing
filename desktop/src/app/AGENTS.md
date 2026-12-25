@@ -15,7 +15,8 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `media_importer`: reads new files on a thread.
   - `attempt.hpp`: runs something that may throw and tells the user if it does.
 - **`conversation/`**: the window's side of the agent. The agent itself is `src/agent/`.
-  - `agent_controller`: the conversation with the agent: runs on a thread, reviews, Undo agent edit.
+  - `agent_controller`: runs the agent on a thread, saves its edits, and gives QML the rows and texts.
+  - `conversation`: requests, results, and which proposal is under review. No Qt objects, no thread, and it never changes the project.
 - **`background/`**: long jobs with progress.
   - `indexer`: makes footage indexes in the background, one file at a time.
   - `speech_model`: downloads the speech recognizer, with checksums.

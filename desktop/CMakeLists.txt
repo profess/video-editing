@@ -180,6 +180,7 @@ if(EDITOR_APP)
     SOURCES
       src/app/conversation/agent_controller.cpp src/app/conversation/agent_controller.hpp
       src/app/app_controller.cpp src/app/app_controller.hpp
+      src/app/conversation/conversation.cpp src/app/conversation/conversation.hpp
       src/app/editor/editor_session.cpp src/app/editor/editor_session.hpp
       src/app/settings/environment.cpp src/app/settings/environment.hpp
       src/app/background/export_controller.cpp src/app/background/export_controller.hpp
