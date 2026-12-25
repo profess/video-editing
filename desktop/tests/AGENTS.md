@@ -4,6 +4,7 @@
 GoogleTest suites for the desktop app. Case tables are value-parameterized over JSON files.
 
 ## Contents
+- `layers_test.cpp`: which folder of `src/` may include which.
 - `document_json_test.cpp`: every fixture loads and writes exactly as the web app does and validates against the Pydantic schema; every rejected document is rejected; the generated schema matches `schemas/document.schema.json`.
 - `operation_cases_test.cpp`: runs every shared case in `cases/operations/`. `OPERATION_CASES_DIR` points it at another folder of case files.
 - `operations_test.cpp`: what the shared cases can't express: param errors and conversions, tool schemas, read tools, invariants.

@@ -225,10 +225,12 @@ if(BUILD_TESTING)
       TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/timeline"
       COMPOSITOR_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../compositor/cases"
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
-      SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas")
+      SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas"
+      SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")
     gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
   endfunction()
 
+  add_suite(layers_tests tests/layers_test.cpp)
   add_suite(document_tests tests/document_json_test.cpp)
   add_suite(operation_case_tests tests/operation_cases_test.cpp)
   add_suite(operation_tests tests/operations_test.cpp)

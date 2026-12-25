@@ -69,4 +69,5 @@ Reads and writes the same document JSON as the web app, so web projects import a
 
 ## Gotchas
 - The core (document, operations, footage, planner, model, agent) is plain C++: no Qt widgets or Apple headers.
+- The table in `tests/layers_test.cpp` decides which folder of `src/` may include which. A new dependency needs a decision first (D-020).
 - `vcpkg.json` must never enable FFmpeg's `gpl` or `nonfree` features (D2).

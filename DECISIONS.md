@@ -1387,3 +1387,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** Old plans, results and commits name the old paths. Qt's generated code needs each subfolder with a `QML_ELEMENT` class as an include path, so no subfolder may be named like a folder of `src/`.
 
 **Revisit:** When a folder grows past about 15 files, or a subfolder needs rules of its own.
+
+## D-020. A folder for the model client, and a test for the layers
+
+**Date:** 2026-12-25
+
+**Decision:** The client for language models moves from `desktop/src/agent/` to `desktop/src/model/`. `tests/layers_test.cpp` holds a table of which folder of `desktop/src/` may include which, and fails on any other include ([plan 15](desktop/plans/15-simplify-code.md), 15-d and 15-f).
+
+**Options:** describe the layers only in documentation, as plan 13 does; a test; a public interface per folder.
+
+**Why:** Two wrong dependencies had got in although plan 13 describes the layers: playback and export depended on every edit operation, and the footage analyzers on the whole agent. A test catches the next one when it is made. Interfaces per folder would be more code for one app with one user of each.
+
+**Accepted downside:** A new dependency between folders needs a change to the table as well.
+
+**Revisit:** If the table changes so often that it no longer says anything.
