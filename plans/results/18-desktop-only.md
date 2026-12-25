@@ -17,6 +17,7 @@ Case 11 of `eval_agent` (B-roll over 0:05–0:10) failed in its one run. One run
 **Different from the plan**
 - The work was done in a worktree of its own, because another session was using the usual checkout. So `desktop/build/` there wasn't involved; the rehearsal had tried that with a stand-in.
 - The plan wasn't on `main` yet, and the tag was made only locally at first. Both are pushed when the user says so.
+- `main` got a `README.md` with images in `desktop/docs/` in the meantime. It was merged in; the images are in `docs/` and the paths in it are corrected.
 - The user started the work without a second goldfish round.
 
 **Not checked:** the workflow on GitHub with the new paths; `make_icon.sh`, `measure_playback.sh` and `make_playback_clips.sh`.

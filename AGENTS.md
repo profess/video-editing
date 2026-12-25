@@ -83,6 +83,7 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
 - `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, `triplets/`: the build, for macOS 13 on Apple Silicon.
 - `.clang-format`, `.clang-tidy`, `.claude/`: C++ style, lint rules, and the hook that applies them.
 - `.github/workflows/desktop-tests.yml`: GitHub runs the tests.
+- `README.md`: for visitors, with its screenshots in `docs/images/`.
 - `plans/`: specs, critiques and results; start with [plans/README.md](plans/README.md). `DECISIONS.md`: why each decision was made. `DEMO.md`: the presenter's runbook.
 - `build/`, `data/` (footage and saved runs of the evaluations), `.env`: not in git.
 
