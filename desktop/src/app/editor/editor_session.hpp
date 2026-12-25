@@ -165,7 +165,6 @@ class EditorSession : public QObject {
   void set_playhead(Ms at);
   void update_note();
   void tick();
-  void report(const std::exception& error);
 
   Project project_;
   std::optional<ProjectDocument> proposal_;

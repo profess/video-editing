@@ -11,6 +11,7 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `timeline_controller`: the mouse on the track area: what is under it, drags, zoom, scrubbing.
   - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed. QML sees the fields that a row lists in `roles()`.
   - `media_importer`: reads new files on a thread.
+  - `attempt.hpp`: runs something that may throw and tells the user if it does.
 - **`conversation/`**: the window's side of the agent. The agent itself is `src/agent/`.
   - `agent_controller`: the conversation with the agent: runs on a thread, reviews, Undo agent edit.
 - **`background/`**: long jobs with progress.

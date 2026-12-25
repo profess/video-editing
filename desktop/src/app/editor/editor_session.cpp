@@ -6,6 +6,7 @@
 #include <cmath>
 #include <utility>
 
+#include "app/editor/attempt.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
 #include "operations/support/params.hpp"
@@ -130,12 +131,7 @@ void EditorSession::togglePlaying() {
   }
   if (duration() == 0) return;
   if (playhead_ >= duration()) seek(0);
-  try {
-    preview_->play();
-  } catch (const std::exception& error) {
-    report(error);
-    return;
-  }
+  if (!attempt(this, [&] { preview_->play(); })) return;
   timer_.start();
   if (view_) view_->update();
   emit playingChanged();
@@ -201,12 +197,11 @@ void EditorSession::refresh_lists() {
 }
 
 void EditorSession::refresh_preview() {
-  try {
-    preview_->set_project(with_solo(document(), solo_), project_.assets(), files());
-  } catch (const std::exception& error) {
+  if (!attempt(this, [&] {
+        preview_->set_project(with_solo(document(), solo_), project_.assets(), files());
+      })) {
     timer_.stop();
     emit playingChanged();
-    report(error);
   }
   if (view_) view_->update();
 }
@@ -250,11 +245,6 @@ void EditorSession::show_proposal(std::optional<ProjectDocument> proposal) {
   drag_.reset();
   refresh();
   emit proposedChanged();
-}
-
-void EditorSession::report(const std::exception& error) {
-  const auto* refused = dynamic_cast<const OperationError*>(&error);
-  emit message(refused ? text(plain_message(*refused)) : QString::fromUtf8(error.what()));
 }
 
 // --- the selection ---
@@ -306,44 +296,28 @@ std::optional<std::vector<AppliedOperation>> EditorSession::edit(
   if (proposed()) return std::nullopt;
   drag_.reset();
   std::optional<std::vector<AppliedOperation>> applied;
-  try {
-    applied = project_.commit(Actor::user, requests);
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  attempt(this, [&] { applied = project_.commit(Actor::user, requests); });
   refresh();
   return applied;
 }
 
 bool EditorSession::apply_proposal(const std::vector<AppliedOperation>& operations,
                                    const ProjectDocument& expected, std::int64_t base_version) {
-  try {
-    if (!project_.apply_proposal(operations, expected, base_version)) return false;
-  } catch (const std::exception& error) {
-    report(error);
-    return false;
-  }
-  refresh();
-  return true;
+  bool applied = false;
+  attempt(this, [&] { applied = project_.apply_proposal(operations, expected, base_version); });
+  if (applied) refresh();
+  return applied;
 }
 
 void EditorSession::undo() {
   if (!can_undo()) return;
-  try {
-    project_.undo();
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  attempt(this, [&] { project_.undo(); });
   refresh();
 }
 
 void EditorSession::redo() {
   if (!can_redo()) return;
-  try {
-    project_.redo();
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  attempt(this, [&] { project_.redo(); });
   refresh();
 }
 
@@ -457,7 +431,7 @@ void EditorSession::addFiles(const QList<QUrl>& files) {
         emit message(name + QStringLiteral(": ") + *reason);
         return;
       }
-      try {
+      attempt(this, [&] {
         const std::size_t before = project_.media().size();
         const std::string id = project_.add_media(path, std::get<MediaFacts>(result));
         if (project_.media().size() == before) {
@@ -465,9 +439,7 @@ void EditorSession::addFiles(const QList<QUrl>& files) {
         }
         refresh();
         emit mediaAdded(text(id));
-      } catch (const std::exception& error) {
-        report(error);
-      }
+      });
     });
   }
 }
@@ -480,41 +452,29 @@ void EditorSession::locate(const QString& asset_id, const QUrl& file) {
           emit message(text(path.filename().string()) + QStringLiteral(": ") + *reason);
           return;
         }
-        try {
+        attempt(this, [&] {
           if (const auto refused = project_.locate(id, path, std::get<MediaFacts>(result))) {
             emit message(text(*refused));
           }
           refresh();
           emit mediaAdded(text(id));
-        } catch (const std::exception& error) {
-          report(error);
-        }
+        });
       });
 }
 
 void EditorSession::checkMedia() {
-  try {
+  attempt(this, [&] {
     if (project_.check_media()) refresh();
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  });
 }
 
 void EditorSession::setBrief(const QString& brief) {
-  try {
-    project_.set_brief(brief.trimmed().left(kMaxBrief).toStdString());
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  attempt(this, [&] { project_.set_brief(brief.trimmed().left(kMaxBrief).toStdString()); });
   emit briefChanged();
 }
 
 void EditorSession::put_footage(const std::string& asset_id, FootageLayers layers) {
-  try {
-    project_.put_footage(asset_id, std::move(layers));
-  } catch (const std::exception& error) {
-    report(error);
-  }
+  attempt(this, [&] { project_.put_footage(asset_id, std::move(layers)); });
   refresh_lists();
 }
 
