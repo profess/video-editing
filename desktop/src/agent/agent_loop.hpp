@@ -10,11 +10,10 @@
 #include <string>
 #include <vector>
 
+#include "agent/agent_result.hpp"
 #include "agent/tools/perception.hpp"
-#include "footage/edit_issues.hpp"
 #include "model/llm.hpp"
 #include "model/stop.hpp"
-#include "operations/apply_group.hpp"
 
 namespace editor {
 
@@ -31,20 +30,6 @@ struct AgentOptions {
   bool review = true;
   /// Ends the run with AgentFailed `stopped`. The client needs it too, to end a request.
   const StopFlag* stop = nullptr;
-};
-
-struct AgentResult {
-  std::string reply;
-  ProjectDocument document;
-  std::vector<AppliedOperation> operations;
-  int llm_calls = 0;
-  /// Perception calls made, as `{tool, args}`, for evaluation and debugging.
-  std::vector<rfl::Generic> looked_at;
-  /// Likely mistakes in `document` that the run made.
-  std::vector<EditIssue> issues;
-  /// The model was shown its mistakes. Calls and looks of that round count, even if its result
-  /// was thrown away.
-  bool reviewed = false;
 };
 
 /// The run ended without a reply. Nothing it did counts.

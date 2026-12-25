@@ -5,6 +5,9 @@ The editing agent: it gives the model the project, the footage log and the tools
 
 ## Contents
 - `agent_loop.hpp/.cpp`: `run_agent`. Ends when the model answers without a tool call, or throws `AgentFailed` with what was done `so_far`. If the edit left likely mistakes, the model gets one review round first; its result counts only if it isn't worse (plan 14 §4.3).
+- `tool_runner.hpp/.cpp`: `ToolRunner` runs the model's tool calls on the working document of one run.
+- `edit_review.hpp/.cpp`: what the model is told in the review round, and whether the result got worse.
+- `agent_result.hpp`: what a run leads to.
 - `json_text.hpp/.cpp`: writes JSON exactly as Python's `json.dumps`.
 - **`prompts/`**: text the model reads.
   - `system_prompt.hpp/.cpp`: fills in the prompt. CMake embeds its text from `system_v3.md` through `system_prompt_text.hpp.in`.

@@ -78,12 +78,14 @@ configure_file(src/agent/prompts/system_prompt_text.hpp.in
 
 add_library(agent STATIC
   src/agent/agent_loop.cpp
+  src/agent/edit_review.cpp
   src/agent/prompts/footage_log.cpp
   src/agent/json_text.cpp
   src/agent/prompts/library_summary.cpp
   src/agent/tools/perception.cpp
   src/agent/prompts/revise_prompt.cpp
   src/agent/prompts/system_prompt.cpp
+  src/agent/tool_runner.cpp
   src/agent/tools/tools.cpp)
 target_include_directories(agent PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(agent PUBLIC footage model operations)
