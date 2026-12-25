@@ -46,14 +46,15 @@ ShotsData build_shots(std::vector<Ms> cuts, Ms duration_ms) {
   return shots;
 }
 
-ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms) {
+ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms, const StopFlag* stop) {
   std::vector<Ms> cuts;
   run_filters(path, MediaKind::video, "scale=320:-2,scdet=threshold=10", [&](const AVFrame& frame) {
     if (const char* seconds = frame_metadata(frame, "lavfi.scd.time")) {
       cuts.push_back(seconds_to_ms(std::strtod(seconds, nullptr)));
     }
-    return true;
+    return !is_stopped(stop);
   });
+  throw_if_stopped(stop);
   return build_shots(std::move(cuts), duration_ms);
 }
 

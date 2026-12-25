@@ -7,12 +7,13 @@
 #include <string>
 #include <vector>
 
+#include "agent/stop.hpp"
 #include "footage/footage.hpp"
 
 namespace editor {
 
-/// Versions 1 and 2 were made by the web app with faster-whisper.
-inline constexpr int kTranscriptVersion = 3;
+/// Versions 1 and 2 were made by the web app with faster-whisper, 3 without `correct_word_starts`.
+inline constexpr int kTranscriptVersion = 4;
 
 /// One token of a segment, as the recognizer aligned it with the sound.
 struct SpokenToken {
@@ -30,6 +31,10 @@ std::vector<Word> words_from_tokens(const std::vector<SpokenToken>& tokens, Ms b
 /// starts of words that came out too long, given all words of a recording.
 void shorten_after_pauses(std::vector<Sentence>& sentences);
 
+/// Moves the starts of words that were stretched back over a detected silence to where it ends. A
+/// silence only counts if it ends near the word: quiet speech can lie inside a longer one.
+void correct_word_starts(TranscriptData& transcript, const SilencesData& silences);
+
 class Transcriber {
  public:
   /// `model` is Whisper "small" (multilingual) and `vad_model` the Silero voice detector, both in
@@ -40,7 +45,7 @@ class Transcriber {
   Transcriber& operator=(const Transcriber&) = delete;
 
   /// Blocks for a few seconds per minute of sound. Throws std::runtime_error.
-  TranscriptData transcribe(const std::filesystem::path& media);
+  TranscriptData transcribe(const std::filesystem::path& media, const StopFlag* stop = nullptr);
 
  private:
   struct Models;

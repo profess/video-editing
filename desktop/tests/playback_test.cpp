@@ -205,7 +205,7 @@ TEST_P(DecodeFile, SeeksToAKeyFrameBeforeTheTime) {
 TEST_P(DecodeFile, FindsTheClosestPictureWhereverItJumps) {
   const fs::path& file = GetParam();
   const auto times = editor::VideoDecoder::all_times(file);
-  editor::VideoSource source(file, [] {});
+  editor::VideoSource source(file, 64, [] {});
   const std::int64_t end = times.back() + 500'000;
   for (std::int64_t i = 0; i < 40; ++i) {
     const std::int64_t us = i * 7'919'993 % end;

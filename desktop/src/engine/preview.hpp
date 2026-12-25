@@ -1,0 +1,85 @@
+// The picture and sound of a project at the playhead: the exact frame while paused, and playback
+// that follows the sound (plan 13 §2.4).
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "engine/picture.hpp"
+#include "engine/sound_output.hpp"
+#include "engine/source_pool.hpp"
+#include "planner/scene.hpp"
+
+namespace editor {
+
+/// A media file that is there. Missing ones have no entry.
+using MediaFiles = std::map<std::string, std::filesystem::path>;
+
+struct LayerPicture {
+  Rect rect;
+  int rotation = 0;
+  Picture picture;
+};
+
+/// What to draw, bottom to top.
+struct PreviewFrame {
+  int width = 0;
+  int height = 0;
+  std::vector<std::variant<LayerPicture, TextLayer>> layers;
+  /// Every picture is the right one, not only a near one.
+  bool exact = false;
+  /// Nothing is still being opened. Until then the frame before should stay on the screen.
+  bool complete = false;
+};
+
+/// Calls come from the UI thread, except `current`, which the drawing thread calls while the UI
+/// thread waits.
+class Preview {
+ public:
+  /// `on_change` is called on other threads when `current` may have changed.
+  explicit Preview(std::function<void()> on_change);
+
+  /// What to show. While playing it goes on from the same time. Throws std::runtime_error.
+  void set_project(ProjectDocument document, const std::vector<AssetInfo>& assets,
+                   MediaFiles files);
+
+  /// Goes to a time, and keeps playing if it was. The newest call counts.
+  void show(Ms at);
+  /// Throws std::runtime_error if there is no sound output.
+  void play();
+  void pause();
+  bool playing() const { return playing_; }
+  /// While playing, the time that is heard now.
+  Ms position() const;
+
+  PreviewFrame current();
+
+  /// Playing, but the pictures have not kept up for a moment.
+  bool falling_behind() const;
+  /// Asset id to why it can't be shown, among the clips drawn last.
+  const std::map<std::string, std::string>& errors() const { return errors_; }
+
+ private:
+  std::int64_t position_us() const;
+  void prepare_upcoming(std::int64_t now, std::set<std::string>& in_use);
+
+  ProjectDocument document_;
+  Facts facts_;
+  MediaFiles files_;
+  Ms duration_ = 0;
+  Ms at_ = 0;
+  bool playing_ = false;
+  double exact_at_ = 0;  // when the last exact frame was handed out
+  std::map<std::string, std::string> errors_;
+  std::unique_ptr<SoundOutput> sound_;
+  SourcePool pool_;
+};
+
+}  // namespace editor

@@ -9,6 +9,10 @@ Every edit as a pure function over the project document, registered by name with
 - `specs.hpp`: declares one `<name>_spec()` per operation, for the registry.
 - `params.hpp/.cpp`: flattens the schema generated from a params struct, and checks and converts params against it and fills in defaults.
 - `make_spec.hpp`: builds an `OperationSpec` from a params struct and a function. Only operation modules include it (slow to compile).
+- `apply_group.hpp/.cpp`: several operations as one edit, and replaying recorded ones with their ids.
+- `ids.hpp/.cpp`: new ids.
+- `describe.hpp/.cpp`: operations, errors and times in plain words, for the user.
+- `compare.hpp/.cpp`: what differs between two documents, for reviewing a proposal (the web app's `diffDocuments.ts`).
 - `common.hpp/.cpp`: lookups, lock, overlap and duration checks, and the sync-lock `ripple`.
 - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap.
 - `add_clip`, `move_clip`, `trim_clip`, `split_clip`, `delete_clip`, `remove_ranges`: the clip operations, one file each.
@@ -17,7 +21,7 @@ Every edit as a pure function over the project document, registered by name with
 - `read_tools.cpp`: the read-only tools the agent calls.
 
 ## How it fits in
-Depends on `src/document/` only. The agent goes through, and the UI will go through, `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
+Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
 
 ## Adding an operation
 Write one module with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `cases/operations/`.

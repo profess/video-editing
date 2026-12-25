@@ -1,15 +1,14 @@
 #include "agent/perception.hpp"
 
-#include <xlocale.h>
-
 #include <algorithm>
 #include <cmath>
-#include <cwctype>
 #include <optional>
-#include <set>
 
+#include "agent/footage_log.hpp"
 #include "document/text.hpp"
 #include "document/timeline.hpp"
+#include "footage/search.hpp"
+#include "footage/tokens.hpp"
 #include "operations/make_spec.hpp"
 
 namespace editor {
@@ -215,19 +214,6 @@ struct FindFillersParams {
   TrackId track_id;
 };
 
-/// Exactly one filler token, in any spelling ("Umm,", "Hmm.", "ah").
-bool is_filler(const std::string& text) {
-  // Spellings with repeated letters collapsed: um/umm -> um, hmm -> hm, mm/mmm -> m.
-  static const std::set<std::u32string> fillers = {U"um",  U"uh", U"uhm", U"ah", U"er",
-                                                   U"erm", U"hm", U"m",   U"mhm"};
-  std::vector<std::u32string> tokens = normalize_tokens(text);
-  if (tokens.size() != 1) return false;
-  std::u32string& token = tokens.front();
-  const auto repeated = std::ranges::unique(token);
-  token.erase(repeated.begin(), repeated.end());
-  return fillers.contains(token);
-}
-
 PerceptionResult find_fillers(const ProjectDocument& document, const FindFillersParams& p,
                               PerceptionContext& context) {
   const Track& track = inspect_track(document, "find_fillers", p.track_id.value());
@@ -243,6 +229,114 @@ PerceptionResult find_fillers(const ProjectDocument& document, const FindFillers
   data["fillers"] = Generic(fillers);
   data["total"] = Generic(total);
   note_transcript(footage, data);
+  return {Generic(data), {}};
+}
+
+// --- search_footage ---
+
+struct SearchFootageParams {
+  Description<"Words to look for.", rfl::Validator<std::string, Characters<1, 200>>> query =
+      rfl::Validator<std::string, Characters<1, 200>>("x");
+  using Kind = Description<"What to search: what is said, or what is shown.",
+                           rfl::Literal<"any", "speech", "shots">>;
+  DefaultVal<Kind> kind = Kind(rfl::Literal<"any", "speech", "shots">::make<"any">());
+  Description<"Only these files. Default: all.", std::optional<std::vector<std::string>>> asset_ids;
+  using Limit = Description<"Most matches to return (1-50).", IntBetween<1, 50>>;
+  DefaultVal<Limit> limit = Limit(IntBetween<1, 50>(20));
+};
+
+const AssetInfo& known_asset(const PerceptionContext& context, const std::string& op,
+                             const std::string& id, const std::string& field) {
+  const AssetInfo* asset = find_asset(context.assets, id);
+  if (!asset) throw OperationError(op, "asset_not_found", "no asset " + id, field);
+  return *asset;
+}
+
+PerceptionResult search_footage_tool(const ProjectDocument& document, const SearchFootageParams& p,
+                                     PerceptionContext& context) {
+  FootageQuery query{.text = raw(p.query), .limit = static_cast<std::size_t>(raw(p.limit))};
+  const std::string kind = p.kind.value().value().name();
+  if (kind == "speech") query.kind = FootageQuery::Kind::speech;
+  if (kind == "shots") query.kind = FootageQuery::Kind::shots;
+  query.asset_ids = p.asset_ids.value().value_or(std::vector<std::string>());
+  for (std::size_t i = 0; i < query.asset_ids.size(); ++i) {
+    known_asset(context, "search_footage", query.asset_ids[i], "asset_ids." + std::to_string(i));
+  }
+  const FootageSearch found = search_footage(query, document, context.assets, context.footage);
+
+  Array matches;
+  for (const FootageMatch& match : found.matches) {
+    Object item;
+    item["asset_id"] = Generic(match.asset_id);
+    item["filename"] = Generic(match.filename);
+    item["kind"] = Generic(match.kind);
+    item["source_in_ms"] = Generic(match.source_in_ms);
+    item["source_out_ms"] = Generic(match.source_out_ms);
+    item["text"] = Generic(match.text);
+    Array shown;
+    for (const FootageMatch::Shown& part : match.on_timeline) {
+      Object place;
+      place["track_id"] = Generic(part.track_id);
+      place["start_ms"] = Generic(part.start_ms);
+      place["end_ms"] = Generic(part.end_ms);
+      shown.emplace_back(place);
+    }
+    item["on_timeline"] = Generic(shown);
+    matches.emplace_back(item);
+  }
+  Object data;
+  data["matches"] = Generic(matches);
+  data["total"] = Generic(static_cast<std::int64_t>(found.total));
+  data["not_indexed_yet"] = Generic(to_array(found.not_indexed_yet));
+  data["indexing_failed"] = Generic(to_array(found.indexing_failed));
+  if (found.empty_query) {
+    data["note"] = Generic("the query has no words");
+  } else if (found.matches.empty()) {
+    std::string note = "nothing found; try other words, or get_asset_footage to read a whole file.";
+    if (!found.not_indexed_yet.empty() || !found.indexing_failed.empty()) {
+      note += " Some files could not be searched.";
+    }
+    data["note"] = Generic(note);
+  }
+  return {Generic(data), {}};
+}
+
+// --- get_asset_footage ---
+
+struct GetAssetFootageParams {
+  Description<"Id of the file.", std::string> asset_id;
+  Description<"Start inside the file (ms). Default: its start.", std::optional<Time>> source_in_ms;
+  Description<"End inside the file (ms). Default: its end.", std::optional<Time>> source_out_ms;
+};
+
+PerceptionResult get_asset_footage(const ProjectDocument& /*document*/,
+                                   const GetAssetFootageParams& p, PerceptionContext& context) {
+  const std::string op = "get_asset_footage";
+  const AssetInfo& asset = known_asset(context, op, p.asset_id.value(), "asset_id");
+  const auto& from = p.source_in_ms.value();
+  const auto& to = p.source_out_ms.value();
+  const Ms start = from ? from->value() : 0;
+  if (start >= asset.duration_ms) {
+    throw OperationError(op, "params_invalid",
+                         "source_in_ms is not inside the file, which is " +
+                             std::to_string(asset.duration_ms) + " ms long",
+                         "source_in_ms");
+  }
+  const Ms end = to ? std::min(to->value(), asset.duration_ms) : asset.duration_ms;
+  if (end <= start) {
+    throw OperationError(op, "params_invalid", "source_out_ms must be greater than source_in_ms",
+                         "source_out_ms");
+  }
+  const SourceLog log = format_source_log(asset_footage(asset, context.footage, start, end));
+  const FootageLayers& layers = layers_of(context.footage, asset.id);
+  Object data;
+  data["asset_id"] = Generic(asset.id);
+  data["filename"] = Generic(asset.original_filename);
+  data["log"] = Generic(log.text);
+  data["speech"] = Generic(describe(layer_state(layers.transcript)));
+  data["shots"] = Generic(describe(layer_state(layers.shots)));
+  data["captions"] = Generic(describe(layer_state(layers.captions)));
+  if (log.truncated_at_ms) data["truncated_at_ms"] = Generic(*log.truncated_at_ms);
   return {Generic(data), {}};
 }
 
@@ -360,27 +454,6 @@ PerceptionTool tool(std::string name, std::string description, Run run, bool nee
 
 }  // namespace
 
-std::vector<std::u32string> normalize_tokens(const std::string& text) {
-  static const locale_t locale = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", nullptr);
-  std::vector<std::u32string> tokens(1);
-  for (const char32_t c : decode_utf8(text)) {
-    const auto lower = static_cast<char32_t>(towlower_l(static_cast<wint_t>(c), locale));
-    if (iswalnum_l(static_cast<wint_t>(lower), locale) || lower == U'_' || lower == U'\'') {
-      tokens.back() += lower;
-    } else if (!tokens.back().empty()) {
-      tokens.emplace_back();
-    }
-  }
-  for (std::u32string& token : tokens) {
-    const std::size_t first = token.find_first_not_of(U'\'');
-    token = first == std::u32string::npos
-                ? std::u32string()
-                : token.substr(first, token.find_last_not_of(U'\'') - first + 1);
-  }
-  std::erase_if(tokens, [](const std::u32string& token) { return token.empty(); });
-  return tokens;
-}
-
 const std::vector<PerceptionTool>& perception_tools() {
   static const std::vector<PerceptionTool> tools = {
       tool<GetTranscriptParams>(
@@ -406,6 +479,18 @@ const std::vector<PerceptionTool>& perception_tools() {
           "timeline, each with its exact timeline start and end (ms). Cut them with one "
           "remove_ranges call.",
           find_fillers),
+      tool<SearchFootageParams>(
+          "search_footage",
+          "Search all files of the library, also those that are not on the timeline, for what is "
+          "said (speech) or shown (shot descriptions). Returns the best matches with source times "
+          "that add_clip takes, and where they already are on the timeline. It compares words: if "
+          "nothing fits, try other words for the same thing.",
+          search_footage_tool),
+      tool<GetAssetFootageParams>(
+          "get_asset_footage",
+          "Read what is in one file of the library: its shots, speech and silences, in source "
+          "times. Optionally only between source_in_ms and source_out_ms.",
+          get_asset_footage),
       tool<ViewFramesParams>(
           "view_frames",
           "Look at the video: returns `count` frames evenly spaced from start_ms to end_ms (both "

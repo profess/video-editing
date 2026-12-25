@@ -8,6 +8,7 @@
 namespace editor {
 
 std::string system_prompt(const ProjectDocument& document, const EditContext& context,
-                          const PerceptionContext& perception, AgentMode mode);
+                          const PerceptionContext& perception, AgentMode mode,
+                          const std::string& brief = {});
 
 }  // namespace editor

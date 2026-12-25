@@ -21,6 +21,8 @@ struct PerceptionContext {
   /// Null for a model that can't see images.
   FrameSource* frames = nullptr;
   int view_calls_left = 0;
+  /// The files of the project. `run_agent` takes them from its EditContext.
+  std::vector<AssetInfo> assets;
 };
 
 struct FrameImage {
@@ -47,8 +49,5 @@ struct PerceptionTool {
 
 /// Every perception tool, in the order the agent sees them.
 const std::vector<PerceptionTool>& perception_tools();
-
-/// Lowercase words without punctuation; apostrophes inside words are kept.
-std::vector<std::u32string> normalize_tokens(const std::string& text);
 
 }  // namespace editor

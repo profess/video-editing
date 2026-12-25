@@ -1,0 +1,80 @@
+import QtQuick
+
+// A clip or text on the timeline. It only shows: the track area handles the pointer.
+Rectangle {
+    id: block
+
+    required property string itemId
+    required property bool isText
+    required property double startMs
+    required property double durationMs
+    required property string label
+    required property string detail
+    required property int hue
+    required property bool missing
+    required property bool ghost
+
+    property double pxPerSecond: 40
+    property bool selected: false
+    property bool dragged: false
+    /// The part of the track that can be seen, so that the label of a long clip stays in view.
+    property double viewLeft: 0
+
+    x: startMs * pxPerSecond / 1000
+    width: Math.max(2, durationMs * pxPerSecond / 1000)
+    radius: Theme.radius
+    clip: true
+    opacity: dragged ? 0.8 : 1
+    color: ghost ? "#1a34d399" : isText ? "#4d8b5cf6" : missing ? "#3f1d1d" : Qt.hsla(hue / 360, 0.55, 0.32, 1)
+    border.width: selected ? 2 : 1
+    border.color: ghost ? Theme.ready : selected ? Theme.primary : isText ? "#99a78bfa" : missing ? Theme.destructive : Qt.hsla(hue / 360, 0.6, 0.45, 1)
+    Accessible.role: Accessible.ListItem
+    Accessible.name: label
+    Accessible.selected: selected
+
+    // Clips that are pushed aside slide; the dragged one follows the pointer.
+    Behavior on x {
+        enabled: !block.dragged && !block.ghost && slide.allowed
+
+        NumberAnimation {
+            id: slide
+
+            property bool allowed: false
+
+            duration: 120
+            easing.type: Easing.OutCubic
+        }
+    }
+    Component.onCompleted: slide.allowed = true
+    onPxPerSecondChanged: {
+        slide.allowed = false;
+        Qt.callLater(() => slide.allowed = true);
+    }
+
+    Column {
+        x: 8 + Math.max(0, Math.min(block.viewLeft - block.x, block.width - 60))
+        y: 6
+        width: block.width - x - 6
+        spacing: 2
+
+        Text {
+            width: parent.width
+            text: block.label
+            color: "white"
+            font.pixelSize: Theme.normal
+            font.weight: Font.Medium
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            textFormat: Text.PlainText
+        }
+
+        Text {
+            width: parent.width
+            visible: block.detail !== ""
+            text: block.detail
+            color: "#b3ffffff"
+            font.pixelSize: 10
+            elide: Text.ElideRight
+        }
+    }
+}

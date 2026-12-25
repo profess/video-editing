@@ -3,13 +3,9 @@
 
 #include <cstdint>
 
-namespace editor {
+#include "planner/frames.hpp"
 
-/// Frames per second as a fraction.
-struct Rate {
-  std::int64_t num = 0;
-  std::int64_t den = 1;
-};
+namespace editor {
 
 /// The frame number at a time, rounded; halves go up. Times are in µs from the file's start.
 std::int64_t frame_at(std::int64_t us, Rate rate);

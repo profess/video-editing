@@ -60,7 +60,7 @@ bool is_spaced(const std::string& language) {
   return std::ranges::find(unspaced, language) == unspaced.end();
 }
 
-std::vector<float> read_sound(const std::filesystem::path& media) {
+std::vector<float> read_sound(const std::filesystem::path& media, const StopFlag* stop) {
   std::vector<float> samples;
   run_filters(media, MediaKind::audio,
               "aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono",
@@ -69,8 +69,9 @@ std::vector<float> read_sound(const std::filesystem::path& media) {
                 for (int i = 0; i < frame.nb_samples; ++i) {
                   samples.push_back(static_cast<float>(data[i]) / 32768.0F);
                 }
-                return true;
+                return !is_stopped(stop);
               });
+  throw_if_stopped(stop);
   return samples;
 }
 
@@ -161,6 +162,34 @@ void shorten_after_pauses(std::vector<Sentence>& sentences) {
   }
 }
 
+void correct_word_starts(TranscriptData& transcript, const SilencesData& silences) {
+  constexpr Ms kLateSilence = 100;
+  constexpr Ms kShortestWord = 60;
+  Ms before = 0;    // where the word before ends
+  Ms earliest = 0;  // where this word can start, because the one before was made longer
+  for (Sentence& sentence : transcript.sentences) {
+    for (Word& word : sentence.words) {
+      Ms start = std::max(word.start_ms, earliest);
+      for (const Silence& silence : silences.items) {  // in order
+        if (silence.end_ms > before && silence.end_ms <= word.end_ms + kLateSilence) {
+          start = std::max(start, silence.end_ms);
+        }
+      }
+      if (start != word.start_ms) {
+        word.start_ms = start;
+        if (word.end_ms < start + kShortestWord) {
+          word.end_ms = start + kShortestWord;
+          earliest = word.end_ms;
+        }
+      }
+      before = word.end_ms;
+    }
+    if (sentence.words.empty()) continue;
+    sentence.start_ms = sentence.words.front().start_ms;
+    sentence.end_ms = sentence.words.back().end_ms;
+  }
+}
+
 struct Transcriber::Models {
   Whisper whisper;
   Vad vad;
@@ -171,7 +200,7 @@ Transcriber::Transcriber(std::filesystem::path model, std::filesystem::path vad_
 
 Transcriber::~Transcriber() = default;
 
-TranscriptData Transcriber::transcribe(const std::filesystem::path& media) {
+TranscriptData Transcriber::transcribe(const std::filesystem::path& media, const StopFlag* stop) {
   const std::scoped_lock lock(mutex_);
   if (!models_) {
     whisper_context_params params = whisper_context_default_params();
@@ -191,7 +220,7 @@ TranscriptData Transcriber::transcribe(const std::filesystem::path& media) {
   }
   whisper_context* whisper = models_->whisper.get();
 
-  const Speech speech = find_speech(*models_->vad, read_sound(media));
+  const Speech speech = find_speech(*models_->vad, read_sound(media, stop));
   if (speech.samples.empty()) return {"en", {}};
 
   whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
@@ -202,10 +231,17 @@ TranscriptData Transcriber::transcribe(const std::filesystem::path& media) {
   params.suppress_nst = true;
   params.token_timestamps = true;
   params.print_progress = false;
-  if (whisper_full(whisper, params, speech.samples.data(),
-                   static_cast<int>(speech.samples.size())) != 0) {
-    throw std::runtime_error("speech recognition failed");
-  }
+  // Asked before each half minute of sound, and while it is computed on the processor.
+  params.encoder_begin_callback = [](whisper_context*, whisper_state*, void* flag) {
+    return !is_stopped(static_cast<const StopFlag*>(flag));
+  };
+  params.encoder_begin_callback_user_data = const_cast<StopFlag*>(stop);
+  params.abort_callback = [](void* flag) { return is_stopped(static_cast<const StopFlag*>(flag)); };
+  params.abort_callback_user_data = const_cast<StopFlag*>(stop);
+  const int result =
+      whisper_full(whisper, params, speech.samples.data(), static_cast<int>(speech.samples.size()));
+  throw_if_stopped(stop);
+  if (result != 0) throw std::runtime_error("speech recognition failed");
 
   TranscriptData data;
   data.language = whisper_lang_str(whisper_full_lang_id(whisper));

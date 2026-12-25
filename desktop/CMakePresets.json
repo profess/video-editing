@@ -21,6 +21,7 @@
       "binaryDir": "${sourceDir}/build/app",
       "cacheVariables": {
         "EDITOR_APP": "ON",
+        "EDITOR_DEV_ENV": "ON",
         "CMAKE_PREFIX_PATH": "$env{QT_ROOT}"
       }
     },
@@ -29,7 +30,8 @@
       "inherits": "app",
       "binaryDir": "${sourceDir}/build/app-release",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "EDITOR_DEV_ENV": "OFF"
       }
     }
   ],

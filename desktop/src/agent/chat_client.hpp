@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "agent/llm.hpp"
+#include "agent/stop.hpp"
 
 namespace editor {
 
@@ -24,7 +25,8 @@ struct ChatEndpoint {
 
 class ChatClient : public LlmClient {
  public:
-  explicit ChatClient(ChatEndpoint endpoint);
+  /// `stop` ends a request early, with an LlmError.
+  explicit ChatClient(ChatEndpoint endpoint, const StopFlag* stop = nullptr);
 
   /// Retries twice when the server is busy, failing or can't be reached.
   LlmResponse complete(const std::vector<Message>& messages, const std::vector<rfl::Generic>& tools,
@@ -32,6 +34,7 @@ class ChatClient : public LlmClient {
 
  private:
   ChatEndpoint endpoint_;
+  const StopFlag* stop_;
 };
 
 }  // namespace editor

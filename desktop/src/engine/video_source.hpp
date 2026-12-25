@@ -17,13 +17,16 @@ namespace editor {
 
 class VideoSource {
  public:
-  /// `on_picture` is called on the decoding thread for each new picture. Throws MediaError.
-  VideoSource(const std::filesystem::path& path, std::function<void()> on_picture);
+  /// Keeps up to `max_pictures`. `on_picture` is called on the decoding thread for each new
+  /// picture. Throws MediaError.
+  VideoSource(const std::filesystem::path& path, std::size_t max_pictures,
+              std::function<void()> on_picture);
   ~VideoSource();
   VideoSource(const VideoSource&) = delete;
   VideoSource& operator=(const VideoSource&) = delete;
 
-  /// Asks for the pictures from `us` to `us + ahead_us`. The newest request counts.
+  /// Asks for the pictures from `us` to `us + ahead_us`, or as many of them as fit. The newest
+  /// request counts.
   void want(std::int64_t us, std::int64_t ahead_us);
 
   struct Shown {

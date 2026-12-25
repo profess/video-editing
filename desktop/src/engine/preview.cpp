@@ -1,0 +1,157 @@
+#include "engine/preview.hpp"
+
+#include <algorithm>
+#include <utility>
+
+#include "engine/frame_times.hpp"
+#include "engine/mixer.hpp"
+#include "operations/params.hpp"
+
+namespace editor {
+namespace {
+
+constexpr std::int64_t kSecond = 1'000'000;
+/// How far to decode ahead while playing.
+constexpr std::int64_t kAheadUs = 200'000;
+/// How long before a clip begins its file is opened.
+constexpr std::int64_t kOpenAheadUs = 1'500'000;
+/// Playback counts as falling behind after this many seconds without the right picture.
+constexpr double kBehind = 0.5;
+
+bool covers(const Rect& rect, const ProjectDocument& document) {
+  return rect.x <= 0 && rect.y <= 0 && rect.width >= raw(document.settings.width) &&
+         rect.height >= raw(document.settings.height);
+}
+
+}  // namespace
+
+Preview::Preview(std::function<void()> on_change) : pool_(std::move(on_change)) {}
+
+void Preview::set_project(ProjectDocument document, const std::vector<AssetInfo>& assets,
+                          MediaFiles files) {
+  const Ms at = position();
+  document_ = std::move(document);
+  facts_ = facts_of(assets);
+  files_ = std::move(files);
+  duration_ = duration_ms(document_);
+  at_ = std::min(at, duration_);
+  if (!playing_) return;
+  playing_ = false;
+  play();
+}
+
+void Preview::show(Ms at) {
+  at_ = std::clamp<Ms>(at, 0, duration_);
+  if (!playing_) return;
+  playing_ = false;
+  play();
+}
+
+void Preview::play() {
+  if (playing_) return;
+  if (!sound_) sound_ = std::make_unique<SoundOutput>();
+  sound_->set_feed(mixed_sound(audio_plan(document_, facts_), files_));
+  sound_->start(at_ * 1000);
+  exact_at_ = SoundOutput::now();
+  playing_ = true;
+}
+
+void Preview::pause() {
+  if (!playing_) return;
+  at_ = position();
+  sound_->stop();
+  playing_ = false;
+}
+
+std::int64_t Preview::position_us() const {
+  return playing_ ? std::min(sound_->position_us(), duration_ * 1000) : at_ * 1000;
+}
+
+Ms Preview::position() const { return position_us() / 1000; }
+
+bool Preview::falling_behind() const {
+  return playing_ && SoundOutput::now() - exact_at_ > kBehind;
+}
+
+/// Opens the files of clips that begin soon and decodes their first pictures.
+void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) {
+  for (const Track& track : document_.tracks) {
+    const std::vector<Clip>* clips = clips_of(track);
+    if (!clips || !is_video(track)) continue;
+    for (const Clip& clip : *clips) {
+      const std::int64_t wait = clip.timeline_start_ms * 1000 - now;
+      if (wait <= 0 || wait > kOpenAheadUs) continue;
+      const auto file = files_.find(clip.asset_id);
+      if (file == files_.end()) continue;
+      in_use.insert(clip.id);
+      const SourceFacts& facts = facts_.at(clip.asset_id);
+      const auto entry = pool_.get(clip.id, file->second, pictures_for(facts.width, facts.height));
+      if (!entry.source) continue;
+      const std::int64_t first = source_frame(
+          clip, project_frame(clip.timeline_start_ms, fps_of(document_)), fps_of(document_), facts);
+      entry.source->want(frame_time_us(first, facts.rate), kAheadUs);
+    }
+  }
+}
+
+PreviewFrame Preview::current() {
+  PreviewFrame frame{.width = raw(document_.settings.width),
+                     .height = raw(document_.settings.height),
+                     .exact = true,
+                     .complete = true};
+  if (document_.tracks.empty()) return frame;
+  const std::int64_t now = position_us();
+  // While playing, a frame stays until the next one begins. A paused playhead is on a frame,
+  // rounded to a millisecond.
+  std::int64_t number =
+      playing_ ? now * fps_of(document_) / kSecond : project_frame(at_, fps_of(document_));
+  // At the end the last frame stays.
+  number =
+      std::clamp<std::int64_t>(number, 0, std::max<std::int64_t>(frame_count(document_), 1) - 1);
+
+  std::vector<SceneLayer> layers = scene_at(document_, number, facts_);
+  std::set<std::string> in_use;
+  errors_.clear();
+  // From the top down, to stop at a picture that hides everything below it.
+  for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+    if (auto* text = std::get_if<TextLayer>(&*layer)) {
+      frame.layers.emplace_back(std::move(*text));
+      continue;
+    }
+    const auto& video = std::get<VideoLayer>(*layer);
+    const auto file = files_.find(video.asset_id);
+    if (file == files_.end()) continue;  // missing: nothing is drawn
+    const SourceFacts& facts = facts_.at(video.asset_id);
+    in_use.insert(video.clip_id);
+    const auto entry =
+        pool_.get(video.clip_id, file->second, pictures_for(facts.width, facts.height));
+    const std::string error = entry.source ? entry.source->error() : entry.error;
+    if (!error.empty()) {
+      errors_[video.asset_id] = error;
+      continue;
+    }
+    if (entry.source) {
+      const std::int64_t us = frame_time_us(video.source_frame, facts.rate);
+      entry.source->want(us, playing_ ? kAheadUs : 0);
+      VideoSource::Shown shown = entry.source->picture_at(us);
+      frame.exact = frame.exact && shown.exact;
+      if (shown.picture) {
+        frame.layers.emplace_back(LayerPicture{.rect = video.rect,
+                                               .rotation = entry.source->rotation(),
+                                               .picture = std::move(*shown.picture)});
+        if (covers(video.rect, document_)) break;
+        continue;
+      }
+    }
+    frame.exact = false;
+    frame.complete = false;
+    if (covers(video.rect, document_)) break;
+  }
+  std::ranges::reverse(frame.layers);
+  if (playing_) prepare_upcoming(now, in_use);
+  pool_.trim(in_use);
+  if (frame.exact) exact_at_ = SoundOutput::now();
+  return frame;
+}
+
+}  // namespace editor

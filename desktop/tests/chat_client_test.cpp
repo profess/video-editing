@@ -187,4 +187,18 @@ TEST(ChatClient, ReportsAnUnreachableServer) {
   EXPECT_TRUE(error_of(client).starts_with("could not reach the model")) << error_of(client);
 }
 
+TEST(ChatClient, CanBeStoppedWhileItWaits) {
+  Server server({""});
+  editor::StopFlag stop = false;
+  editor::ChatClient client(server.endpoint(), &stop);
+  std::thread stopper([&] {
+    std::this_thread::sleep_for(50ms);
+    stop = true;
+  });
+  const auto started = std::chrono::steady_clock::now();
+  EXPECT_NE(error_of(client), "no error");
+  EXPECT_LT(std::chrono::steady_clock::now() - started, 3s);
+  stopper.join();
+}
+
 }  // namespace

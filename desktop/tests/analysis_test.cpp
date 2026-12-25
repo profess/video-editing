@@ -188,6 +188,41 @@ TEST(Transcript, WordsAfterAPauseStartNoEarlierThanPlausible) {
   EXPECT_EQ(describe(sentences[1].words), "[ Um 4600-5000][ e 5000-5200][ f 5200-5400]");
 }
 
+/// The words "before" (0 to 400) and the given one, corrected with the silences.
+std::string corrected(editor::Word word, std::vector<editor::Silence> silences) {
+  editor::TranscriptData data{"en", {{0, 0, "", {{0, 400, " before"}, word}}}};
+  editor::correct_word_starts(data, {std::move(silences)});
+  EXPECT_EQ(data.sentences[0].end_ms, data.sentences[0].words.back().end_ms);
+  return describe(data.sentences[0].words);
+}
+
+TEST(Transcript, WordsStartWhereTheSilenceBeforeThemEnds) {
+  const std::string first = "[ before 0-400]";
+  EXPECT_EQ(corrected({400, 1500, " so"}, {{420, 1200}}), first + "[ so 1200-1500]");
+  EXPECT_EQ(corrected({400, 2500, " so"}, {{420, 1200}, {1300, 2300}}), first + "[ so 2300-2500]");
+  EXPECT_EQ(corrected({400, 1500, " so"}, {}), first + "[ so 400-1500]");
+  EXPECT_EQ(corrected({1300, 1500, " so"}, {{420, 1200}}), first + "[ so 1300-1500]");
+  // Ends 50 ms after the word: it was just placed too early. 200 ms after: not its silence.
+  EXPECT_EQ(corrected({400, 1500, " so"}, {{420, 1550}}), first + "[ so 1550-1610]");
+  EXPECT_EQ(corrected({400, 1500, " so"}, {{420, 1700}}), first + "[ so 400-1500]");
+}
+
+TEST(Transcript, CorrectsTheFirstWordOfASentenceAndMovesTheNext) {
+  editor::TranscriptData data{
+      "en",
+      {{0, 0, "", {{0, 400, " One."}}}, {0, 0, "", {{400, 1480, " Okay"}, {1500, 1700, " so"}}}}};
+  editor::correct_word_starts(data, {{{420, 1500}}});
+  EXPECT_EQ(describe(data.sentences[1].words), "[ Okay 1500-1560][ so 1560-1700]");
+  EXPECT_EQ(data.sentences[1].start_ms, 1500);
+}
+
+TEST(Transcript, QuietSpeechInsideASilenceStays) {
+  editor::TranscriptData data{
+      "en", {{0, 0, "", {{1000, 1300, " a"}, {1300, 1600, " b"}, {1600, 1900, " c"}}}}};
+  editor::correct_word_starts(data, {{{500, 5000}}});
+  EXPECT_EQ(describe(data.sentences[0].words), "[ a 1000-1300][ b 1300-1600][ c 1600-1900]");
+}
+
 // --- captions ---
 
 TEST(Captions, AreCleanedUp) {
@@ -253,6 +288,31 @@ TEST(Analyze, SkipsWhatTheFileLacksAndWaitsForMissingModels) {
   };
   EXPECT_EQ(status("sound.m4a"), "ready pending skipped skipped ");
   EXPECT_EQ(status("rotated.mp4"), "skipped skipped ready pending ");
+}
+
+TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {
+  const fs::path file = kMedia / "footage.mkv";
+  const auto facts = editor::probe(file);
+  editor::StopFlag stop = false;
+  editor::FootageLayers saved;
+  const auto stop_at_shots = [&](editor::LayerName layer, const editor::FootageLayers& so_far) {
+    saved = so_far;
+    stop = layer == editor::LayerName::shots;
+  };
+  EXPECT_THROW(editor::analyze(file, facts, {.stop = &stop, .on_layer = stop_at_shots}),
+               editor::Stopped);
+  ASSERT_TRUE(saved.silences.ready());
+  EXPECT_TRUE(editor::has_work(saved, false, false));
+
+  std::vector<editor::LayerName> made;
+  const auto note = [&](editor::LayerName layer, const editor::FootageLayers&) {
+    made.push_back(layer);
+  };
+  saved = editor::analyze(file, facts, {.on_layer = note}, saved);
+  EXPECT_EQ(made, std::vector{editor::LayerName::shots});
+  EXPECT_FALSE(editor::has_work(saved, false, false));
+  EXPECT_TRUE(editor::has_work(saved, true, false));
+  EXPECT_TRUE(editor::has_work(saved, false, true));
 }
 
 }  // namespace
