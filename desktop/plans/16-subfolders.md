@@ -14,19 +14,19 @@
 
 ## 1. Problem
 
-The user finds the desktop code hard to navigate: some folders hold so many files that it isn't clear what belongs together. After plan 15 (simplify) these are the largest, without `AGENTS.md` and `CLAUDE.md`:
+The user finds the desktop code hard to navigate: some folders hold so many files that it isn't clear what belongs together. After plan 15 (simplify) these are the largest, without `AGENTS.md`, `CLAUDE.md` and icons:
 
 | Folder in `desktop/src/` | Files now | After this plan, at the top | Largest subfolder |
 |---|---|---|---|
-| `app/` | 37 | 3 | 13 |
+| `app/` | 37 | 3 | 14 |
 | `app/qml/` | 36 | 4 | 15 |
 | `operations/` | 33 | 10 | 12 |
 | `engine/` | 32 | 4 | 11 |
-| `agent/` | 26 | 8 | 9 |
+| `agent/` | 27 | 9 | 9 |
 
 All other folders have at most 13 files and stay as they are.
 
-**Done when** the files are where §2.1 says, every test that passed before passes, and the docs in §4.4 name the new places. Nothing the user or the model sees changes, and no code changes except paths, the order of `#include` lines and line breaks.
+**Done when** the files are where §2.1 says, every test that passed before passes, and the docs in §4.4 name the new places. Nothing the user or the model sees changes, and no code changes except paths and the order of `#include` lines.
 
 **Not included:** splitting large files, moving the folders of `src/` themselves, `tests/`, `app/icons/`, and anything outside `desktop/`.
 
@@ -107,7 +107,13 @@ These decide where a file goes that isn't listed, now and later:
 
 ### 2.4 The trial
 
-TRIAL
+**Tried on 2026-12-25** in a copy outside the repo, on the source with all 15 steps of plan 15 (simplify) from that plan's own trial. Preset `app`, before and after the move:
+
+- All 527 tests ran without a failure, among them the layer check of plan 15 (simplify). `Window.DrawsNewPicturesWhilePlaying` is skipped without a display.
+- No new warnings from the compiler or `qmllint` (4 before, 4 after).
+- The generated file with the agent's prompt is identical.
+- The script stops, and moves nothing, when there is a file it doesn't know and when it runs a second time. Going back as in §4.5 left nothing behind.
+- **Not checked:** nobody looked at the window, and `scripts/package_app.sh` was not run. If plan 15 is implemented differently from its trial, the script names the files that don't match.
 
 ## 3. Alternatives
 
@@ -119,7 +125,7 @@ TRIAL
 | A CMake library per subfolder | The targets already separate Qt from plain C++. `engine/` is split over three of them, by what they need and not by topic |
 | Shorter includes through more include paths | Two files with the same name would clash, and an include would no longer say where a file is |
 | `agent/model/` for the model client | Plan 15 (simplify) already gives it a folder of its own, `src/model/` |
-| Move by hand or in several commits | About 100 files and their includes. The script does it in seconds, and checks first that no file is forgotten |
+| Move by hand or in several commits | 139 files and their includes. The script does it in seconds, and checks first that no file is forgotten |
 
 ## 4. Detailed implementation
 
@@ -143,7 +149,98 @@ All commands run in `desktop/`.
 Save this as a file **outside the repo** and run it once with `python3 <file>`. Don't commit it.
 
 ```python
-SCRIPT
+"""Moves desktop source files into subfolders and rewrites every path. Run once, from desktop/."""
+
+import re
+import subprocess
+from pathlib import Path
+
+# Folder -> the files that go there, by name without extension.
+LAYOUT = {
+    "agent/prompts": "footage_log library_summary revise_prompt system_prompt system_prompt_text",
+    "agent/tools": "frame_tools library_tools perception perception_common perception_specs tools"
+    " transcript_tools",
+    "app/agent": "agent_controller conversation",
+    "app/background": "export_controller indexer speech_model",
+    "app/editor": "attempt editor_session media_importer media_library models playback row_model"
+    " timeline_controller",
+    "app/playback_test": "measure player_controller",
+    "app/settings": "environment key_store model_settings",
+    "app/qml/agent": "AgentPanel AgentTurn IssueList OperationList ReviewCard",
+    "app/qml/controls": "AppButton AppDialog AppMenu AppSwitch AppTextArea AppTextField Badge"
+    " Caption ConfirmDialog Divider Icon Segmented Theme TimeField Toast",
+    "app/qml/dialogs": "ExportDialog NewProjectDialog SettingsDialog ShortcutsDialog",
+    "app/qml/panels": "HistoryPopup InspectorPanel LibraryPanel PreviewPanel SpeechModelCard",
+    "app/qml/timeline": "ClipBlock TimelinePanel TrackHeader",
+    "engine/drawing": "colour frame_drawer offscreen text_painter",
+    "engine/playback_test": "player video_item",
+    "engine/sound": "mixer ring_buffer sound_output",
+    "engine/video": "frame_times picture picture_store source_pool video_decoder video_source",
+    "operations/edits": "add_clip add_text delete_clip delete_text move_clip read_tools"
+    " remove_ranges split_clip tracks trim_clip update_text",
+    "operations/support": "common ids make_spec params placement text_common",
+}
+# What stays at the top of each folder that is split.
+STAYS = {
+    "agent": "agent_loop agent_result edit_review json_text tool_runner",
+    "app": "app_controller main",
+    "app/qml": "EditorView Main PlaybackTest StartWindow",
+    "engine": "preview preview_item",
+    "operations": "apply_group compare describe operation registry specs",
+}
+CMAKE = [  # what the renaming below doesn't cover: old, new, how often it occurs
+    ("generated/agent/system_prompt_text", "generated/agent/prompts/system_prompt_text", 1),
+    ("src/engine/shaders", "src/engine/drawing/shaders", 5),
+    ("file(GLOB editor_qml ", "file(GLOB_RECURSE editor_qml ", 1),
+    (
+        "PUBLIC src/app src/engine)",
+        "PUBLIC src/app src/app/agent src/app/background\n"
+        "    src/app/editor src/app/playback_test src/app/settings src/engine\n"
+        "    src/engine/playback_test)",
+        1,
+    ),
+]
+
+src = Path("src")
+moves = {  # "engine/mixer" -> "engine/sound/mixer"
+    f"{Path(folder).parent}/{name}": f"{folder}/{name}"
+    for folder, names in LAYOUT.items()
+    for name in names.split()
+}
+stays = {f"{folder}/{name}" for folder, names in STAYS.items() for name in names.split()}
+
+# Check everything before anything moves.
+found = {
+    f"{folder}/{file.name.split('.')[0]}"
+    for folder in STAYS
+    for file in (src / folder).iterdir()
+    if file.is_file() and file.suffix != ".md"
+}
+planned = moves.keys() | stays
+if found != planned:
+    raise SystemExit(f"No place for: {sorted(found - planned)}\nMissing: {sorted(planned - found)}")
+cmake = Path("CMakeLists.txt")
+for old, _, count in CMAKE:
+    if cmake.read_text().count(old) != count:
+        raise SystemExit(f"CMakeLists.txt: expected {count} times: {old}")
+
+for old, new in moves.items():
+    (src / new).parent.mkdir(exist_ok=True)
+    for file in sorted(src.glob(f"{old}.*")):
+        subprocess.run(["git", "mv", file, (src / new).parent / file.name], check=True)
+subprocess.run(["git", "mv", "src/engine/shaders", "src/engine/drawing/shaders"], check=True)
+
+names = "|".join(sorted(moves, key=len, reverse=True))
+path = re.compile(rf"(?<![\w/])(src/)?({names})(?=\.(?:hpp|cpp|mm|qml)\b)")
+code = [f for root in ("src", "tests") for f in Path(root).rglob("*")]
+for file in [cmake, *(f for f in code if f.suffix in {".hpp", ".cpp", ".mm"})]:
+    text = file.read_text()
+    changed = path.sub(lambda match: (match[1] or "") + moves[match[2]], text)
+    if file == cmake:
+        for old, new, _ in CMAKE:
+            changed = changed.replace(old, new)
+    if changed != text:
+        file.write_text(changed)
 ```
 
 The script checks everything before it changes anything. If it stops:
@@ -151,7 +248,7 @@ The script checks everything before it changes anything. If it stops:
 | Message | Do this |
 |---|---|
 | `No place for: [...]` | A file was added since this plan. Put it into `LAYOUT` or `STAYS` by the rules in §2.2, and into §2.1 |
-| `Missing: [...]` | A file was removed or renamed. Take it out of both |
+| `Missing: [...]` | A file was removed or renamed. Take it out of both. If nearly every file is listed, the script has already run |
 | `CMakeLists.txt: expected ...` | The line changed. Read what `CMAKE` replaces, below, and adapt the text or the count |
 
 What it changes in `CMakeLists.txt` besides the paths:
@@ -161,7 +258,7 @@ What it changes in `CMakeLists.txt` besides the paths:
 - `editor_ui` gets each folder that has a `QML_ELEMENT` class as an include path, because the code Qt generates includes those headers by their bare name.
 - The shaders' `BASE` moves along. They keep their resource path `:/engine/shaders`.
 
-Then format, because the new paths change the order of includes and some line lengths:
+Then format, because the new paths change the order of the includes:
 
 ```
 git diff HEAD --name-only --relative --diff-filter=d -- src tests | grep -E '\.(cpp|hpp|mm)$' | xargs uvx clang-format@21.1.8 -i
@@ -175,7 +272,7 @@ git diff HEAD --name-only --relative --diff-filter=d -- src tests | grep -E '\.(
    ```
    grep -rnE '#include "(agent|app|engine|operations)/[a-z_]+\.hpp"' src tests | grep -vE '/(agent_loop|agent_result|edit_review|json_text|tool_runner|app_controller|preview|preview_item|apply_group|compare|describe|operation|registry|specs)\.hpp"'
    ```
-3. `git diff HEAD -M --stat -- src` shows the moved files as renames, so `git log --follow` keeps working. The changed lines are only includes, line breaks and comments that name a path.
+3. `git diff HEAD -M --stat -- src` shows the moved files as renames, so `git log --follow` keeps working. In `src` and `tests` only `#include` lines change (in the trial: 139 renames, and no other changed line).
 4. `scripts/package_app.sh` needs no change: `src/app/qml` and `src/app/icons` stay. The lint hook accepts subfolders too.
 5. **Look at the window** with `build/app/editor.app`: start window, a project with a clip and a text, the four dialogs, icons on buttons. Say so if you can't.
 
@@ -208,7 +305,7 @@ New paths for `15-long-videos.md`, unless that work is done by then:
 
 ### 4.5 Commit
 
-One commit for all of it, only when the user asks for one. To go back before that: `git restore --staged --worktree src tests CMakeLists.txt`, then delete the empty folders. This is safe only because §4.1 made sure that nothing else was uncommitted there.
+One commit for all of it, only when the user asks for one. To go back before that: `git restore --staged --worktree src tests CMakeLists.txt`, which was tried. This is safe only because §4.1 made sure that nothing else was uncommitted there.
 
 ## 5. Decisions
 
