@@ -13,8 +13,6 @@ constexpr double kMaxZoom = 400;
 constexpr Ms kTail = 10'000;
 /// Smaller movements are clicks.
 constexpr double kClickPx = 3;
-/// This close to a clip's edge the pointer trims.
-constexpr double kEdgePx = 6;
 
 }  // namespace
 
@@ -52,52 +50,9 @@ SnapContext TimelineController::snap(bool to_playhead, const std::string& exclud
   return context;
 }
 
-std::optional<TimelineController::Hit> TimelineController::hit(double x, double y) const {
-  if (!session_) return std::nullopt;
-  const Destination place = destination(y);
-  const auto* on = std::get_if<OnTrack>(&place);
-  if (!on) return std::nullopt;
-  const Track* track = find_track(session_->document(), on->id);
-  std::optional<Hit> found;
-  double nearest = 0;
-  const auto look = [&](const std::string& id, Ms start, Ms end, bool is_text) {
-    const double left = to_px(start, px_per_second_);
-    const double right = std::max(to_px(end, px_per_second_), left + 2);
-    if (x < left || x > right) return;
-    // Short clips keep a middle to grab.
-    const double edge = std::min(kEdgePx, (right - left) / 4);
-    const double inside = std::min(x - left, right - x);
-    if (found && inside <= nearest)
-      return;  // where two clips touch, the one more under the pointer
-    nearest = inside;
-    DragKind kind = DragKind::move;
-    if (x - left < edge) kind = DragKind::trim_start;
-    if (right - x < edge) kind = DragKind::trim_end;
-    found = Hit{.id = id, .is_text = is_text, .kind = kind};
-  };
-  if (const std::vector<Clip>* clips = clips_of(*track)) {
-    for (const Clip& clip : *clips) look(clip.id, clip.timeline_start_ms, end_ms(clip), false);
-  } else {
-    for (const TextItem& item : *items_of(*track)) {
-      look(item.id, item.timeline_start_ms, end_ms(item), true);
-    }
-  }
-  return found;
-}
-
-Destination TimelineController::destination(double y) const {
-  if (y < 0) return {};
-  if (y < kZoneHeight) return OnNewTrack{"video"};
-  const std::vector<const Track*> rows = displayed_tracks(session_->document());
-  const auto row = static_cast<std::size_t>((y - kZoneHeight) / kRowHeight);
-  if (row < rows.size()) return OnTrack{track_id(*rows[row])};
-  const double end = kZoneHeight + static_cast<double>(rows.size()) * kRowHeight;
-  if (y < end + kZoneHeight) return OnNewTrack{"audio"};
-  return {};
-}
-
 QString TimelineController::actionAt(double x, double y) const {
-  const std::optional<Hit> under = hit(x, y);
+  if (!session_) return {};
+  const std::optional<Hit> under = hit_test(session_->document(), x, y, px_per_second_);
   if (!under) return {};
   return under->kind == DragKind::move ? QStringLiteral("move") : QStringLiteral("trim");
 }
@@ -111,7 +66,7 @@ QString TimelineController::dragged_id() const {
 void TimelineController::press(double x, double y) {
   if (!session_) return;
   end_drag();
-  pressed_ = hit(x, y);
+  pressed_ = hit_test(session_->document(), x, y, px_per_second_);
   pressed_x_ = x;
   pressed_y_ = y;
   if (pressed_) return;
@@ -127,7 +82,7 @@ void TimelineController::move(double x, double y, bool shift) {
     session_->select(QString::fromStdString(pressed_->id));
   }
   const Ms delta = to_ms(x, px_per_second_) - to_ms(pressed_x_, px_per_second_);
-  const Destination place = destination(y);
+  const Destination place = destination_at(session_->document(), y);
   const SnapContext context = snap(true, pressed_->id);
   const ProjectDocument& document = session_->document();
   show(pressed_->is_text ? text_drag(document, session_->context(), pressed_->id, pressed_->kind,
@@ -199,7 +154,7 @@ void TimelineController::scrub(double x) {
 
 bool TimelineController::dragMedia(const QString& asset_id, double x, double y) {
   if (!session_ || session_->proposed()) return false;
-  const Destination place = destination(y);
+  const Destination place = destination_at(session_->document(), y);
   show(media_drop(session_->document(), session_->context(), asset_id.toStdString(),
                   to_ms(std::max(x, 0.0), px_per_second_), place, snap(true)),
        place);

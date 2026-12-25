@@ -11,13 +11,12 @@
 #include <vector>
 
 #include "app/editor/editor_session.hpp"
-#include "timeline/drag.hpp"
+#include "timeline/layout.hpp"
 
 namespace editor {
 
-/// Positions are pixels in the track area: x from time 0, y from the top of the zone for new video
-/// tracks. Below it come the rows, then the zone for new audio tracks. The track area owns the
-/// pointer, not the clips, because a clip that moves to another row is made anew.
+/// Positions are those of timeline/layout.hpp. The track area owns the pointer, not the clips,
+/// because a clip that moves to another row is made anew.
 class TimelineController : public QObject {
   Q_OBJECT
   QML_ELEMENT
@@ -38,9 +37,6 @@ class TimelineController : public QObject {
   Q_PROPERTY(QString rejection READ rejection NOTIFY dragChanged)
 
  public:
-  static constexpr int kRowHeight = 64;
-  static constexpr int kZoneHeight = 28;
-
   using QObject::QObject;
 
   Q_INVOKABLE void press(double x, double y);
@@ -78,13 +74,6 @@ class TimelineController : public QObject {
   void dragChanged();
 
  private:
-  struct Hit {
-    std::string id;
-    bool is_text = false;
-    DragKind kind = DragKind::move;
-  };
-  std::optional<Hit> hit(double x, double y) const;
-  Destination destination(double y) const;
   SnapContext snap(bool to_playhead, const std::string& excluded = {}) const;
   void show(DragResult result, const Destination& destination);
   void end_drag();

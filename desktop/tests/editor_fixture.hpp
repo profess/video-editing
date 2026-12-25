@@ -29,8 +29,8 @@ using editor::TrackRow;
 const fs::path kMedia = fs::path(FIXTURES_DIR) / "media";
 /// Of footage.mkv, in ms.
 constexpr int kLength = 7521;
-constexpr int kRow = TimelineController::kRowHeight;
-constexpr int kZone = TimelineController::kZoneHeight;
+constexpr int kRow = editor::kRowHeight;
+constexpr int kZone = editor::kZoneHeight;
 
 /// Tests must never touch the user's Keychain.
 struct FakeKeys : editor::KeyStore {

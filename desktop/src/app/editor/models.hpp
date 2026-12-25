@@ -120,7 +120,4 @@ class HistoryModel : public RowModel<HistoryRow> {
   void show(const Project& project);
 };
 
-/// The tracks in display order.
-std::vector<const Track*> displayed_tracks(const ProjectDocument& document);
-
 }  // namespace editor

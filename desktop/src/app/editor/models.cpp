@@ -9,7 +9,7 @@
 
 #include "document/generic.hpp"
 #include "operations/describe.hpp"
-#include "timeline/drag.hpp"
+#include "timeline/layout.hpp"
 
 namespace editor {
 namespace {
@@ -105,19 +105,6 @@ void describe_index(const FootageLayers& layers, MediaRow& row) {
 }
 
 }  // namespace
-
-std::vector<const Track*> displayed_tracks(const ProjectDocument& document) {
-  std::vector<const Track*> tracks;
-  for (auto track = document.tracks.rbegin(); track != document.tracks.rend(); ++track) {
-    if (!is_audio(*track)) tracks.push_back(&*track);
-  }
-  for (const Track& track : document.tracks) {
-    if (is_audio(track)) tracks.push_back(&track);
-  }
-  // A track that only the drag in progress would add: rows must not jump under the pointer.
-  std::erase_if(tracks, [](const Track* track) { return is_preview(track_id(*track)); });
-  return tracks;
-}
 
 // --- clips and texts ---
 

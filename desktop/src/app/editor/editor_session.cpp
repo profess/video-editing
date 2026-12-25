@@ -10,6 +10,7 @@
 #include "document/generic.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
+#include "timeline/layout.hpp"
 
 namespace editor {
 namespace {

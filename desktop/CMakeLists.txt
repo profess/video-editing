@@ -50,7 +50,8 @@ add_library(planner STATIC
 target_link_libraries(planner PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
-add_library(timeline STATIC src/timeline/drag.cpp src/timeline/snapping.cpp)
+add_library(timeline STATIC src/timeline/drag.cpp src/timeline/layout.cpp
+  src/timeline/snapping.cpp)
 target_link_libraries(timeline PUBLIC operations planner)
 
 # What is in the footage, on the timeline.
