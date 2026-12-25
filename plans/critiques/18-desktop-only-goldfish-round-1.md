@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Plan | [18-desktop-only](../18-desktop-only.md) |
+| Plan | [18-desktop-only](../completed/18-desktop-only.md) |
 | Date | 2026-12-25 |
 | Reviewed revision | uncommitted, on `acb8dcb` |
 | Scope | the whole plan and its scripts |

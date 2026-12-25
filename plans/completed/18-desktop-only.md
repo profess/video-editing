@@ -5,12 +5,12 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | implementing |
+| status | completed |
 | goldfish | needs-retest |
 | reviewed_revision | uncommitted, on `acb8dcb` |
-| review_evidence | [Round 1](critiques/18-desktop-only-goldfish-round-1.md), 2026-12-25: pass with changes. All 12 findings are worked in and rehearsed; the changes have had no second review. |
-| blocked_by | The user's word to push. The user started without a second goldfish round. |
-| next_action | Push the tag and the branch, open the pull request, then close the plan (§4.8). [Results](results/18-desktop-only.md). |
+| review_evidence | [Round 1](../critiques/18-desktop-only-goldfish-round-1.md), 2026-12-25: pass with changes. All 12 findings are worked in and rehearsed; the changes have had no second review. |
+| blocked_by | none. The user started without a second goldfish round. |
+| next_action | none. [Results](../results/18-desktop-only.md). |
 
 ## 1. Problem
 
@@ -76,7 +76,7 @@ Until now the web app said what is right: `tests/fixtures/` was exported from it
 
 ### The trial
 
-All six steps ran in a clone of this repo on 2026-12-25, at `acb8dcb`, with the files in [18-desktop-only/](18-desktop-only/). In the result:
+All six steps ran in a clone of this repo on 2026-12-25, at `acb8dcb`, with the files in `18-desktop-only/`. In the result:
 
 - it builds without compiler warnings, and `ctest --preset app` runs 527 tests: none failed, one skipped (it needs a display), as before;
 - the package is made, with the font's licence in it; its repaired check refuses a development build;
@@ -106,7 +106,7 @@ Not tried: the evaluations with the real model, and the workflow on GitHub. §4.
 
 ## 4. Detailed implementation
 
-All commands run from the **repo root**, in the worktree `~/Desktop/Coding/video-editing/desktop`. (That folder's name has nothing to do with `desktop/` in the repo, and stays.) The files of this plan are in [18-desktop-only/](18-desktop-only/):
+All commands run from the **repo root**, in the worktree `~/Desktop/Coding/video-editing/desktop`. (That folder's name has nothing to do with `desktop/` in the repo, and stays.) The files of this plan are in `18-desktop-only/`:
 
 | File | What it is |
 |---|---|
@@ -323,7 +323,7 @@ python3 $P/edits.py finish       # must print: nothing left
 git add -A && git commit -m "Plan 18: move to completed"
 ```
 
-`finish` moves this plan to `plans/completed/`, corrects the links to it, and deletes `plans/18-desktop-only/`, itself included: it has done its work and stays in git's history. This commit changes only `plans/` and `DECISIONS.md`, so the workflow's result still counts.
+`finish` moves this plan to `plans/completed/`, corrects the links to it, and deletes `plans/18-desktop-only/`, itself included: it has done its work and stays in git's history. This commit changes only `plans/` and `DECISIONS.md`, so the app is the one that was tested. GitHub runs the workflow again all the same, because it looks at the files of the whole pull request.
 
 **To go back:** before the merge, drop the branch. After it, `git revert -m 1 <merge commit>`. Single files of the web app: `git restore --source web-final -- <path>`.
 

@@ -1420,7 +1420,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Date:** 2026-12-25
 
-**Decision:** The web app is removed ([plan 18](plans/18-desktop-only.md)). Its last state is the git tag `web-final`. The contents of `desktop/` move to the top of the repo; its `plans/` replaces the web app's. The evaluations of the agent stay, as a small Python package in `evals/`.
+**Decision:** The web app is removed ([plan 18](plans/completed/18-desktop-only.md)). Its last state is the git tag `web-final`. The contents of `desktop/` move to the top of the repo; its `plans/` replaces the web app's. The evaluations of the agent stay, as a small Python package in `evals/`.
 
 **Options:** leave the web app unused, or in `legacy/`; a new repo; keep `desktop/` as a folder; keep the web app's plans; drop the evaluations or write them in C++.
 
