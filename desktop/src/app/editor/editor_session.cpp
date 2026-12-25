@@ -1,7 +1,5 @@
 #include "app/editor/editor_session.hpp"
 
-#include <QCoreApplication>
-#include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -76,85 +74,11 @@ const TextItem* find_text_in(const ProjectDocument& document, const std::string&
 }
 
 EditorSession::EditorSession(Project project, QObject* parent)
-    : QObject(parent), project_(std::move(project)) {
-  // Called on decoding threads, so it only asks the UI thread for a new picture.
-  preview_ = std::make_shared<Preview>([session = QPointer(this)] {
-    QMetaObject::invokeMethod(
-        qApp,
-        [session] {
-          if (!session) return;
-          if (session->view_) session->view_->update();
-          session->update_note();
-        },
-        Qt::QueuedConnection);
-  });
-  timer_.setInterval(16);
-  connect(&timer_, &QTimer::timeout, this, &EditorSession::tick);
-  connect(&importer_, &MediaImporter::busyChanged, this, &EditorSession::importingChanged);
+    : QObject(parent), project_(std::move(project)), library_(&project_) {
+  connect(&playback_, &Playback::message, this, &EditorSession::message);
+  connect(&library_, &MediaLibrary::message, this, &EditorSession::message);
+  connect(&library_, &MediaLibrary::changed, this, &EditorSession::refresh);
   refresh();
-}
-
-EditorSession::~EditorSession() {
-  preview_->pause();
-  if (view_) view_->set_preview(nullptr);
-}
-
-void EditorSession::setView(PreviewItem* view) {
-  view_ = view;
-  if (view_) view_->set_preview(preview_);
-}
-
-// --- playing ---
-
-void EditorSession::set_playhead(Ms at) {
-  if (playhead_ == at) return;
-  playhead_ = at;
-  emit playheadChanged();
-}
-
-void EditorSession::seek(qint64 ms) {
-  const Ms at = std::clamp<Ms>(snap_to_frame(ms, fps()), 0, duration());
-  preview_->show(at);
-  set_playhead(at);
-  if (view_) view_->update();
-  update_note();
-}
-
-void EditorSession::step(int frames) {
-  pause();
-  seek(frame_time(std::max<std::int64_t>(project_frame(playhead_, fps()) + frames, 0), fps()));
-}
-
-void EditorSession::togglePlaying() {
-  if (playing()) {
-    pause();
-    return;
-  }
-  if (duration() == 0) return;
-  if (playhead_ >= duration()) seek(0);
-  if (!attempt(this, [&] { preview_->play(); })) return;
-  timer_.start();
-  if (view_) view_->update();
-  emit playingChanged();
-}
-
-void EditorSession::pause() {
-  if (!playing()) return;
-  preview_->pause();
-  timer_.stop();
-  emit playingChanged();
-  seek(preview_->position());  // onto a frame
-}
-
-void EditorSession::tick() {
-  const Ms at = preview_->position();
-  if (at >= duration()) {
-    pause();
-    seek(duration());
-    return;
-  }
-  set_playhead(at);
-  update_note();
 }
 
 // --- showing ---
@@ -172,66 +96,20 @@ EditContext EditorSession::context() const {
   return {.assets = project_.assets(), .new_id = new_uuid};
 }
 
-MediaFiles EditorSession::files() const {
-  MediaFiles files;
-  for (const MediaEntry& entry : project_.media()) {
-    if (!entry.missing) files[entry.info.id] = entry.path;
-  }
-  return files;
-}
-
 void EditorSession::refresh() {
   std::erase_if(solo_, [&](const std::string& id) { return !find_track(document(), id); });
   if (!selected_.empty() && !selected_clip() && !selected_text()) selected_.clear();
   refresh_lists();
-  refresh_preview();
+  playback_.show(document(), solo_, project_.media());
   history_.show(project_);
   emit documentChanged();
   emit selectionChanged();
-  if (playhead_ > duration()) seek(duration());
-  update_note();
+  playback_.stay_inside();
 }
 
 void EditorSession::refresh_lists() {
   tracks_.show(drag_ ? *drag_ : document(), project_.media(), solo_);
-  media_.show(project_, indexing_, indexing_step_);
-}
-
-void EditorSession::refresh_preview() {
-  if (!attempt(this, [&] {
-        preview_->set_project(with_solo(document(), solo_), project_.assets(), files());
-      })) {
-    timer_.stop();
-    emit playingChanged();
-  }
-  if (view_) view_->update();
-}
-
-void EditorSession::update_note() {
-  QStringList notes;
-  std::set<std::string> named;
-  for (const Track& track : document().tracks) {
-    const std::vector<Clip>* clips = clips_of(track);
-    if (!clips) continue;
-    for (const Clip& clip : *clips) {
-      if (playhead_ < clip.timeline_start_ms || playhead_ >= end_ms(clip)) continue;
-      if (!named.insert(clip.asset_id).second) continue;
-      const MediaEntry* entry = project_.find_media(clip.asset_id);
-      if (!entry) continue;
-      const QString name = text(entry->info.original_filename);
-      const auto error = preview_->errors().find(clip.asset_id);
-      if (entry->missing) {
-        notes << tr("%1: file missing").arg(name);
-      } else if (error != preview_->errors().end()) {
-        notes << name + QStringLiteral(": ") + text(error->second);
-      }
-    }
-  }
-  if (preview_->falling_behind()) notes << tr("The pictures can't keep up with the sound");
-  const QString note = notes.join(QStringLiteral(" · "));
-  if (note == note_) return;
-  note_ = note;
-  emit previewNoteChanged();
+  library_.refresh();
 }
 
 void EditorSession::show_drag(std::optional<ProjectDocument> preview) {
@@ -267,7 +145,7 @@ QVariantMap EditorSession::selection() const {
                        {"inMs", clip->source_in_ms},
                        {"outMs", clip->source_out_ms},
                        {"endMs", end_ms(*clip)}};
-    const auto& rows = media_.rows();
+    const auto& rows = library_.media()->rows();
     const auto row = std::ranges::find(rows, text(clip->asset_id), &MediaRow::id);
     if (row != rows.end()) {
       result["name"] = row->name;
@@ -324,7 +202,7 @@ void EditorSession::redo() {
 
 void EditorSession::split() {
   if (proposed()) return;
-  const Ms at = snap_to_frame(playhead_, fps());
+  const Ms at = snap_to_frame(playback_.playhead_ms(), fps());
   const Clip* clip = selected_clip();
   if (!clip || clip->timeline_start_ms >= at || at >= end_ms(*clip)) clip = clip_at(document(), at);
   const Ms shortest = min_duration_ms(document());
@@ -345,10 +223,10 @@ void EditorSession::deleteSelection(bool ripple) {
 }
 
 void EditorSession::addText() {
-  const auto applied =
-      edit({request("add_text", {{"text", "Title"},
-                                 {"timeline_start_ms", snap_to_frame(playhead_, fps())},
-                                 {"duration_ms", kTextDuration}})});
+  const auto applied = edit(
+      {request("add_text", {{"text", "Title"},
+                            {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
+                            {"duration_ms", kTextDuration}})});
   if (applied && !applied->front().created_ids.empty()) {
     select(text(applied->front().created_ids.back()));
   }
@@ -359,7 +237,7 @@ void EditorSession::addToTimeline(const QString& asset_id) {
   if (!entry) return;
   OperationRequest add =
       request("add_clip", {{"asset_id", entry->info.id},
-                           {"timeline_start_ms", snap_to_frame(playhead_, fps())},
+                           {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
                            {"make_room", true}});
   if (!entry->info.has_video) {
     auto fields = add.params.to_object().value();
@@ -404,7 +282,7 @@ void EditorSession::toggleSolo(const QString& id) {
   const std::string track = id.toStdString();
   if (solo_.erase(track) == 0) solo_.insert(track);
   refresh_lists();
-  refresh_preview();
+  playback_.show(document(), solo_, project_.media());
 }
 
 void EditorSession::moveClip(qint64 start_ms) {
@@ -420,69 +298,9 @@ void EditorSession::changeText(const QVariantMap& changes) {
   edit({{"update_text", with_id("text_id", selected_, changes)}});
 }
 
-// --- media ---
-
-void EditorSession::addFiles(const QList<QUrl>& files) {
-  for (const QUrl& file : files) {
-    if (!file.isLocalFile()) continue;
-    const std::filesystem::path path = file.toLocalFile().toStdString();
-    importer_.probe(path, [this, path](const MediaImporter::Result& result) {
-      const QString name = text(path.filename().string());
-      if (const auto* reason = std::get_if<QString>(&result)) {
-        emit message(name + QStringLiteral(": ") + *reason);
-        return;
-      }
-      attempt(this, [&] {
-        const std::size_t before = project_.media().size();
-        const std::string id = project_.add_media(path, std::get<MediaFacts>(result));
-        if (project_.media().size() == before) {
-          emit message(tr("%1 is in the project already.").arg(name));
-        }
-        refresh();
-        emit mediaAdded(text(id));
-      });
-    });
-  }
-}
-
-void EditorSession::locate(const QString& asset_id, const QUrl& file) {
-  const std::filesystem::path path = file.toLocalFile().toStdString();
-  importer_.probe(
-      path, [this, id = asset_id.toStdString(), path](const MediaImporter::Result& result) {
-        if (const auto* reason = std::get_if<QString>(&result)) {
-          emit message(text(path.filename().string()) + QStringLiteral(": ") + *reason);
-          return;
-        }
-        attempt(this, [&] {
-          if (const auto refused = project_.locate(id, path, std::get<MediaFacts>(result))) {
-            emit message(text(*refused));
-          }
-          refresh();
-          emit mediaAdded(text(id));
-        });
-      });
-}
-
-void EditorSession::checkMedia() {
-  attempt(this, [&] {
-    if (project_.check_media()) refresh();
-  });
-}
-
 void EditorSession::setBrief(const QString& brief) {
   attempt(this, [&] { project_.set_brief(brief.trimmed().left(kMaxBrief).toStdString()); });
   emit briefChanged();
-}
-
-void EditorSession::put_footage(const std::string& asset_id, FootageLayers layers) {
-  attempt(this, [&] { project_.put_footage(asset_id, std::move(layers)); });
-  refresh_lists();
-}
-
-void EditorSession::show_indexing(const std::string& asset_id, const QString& step) {
-  indexing_ = asset_id;
-  indexing_step_ = step;
-  refresh_lists();
 }
 
 // --- times as text ---

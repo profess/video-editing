@@ -96,9 +96,9 @@ class Window : public testing::Test {
   /// A project with the fixture files, one clip and one text.
   void open_example() {
     ASSERT_TRUE(app.create(url(folder / "Holiday"), 1280, 720, 30));
-    session().addFiles({url(kMedia / "footage.mkv"), url(kMedia / "sound.m4a")});
-    ASSERT_TRUE(QTest::qWaitFor([&] { return session().media()->rowCount() == 2; }));
-    session().addToTimeline(session().media()->rows()[0].id);
+    session().library()->addFiles({url(kMedia / "footage.mkv"), url(kMedia / "sound.m4a")});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return session().library()->media()->rowCount() == 2; }));
+    session().addToTimeline(session().library()->media()->rows()[0].id);
     session().addText();
     QTest::qWait(300);
   }
@@ -198,19 +198,19 @@ TEST_F(Window, DrawsNewPicturesWhilePlaying) {
     GTEST_SKIP() << "nothing is drawn here; run with QT_QPA_PLATFORM=cocoa";
   }
   open_example();
-  session().togglePlaying();
-  if (!session().playing()) GTEST_SKIP() << "this machine has no sound output";
+  session().playback()->togglePlaying();
+  if (!session().playback()->playing()) GTEST_SKIP() << "this machine has no sound output";
   // Red for two seconds, then a test picture, then blue.
   std::set<QRgb> colours;
   std::string seen;
   const QPoint middle(window->width() / 2, window->height() / 4);
-  while (session().playing() && session().playhead_ms() < 5000) {
+  while (session().playback()->playing() && session().playback()->playhead_ms() < 5000) {
     QTest::qWait(500);
     const QImage picture = window->grabWindow();
     const QRgb colour = picture.pixel(middle * picture.devicePixelRatio());
     colours.insert(colour);
-    seen +=
-        std::to_string(session().playhead_ms()) + " " + QColor(colour).name().toStdString() + "; ";
+    seen += std::to_string(session().playback()->playhead_ms()) + " " +
+            QColor(colour).name().toStdString() + "; ";
   }
   EXPECT_GE(colours.size(), 2U) << seen;
 }
@@ -227,13 +227,13 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
   EXPECT_EQ(session().selection()["kind"], "clip");
   screenshot("clip-selected");
-  session().seek(2000);
+  session().playback()->seek(2000);
   QTest::keyClick(window, Qt::Key_S);
   EXPECT_EQ(session().history()->rowCount(), 3);
   QTest::keyClick(window, Qt::Key_Backspace, Qt::ShiftModifier);
   EXPECT_EQ(session().history()->rowCount(), 4);
   QTest::keyClick(window, Qt::Key_Left);
-  EXPECT_EQ(session().playhead_ms(), 1967);
+  EXPECT_EQ(session().playback()->playhead_ms(), 1967);
 }
 
 }  // namespace

@@ -53,7 +53,7 @@ ApplicationWindow {
 
     // Files may have been moved while another app was in front.
     onActiveChanged: if (active && session)
-        session.checkMedia()
+        session.library.checkMedia()
 
     Settings {
         property alias x: window.x
@@ -193,21 +193,21 @@ ApplicationWindow {
             title: qsTr("Playback")
 
             Action {
-                text: window.session?.playing ? qsTr("Pause") : qsTr("Play")
+                text: window.session?.playback.playing ? qsTr("Pause") : qsTr("Play")
                 enabled: (window.session?.durationMs ?? 0) > 0
-                onTriggered: window.session.togglePlaying()
+                onTriggered: window.session.playback.togglePlaying()
             }
 
             Action {
                 text: qsTr("Go to Start")
                 enabled: window.session !== null
-                onTriggered: window.session.seek(0)
+                onTriggered: window.session.playback.seek(0)
             }
 
             Action {
                 text: qsTr("Go to End")
                 enabled: window.session !== null
-                onTriggered: window.session.seek(window.session.durationMs)
+                onTriggered: window.session.playback.seek(window.session.durationMs)
             }
         }
 
@@ -265,27 +265,27 @@ ApplicationWindow {
 
     Key {
         sequence: "Space"
-        onActivated: window.session.togglePlaying()
+        onActivated: window.session.playback.togglePlaying()
     }
 
     Key {
         sequence: "Left"
-        onActivated: window.session.step(-1)
+        onActivated: window.session.playback.step(-1)
     }
 
     Key {
         sequence: "Right"
-        onActivated: window.session.step(1)
+        onActivated: window.session.playback.step(1)
     }
 
     Key {
         sequence: "Home"
-        onActivated: window.session.seek(0)
+        onActivated: window.session.playback.seek(0)
     }
 
     Key {
         sequence: "End"
-        onActivated: window.session.seek(window.session.durationMs)
+        onActivated: window.session.playback.seek(window.session.durationMs)
     }
 
     Key {

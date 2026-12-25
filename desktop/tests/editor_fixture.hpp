@@ -90,11 +90,11 @@ class Editor : public testing::Test {
     QObject::connect(&app, &AppController::message, [this](const QString& text) { said << text; });
     ASSERT_TRUE(app.create(url(folder / "Holiday"), 1280, 720, 30));
     listen();
-    session().addFiles(
+    session().library()->addFiles(
         {url(kMedia / "footage.mkv"), url(kMedia / "rotated.mp4"), url(kMedia / "sound.m4a")});
-    ASSERT_TRUE(wait([&] { return session().media()->rowCount() == 3; }));
-    footage = session().media()->rows()[0].id;
-    sound = session().media()->rows()[2].id;
+    ASSERT_TRUE(wait([&] { return session().library()->media()->rowCount() == 3; }));
+    footage = session().library()->media()->rows()[0].id;
+    sound = session().library()->media()->rows()[2].id;
     timeline.set_session(&session());
   }
   void TearDown() override {

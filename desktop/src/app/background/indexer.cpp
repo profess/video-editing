@@ -35,7 +35,7 @@ Indexer::Indexer(EditorSession* session, const ModelSettings* settings, const Sp
     given_up_.clear();
     next();
   };
-  connect(session_, &EditorSession::mediaAdded, this, look_again);
+  connect(session_->library(), &MediaLibrary::mediaAdded, this, look_again);
   connect(settings_, &ModelSettings::changed, this, look_again);
   connect(speech_, &SpeechModel::changed, this, look_again);
   next();
@@ -68,7 +68,7 @@ void Indexer::next() {
 void Indexer::start(const MediaEntry& entry) {
   current_ = entry.info.id;
   retry_.erase(current_);
-  session_->show_indexing(current_, tr("Indexing…"));
+  session_->library()->show_indexing(current_, tr("Indexing…"));
   if (speech_->ready() && !transcriber_) {
     transcriber_ = std::make_unique<Transcriber>(speech_->model(), speech_->vad_model());
   }
@@ -80,8 +80,8 @@ void Indexer::start(const MediaEntry& entry) {
       QMetaObject::invokeMethod(
           this,
           [this, layer, so_far] {
-            session_->put_footage(current_, so_far);
-            session_->show_indexing(current_, describe(layer));
+            session_->library()->put_footage(current_, so_far);
+            session_->library()->show_indexing(current_, describe(layer));
           },
           Qt::QueuedConnection);
     };
@@ -102,8 +102,8 @@ void Indexer::start(const MediaEntry& entry) {
 
 void Indexer::finish(const FootageLayers& layers) {
   const std::string id = std::exchange(current_, {});
-  session_->put_footage(id, layers);
-  session_->show_indexing({}, {});
+  session_->library()->put_footage(id, layers);
+  session_->library()->show_indexing({}, {});
   if (has_work(layers, speech_->ready(), settings_->has_key())) given_up_.insert(id);
   next();
 }

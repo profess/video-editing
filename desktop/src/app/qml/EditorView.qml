@@ -226,7 +226,7 @@ Item {
 
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: event => editor.session.addFiles(event.urls)
+        onDropped: event => editor.session.library.addFiles(event.urls)
 
         Rectangle {
             anchors.fill: parent

@@ -38,13 +38,13 @@ Item {
     }
 
     Connections {
-        target: panel.session
+        target: panel.session.playback
 
         // While playing, the view turns the page when the playhead leaves it.
         function onPlayheadChanged() {
-            if (!panel.session.playing)
+            if (!panel.session.playback.playing)
                 return;
-            const x = panel.session.playheadMs * controller.pxPerSecond / 1000;
+            const x = panel.session.playback.playheadMs * controller.pxPerSecond / 1000;
             if (x > area.scrollX + view.width || x < area.scrollX)
                 area.scrollTo(x - 40, area.scrollY);
         }
@@ -486,7 +486,7 @@ Item {
                 Item {
                     id: playhead
 
-                    x: lane.room + panel.session.playheadMs * controller.pxPerSecond / 1000 - area.scrollX
+                    x: lane.room + panel.session.playback.playheadMs * controller.pxPerSecond / 1000 - area.scrollX
                     height: parent.height
 
                     Rectangle {
@@ -518,7 +518,7 @@ Item {
                         preventStealing: true
                         activeFocusOnTab: true
                         Accessible.role: Accessible.Slider
-                        Accessible.name: qsTr("Playhead at %1").arg(panel.session.formatTime(panel.session.playheadMs))
+                        Accessible.name: qsTr("Playhead at %1").arg(panel.session.formatTime(panel.session.playback.playheadMs))
                         onPressed: event => {
                             forceActiveFocus();
                             grab = event.x - 9;
@@ -530,10 +530,10 @@ Item {
                             if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
                                 const direction = event.key === Qt.Key_Left ? -1 : 1;
                                 if (second) {
-                                    panel.session.pause();
-                                    panel.session.seek(panel.session.playheadMs + direction * 1000);
+                                    panel.session.playback.pause();
+                                    panel.session.playback.seek(panel.session.playback.playheadMs + direction * 1000);
                                 } else {
-                                    panel.session.step(direction);
+                                    panel.session.playback.step(direction);
                                 }
                                 event.accepted = true;
                             }

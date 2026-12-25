@@ -40,7 +40,7 @@ Item {
                 implicitWidth: 18
                 implicitHeight: 18
                 padding: 0
-                visible: library.session.importing
+                visible: library.session.library.importing
                 palette.dark: Theme.muted
             }
 
@@ -64,7 +64,7 @@ Item {
             bottomMargin: 8
             spacing: 6
             clip: true
-            model: library.session.media
+            model: library.session.library.media
             ScrollBar.vertical: ScrollBar {}
 
             Caption {
@@ -224,7 +224,7 @@ Item {
         title: qsTr("Add media")
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Video and audio") + " (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.ts *.mts *.mpg *.mpeg *.mp3 *.m4a *.wav *.aac *.flac *.ogg *.opus *.aif *.aiff)", qsTr("All files") + " (*)"]
-        onAccepted: library.session.addFiles(selectedFiles)
+        onAccepted: library.session.library.addFiles(selectedFiles)
     }
 
     FileDialog {
@@ -233,6 +233,6 @@ Item {
         property string assetId
 
         title: qsTr("Where is this file now?")
-        onAccepted: library.session.locate(assetId, selectedFile)
+        onAccepted: library.session.library.locate(assetId, selectedFile)
     }
 }

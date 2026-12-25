@@ -65,7 +65,7 @@ class Agent : public Editor {
     ASSERT_EQ(app.settings()->save({}, {}, {}, false, "secret"), "");
     Editor::SetUp();
     session().addToTimeline(footage);
-    session().seek(0);
+    session().playback()->seek(0);
   }
 
   AgentController& agent() { return *app.agent(); }
@@ -284,11 +284,11 @@ TEST_F(Agent, NeedsAKey) {
 // --- indexing ---
 
 TEST_F(Agent, IndexesFilesByItself) {
-  const auto index = [&] { return session().media()->rows()[0].index_state; };
+  const auto index = [&] { return session().library()->media()->rows()[0].index_state; };
   // Without a speech model the transcript stays open.
   ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
   EXPECT_EQ(index(), "waiting");
-  EXPECT_EQ(session().media()->rows()[0].index_label, "Partly indexed");
+  EXPECT_EQ(session().library()->media()->rows()[0].index_label, "Partly indexed");
   const editor::FootageLayers& layers = session().project().footage(footage.toStdString());
   EXPECT_TRUE(layers.silences.ready());
   ASSERT_TRUE(layers.captions.ready());

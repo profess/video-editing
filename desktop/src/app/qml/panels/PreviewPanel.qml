@@ -26,7 +26,7 @@ Item {
                 anchors.centerIn: parent
                 width: Math.floor(Math.min(stage.width, stage.height * stage.aspect))
                 height: Math.floor(width / stage.aspect)
-                Component.onCompleted: panel.session.setView(view)
+                Component.onCompleted: panel.session.playback.setView(view)
             }
         }
 
@@ -36,7 +36,7 @@ Item {
             Layout.rightMargin: 12
             Layout.bottomMargin: 4
             horizontalAlignment: Text.AlignHCenter
-            text: (panel.session.proposed ? qsTr("Proposed (not saved)") + "   " : "") + panel.session.previewNote
+            text: (panel.session.proposed ? qsTr("Proposed (not saved)") + "   " : "") + panel.session.playback.note
             color: panel.session.proposed ? Theme.proposal : Theme.warning
         }
 
@@ -50,38 +50,38 @@ Item {
             AppButton {
                 iconName: "skip-back"
                 tip: qsTr("Go to start (Home)")
-                onClicked: panel.session.seek(0)
+                onClicked: panel.session.playback.seek(0)
             }
 
             AppButton {
                 iconName: "step-back"
                 tip: qsTr("Previous frame (←)")
-                onClicked: panel.session.step(-1)
+                onClicked: panel.session.playback.step(-1)
             }
 
             AppButton {
-                iconName: panel.session.playing ? "pause" : "play"
-                tip: panel.session.playing ? qsTr("Pause (Space)") : qsTr("Play (Space)")
+                iconName: panel.session.playback.playing ? "pause" : "play"
+                tip: panel.session.playback.playing ? qsTr("Pause (Space)") : qsTr("Play (Space)")
                 primary: true
                 enabled: panel.session.durationMs > 0
-                onClicked: panel.session.togglePlaying()
+                onClicked: panel.session.playback.togglePlaying()
             }
 
             AppButton {
                 iconName: "step-forward"
                 tip: qsTr("Next frame (→)")
-                onClicked: panel.session.step(1)
+                onClicked: panel.session.playback.step(1)
             }
 
             AppButton {
                 iconName: "skip-forward"
                 tip: qsTr("Go to end (End)")
-                onClicked: panel.session.seek(panel.session.durationMs)
+                onClicked: panel.session.playback.seek(panel.session.durationMs)
             }
 
             Text {
                 Layout.leftMargin: 10
-                text: panel.session.formatTime(panel.session.playheadMs) + " / " + panel.session.formatTime(panel.session.durationMs)
+                text: panel.session.formatTime(panel.session.playback.playheadMs) + " / " + panel.session.formatTime(panel.session.durationMs)
                 color: Theme.muted
                 font.family: "Menlo"
                 font.pixelSize: Theme.normal

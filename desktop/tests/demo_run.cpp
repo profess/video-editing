@@ -55,11 +55,11 @@ class Demo {
     step("S1 import and index", [&] {
       fs::remove(results_ / "Demo.vproj");
       check(app_.create(url(results_ / "Demo"), 1920, 1080, 60), "no project");
-      session().addFiles({url(clips / "talk.mp4"), url(clips / "broll.mp4")});
-      wait([&] { return session().media()->rowCount() == 2; }, 30);
-      session().addToTimeline(session().media()->rows()[0].id);
+      session().library()->addFiles({url(clips / "talk.mp4"), url(clips / "broll.mp4")});
+      wait([&] { return session().library()->media()->rowCount() == 2; }, 30);
+      session().addToTimeline(session().library()->media()->rows()[0].id);
       wait([&] { return !app_.indexer()->busy(); }, 600);
-      for (const editor::MediaRow& row : session().media()->rows()) {
+      for (const editor::MediaRow& row : session().library()->media()->rows()) {
         check(row.index_state == "ready", row.name + ": " + row.index_detail);
       }
     });
@@ -70,7 +70,7 @@ class Demo {
       check(turn().open && !turn().changes.isEmpty(), "nothing to review");
       agent().showProposed(true);
       check(session().proposed() && session().duration() < length, "the proposal is not shorter");
-      session().seek(session().duration() / 2);
+      session().playback()->seek(session().duration() / 2);
       shot("S2-proposed");
       agent().showProposed(false);
       check(session().duration() == length, "the project was changed before Apply");
@@ -89,12 +89,12 @@ class Demo {
           "line");
       const editor::Clip* broll = clip_of(1);
       check(broll, "no B-roll on the timeline");
-      session().seek(broll->timeline_start_ms + 500);
+      session().playback()->seek(broll->timeline_start_ms + 500);
       shot("S4-broll");
     });
     step("S5 title", [&] {
       ask("Add a title 'Three editing tricks' for the first 3 seconds");
-      session().seek(1000);
+      session().playback()->seek(1000);
       shot("S5-title");
     });
     step("S6 ripple trim by hand", [&] {

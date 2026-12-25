@@ -42,7 +42,7 @@ Column {
             }
 
             TapHandler {
-                onTapped: list.session.seek(issue.modelData.atMs)
+                onTapped: list.session.playback.seek(issue.modelData.atMs)
             }
         }
     }

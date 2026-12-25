@@ -306,7 +306,7 @@ void AgentController::discard() {
 
 void AgentController::showProposed(bool proposed) {
   if (proposed == session_->proposed()) return;
-  session_->pause();
+  session_->playback()->pause();
   if (!proposed) {
     session_->show_proposal(std::nullopt);
     return;

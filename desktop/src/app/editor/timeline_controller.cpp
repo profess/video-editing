@@ -45,7 +45,8 @@ SnapContext TimelineController::snap(bool to_playhead, const std::string& exclud
   if (snapping_) {
     context.targets = snap_targets(
         session_->document(),
-        to_playhead ? std::optional<Ms>(session_->playhead_ms()) : std::nullopt, excluded);
+        to_playhead ? std::optional<Ms>(session_->playback()->playhead_ms()) : std::nullopt,
+        excluded);
   }
   return context;
 }
@@ -146,8 +147,9 @@ void TimelineController::end_drag() {
 
 void TimelineController::scrub(double x) {
   if (!session_) return;
-  session_->pause();
-  session_->seek(scrub_time(to_ms(x, px_per_second_), session_->duration(), snap(false)));
+  session_->playback()->pause();
+  session_->playback()->seek(
+      scrub_time(to_ms(x, px_per_second_), session_->duration(), snap(false)));
 }
 
 // --- files from the library ---

@@ -186,8 +186,10 @@ if(EDITOR_APP)
       src/app/background/indexer.cpp src/app/background/indexer.hpp
       src/app/settings/key_store.cpp src/app/settings/key_store.hpp
       src/app/editor/media_importer.cpp src/app/editor/media_importer.hpp
+      src/app/editor/media_library.cpp src/app/editor/media_library.hpp
       src/app/settings/model_settings.cpp src/app/settings/model_settings.hpp
       src/app/editor/models.cpp src/app/editor/models.hpp
+      src/app/editor/playback.cpp src/app/editor/playback.hpp
       src/app/playback_test/player_controller.cpp src/app/playback_test/player_controller.hpp
       src/app/background/speech_model.cpp src/app/background/speech_model.hpp
       src/app/editor/timeline_controller.cpp src/app/editor/timeline_controller.hpp

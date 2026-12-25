@@ -12,16 +12,17 @@ TEST_F(Editor, NewProjectsLookLikeTheWebApps) {
   EXPECT_EQ(rows()[0].kind, "overlay");
   EXPECT_TRUE(rows()[1].is_main);
   EXPECT_FALSE(rows()[1].can_delete);
-  EXPECT_EQ(session().media()->rows()[0].detail, QStringLiteral("0:07.521 · 320×180 · 30 fps"));
-  EXPECT_EQ(session().media()->rows()[2].detail, QStringLiteral("0:06 · audio only"));
+  EXPECT_EQ(session().library()->media()->rows()[0].detail,
+            QStringLiteral("0:07.521 · 320×180 · 30 fps"));
+  EXPECT_EQ(session().library()->media()->rows()[2].detail, QStringLiteral("0:06 · audio only"));
 }
 
 TEST_F(Editor, RefusesFilesThatAreNoMedia) {
   std::ofstream(folder / "notes.txt") << "hello";
-  session().addFiles({url(folder / "notes.txt")});
+  session().library()->addFiles({url(folder / "notes.txt")});
   ASSERT_TRUE(wait([&] { return !said.isEmpty(); }));
   EXPECT_TRUE(said[0].startsWith("notes.txt: ")) << said[0].toStdString();
-  EXPECT_EQ(session().media()->rowCount(), 3);
+  EXPECT_EQ(session().library()->media()->rowCount(), 3);
 }
 
 TEST_F(Editor, AddsSplitsDeletesAndUndoes) {
@@ -29,7 +30,7 @@ TEST_F(Editor, AddsSplitsDeletesAndUndoes) {
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
   EXPECT_EQ(session().selected_id(), rows()[1].items->rows()[0].id);
 
-  session().seek(2000);
+  session().playback()->seek(2000);
   session().split();
   EXPECT_EQ(places(1), (Places{{0, 2000}, {2000, kLength - 2000}}));
   EXPECT_EQ(session().selected_id(), rows()[1].items->rows()[1].id);
@@ -44,7 +45,7 @@ TEST_F(Editor, AddsSplitsDeletesAndUndoes) {
   session().undo();
   EXPECT_EQ(places(1), Places{});
   EXPECT_FALSE(session().can_undo());
-  EXPECT_EQ(session().playhead_ms(), 0);  // it stays inside the project
+  EXPECT_EQ(session().playback()->playhead_ms(), 0);  // it stays inside the project
   session().redo();
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
   EXPECT_EQ(session().history()->rowCount(), 3);
@@ -61,7 +62,7 @@ TEST_F(Editor, PutsSoundOnAnAudioTrack) {
   session().addToTimeline(sound);
   ASSERT_EQ(rows().size(), 3);
   EXPECT_EQ(rows()[2].kind, "audio");
-  session().seek(6000);
+  session().playback()->seek(6000);
   session().addToTimeline(sound);
   ASSERT_EQ(rows().size(), 3);
   EXPECT_EQ(places(2), (Places{{0, 6000}, {6000, 6000}}));
@@ -97,7 +98,7 @@ TEST_F(Editor, TellsClicksFromDrags) {
   timeline.press(120, y(0));  // empty space
   timeline.release();
   EXPECT_TRUE(session().selected_id().isEmpty());
-  EXPECT_EQ(session().playhead_ms(), 3000);
+  EXPECT_EQ(session().playback()->playhead_ms(), 3000);
 }
 
 TEST_F(Editor, DragsClipsOntoANewTrack) {
@@ -190,20 +191,20 @@ TEST_F(Editor, ReopensAsItWas) {
 
 TEST_F(Editor, MarksMissingFilesAndFindsThemAgain) {
   fs::copy_file(kMedia / "footage.mkv", folder / "mine.mkv");
-  session().addFiles({url(folder / "mine.mkv")});
-  ASSERT_TRUE(wait([&] { return session().media()->rowCount() == 4; }));
-  const QString id = session().media()->rows()[3].id;
+  session().library()->addFiles({url(folder / "mine.mkv")});
+  ASSERT_TRUE(wait([&] { return session().library()->media()->rowCount() == 4; }));
+  const QString id = session().library()->media()->rows()[3].id;
   session().addToTimeline(id);
   fs::rename(folder / "mine.mkv", folder / "moved.mkv");
-  session().checkMedia();
-  EXPECT_TRUE(session().media()->rows()[3].missing);
-  EXPECT_EQ(session().preview_note(), "mine.mkv: file missing");
-  session().locate(id, url(kMedia / "sound.m4a"));
+  session().library()->checkMedia();
+  EXPECT_TRUE(session().library()->media()->rows()[3].missing);
+  EXPECT_EQ(session().playback()->note(), "mine.mkv: file missing");
+  session().library()->locate(id, url(kMedia / "sound.m4a"));
   ASSERT_TRUE(wait([&] { return !said.isEmpty(); }));
-  EXPECT_TRUE(session().media()->rows()[3].missing);
-  session().locate(id, url(folder / "moved.mkv"));
-  ASSERT_TRUE(wait([&] { return !session().media()->rows()[3].missing; }));
-  EXPECT_EQ(session().preview_note(), "");
+  EXPECT_TRUE(session().library()->media()->rows()[3].missing);
+  session().library()->locate(id, url(folder / "moved.mkv"));
+  ASSERT_TRUE(wait([&] { return !session().library()->media()->rows()[3].missing; }));
+  EXPECT_EQ(session().playback()->note(), "");
 }
 
 TEST_F(Editor, EditsNothingWhileAProposalIsShown) {
@@ -224,13 +225,13 @@ TEST_F(Editor, EditsNothingWhileAProposalIsShown) {
 
 TEST_F(Editor, PlaysAndStopsAtTheEnd) {
   session().addToTimeline(footage);
-  session().seek(6500);
-  session().togglePlaying();
-  if (!session().playing()) GTEST_SKIP() << "this machine has no sound output";
-  EXPECT_TRUE(wait([&] { return !session().playing(); }));
-  EXPECT_EQ(session().playhead_ms(), kLength);
-  session().step(-1);
-  EXPECT_EQ(session().playhead_ms(), 7500);
+  session().playback()->seek(6500);
+  session().playback()->togglePlaying();
+  if (!session().playback()->playing()) GTEST_SKIP() << "this machine has no sound output";
+  EXPECT_TRUE(wait([&] { return !session().playback()->playing(); }));
+  EXPECT_EQ(session().playback()->playhead_ms(), kLength);
+  session().playback()->step(-1);
+  EXPECT_EQ(session().playback()->playhead_ms(), 7500);
 }
 
 }  // namespace

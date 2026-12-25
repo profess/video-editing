@@ -7,8 +7,10 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 - `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
-  - `editor_session`: the open project for the window: lists, selection, playhead, every command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
-  - `timeline_controller`: the mouse on the track area: what is under it, drags, zoom, scrubbing.
+  - `editor_session`: the open project for the window: selection, lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
+  - `playback`: `session.playback` in QML: the playhead, the preview, and what is wrong with the picture.
+  - `media_library`: `session.library` in QML: adding files, finding them again, and the state of their index.
+  - `timeline_controller`: the mouse on the track area: drags, zoom, scrubbing.
   - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed. QML sees the fields that a row lists in `roles()`.
   - `media_importer`: reads new files on a thread.
   - `attempt.hpp`: runs something that may throw and tells the user if it does.
@@ -29,6 +31,8 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp` and `measure.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
 
 ## Gotchas
+- `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
+- `EditorSession` declares `library_` and `playback_` after `project_`, because `library_` points to it.
 - Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.
 - A new subfolder with a `QML_ELEMENT` class goes into the include paths of `editor_ui` in `CMakeLists.txt`, because Qt's generated code includes headers by their bare name.
 - The document stays on the UI thread. Threads get copies and answer with queued calls; destructors stop their thread and wait for it. That takes up to two seconds while speech is being recognized.
