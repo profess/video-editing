@@ -15,7 +15,7 @@
 - `src/index.ts`: public exports.
 - `src/media/`: shared whole-file and ranged MP4 demux and WebCodecs decoder.
 - `src/font.ts`, `assets/`: shared DejaVu font loader, font and licence.
-- `cases/scene_at.json`, `cases/audio_plan.json`: canonical, fully explicit case tables (§2.4 rows).
+- `cases/scene_at.json`, `cases/audio_plan.json`, `cases/fit_text.json`: canonical, fully explicit case tables (§2.4 rows). The desktop app's planner runs them too.
 - `test/cases.test.ts` (both tables), `test/fit_text.test.ts` (`containRect` and `textLayout` tables), `test/contract.test.ts` (registry keys == `capabilities.json`, both ways).
 - `scripts/gen-capabilities.mjs`: writes `src/capabilities.json` (sorted keys, 2-space indent) from `${API_URL:-http://localhost:8000}/capabilities`.
 

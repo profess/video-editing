@@ -1,5 +1,7 @@
-import { clipDuration, op, videoClips, type Operation, type VideoClip } from '@/shared/api/types'
+import { clipDuration, textItems, videoClips, type VideoClip } from '@/shared/api/types'
 import { asset, project, s } from '@/test/builders'
+
+import cases from '../../../../cases/timeline/geometry.json'
 
 import {
   clipDrag,
@@ -11,15 +13,11 @@ import {
   snapTargets,
   textDrag,
   tickStep,
+  type DragKind,
   type SnapContext,
 } from './geometry'
 
-const A1 = asset('a1', s(15))
-const A2 = asset('a2', s(20))
 const A3 = asset('a3', s(10))
-
-/** c1 0-15s, c2 15-35s, c3 35-45s */
-const threeClips = () => project().clip('c1', A1).clip('c2', A2).clip('c3', A3).build().doc
 
 const ctx = (overrides: Partial<SnapContext> = {}): SnapContext => ({
   fps: 60,
@@ -27,8 +25,6 @@ const ctx = (overrides: Partial<SnapContext> = {}): SnapContext => ({
   targets: [],
   ...overrides,
 })
-const noMods = { ripple: false }
-const clip = (doc: ReturnType<typeof threeClips>, id: string) => videoClips(doc).find((c) => c.id === id)!
 
 describe('conversions and ticks', () => {
   it('converts between ms and px', () => {
@@ -36,25 +32,17 @@ describe('conversions and ticks', () => {
     expect(pxToMs(60, 40)).toBe(1500)
   })
 
-  it.each([
-    [400, 250],
-    [100, 1000],
-    [40, 2000],
-    [5, 15000],
-  ])('at %i px/s labels every %i ms', (pxPerSecond, step) => {
-    expect(tickStep(pxPerSecond)).toBe(step)
-  })
+  it.each(cases.tick_step)(
+    'at $px_per_second px/s labels every $step_ms ms',
+    ({ px_per_second, step_ms }) => {
+      expect(tickStep(px_per_second)).toBe(step_ms)
+    },
+  )
 })
 
 describe('scrubTime (plan 05)', () => {
-  it.each([
-    ['below zero clamps to 0', -500, [], 0],
-    ['past the end clamps to the end', 12_000, [], 10_000],
-    ['snaps to a nearby clip edge', 4_960, [5_000], 5_000],
-    ['far from targets snaps to a frame', 5_009, [9_000], 5_017],
-    ['snapping off still snaps to frames (frame 299 at 60 fps)', 4_990, [], 4_983],
-  ])('%s', (_, raw, targets, expected) => {
-    expect(scrubTime(raw, s(10), ctx({ targets }))).toBe(expected)
+  it.each(cases.scrub_time)('$name', ({ raw_ms, duration_ms, targets, expected }) => {
+    expect(scrubTime(raw_ms, duration_ms, ctx({ targets }))).toBe(expected)
   })
 
   it('leaves the playhead out of the snap targets when it is what moves', () => {
@@ -72,129 +60,39 @@ describe('snapping', () => {
     expect(snapTargets(doc, 4321, 'c1')).toEqual([0, 2000, 3000, 4321])
   })
 
-  it.each([
-    ['start snaps to a nearby target', 14_950, [15_000], 15_000],
-    ['end snaps when it is the closer edge', 16_960, [27_000], 17_000],
-    ['far from targets snaps to a frame', 5_009, [15_000], 5_017],
-  ])('%s', (_, start, targets, expected) => {
-    expect(snapBlock(start, start < 10_000 ? s(3) : s(10), ctx({ targets }))).toBe(expected)
+  it.each(cases.snap_block)('$name', ({ start_ms, duration_ms, targets, expected }) => {
+    expect(snapBlock(start_ms, duration_ms, ctx({ targets }))).toBe(expected)
   })
 })
 
-interface DragCase {
-  name: string
-  id: string
-  kind: 'move' | 'trim-start' | 'trim-end'
-  delta: number
-  modifiers?: { ripple: boolean }
-  expected: Operation[]
-}
+/** The shared cases (cases/timeline/geometry.json) use the desktop app's kind names. */
+const dragKind = (kind: string) => kind.replace('_', '-') as DragKind
 
 describe('clipDrag commits the right operation group', () => {
-  const cases: DragCase[] = [
-    {
-      name: 'move into free space',
-      id: 'c3',
-      kind: 'move',
-      delta: s(5),
-      expected: [op('move_clip', { clip_id: 'c3', timeline_start_ms: s(40), make_room: true })],
-    },
-    {
-      name: 'move never goes below zero',
-      id: 'c1',
-      kind: 'move',
-      delta: -s(3),
-      expected: [],
-    },
-    {
-      name: 'move onto another clip sends the drop time with make_room (the server reorders)',
-      id: 'c3',
-      kind: 'move',
-      delta: -s(34),
-      expected: [op('move_clip', { clip_id: 'c3', timeline_start_ms: s(1), make_room: true })],
-    },
-    {
-      name: 'a reorder that changes nothing sends nothing (R15)',
-      id: 'c2',
-      kind: 'move',
-      delta: -s(1), // onto c1, nearer its end: c2's own position
-      expected: [],
-    },
-    {
-      name: 'trim the end shorter',
-      id: 'c2',
-      kind: 'trim-end',
-      delta: -s(5),
-      expected: [op('trim_clip', { clip_id: 'c2', source_out_ms: s(15), ripple: false })],
-    },
-    {
-      name: 'trim the end with ripple',
-      id: 'c2',
-      kind: 'trim-end',
-      delta: -s(5),
-      modifiers: { ripple: true },
-      expected: [op('trim_clip', { clip_id: 'c2', source_out_ms: s(15), ripple: true })],
-    },
-    {
-      name: 'trim the end cannot exceed the source',
-      id: 'c3',
-      kind: 'trim-end',
-      delta: s(30),
-      expected: [],
-    },
-    {
-      name: 'head trim shorter: trim, then move right',
-      id: 'c2',
-      kind: 'trim-start',
-      delta: s(2),
-      expected: [
-        op('trim_clip', { clip_id: 'c2', source_in_ms: s(2) }),
-        op('move_clip', { clip_id: 'c2', timeline_start_ms: s(17) }),
-      ],
-    },
-    {
-      name: 'head ripple trim keeps the start',
-      id: 'c1',
-      kind: 'trim-start',
-      delta: s(5),
-      modifiers: { ripple: true },
-      expected: [op('trim_clip', { clip_id: 'c1', source_in_ms: s(5), ripple: true })],
-    },
-  ]
-
-  it.each(cases)('$name', ({ id, kind, delta, modifiers, expected }) => {
-    const doc = threeClips()
-    const target = clip(doc, id)
-    const duration = { c1: s(15), c2: s(20), c3: s(10) }[id]!
-    const result = clipDrag(doc, target, duration, kind, delta, modifiers ?? noMods, ctx())
-    expect(result.operations).toEqual(expected)
-  })
-
-  it('head trim longer moves first, so no step overlaps', () => {
-    const doc = project()
-      .clip('c1', A1, { src: [s(5), s(15)], at: s(5) })
-      .build().doc
-    const result = clipDrag(doc, clip(doc, 'c1'), s(15), 'trim-start', -s(2), noMods, ctx())
-    expect(result.operations).toEqual([
-      op('move_clip', { clip_id: 'c1', timeline_start_ms: s(3) }),
-      op('trim_clip', { clip_id: 'c1', source_in_ms: s(3) }),
-    ])
-    expect(result.preview).toMatchObject({ timeline_start_ms: s(3), source_in_ms: s(3) })
+  it.each(cases.clip_drag)('$name', ({ clips, id, kind, delta_ms, ripple, operations }) => {
+    const builder = clips.reduce(
+      (built, c) =>
+        built.clip(c.id, asset(`asset-${c.id}`, c.asset_duration_ms), {
+          src: [c.source_in_ms, c.source_out_ms],
+          at: c.timeline_start_ms,
+        }),
+      project(),
+    )
+    const doc = builder.build().doc
+    const target = videoClips(doc).find((c) => c.id === id)!
+    const duration = clips.find((c) => c.id === id)!.asset_duration_ms
+    const result = clipDrag(doc, target, duration, dragKind(kind), delta_ms, { ripple }, ctx())
+    expect(result.operations).toEqual(operations.map(({ op, params }) => ({ op, params })))
   })
 })
 
 describe('textDrag', () => {
-  const doc = project()
-    .text('t1', 'Intro', { at: s(2), dur: s(3) })
-    .build().doc
-  const item = doc.tracks[1]!.kind === 'overlay' ? doc.tracks[1]!.items![0]! : undefined!
-
-  it.each([
-    ['move', s(1), op('update_text', { text_id: 't1', timeline_start_ms: s(3) })],
-    ['trim-start', s(1), op('update_text', { text_id: 't1', timeline_start_ms: s(3), duration_ms: s(2) })],
-    ['trim-end', -s(1), op('update_text', { text_id: 't1', duration_ms: s(2) })],
-  ] as const)('%s by %i ms', (kind, delta, expected) => {
-    expect(textDrag(item, kind, delta, ctx()).operations).toEqual([expected])
+  it.each(cases.text_drag)('$name', ({ timeline_start_ms, duration_ms, kind, delta_ms, params }) => {
+    const doc = project().text('t1', 'Intro', { at: timeline_start_ms, dur: duration_ms }).build().doc
+    const item = textItems(doc)[0]!
+    expect(textDrag(item, dragKind(kind), delta_ms, ctx()).operations).toEqual([
+      { op: 'update_text', params: { text_id: 't1', ...params } },
+    ])
   })
 })
 

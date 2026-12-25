@@ -1,0 +1,17 @@
+{
+  "contain_rect": [
+    {"width": 1920, "height": 1080, "canvas_width": 1920, "canvas_height": 1080, "expected": {"x": 0, "y": 0, "width": 1920, "height": 1080}},
+    {"width": 720, "height": 1280, "canvas_width": 1920, "canvas_height": 1080, "expected": {"x": 656, "y": 0, "width": 608, "height": 1080}},
+    {"width": 640, "height": 360, "canvas_width": 1280, "canvas_height": 720, "expected": {"x": 0, "y": 0, "width": 1280, "height": 720}},
+    {"width": 1080, "height": 1080, "canvas_width": 1920, "canvas_height": 1080, "expected": {"x": 420, "y": 0, "width": 1080, "height": 1080}},
+    {"width": 1920, "height": 800, "canvas_width": 1920, "canvas_height": 1080, "expected": {"x": 0, "y": 140, "width": 1920, "height": 800}},
+    {"width": 1278, "height": 718, "canvas_width": 1280, "canvas_height": 720, "expected": {"x": 0, "y": 0, "width": 1280, "height": 719}}
+  ],
+  "text_layout": [
+    {"name": "one line at the top", "position": "top", "background": false, "lines": [{"text": "Hello", "width": 200, "ascent": 50, "descent": 10}], "expected": [{"text": "Hello", "x": 860, "baseline": 136}], "box": null},
+    {"name": "one line at the center", "position": "center", "background": false, "lines": [{"text": "Hello", "width": 200, "ascent": 50, "descent": 10}], "expected": [{"text": "Hello", "x": 860, "baseline": 560}], "box": null},
+    {"name": "one line at the bottom", "position": "bottom", "background": false, "lines": [{"text": "Hello", "width": 200, "ascent": 50, "descent": 10}], "expected": [{"text": "Hello", "x": 860, "baseline": 984}], "box": null},
+    {"name": "stacks lines left-aligned in a centred block, with a 12 px box", "position": "bottom", "background": true, "lines": [{"text": "Wide line", "width": 400, "ascent": 50, "descent": 10}, {"text": "Short", "width": 100, "ascent": 50, "descent": 10}], "expected": [{"text": "Wide line", "x": 760, "baseline": 909}, {"text": "Short", "x": 760, "baseline": 984}], "box": {"x": 748, "y": 847, "width": 424, "height": 159}},
+    {"name": "text wider than the frame is not wrapped", "position": "bottom", "background": false, "lines": [{"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "width": 3000, "ascent": 50, "descent": 10}], "expected": [{"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "x": -540, "baseline": 984}], "box": null}
+  ]
+}

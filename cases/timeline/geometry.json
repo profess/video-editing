@@ -1,0 +1,37 @@
+{
+  "tick_step": [
+    {"px_per_second": 400, "step_ms": 250},
+    {"px_per_second": 100, "step_ms": 1000},
+    {"px_per_second": 40, "step_ms": 2000},
+    {"px_per_second": 5, "step_ms": 15000}
+  ],
+  "scrub_time": [
+    {"name": "below zero clamps to 0", "raw_ms": -500, "duration_ms": 10000, "targets": [], "expected": 0},
+    {"name": "past the end clamps to the end", "raw_ms": 12000, "duration_ms": 10000, "targets": [], "expected": 10000},
+    {"name": "snaps to a nearby clip edge", "raw_ms": 4960, "duration_ms": 10000, "targets": [5000], "expected": 5000},
+    {"name": "far from targets snaps to a frame", "raw_ms": 5009, "duration_ms": 10000, "targets": [9000], "expected": 5017},
+    {"name": "snapping off still snaps to frames (frame 299 at 60 fps)", "raw_ms": 4990, "duration_ms": 10000, "targets": [], "expected": 4983}
+  ],
+  "snap_block": [
+    {"name": "start snaps to a nearby target", "start_ms": 14950, "duration_ms": 10000, "targets": [15000], "expected": 15000},
+    {"name": "end snaps when it is the closer edge", "start_ms": 16960, "duration_ms": 10000, "targets": [27000], "expected": 17000},
+    {"name": "far from targets snaps to a frame", "start_ms": 5009, "duration_ms": 3000, "targets": [15000], "expected": 5017}
+  ],
+  "clip_drag": [
+    {"name": "move into free space", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c3", "kind": "move", "delta_ms": 5000, "ripple": false, "operations": [{"op": "move_clip", "params": {"clip_id": "c3", "timeline_start_ms": 40000, "make_room": true}}]},
+    {"name": "move never goes below zero", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c1", "kind": "move", "delta_ms": -3000, "ripple": false, "operations": []},
+    {"name": "move onto another clip sends the drop time with make_room", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c3", "kind": "move", "delta_ms": -34000, "ripple": false, "operations": [{"op": "move_clip", "params": {"clip_id": "c3", "timeline_start_ms": 1000, "make_room": true}}]},
+    {"name": "a reorder that changes nothing sends nothing (R15)", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c2", "kind": "move", "delta_ms": -1000, "ripple": false, "operations": []},
+    {"name": "trim the end shorter", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c2", "kind": "trim_end", "delta_ms": -5000, "ripple": false, "operations": [{"op": "trim_clip", "params": {"clip_id": "c2", "source_out_ms": 15000, "ripple": false}}]},
+    {"name": "trim the end with ripple", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c2", "kind": "trim_end", "delta_ms": -5000, "ripple": true, "operations": [{"op": "trim_clip", "params": {"clip_id": "c2", "source_out_ms": 15000, "ripple": true}}]},
+    {"name": "trim the end cannot exceed the source", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c3", "kind": "trim_end", "delta_ms": 30000, "ripple": false, "operations": []},
+    {"name": "head trim shorter: trim, then move right", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c2", "kind": "trim_start", "delta_ms": 2000, "ripple": false, "operations": [{"op": "trim_clip", "params": {"clip_id": "c2", "source_in_ms": 2000}}, {"op": "move_clip", "params": {"clip_id": "c2", "timeline_start_ms": 17000}}]},
+    {"name": "head ripple trim keeps the start", "clips": [{"id": "c1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 15000, "asset_duration_ms": 15000}, {"id": "c2", "timeline_start_ms": 15000, "source_in_ms": 0, "source_out_ms": 20000, "asset_duration_ms": 20000}, {"id": "c3", "timeline_start_ms": 35000, "source_in_ms": 0, "source_out_ms": 10000, "asset_duration_ms": 10000}], "id": "c1", "kind": "trim_start", "delta_ms": 5000, "ripple": true, "operations": [{"op": "trim_clip", "params": {"clip_id": "c1", "source_in_ms": 5000, "ripple": true}}]},
+    {"name": "head trim longer moves first, so no step overlaps", "clips": [{"id": "c1", "timeline_start_ms": 5000, "source_in_ms": 5000, "source_out_ms": 15000, "asset_duration_ms": 15000}], "id": "c1", "kind": "trim_start", "delta_ms": -2000, "ripple": false, "operations": [{"op": "move_clip", "params": {"clip_id": "c1", "timeline_start_ms": 3000}}, {"op": "trim_clip", "params": {"clip_id": "c1", "source_in_ms": 3000}}]}
+  ],
+  "text_drag": [
+    {"name": "move", "timeline_start_ms": 2000, "duration_ms": 3000, "kind": "move", "delta_ms": 1000, "params": {"timeline_start_ms": 3000}},
+    {"name": "trim_start", "timeline_start_ms": 2000, "duration_ms": 3000, "kind": "trim_start", "delta_ms": 1000, "params": {"timeline_start_ms": 3000, "duration_ms": 2000}},
+    {"name": "trim_end", "timeline_start_ms": 2000, "duration_ms": 3000, "kind": "trim_end", "delta_ms": -1000, "params": {"duration_ms": 2000}}
+  ]
+}
