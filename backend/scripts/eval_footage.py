@@ -11,6 +11,9 @@ Pass bar: each case succeeds in at least 4 of 5 runs. Never run in CI.
 over the phrase, C3 title, each on the previous step's result, at 1920x1080@60 with vision off;
 writes `plans/results/demo-eval-<date>-<model>.md`. Bar: at least ceil(0.8 x N) full chains.
 
+With `--desktop` there are more cases (desktop plan 14 §4.8): L1 and L2 choose footage from the
+library, B1 follows a brief, R1 and R2 check the review round. `--cases L1,R1` runs only some.
+
 `--desktop` evaluates the desktop app's analyzers and agent instead (desktop_agent.py), with the
 index cached in data/eval/<name>.desktop-index.json. That runs on the host, not in the container.
 
@@ -30,6 +33,7 @@ import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +61,7 @@ from app.media.analysis.base import AnalysisAsset
 from app.media.frames import FRAME_WIDTH, FrameUnavailable, grab_frame
 from app.media.probe import probe
 from scripts import desktop_agent
+from scripts.desktop_agent import DesktopResult, RunLog
 from tests.support.dsl import project
 
 EVAL_DIR = Path(os.environ.get("DATA_DIR", Path(__file__).resolve().parents[2] / "data")) / "eval"
@@ -271,6 +276,12 @@ class Case:
     feedback revises it (`build_revise_prompt`, Plan mode, same base document) and the revision
     must pass `revise_check`."""
     revise_check: Callable[[ProjectDocument, Truth], str | None] | None = None
+    library: dict[str, str] = field(default_factory=dict)
+    """More files in the library: fixture to the filename that the agent sees."""
+    fps: int = 30
+    brief: str = ""
+    check_result: Callable[[DesktopResult, Truth], str | None] | None = None
+    """Also checks what only the desktop's agent returns."""
 
 
 CASES = [
@@ -294,6 +305,131 @@ CASES = [
         revise_check=check_kept_pause,
     ),
 ]
+
+
+# --- cases of the desktop's agent only (desktop plan 14 §4.8) ---
+
+
+def shows(clip: MediaClip, lo: int, hi: int) -> int:
+    """How much of the clip lies inside a source range."""
+    return max(0, min(hi, clip.source_out_ms) - max(lo, clip.source_in_ms))
+
+
+def check_library_shot(doc: ProjectDocument, t: Truth) -> str | None:
+    """L1: the shot with the falling square over the first 3 s, main track unchanged."""
+    main = [(c.timeline_start_ms, c.source_in_ms, c.source_out_ms) for c in doc.main_track.clips]
+    if main != [(0, 0, t["talk"]["duration_ms"])]:
+        return f"main changed: {main}"
+    placed = [c for track in doc.video_tracks[1:] for c in track.clips]
+    if len(placed) != 1 or placed[0].asset_id != "event":
+        return f"upper clips: {[(c.asset_id, c.timeline_start_ms) for c in placed]}"
+    clip = placed[0]
+    if abs(clip.timeline_start_ms) > 100 or abs(clip.timeline_end_ms - 3000) > 100:
+        return f"at {clip.timeline_start_ms}-{clip.timeline_end_ms}, not 0-3000"
+    lo, hi = t["event"]["shots"][t["event"]["event_shot"]]
+    if (inside := shows(clip, lo, hi)) < 2500:
+        return f"only {inside} ms from shot {lo}-{hi} (source {clip.source_in_ms})"
+    return None
+
+
+def check_library_line(doc: ProjectDocument, t: Truth) -> str | None:
+    """L2: the "Okay so" sentence at the end of the event, without much around it."""
+    phrase = next(s for s in t["talk"]["segments"] if s["kind"] == "phrase")
+    clip = doc.main_track.clips[-1]
+    if clip.asset_id != "talk":
+        return f"the last clip is from {clip.asset_id}"
+    if abs(clip.timeline_start_ms - t["event"]["duration_ms"]) > 100:
+        return f"starts at {clip.timeline_start_ms}"
+    inside = shows(clip, phrase["start_ms"], phrase["end_ms"])
+    if (lost := phrase["end_ms"] - phrase["start_ms"] - inside) > 250:
+        return f"{lost} ms of the sentence are missing"
+    if (extra := clip.duration_ms - inside) > 1000:
+        return f"{extra} ms of something else"
+    return None
+
+
+def check_length(doc: ProjectDocument, t: Truth) -> str | None:
+    """B1: the brief says at most 15 s."""
+    return None if 1000 <= doc.duration_ms <= 15_000 else f"{doc.duration_ms} ms long"
+
+
+def check_reviewed_cut(at_ms: int, word: str) -> Callable[[DesktopResult, Truth], str | None]:
+    """R1: the word that the requested cut runs through is repaired, or explained."""
+
+    def check(result: DesktopResult, t: Truth) -> str | None:
+        if not result.reviewed:
+            return "there was no review"
+        first = result.document.main_track.clips[0]
+        if not at_ms - 500 <= first.source_in_ms <= at_ms + 500:
+            return f"starts at source {first.source_in_ms}"
+        cut = [issue for issue in result.issues if issue["rule"] == "cut_in_word"]
+        if not cut:
+            return None
+        if abs(first.source_in_ms - at_ms) <= 34 and word.lower() in result.reply.lower():
+            return None
+        return f"{cut[0]['message']} Reply: {result.reply!r}"
+
+    return check
+
+
+def check_no_issues(result: DesktopResult, t: Truth) -> str | None:
+    return None if not result.issues else f"left: {[i['message'] for i in result.issues]}"
+
+
+def nothing_to_check(doc: ProjectDocument, t: Truth) -> str | None:
+    return None
+
+
+def cut_through_word(talk: FootageIndex) -> tuple[int, str]:
+    """Where R1 cuts, and through which word. 5000 ms lies in "we're"; if the desktop's own index
+    puts it elsewhere, the middle of the longest word that starts between 4.5 and 6 s."""
+    assert talk.transcript is not None
+    words = [w for sentence in talk.transcript.sentences for w in sentence.words]
+    for w in words:
+        if w.start_ms + 80 < 5000 < w.end_ms - 80:
+            return 5000, w.text.strip()
+    near = [w for w in words if 4500 <= w.start_ms <= 6000 and w.end_ms - w.start_ms > 160]
+    if not near:
+        raise ValueError("R1 needs a word of more than 160 ms between 4.5 and 6 s")
+    longest = max(near, key=lambda w: w.end_ms - w.start_ms)
+    return (longest.start_ms + longest.end_ms) // 2, longest.text.strip()
+
+
+def desktop_cases(talk: FootageIndex) -> list[Case]:
+    at_ms, word = cut_through_word(talk)
+    first = "the first 5 seconds" if at_ms == 5000 else f"the first {at_ms} milliseconds"
+    return [
+        Case(
+            "L1",
+            "talk",
+            "Put the shot where a white square falls over the first 3 seconds",
+            check_library_shot,
+            library={"plain": "clip_1.mp4", "event": "clip_2.mp4"},
+        ),
+        Case(
+            "L2",
+            "event",
+            "At the end, add the part where I say 'okay so'",
+            check_library_line,
+            library={"talk": "talk.mp4"},
+        ),
+        Case("B1", "talk", "Tighten this up", check_length, brief="At most 15 seconds long."),
+        Case(
+            "R1",
+            "talk",
+            f"Delete {first}",
+            nothing_to_check,
+            check_result=check_reviewed_cut(at_ms, word),
+        ),
+        Case(
+            "R2",
+            "talk",
+            "Cut all the silences",
+            check_silences,
+            fps=60,
+            check_result=check_no_issues,
+        ),
+    ]
 
 
 @dataclass
@@ -334,20 +470,36 @@ async def load_fixture(name: str, desktop: bool) -> Fixture:
 
 
 async def run_once(
-    case: Case, fx: Fixture, truth: Truth, client: NRPClient, vision: bool, desktop: bool
+    case: Case,
+    fixtures: dict[str, Fixture],
+    truth: Truth,
+    client: NRPClient,
+    vision: bool,
+    log: RunLog | None,
 ) -> Outcome:
-    agent = desktop_agent.run_agent if desktop else run_agent
-    builder = project(width=1280, height=720, fps=30).clip(f"{case.fixture}1", asset=fx.info)
+    agent = desktop_agent.run_agent if log else run_agent
+    if case.brief:
+        agent = partial(desktop_agent.run_agent, brief=case.brief)
+    fx = fixtures[case.fixture]
+    builder = project(width=1280, height=720, fps=case.fps).clip(f"{case.fixture}1", asset=fx.info)
+    indexes = {fx.info.id: fx.index}
+    paths = {fx.info.id: fx.path}
+    for name, filename in case.library.items():
+        other = fixtures[name]
+        builder.asset(replace(other.info, original_filename=filename))
+        indexes[other.info.id] = replace(other.index, filename=filename)
+        paths[other.info.id] = other.path
     doc, ctx = builder.build()
     ctx.new_id = new_uuid
     perception = PerceptionContext(
-        indexes={fx.info.id: fx.index},
-        frames=LocalFrames({fx.info.id: fx.path}) if vision else None,
+        indexes=indexes,
+        frames=LocalFrames(paths) if vision else None,
         view_calls_left=get_settings().agent_max_view_calls if vision else 0,
     )
     started = time.monotonic()
     mode: AgentMode = "propose" if case.revise else "apply"
     looks = 0
+    request = (case.id, case.prompt)  # the run that is under way
     try:
         result = await agent(
             case.prompt,
@@ -359,8 +511,13 @@ async def run_once(
             timeout_s=300,
             mode=mode,
         )
+        if log:
+            log.save(*request, result)
         looks += len(result.looked_at)
         problem = case.check(result.document, truth)
+        if problem is None and case.check_result:
+            assert isinstance(result, DesktopResult)
+            problem = case.check_result(result, truth)
         if problem is None and case.revise and case.revise_check:
             # F7: revise the proposal on the same base document, as a Revise job would.
             prompt = build_revise_prompt(
@@ -370,6 +527,7 @@ async def run_once(
                 [a.to_dict() for a in result.applied],
                 stale=False,
             )
+            request = (f"{case.id}r", prompt)
             result = await agent(
                 prompt,
                 doc,
@@ -380,11 +538,15 @@ async def run_once(
                 timeout_s=300,
                 mode="propose",
             )
+            if log:
+                log.save(*request, result)
             looks += len(result.looked_at)
             problem = case.revise_check(result.document, truth)
             if problem:
                 problem = f"revision: {problem}"
     except AgentFailed as err:
+        if log:
+            log.save(*request, err)
         looks += len(err.details.get("looked_at", []))
         return Outcome(False, time.monotonic() - started, looks, f"{err.code}: {err.message}")
     note = problem or ""
@@ -398,22 +560,30 @@ NEEDS_VISION = {"F4", "F5"}
 
 
 async def evaluate(
-    model: str, runs: int, parallel: int, vision: bool, desktop: bool
+    model: str, runs: int, parallel: int, vision: bool, log: RunLog | None, only: set[str]
 ) -> tuple[list[Report], dict[str, Any]]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
-    fixtures = {name: await load_fixture(name, desktop) for name in ("talk", "event")}
+    fixtures = {name: await load_fixture(name, log is not None) for name in ("talk", "event")}
     settings = get_settings()
     client = NRPClient(
         settings.nrp_base_url, settings.nrp_api_key, model, settings.llm_request_timeout_s
     )
     gate = asyncio.Semaphore(parallel)
-    reports = [Report(case) for case in CASES]
+    cases = list(CASES)
+    if log:
+        fixtures["plain"] = await load_fixture("plain", True)
+        cases += desktop_cases(fixtures["talk"].index)
+        square = (fixtures["event"].index.shots or [])[truth["event"]["event_shot"]].caption or ""
+        if "square" not in square.lower():
+            print(f"L1 can't run: the caption of its shot names no square: {square!r}")
+            cases = [case for case in cases if case.id != "L1"]
+    if only:
+        cases = [case for case in cases if case.id in only]
+    reports = [Report(case) for case in cases]
 
     async def one(report: Report) -> None:
         async with gate:
-            outcome = await run_once(
-                report.case, fixtures[report.case.fixture], truth, client, vision, desktop
-            )
+            outcome = await run_once(report.case, fixtures, truth, client, vision, log)
         report.outcomes.append(outcome)
         mark = "pass" if outcome.passed else "FAIL"
         print(
@@ -426,7 +596,7 @@ async def evaluate(
     timings = {
         name: json.loads((EVAL_DIR / f"{name}.index.json").read_text()).get("seconds", {})
         for name in fixtures
-        if not desktop
+        if not log
     }
     return reports, timings
 
@@ -437,10 +607,10 @@ def write_report(
     reports: list[Report],
     timings: dict[str, Any],
     vision: bool,
-    desktop: bool,
+    log: RunLog | None,
 ) -> Path:
     today = datetime.date.today().isoformat()
-    suffix = ("" if vision else "-novision") + ("-desktop" if desktop else "")
+    suffix = ("" if vision else "-novision") + ("-desktop" if log else "")
     path = RESULTS_DIR / f"footage-eval-{today}-{model}{suffix}.md"
     bar = max(1, round(runs * 0.8))
 
@@ -449,7 +619,7 @@ def write_report(
 
     all_pass = all(sum(o.passed for o in r.outcomes) >= bar for r in reports if gated(r))
     title = f"# Footage evaluation: {model} ({today})" + ("" if vision else " (no vision)")
-    title += ", desktop app" if desktop else ""
+    title += ", desktop app" if log else ""
     lines = [
         title,
         "",
@@ -480,7 +650,10 @@ def write_report(
             f"{times[len(times) // 2]:.0f} s | {looks[len(looks) // 2]} | "
             f"{notes.replace('|', '/')} |"
         )
-    lines += ["", "Indexing time per layer (seconds, CPU in the backend container):", ""]
+    if log:
+        lines += log.summary()
+    else:
+        lines += ["", "Indexing time per layer (seconds, CPU in the backend container):", ""]
     for name, layers in timings.items():
         lines.append(f"- `{name}.mp4`: " + ", ".join(f"{k} {v:.1f}" for k, v in layers.items()))
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -622,9 +795,9 @@ class ChainRun:
 
 
 async def run_chain(
-    talk: Fixture, broll: Fixture, truth: Truth, client: NRPClient, desktop: bool
+    talk: Fixture, broll: Fixture, truth: Truth, client: NRPClient, log: RunLog | None
 ) -> ChainRun:
-    agent = desktop_agent.run_agent if desktop else run_agent
+    agent = desktop_agent.run_agent if log else run_agent
     doc, ctx = (
         project(width=1920, height=1080, fps=60)
         .clip("talk1", asset=talk.info)
@@ -648,11 +821,15 @@ async def run_chain(
                 mode=step.mode,
             )
         except AgentFailed as err:
+            if log:
+                log.save(step.id, step.prompt, err)
             run.steps.append(
                 Outcome(False, time.monotonic() - started, 0, f"{err.code}: {err.message}")
             )
             return run
         seconds = time.monotonic() - started
+        if log:
+            log.save(step.id, step.prompt, result)
         problem = step.check(result.document, doc, truth)
         if problem:
             timeline = format_timeline(result.document).replace(chr(10), " / ")
@@ -663,7 +840,8 @@ async def run_chain(
     return run
 
 
-async def evaluate_demo(model: str, runs: int, parallel: int, desktop: bool) -> list[ChainRun]:
+async def evaluate_demo(model: str, runs: int, parallel: int, log: RunLog | None) -> list[ChainRun]:
+    desktop = log is not None
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
     talk, broll = await load_fixture("talk", desktop), await load_broll(desktop)
     settings = get_settings()
@@ -675,7 +853,7 @@ async def evaluate_demo(model: str, runs: int, parallel: int, desktop: bool) -> 
 
     async def one() -> None:
         async with gate:
-            run = await run_chain(talk, broll, truth, client, desktop)
+            run = await run_chain(talk, broll, truth, client, log)
         results.append(run)
         marks = " ".join(
             f"{step.id}:{'pass' if o.passed else 'FAIL'}({o.seconds:.0f}s)"
@@ -688,13 +866,13 @@ async def evaluate_demo(model: str, runs: int, parallel: int, desktop: bool) -> 
     return results
 
 
-def write_demo_report(model: str, runs: int, results: list[ChainRun], desktop: bool) -> Path:
+def write_demo_report(model: str, runs: int, results: list[ChainRun], log: RunLog | None) -> Path:
     today = datetime.date.today().isoformat()
-    path = RESULTS_DIR / f"demo-eval-{today}-{model}{'-desktop' if desktop else ''}.md"
+    path = RESULTS_DIR / f"demo-eval-{today}-{model}{'-desktop' if log else ''}.md"
     bar = math.ceil(0.8 * runs)
     full = sum(r.passed for r in results)
     lines = [
-        f"# Demo-chain evaluation: {model} ({today})" + (", desktop app" if desktop else ""),
+        f"# Demo-chain evaluation: {model} ({today})" + (", desktop app" if log else ""),
         "",
         "Plan 11 §4.2. Fixtures: synthetic `talk.mp4` on the main track at 0 and `broll.mp4` (a "
         "copy of `event.mp4`) in the library, 1920x1080 at 60 fps, vision off. Each step runs "
@@ -721,6 +899,8 @@ def write_demo_report(model: str, runs: int, results: list[ChainRun], desktop: b
     ]
     lines += ["", "First failure per failed run:", ""]
     lines += [f"- run {n}, {sid}: {note}" for n, sid, note in failures] or ["- none"]
+    if log:
+        lines += log.summary()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -743,16 +923,19 @@ def main() -> None:
     parser.add_argument(
         "--desktop", action="store_true", help="evaluate the desktop app's analyzers and agent"
     )
+    parser.add_argument("--cases", default="", help="only these, for example L1,R1")
     args = parser.parse_args()
+    log = RunLog(EVAL_DIR) if args.desktop else None
     if args.demo:
-        chains = asyncio.run(evaluate_demo(args.model, args.runs, args.parallel, args.desktop))
-        path = write_demo_report(args.model, args.runs, chains, args.desktop)
+        chains = asyncio.run(evaluate_demo(args.model, args.runs, args.parallel, log))
+        path = write_demo_report(args.model, args.runs, chains, log)
         print(f"\nreport: {path}\n" + path.read_text())
         return
+    only = {name for name in args.cases.split(",") if name}
     reports, timings = asyncio.run(
-        evaluate(args.model, args.runs, args.parallel, args.vision, args.desktop)
+        evaluate(args.model, args.runs, args.parallel, args.vision, log, only)
     )
-    path = write_report(args.model, args.runs, reports, timings, args.vision, args.desktop)
+    path = write_report(args.model, args.runs, reports, timings, args.vision, log)
     print(f"\nreport: {path}\n" + path.read_text())
 
 

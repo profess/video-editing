@@ -4,7 +4,7 @@ The desktop app reimplements the agent in C++; this backend is the reference. Wr
 
 - `agent_tools.json`: the tool definitions sent to a model with vision;
 - `agent_views.json`: the footage of a timeline, its log, and one perception tool call, per case;
-- `agent_runs.json`: whole agent runs with a scripted model: every request, and the outcome.
+- `agent_revisions.json`: prompts that revise a proposal, and a project to start tests from.
 
     python -m scripts.export_agent_fixtures ../desktop/tests/fixtures  # the committed files
     python -m scripts.export_agent_fixtures /tmp/x --random 5000 --seed 7  # only random views
@@ -19,8 +19,6 @@ from pathlib import Path
 from typing import Any
 
 from app.agent.footage_log import format_footage_log
-from app.agent.llm import FakeLLMClient, LLMError, LLMResponse, ToolCall
-from app.agent.loop import AgentFailed, run_agent
 from app.agent.perception import PerceptionContext, run_perception_tool
 from app.agent.revise_context import build_revise_prompt
 from app.agent.tools import tool_definitions
@@ -241,155 +239,15 @@ async def random_view(rng: random.Random, number: int) -> Json:
     )
 
 
-# --- whole runs ---
+# --- revisions ---
 
 
-def call(name: str, call_id: str = "x", **arguments: Any) -> ToolCall:
-    return ToolCall(call_id, name, json.dumps(arguments))
-
-
-def use(*calls: ToolCall) -> LLMResponse:
-    return LLMResponse(tool_calls=list(calls))
-
-
-async def run_case(
-    name: str,
-    builder: ProjectBuilder,
-    script: list[LLMResponse | None],
-    *,
-    footage: dict[AssetId, FootageIndex] | None = None,
-    vision: bool = False,
-    mode: str = "apply",
-    max_llm_calls: int = 16,
-) -> Json:
-    """`script` holds the model's replies; None is a failed model call."""
-    doc, ctx = builder.build()
-    llm = FakeLLMClient([LLMError("boom") if step is None else step for step in script])
-    context = PerceptionContext(footage or {}, FakeFrames() if vision else None, 6)
-    case: Json = {
-        "name": name,
-        **world(doc, ctx, footage or {}),
-        "prompt": "Edit “it”",
-        "vision": vision,
-        "mode": mode,
-        "max_llm_calls": max_llm_calls,
-        "script": [step and asdict(step) for step in script],
-    }
-    try:
-        result = await run_agent(
-            case["prompt"],
-            doc,
-            ctx,
-            llm,
-            perception=context,
-            max_llm_calls=max_llm_calls,
-            mode=mode,
-        )
-        case["result"] = {
-            "reply": result.reply,
-            "document": result.document.model_dump(mode="json"),
-            "operations": [x.to_dict() for x in result.applied],
-            "llm_calls": result.llm_calls,
-            "looked_at": result.looked_at,
-        }
-    except AgentFailed as err:
-        case["failure"] = {"code": err.code, "message": err.message, "details": err.details}
-    # Each request repeats the earlier messages, so only what changed since then is kept.
-    case["requests"] = []
-    before: list[Any] = []
-    for request in llm.requests:
-        same = [i < len(before) and before[i] == message for i, message in enumerate(request)]
-        case["requests"].append(["same" if x else m for x, m in zip(same, request, strict=True)])
-        before = request
-    return case
-
-
-async def runs() -> list[Json]:
-    def clips() -> ProjectBuilder:
-        base = project().clip("c1", asset=a("a1", s(15))).clip("c2", asset=a("a2", s(20)))
-        return base.clip("c3", asset=a("é3", s(10), fps=24)).asset(
-            a("music", s(60), has_video=False)
-        )
-
-    done = LLMResponse(content="  Done it. \n")
-    look = [use(call("view_frames", f"v{i}", start_ms=0, end_ms=s(1), count=2)) for i in range(4)]
-    talk = indexes(
-        index("a1").said(s(1), s(3), "um okay so").silence(s(4), s(5)).shot(0, s(15), "a “desk”"),
-        index("a2").pending("transcript", "captions"),
-    )
-    everything = [
-        use(
-            call("split_clip", clip_id="c1", at_ms="5000"),
-            call("delete_clip", clip_id="n1", ripple=True),
-        ),
-        use(
-            call(
-                "remove_ranges",
-                ranges=[{"start_ms": 100, "end_ms": 900}, {"start_ms": 2000, "end_ms": 3000}],
-            )
-        ),
-        use(
-            call(
-                "add_text",
-                text="Tïtle 🎬",
-                timeline_start_ms=0,
-                duration_ms=3000,
-                style={"color": "#FF0000"},
-            )
-        ),
-        use(
-            call(
-                "add_clip",
-                asset_id="a2",
-                timeline_start_ms=0,
-                source_out_ms=2000,
-                new_track={"kind": "video"},
-            )
-        ),
-        use(call("add_track", kind="audio"), call("update_track", track_id="n1", muted=True)),
-        use(call("get_project"), call("list_assets"), call("get_media_info", asset_id="é3")),
-        done,
-    ]
-    broken = use(
-        ToolCall("b1", "explode", "{}"),
-        ToolCall("b2", "split_clip", "{not json"),
-        ToolCall("b3", "split_clip", "[1]"),
-        ToolCall("b4", "split_clip", '{"clip_id": "c1"}'),
-        ToolCall("b5", "delete_track", '{"track_id": "video", "force": true}'),
-        ToolCall("b6", "get_project", ""),
-        ToolCall("b7", "view_frames", '{"start_ms": 0, "end_ms": 5}'),
-    )
-    return [
-        await run_case("every kind of edit", clips(), everything, footage=talk),
-        await run_case("plan mode", clips(), [done], footage=talk, mode="propose"),
-        await run_case("empty project", project(), [LLMResponse(content=None)]),
-        await run_case("bad calls", clips(), [broken, done]),
-        await run_case(
-            "footage tools",
-            clips(),
-            [use(call("find_fillers"), call("get_silences", "y")), done],
-            footage=talk,
-        ),
-        await run_case("frames", clips(), [*look, done], footage=talk, vision=True),
-        await run_case(
-            "two looks in one turn",
-            clips(),
-            [
-                use(
-                    call("view_frames", "v1", start_ms=0, end_ms=0),
-                    call("view_frames", "v2", start_ms=5, end_ms=5),
-                ),
-                done,
-            ],
-            vision=True,
-        ),
-        await run_case(
-            "step limit", clips(), [use(call("delete_clip", clip_id="c1"))] * 2, max_llm_calls=2
-        ),
-        await run_case(
-            "model fails", clips(), [LLMResponse("Hm", [call("delete_clip", clip_id="c1")]), None]
-        ),
-    ]
+def start() -> Json:
+    """A project with three clips, for the desktop's own tests."""
+    base = project().clip("c1", asset=a("a1", s(15))).clip("c2", asset=a("a2", s(20)))
+    base.clip("c3", asset=a("é3", s(10), fps=24)).asset(a("music", s(60), has_video=False))
+    doc, ctx = base.build()
+    return {name: value for name, value in world(doc, ctx, {}).items() if name != "footage"}
 
 
 def revisions() -> list[Json]:
@@ -435,7 +293,7 @@ async def main() -> None:
     write("agent_tools.json", tool_definitions(vision=True))
     views = await chosen_views()
     write("agent_views.json", views + [await random_view(rng, i) for i in range(40)])
-    write("agent_runs.json", {"runs": await runs(), "revisions": revisions()})
+    write("agent_revisions.json", {"start": start(), "revisions": revisions()})
 
 
 if __name__ == "__main__":

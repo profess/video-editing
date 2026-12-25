@@ -7,9 +7,11 @@ speech comes from macOS `say` (host) and assembly needs FFmpeg (backend containe
     docker compose run --rm -v "$PWD/backend:/app" backend \
         python -m scripts.make_eval_fixtures assemble                         # in the container
 
-Outputs in data/eval/: talk.mp4, event.mp4, truth.json (times in source ms), and broll.mp4, a
-copy of event.mp4 that the demo chain (plan 11) and `frontend/e2e/demo.spec.ts` use as "the
-B-roll". Stdlib only, so the `speak` step runs with any python3.
+Outputs in data/eval/: talk.mp4, event.mp4, plain.mp4, retakes.mp4, truth.json (times in source ms),
+and broll.mp4, a copy of event.mp4 that the demo chain (plan 11) and `frontend/e2e/demo.spec.ts` use
+as "the B-roll". Stdlib only, so the `speak` step runs with any python3.
+
+`assemble plain retakes` makes only the named ones and leaves the others, and their truth, alone.
 """
 
 import json
@@ -49,9 +51,25 @@ TALK: list[tuple[str, ...]] = [
     ("pause", "1000"),
 ]
 
+# retakes.mp4 (desktop plan 14): line, the pause after it, and whether to keep it.
+RETAKES: list[tuple[str, int, bool]] = [
+    ("Welcome back everyone.", 1200, True),
+    ("The first tip is to keep your videos short.", 1000, False),
+    ("The first tip is to keep your videos short and simple.", 1200, True),
+    ("The second tip.", 700, False),
+    ("The second tip is to record in a quiet room.", 1200, True),
+    ("And always check your sound before you start.", 900, False),
+    ("Always check your sound before you start.", 1200, True),
+    ("That is all for today.", 1000, True),
+]
+
 # event.mp4: four 1280x720 shots; in shot 2 a white square falls at 12.0-12.6 s.
 EVENT_SHOTS = [(0, 8000), (8000, 16000), (16000, 24000), (24000, 30000)]
 EVENT_START_MS, EVENT_END_MS = 12000, 12600
+
+
+def say(text: str, out: Path) -> None:
+    subprocess.run(["say", "-v", VOICE, "-o", str(out), text], check=True)
 
 
 def speak() -> None:
@@ -59,7 +77,9 @@ def speak() -> None:
     for i, item in enumerate(TALK):
         if item[0] == "say":
             out = SRC / f"seg{i:02d}.aiff"
-            subprocess.run(["say", "-v", VOICE, "-o", str(out), item[1]], check=True)
+            say(item[1], out)
+    for i, (line, _, _) in enumerate(RETAKES):
+        say(line, SRC / f"retake{i:02d}.aiff")
     print(f"wrote {len(list(SRC.glob('*.aiff')))} speech segments to {SRC}")
 
 
@@ -77,6 +97,30 @@ def duration_ms(path: Path) -> int:
     return round(float(out) * 1000)
 
 
+def pause(ms: int, wav: Path) -> int:
+    ffmpeg("-f", "lavfi", "-i", f"anullsrc=r=48000:cl=mono:d={ms / 1000}", str(wav))
+    return ms
+
+
+def spoken(name: str, wav: Path) -> int:
+    ffmpeg("-i", str(SRC / f"{name}.aiff"), "-ar", "48000", "-ac", "1", str(wav))
+    return duration_ms(wav)
+
+
+def join_sound(parts: list[Path], length_ms: int, tmp: Path, out: Path) -> None:
+    """The parts one after the other, under a plain picture."""
+    listing = tmp / "parts.txt"
+    listing.write_text("".join(f"file '{p}'\n" for p in parts))
+    audio = tmp / "sound.wav"
+    ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(audio))
+    ffmpeg(
+        "-f", "lavfi", "-i", f"color=c=0x334455:s=1280x720:r=30:d={length_ms / 1000}",
+        "-i", str(audio),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+        str(out),
+    )  # fmt: skip
+
+
 def assemble_talk(tmp: Path) -> dict[str, object]:
     parts: list[Path] = []
     segments: list[dict[str, object]] = []
@@ -85,30 +129,43 @@ def assemble_talk(tmp: Path) -> dict[str, object]:
     for i, item in enumerate(TALK):
         wav = tmp / f"part{i:02d}.wav"
         if item[0] == "pause":
-            length = int(item[1])
-            ffmpeg("-f", "lavfi", "-i", f"anullsrc=r=48000:cl=mono:d={length / 1000}", str(wav))
+            length = pause(int(item[1]), wav)
             if length >= 1000:
                 pauses.append([cursor, cursor + length])
         else:
-            ffmpeg("-i", str(SRC / f"seg{i:02d}.aiff"), "-ar", "48000", "-ac", "1", str(wav))
-            length = duration_ms(wav)
+            length = spoken(f"seg{i:02d}", wav)
             segments.append(
                 {"start_ms": cursor, "end_ms": cursor + length, "text": item[1], "kind": item[2]}
             )
         parts.append(wav)
         cursor += length
-    listing = tmp / "parts.txt"
-    listing.write_text("".join(f"file '{p}'\n" for p in parts))
-    audio = tmp / "talk.wav"
-    ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(audio))
-    seconds = cursor / 1000
-    ffmpeg(
-        "-f", "lavfi", "-i", f"color=c=0x334455:s=1280x720:r=30:d={seconds}",
-        "-i", str(audio),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
-        str(EVAL_DIR / "talk.mp4"),
-    )  # fmt: skip
+    join_sound(parts, cursor, tmp, EVAL_DIR / "talk.mp4")
     return {"duration_ms": cursor, "segments": segments, "long_pauses": pauses}
+
+
+def assemble_retakes(tmp: Path) -> dict[str, object]:
+    parts: list[Path] = []
+    lines: list[dict[str, object]] = []
+    cursor = 0
+    for i, (text, after, keep) in enumerate(RETAKES):
+        voice, silence = tmp / f"line{i}.wav", tmp / f"after{i}.wav"
+        length = spoken(f"retake{i:02d}", voice)
+        lines.append({"start_ms": cursor, "end_ms": cursor + length, "text": text, "keep": keep})
+        cursor += length + pause(after, silence)
+        parts += [voice, silence]
+    join_sound(parts, cursor, tmp, EVAL_DIR / "retakes.mp4")
+    return {"duration_ms": cursor, "lines": lines}
+
+
+def assemble_plain() -> dict[str, object]:
+    ffmpeg(
+        "-f", "lavfi", "-i", "smptebars=s=1280x720:r=30:d=10",
+        "-f", "lavfi", "-i", "color=c=0x207020:s=1280x720:r=30:d=10",
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]",
+        "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        str(EVAL_DIR / "plain.mp4"),
+    )  # fmt: skip
+    return {"duration_ms": 20_000}
 
 
 def assemble_event() -> dict[str, object]:
@@ -133,16 +190,28 @@ def assemble_event() -> dict[str, object]:
     }
 
 
-def assemble() -> None:
-    missing = [i for i, item in enumerate(TALK) if item[0] == "say"]
-    if not all((SRC / f"seg{i:02d}.aiff").exists() for i in missing):
-        sys.exit(f"speech segments missing in {SRC}: run the `speak` step on the host first")
-    with tempfile.TemporaryDirectory() as tmp:
-        truth = {"talk": assemble_talk(Path(tmp)), "event": assemble_event()}
-    (EVAL_DIR / "truth.json").write_text(json.dumps(truth, indent=1))
-    # The demo's B-roll (plan 11): the same footage under a name the agent can match.
-    shutil.copyfile(EVAL_DIR / "event.mp4", EVAL_DIR / "broll.mp4")
-    print(f"wrote talk.mp4, event.mp4, broll.mp4 and truth.json to {EVAL_DIR}")
+def assemble(names: list[str]) -> None:
+    """The named fixtures; all of them without names."""
+    makers = {
+        "talk": lambda tmp: assemble_talk(tmp),
+        "event": lambda tmp: assemble_event(),
+        "plain": lambda tmp: assemble_plain(),
+        "retakes": lambda tmp: assemble_retakes(tmp),
+    }
+    if unknown := set(names) - set(makers):
+        sys.exit(f"unknown fixtures: {', '.join(sorted(unknown))}")
+    truth_file = EVAL_DIR / "truth.json"
+    truth = json.loads(truth_file.read_text()) if names else {}
+    for name in names or list(makers):
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                truth[name] = makers[name](Path(tmp))
+            except subprocess.CalledProcessError:
+                sys.exit(f"{name} failed; was the `speak` step run on the host?")
+        if name == "event":  # the demo's B-roll (plan 11): the same footage under another name
+            shutil.copyfile(EVAL_DIR / "event.mp4", EVAL_DIR / "broll.mp4")
+    truth_file.write_text(json.dumps(truth, indent=1))
+    print(f"wrote {', '.join(names or makers)} and truth.json to {EVAL_DIR}")
 
 
 if __name__ == "__main__":
@@ -150,6 +219,6 @@ if __name__ == "__main__":
     if step == "speak":
         speak()
     elif step == "assemble":
-        assemble()
+        assemble(sys.argv[2:])
     else:
-        sys.exit("usage: make_eval_fixtures.py speak|assemble")
+        sys.exit("usage: make_eval_fixtures.py speak|assemble [fixture ...]")
