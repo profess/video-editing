@@ -1,0 +1,83 @@
+# The desktop app's tests (desktop/plans/17-github-actions.md). Needs no secrets: no test uses the
+# network or a real model.
+name: Desktop tests
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - desktop/**
+      - "!desktop/plans/**"
+      - cases/**
+      - compositor/cases/**
+      - compositor/assets/**
+      - .github/workflows/desktop-tests.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request stops the older run. Runs on main always finish.
+concurrency:
+  group: desktop-tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      QT_VERSION: 6.10.3
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Set paths
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/.vcpkg-cache"
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "QT_ROOT=$RUNNER_TEMP/Qt/$QT_VERSION/macos" >> "$GITHUB_ENV"
+
+      # vcpkg rebuilds the libraries for another compiler, so the compiler belongs in the key.
+      - name: Get the compiler version
+        id: compiler
+        run: echo "version=$(clang --version | head -1 | tr -cd '[:alnum:].-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: libraries
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ steps.compiler.outputs.version }}-${{ hashFiles('desktop/vcpkg.json', 'desktop/triplets/*') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: qt
+        with:
+          path: ${{ runner.temp }}/Qt
+          key: qt-${{ runner.os }}-${{ env.QT_VERSION }}
+
+      # The commit that vcpkg.json names. A shallow clone is not enough: vcpkg reads its history.
+      - name: Get vcpkg
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout "$(jq -r '."builtin-baseline"' vcpkg.json)"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+      - name: Get Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: >
+          uvx --from aqtinstall==3.3.0 aqt install-qt mac desktop "$QT_VERSION" clang_64
+          -O "$RUNNER_TEMP/Qt" -m qtshadertools
+
+      - run: cmake --preset app
+      # Saved here and not at the end, so that a failing test doesn't cost the libraries.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.libraries.outputs.cache-hit != 'true'
+        with:
+          path: .vcpkg-cache
+          key: ${{ steps.libraries.outputs.cache-primary-key }}
+      - run: cmake --build --preset app
+      - run: ctest --preset app -j3
