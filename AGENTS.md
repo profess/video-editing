@@ -98,6 +98,7 @@ compositor/          # @editor/compositor: shared TypeScript scene/audio/draw ru
 cases/operations/    # shared JSON operation cases: the oracle for every implementation of the operations
 desktop/             # native macOS app in C++20/Qt 6, in progress (desktop/plans/12-desktop-migration.md, desktop/plans/13-desktop-app.md)
 renderer/            # @editor/renderer: export service (Node + Playwright Chromium + FFmpeg), port 8300
+.github/workflows/   # desktop-tests.yml: GitHub runs the desktop tests on main and in pull requests
 package.json         # npm workspaces: compositor, frontend, renderer (one root package-lock.json)
 plans/               # design docs and decisions; completed/ holds fully implemented specs (desktop plans 10, 12, 13, critiques and roadmap are in desktop/plans/)
 DEMO.md              # presenter runbook for the demo (plan 11)
