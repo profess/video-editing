@@ -1,6 +1,6 @@
 #include "planner/audio_plan.hpp"
 
-#include "operations/support/params.hpp"
+#include "document/generic.hpp"
 
 namespace editor {
 

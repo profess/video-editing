@@ -14,9 +14,9 @@
 #include <utility>
 #include <vector>
 
+#include "document/generic.hpp"
 #include "engine/drawing/colour.hpp"
 #include "engine/drawing/text_painter.hpp"
-#include "operations/support/params.hpp"
 
 namespace editor {
 namespace {

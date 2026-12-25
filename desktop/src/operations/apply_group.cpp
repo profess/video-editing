@@ -8,12 +8,6 @@
 
 namespace editor {
 
-rfl::Generic object(Fields fields) {
-  rfl::Generic::Object result;
-  for (const auto& [name, value] : fields) result[name] = value;
-  return {std::move(result)};
-}
-
 OperationRequest request(std::string op, Fields params) { return {std::move(op), object(params)}; }
 
 GroupResult apply_one(const ProjectDocument& document, const OperationRequest& request,

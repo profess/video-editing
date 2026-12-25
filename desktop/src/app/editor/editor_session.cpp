@@ -7,9 +7,9 @@
 #include <utility>
 
 #include "app/editor/attempt.hpp"
+#include "document/generic.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
-#include "operations/support/params.hpp"
 
 namespace editor {
 namespace {

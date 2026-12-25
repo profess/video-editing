@@ -1,7 +1,7 @@
 #include "agent/tools/tools.hpp"
 
 #include "agent/tools/perception.hpp"
-#include "operations/apply_group.hpp"
+#include "document/generic.hpp"
 #include "operations/registry.hpp"
 
 namespace editor {

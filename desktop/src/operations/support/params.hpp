@@ -9,6 +9,7 @@
 #include <rfl.hpp>
 #include <string>
 
+#include "document/generic.hpp"
 #include "operations/operation.hpp"
 
 namespace editor {
@@ -28,23 +29,5 @@ using ItemCheck =
 /// each list item as soon as its own fields have passed, so errors come in the web app's order.
 rfl::Generic check_params(const std::string& op, const rfl::Generic& schema,
                           const rfl::Generic& params, const ItemCheck& check_item = nullptr);
-
-/// Unwraps a params field from its description, default and limits.
-template <class T>
-const auto& raw(const T& field) {
-  if constexpr (
-      requires {
-        typename T::ReflectionType;
-        field.value();
-      } ||
-      requires {
-        typename T::Type;
-        field.value();
-      }) {
-    return raw(field.value());
-  } else {
-    return field;
-  }
-}
 
 }  // namespace editor

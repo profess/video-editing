@@ -7,8 +7,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "document/generic.hpp"
 #include "operations/describe.hpp"
-#include "operations/support/params.hpp"
 #include "timeline/drag.hpp"
 
 namespace editor {

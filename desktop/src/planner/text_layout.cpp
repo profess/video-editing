@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "operations/support/params.hpp"
+#include "document/generic.hpp"
 #include "planner/frames.hpp"
 
 namespace editor {

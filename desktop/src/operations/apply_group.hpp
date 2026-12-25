@@ -1,12 +1,12 @@
 // Several operations as one edit: all of them, or none (plan 13 §4.2).
 #pragma once
 
-#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "document/generic.hpp"
 #include "operations/operation.hpp"
 
 namespace editor {
@@ -34,11 +34,6 @@ struct GroupResult {
 struct ReplayMismatch : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
-
-using Fields = std::initializer_list<std::pair<std::string, rfl::Generic>>;
-
-/// A JSON object, for params that hold one.
-rfl::Generic object(Fields fields);
 
 /// Builds a request: `request("delete_clip", {{"clip_id", id}, {"ripple", true}})`.
 OperationRequest request(std::string op, Fields params);

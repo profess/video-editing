@@ -11,12 +11,12 @@
 #include <string>
 #include <utility>
 
+#include "document/generic.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/movie_writer.hpp"
-#include "operations/support/params.hpp"
 
 namespace editor {
 namespace {

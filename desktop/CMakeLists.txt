@@ -12,6 +12,7 @@ find_package(reflectcpp CONFIG REQUIRED)
 # The project document and its JSON. Plain C++: no Qt, no Apple headers.
 add_library(document STATIC
   src/document/document_json.cpp
+  src/document/generic.cpp
   src/document/invariants.cpp
   src/document/notation.cpp
   src/document/text.cpp
@@ -46,11 +47,11 @@ target_link_libraries(operations PUBLIC document)
 # What belongs on the screen and in the sound at each frame.
 add_library(planner STATIC
   src/planner/audio_plan.cpp src/planner/scene.cpp src/planner/text_layout.cpp)
-target_link_libraries(planner PUBLIC operations)
+target_link_libraries(planner PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
 add_library(timeline STATIC src/timeline/drag.cpp src/timeline/snapping.cpp)
-target_link_libraries(timeline PUBLIC planner)
+target_link_libraries(timeline PUBLIC operations planner)
 
 # What is in the footage, on the timeline.
 add_library(footage STATIC

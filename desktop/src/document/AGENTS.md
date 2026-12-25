@@ -6,6 +6,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 ## Contents
 - `document.hpp`: the structs, field descriptions and limits. Mirrors `backend/app/domain/document.py`.
 - `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
+- `generic.hpp/.cpp`: small helpers for JSON values: `object({...})`, and `raw` for the value inside a described field.
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
 - `text.hpp/.cpp`: UTF-8 to code points and back, and `strip`, with Python's idea of white space.
 - `notation.hpp/.cpp`: the readable timeline text that the agent reads and the shared cases expect.

@@ -8,7 +8,7 @@
 #include <cmath>
 #include <vector>
 
-#include "operations/support/params.hpp"
+#include "document/generic.hpp"
 #include "planner/text_layout.hpp"
 
 namespace editor {

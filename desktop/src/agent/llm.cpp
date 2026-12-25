@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <utility>
 
-#include "operations/apply_group.hpp"
+#include "document/generic.hpp"
 
 namespace editor {
 namespace {
