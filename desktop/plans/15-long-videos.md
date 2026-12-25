@@ -94,15 +94,15 @@ Four ideas:
 | File | Change | Step |
 |---|---|---|
 | `src/footage/footage.*` | `Layer::covered_ms`, `available()`, `TimelineFootage::partly` | A |
-| `src/footage/search.*`, `edit_issues.cpp`, `src/agent/prompts/library_summary.cpp`, `src/agent/prompts/footage_log.cpp`, `src/agent/tools/perception.cpp` | read partial layers, say how far they go | A |
+| `src/footage/search.*`, `edit_issues.cpp`, `src/agent/prompts/library_summary.cpp`, `src/agent/prompts/footage_log.cpp`, `src/agent/tools/transcript_tools.cpp`, `library_tools.cpp` | read partial layers, say how far they go | A |
 | `src/analysis/sound_parts.hpp/.cpp` (new) | reads sound in parts, cut at quiet points | A |
 | `src/analysis/transcript.*` | transcribes part by part | A |
 | `src/analysis/captions.*` | order, saving while running, no cap | A |
 | `src/analysis/analyze.*` | two lanes, progress | A |
-| `src/app/background/indexer.*`, `src/app/editor/models.cpp`, `src/app/editor/editor_session.*` | saving, progress, priority | A |
+| `src/app/background/indexer.*`, `src/app/editor/models.cpp`, `src/app/editor/media_library.*` | saving, progress, priority | A |
 | `src/analysis/shots.*`, `src/media/media_file.*` | keyframes first | B |
 | `src/agent/prompts/outline.hpp/.cpp` (new) | outlines of footage and project | C |
-| `src/agent/agent_loop.cpp`, `src/agent/prompts/system_prompt.cpp`, `src/agent/prompts/system_v4.md`, `src/agent/tools/perception.cpp` | use them; `get_clips` | C |
+| `src/agent/agent_loop.cpp`, `src/agent/prompts/system_prompt.cpp`, `src/agent/prompts/system_v4.md`, `src/agent/tools/perception.cpp` and a new `project_tools.cpp` | use them; `get_clips` | C |
 | `src/agent/tools/bulk_cuts.hpp/.cpp` (new), `src/agent/tools/tools.cpp`, `src/agent/agent_loop.cpp` | `cut_silences`, `cut_fillers` | D |
 | `src/app/editor/timeline_controller.*`, `src/timeline/`, `src/app/qml/timeline/TimelinePanel.qml` | zoom out to an hour | E |
 | `src/app/playback_test/measure.*`, `src/engine/`, `src/export/export_video.cpp` | measurements and what they call for | E |
@@ -315,7 +315,7 @@ rfl::Generic project_outline(const ProjectDocument& document, const rfl::Generic
 
 It contains `duration_ms`, `tracks` as in the full view, but each with `item_count`, `first_item` and `last_item` (complete), and `note`: "501 clips and texts. Use get_clips to see those in a time range."
 
-New read-only tool in `perception.cpp`, so that the shared operation registry stays the web app's:
+New read-only tool in `src/agent/tools/project_tools.cpp`, listed in `perception.cpp`, so that the shared operation registry stays the web app's:
 
 > **`get_clips`**: List the clips and texts that touch a time range of the timeline, as get_project shows them. Use it if get_project gives only an outline.
 > `track_id` (optional, default: all tracks), `start_ms`, `end_ms`.
@@ -345,7 +345,7 @@ BulkCut plan_cut_silences(const ProjectDocument&, const CutSilencesParams&, cons
 BulkCut plan_cut_fillers(const ProjectDocument&, const CutFillersParams&, const FootageIndexes&);
 ```
 
-1. Read the ranges as `get_silences` and `find_fillers` do; both pairs share the code, moved from `perception.cpp` to `bulk_cuts.cpp`. The rules for `track_id` are the same too.
+1. Read the ranges as `get_silences` and `find_fillers` do; both pairs share the code, moved from `transcript_tools.cpp` to `bulk_cuts.cpp`. The rules for `track_id` are the same too.
 2. Silences: leave out those shorter than `min_ms` or not longer than `keep_ms`, then shorten each by `keep_ms / 2` at each end. Fillers: leave out words whose normalized text is in `except`.
 3. Sort, and join ranges less than one frame apart, as `remove_ranges` does.
 4. Split into requests of at most 500, from the end backwards. A `track_id` that the model gave goes into every request; without one, `remove_ranges` cuts main and all sync-locked tracks, as today.

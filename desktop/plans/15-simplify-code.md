@@ -5,18 +5,20 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | implementing |
 | goldfish | not-run |
 | reviewed_revision | none |
-| review_evidence | none |
+| review_evidence | none. The user asked for the implementation on 2026-12-25 without a goldfish test |
 | blocked_by | none |
-| next_action | Run the goldfish test in a fresh session, then implement step 1 |
+| next_action | Someone tries by hand what is left of §4.4: the new, open and duplicate project dialogs, scrubbing, soloing a short track, and locating a moved file. Then move this plan to `completed/` |
+
+**All 15 steps are in, 2026-12-25:** [results](results/15-simplify-code.md).
 
 ## 1. Problem
 
 **Part 1, less code.** The critique [code-size.md](critiques/code-size.md) lists code in the desktop app that could go. The user wants the cuts that **cost nothing**: no feature, safety check, logged decision, tool or test lost, and nothing the user or the model sees changed.
 
-**Part 2, clearer modules.** The user wants files with one job each ([idea I-002](ideas.md)). The folders have no circular dependencies, but the audit of 2026-12-25 found:
+**Part 2, clearer modules.** The user wants files with one job each (once idea I-002 in `ideas.md`). The folders have no circular dependencies, but the audit of 2026-12-25 found:
 
 - **Folders that know too much.** Playback and export depend on every edit operation, only for the helper `raw()`. The footage analyzers depend on the whole agent, only for the model client and `StopFlag`. Nothing stops the next such include.
 - **Files with several jobs.** `EditorSession` edits, plays and imports. `AgentController` runs a thread and keeps the review rules. `perception.cpp` has seven tools. `agent_loop.cpp` also runs tools and judges reviews. `project_file.cpp` also wraps SQLite. `TimelineController` also computes what is under the mouse.
@@ -726,7 +728,6 @@ Make sure the first run really uses the old source. `cmp` must print nothing. Un
 - [critiques/code-size.md](critiques/code-size.md): status "partly answered by plan 15", with a link.
 - This file and [README.md](README.md): tracking. When all steps are in, record the line counts and test results in `results/15-simplify-code.md` and move this plan to `completed/`.
 - `DECISIONS.md`: one entry with step 9, for the layer check and the folder `model` (15-d, 15-f). Part 1 needs none.
-- [ideas.md](ideas.md): I-002 is done when part 2 is.
 
 ## 5. Decisions
 

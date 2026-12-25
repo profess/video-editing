@@ -11,7 +11,6 @@ namespace {
 
 using rfl::DefaultVal;
 using rfl::Description;
-using rfl::Generic;
 using Object = rfl::Generic::Object;
 using Array = rfl::Generic::Array;
 
