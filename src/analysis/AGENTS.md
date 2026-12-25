@@ -1,7 +1,7 @@
 # src/analysis/
 
 ## Purpose
-Makes the footage index of a media file (plan 12, D10 step 5). Port of `backend/app/media/analysis/`.
+Makes the footage index of a media file (plan 12, D10 step 5). Began as a port of the web app's.
 
 ## Contents
 - `analyze.hpp/.cpp`: `analyze` makes the layers that are not ready yet, one after the other; `has_work` says whether there are any.

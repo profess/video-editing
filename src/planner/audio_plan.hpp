@@ -1,4 +1,4 @@
-// Which sound plays when (port of compositor/src/audio.ts).
+// Which sound plays when.
 #pragma once
 
 #include <string>

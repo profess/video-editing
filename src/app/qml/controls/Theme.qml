@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// The web app's dark colours and sizes (frontend/src/index.css).
+// The web app's dark colours and sizes.
 QtObject {
     readonly property color background: "#0a0a0a"
     readonly property color card: "#171717"

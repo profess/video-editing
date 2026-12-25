@@ -14,6 +14,8 @@
 
 **Status: DRAFT, 2026-12-05.** O1–O7 settled by the user (§6, DECISIONS 050–052). O9–O18 are recommendations added while fixing goldfish round 1, marked *(rec.)*; O8 is open and blocks nothing. O19–O23 were added while fixing goldfish round 2, O24–O27 while fixing round 3, O28–O29 while fixing round 4, O30 while fixing round 5 (extended in round 6), O31 while fixing round 6. Goldfish rounds 1–9 done: round 9 found no blocking issues (all phases ready with nits); its useful nits are folded in. Ready to implement once O9–O31 are confirmed.
 
+**Written for the web app.** Plan 18 removed it. The goals, operations and rules still count; everything about Python, TypeScript, HTTP and the compositor must be designed again for the Mac app before this plan can be ready.
+
 **Builds on:** [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) phases B (clip properties), C (keyframes), D (effects and transitions) and E (analysis layers). This plan implements subsets of those phases in an order chosen for editing value, and adds three pieces of its own: the `place_clips` batch operation, highlight perception, and edit-to-music prompt guidance. Field names, registries and rules come from 07 §3–§5 unless this plan says otherwise.
 
 ## 1. Problem

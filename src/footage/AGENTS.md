@@ -1,7 +1,7 @@
 # src/footage/
 
 ## Purpose
-The footage index: what is in each media file (silences, words, shots with captions), and where that lies on the timeline. Port of `backend/app/domain/footage.py`.
+The footage index: what is in each media file (silences, words, shots with captions), and where that lies on the timeline. Began as a port of the web app's.
 
 ## Contents
 - `footage.hpp/.cpp`: the data of each layer, `Layer<Data>` with its status, `FootageIndex`, and `map_to_timeline`.

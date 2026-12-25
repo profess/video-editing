@@ -1,5 +1,5 @@
 {
-  "description": "make_room on add_clip and move_clip: canonical cases R1-R16 (plans/completed/04-make-room-drag.md §4.1). The frontend implements the same rows in features/timeline/geometry.test.ts.",
+  "description": "make_room on add_clip and move_clip: canonical cases R1-R16 (plans/completed/04-make-room-drag.md §4.1).",
   "cases": [
     {
       "id": "R1 library drop onto B, nearer its start",

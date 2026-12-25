@@ -1,4 +1,4 @@
-// Where the lines of a text go (port of compositor/src/text.ts). The caller measures them.
+// Where the lines of a text go. The caller measures them.
 #pragma once
 
 #include <optional>

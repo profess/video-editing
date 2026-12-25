@@ -5,12 +5,12 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | implementing |
 | goldfish | needs-retest |
 | reviewed_revision | uncommitted, on `acb8dcb` |
 | review_evidence | [Round 1](critiques/18-desktop-only-goldfish-round-1.md), 2026-12-25: pass with changes. All 12 findings are worked in and rehearsed; the changes have had no second review. |
-| blocked_by | The plan must be on `main` (§4.1), and the user's word for a second round or for going without it. |
-| next_action | The user decides: a short round 2 on the changes, or start. |
+| blocked_by | The user's word to push. The user started without a second goldfish round. |
+| next_action | Push the tag and the branch, open the pull request, then close the plan (§4.8). [Results](results/18-desktop-only.md). |
 
 ## 1. Problem
 

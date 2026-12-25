@@ -19,7 +19,7 @@ Playback (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
 - **`drawing/`**: drawing with the GPU. `shaders/`: for videos and for texts.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
-  - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the web app's font.
+  - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the bundled font in `fonts/`.
   - `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
   - `colour.hpp/.cpp`: the matrix from stored values to colours.
 - **`playback_test/`**: only for the playback test (plan 13 §4.1).

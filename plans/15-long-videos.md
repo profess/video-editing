@@ -16,6 +16,8 @@
 
 Answers the critique [long-videos.md](critiques/long-videos.md); its problems are cited as C1 to C7 and B1 to B5. Measurements are in [results/15-long-video-baseline-2026-12-22.md](results/15-long-video-baseline-2026-12-22.md), called "the baseline" here. Builds on [13-desktop-app.md](13-desktop-app.md) and [14-agent-perception.md](completed/14-agent-perception.md). Applies to the desktop app only.
 
+**Since plan 18** the evaluations are in `evals/`, not `backend/scripts/`. They judge only this app: there is no `--desktop` any more. `export_agent_fixtures.py` is gone. How to run them: [evals/AGENTS.md](../evals/AGENTS.md). The web app is gone, so nothing here has to keep it as it is or share a registry with it any more.
+
 ## 1. Problem
 
 The app works for clips of a few minutes. With an hour of footage, or a timeline of hundreds of clips, three things break. The critique estimated them for the web app; the baseline measured the desktop app, and the order of importance changed:

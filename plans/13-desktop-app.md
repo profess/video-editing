@@ -14,6 +14,8 @@
 
 **Status: all stages are built, 2026-12-22.** The user asked for the whole plan to be implemented; stages 3 to 8 were built without a detailed design or goldfish review first. What was built, and where it differs from the design below, is in §4.3. Still open: some stage 1 pass marks, the evaluation bar of stage 6, the checks by hand, and the app's name.
 
+**Since plan 18** the web app is gone (tag `web-final`), and this app is at the top of the repo: `desktop/src/` is `src/`, `compositor/cases/` is `tests/cases/planner/`.
+
 Builds on [12-desktop-migration.md](completed/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `src/`).
 
 ## 1. Problem
@@ -622,5 +624,5 @@ What the web app does, with the stage that brings it. Ticked: built, and covered
 
 - **Playback speed** (stage 1 tests it). Many layers of 4K at once are only tested in stage 3.
 - **Sound and picture drifting apart** in long or variable-rate recordings.
-- **Two versions of the drawing rules** until the web app is retired. The shared cases guard the planner, not the pixels.
+- **The cases guard the planner, not the pixels.**
 - **The agent with the real model** has not been evaluated in C++ yet.

@@ -27,6 +27,7 @@ Fixtures, cached indexes (`<name>.desktop-index.json`) and saved runs (`runs/<st
 
 ## Gotchas
 - They cost real model calls: never in CI.
+- The default model is `qwen3-small`: on 2026-11-11 it and `minimax-m2` passed all cases, and it was twice as fast (reports at the tag `web-final`, `plans/results/agent-eval-2026-11-11-*.md`). Use names of models, not NRP's aliases (`agents`, `general`): those can change to another model without notice.
 - An index is cached until its file is deleted, so delete it after a change to the analyzers.
 - `support/document.py` repeats the C++ structs of `src/document/document.hpp`. After a format change, change both.
 - `support/revise_prompt.py` repeats `src/agent/prompts/revise_prompt.cpp`; `tests/fixtures/agent_revisions.json` holds the expected text for the C++ one.

@@ -1,5 +1,5 @@
 // The agent against the web app's: its tools, the footage it is shown, what its perception tools
-// return, and whole runs with a scripted model. Fixtures: backend/scripts/export_agent_fixtures.py.
+// return, and whole runs with a scripted model. Fixtures: AGENTS.md.
 #include <gtest/gtest.h>
 
 #include <chrono>

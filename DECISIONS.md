@@ -1415,3 +1415,19 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** A new dependency between folders needs a change to the table as well.
 
 **Revisit:** If the table changes so often that it no longer says anything.
+
+## D-022. The repo holds only the Mac app, at its top
+
+**Date:** 2026-12-25
+
+**Decision:** The web app is removed ([plan 18](plans/18-desktop-only.md)). Its last state is the git tag `web-final`. The contents of `desktop/` move to the top of the repo; its `plans/` replaces the web app's. The evaluations of the agent stay, as a small Python package in `evals/`.
+
+**Options:** leave the web app unused, or in `legacy/`; a new repo; keep `desktop/` as a folder; keep the web app's plans; drop the evaluations or write them in C++.
+
+**Why:** Only the Mac app is developed. Two products in one repo cost every reader time, and the root guide described the wrong one. With one product, a folder for it says nothing. A tag keeps the web app complete for free. Without the evaluations we couldn't tell whether a change makes the agent better.
+
+**Accepted downside:** Older plans and decisions name paths that no longer exist, and the web app's plans, on which plan 10 builds, are only at the tag. Fixtures can't be exported from the web app again, so the app's behaviour is now its own reference; expected values are changed by hand only. The evaluations repeat the document's structure in Python.
+
+**Replaces:** the place of the case files in 064, and in D-008 the evaluations' second side, the web app.
+
+**Revisit:** If a second app, or a server, comes back.

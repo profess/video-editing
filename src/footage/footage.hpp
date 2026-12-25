@@ -2,7 +2,7 @@
 //
 // The index stores positions inside the file (source ms). `map_to_timeline` converts them to
 // timeline ms for the current document, so the agent never has to convert between the two.
-// Same data as the web app's `backend/app/domain/footage.py`.
+// The data began as the web app's.
 #pragma once
 
 #include <map>

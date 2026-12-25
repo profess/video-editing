@@ -1,5 +1,5 @@
 // The project document, schema v2: the single source of truth for a project's timeline.
-// Same JSON as the web app's `backend/app/domain/document.py` (plans/12 D10(b), D11).
+// The JSON began as the web app's (plans/12 D10(b), D11).
 #pragma once
 
 #include <cstddef>

@@ -1,7 +1,7 @@
 # src/agent/
 
 ## Purpose
-The editing agent: it gives the model the project, the footage log and the tools, and runs the tool calls it answers with (plan 12, D10 step 4). It began as a port of `backend/app/agent/` and has gone further since plan 14.
+The editing agent: it gives the model the project, the footage log and the tools, and runs the tool calls it answers with (plan 12, D10 step 4). It began as a port of the web app's and has gone further since plan 14.
 
 ## Contents
 - `agent_loop.hpp/.cpp`: `run_agent`. Ends when the model answers without a tool call, or throws `AgentFailed` with what was done `so_far`. If the edit left likely mistakes, the model gets one review round first; its result counts only if it isn't worse (plan 14 §4.3).

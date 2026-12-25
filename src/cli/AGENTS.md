@@ -37,4 +37,4 @@ Takes what `analyze` printed, puts the whole file on an empty timeline, and prin
 From the environment only; it doesn't read `.env`: `NRP_BASE_URL`, `NRP_API_KEY`, `LLM_AGENT_MODEL`, `LLM_VISION_MODEL`, `WHISPER_CPP_MODEL`, `WHISPER_CPP_VAD_MODEL` (see `.env.example`).
 
 ## How it fits in
-`backend/scripts/desktop_agent.py` runs it for `eval_agent.py --desktop` and `eval_footage.py --desktop`. A developer tool: it takes a model key, so it must not ship with the app (plan 12, D4).
+`evals/desktop_agent.py` runs it for the evaluations ([evals/AGENTS.md](../../evals/AGENTS.md)). A developer tool: it takes a model key, so it must not ship with the app (plan 12, D4).

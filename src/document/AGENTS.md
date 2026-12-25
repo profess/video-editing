@@ -4,12 +4,12 @@
 The project document (schema v2) as C++ structs, and its JSON. The structs are the schema's source of truth for the desktop app.
 
 ## Contents
-- `document.hpp`: the structs, field descriptions and limits. Mirrors `backend/app/domain/document.py`.
+- `document.hpp`: the structs, field descriptions and limits. `evals/support/document.py` repeats them in Python.
 - `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
 - `generic.hpp/.cpp`: small helpers for JSON values: `object({...})`, and `raw` for the value inside a described field.
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
 - `text.hpp/.cpp`: UTF-8 to code points and back, and `strip`, with Python's idea of white space.
-- `notation.hpp/.cpp`: the readable timeline text that the agent reads and the shared cases expect.
+- `notation.hpp/.cpp`: the readable timeline text that the agent reads and the cases expect.
 - `invariants.hpp/.cpp`: `validate_document`, run after every operation as a guard against bugs.
 
 ## How it fits in

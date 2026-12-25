@@ -14,7 +14,7 @@
 
 The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, Descript) that the agent **cannot do yet**. Shipped capabilities are removed from this list. This is a living list, not a spec: each item becomes a numbered plan in `plans/` when it is designed. Created 2026-11-12; shipped items removed 2026-11-13 and 2026-12-01 (plan 06: silences, fillers). Remove an item when the plan that delivers it ships.
 
-**Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) §3 has no place for it yet, so it needs a schema addition (decide before phase A, or record it as deliberately out of v2)
+**Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) §3 has no place for it yet, so it needs a schema addition
 
 **Order:** the foundations at the end of this file come first. Most features below depend on them.
 
@@ -107,15 +107,29 @@ The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, D
 - 🟡 One export preset (MP4 H.264, set resolution and fps). Missing: everything below
 - ⬜ **Change aspect/resolution/fps after creation** †
 - ⬜ **Platform presets:** TikTok, Reels, Shorts, YouTube
-- ⬜ **Export a range, audio only, a GIF, a thumbnail/poster frame, SRT captions** (renderer API has no range/format options)
+- ⬜ **Export a range, audio only, a GIF, a thumbnail/poster frame, SRT captions** (the export has no range or format options)
 - ⬜ **Versions:** save "the 30 s cut" and "the full cut" from one project †
 
 ## Foundations (do these first)
+**Written for the web app**, which plan 18 removed. The Mac app has phase A: several tracks with sync-lock ripple, and one planner for preview and export. Phases B to E must be designed for it.
+
 Designed in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md), phases 0 → A → B → C → D → E. Phase 0 passed 2026-11-12.
-1. **Multi-track document v2** with sync-lock ripple (phase A).
-2. **One TypeScript compositor** for preview and export, in a `renderer/` service on headless Chromium; replaces the FFmpeg filter-graph compiler (phase A).
+1. Done: **several tracks** with sync-lock ripple (phase A).
+2. Done: **one set of drawing rules** for preview and export (phase A).
 3. **Clip properties:** transform, opacity, volume, fades, speed (phase B).
 4. **Keyframes** in source time (phase C).
 5. **Effect and transition registries** (phase D).
 6. **New analysis layers:** loudness, beats, faces (phase E).
-7. **Open:** the † items above need schema room (linking, markers, still/graphic layers, reverse/variable speed, blend modes, solo, audio effects, general transitions, mutable settings) and a rule for **media derived from originals** (stabilized, denoised, background-removed). Add them to 07 §3/§10 before the phase A spec.
+7. **Open:** the † items above need schema room (linking, markers, still/graphic layers, reverse/variable speed, blend modes, solo, audio effects, general transitions, mutable settings) and a rule for **media derived from originals** (stabilized, denoised, background-removed). Decide them in the spec of the next phase.
+
+## Open questions from the web app
+
+Taken over by plan 18. The sources are plans of the web app.
+
+| # | Decision | What the web app did | Alternatives | Source | Revisit when |
+|---|---|---|---|---|---|
+| B2 | Undo history retention | **Keep everything** | Cap to last N groups; prune old snapshots | 01 §16 | History tables grow noticeably |
+| B3 | Forward references inside one edit group | **Not supported** (server creates ids; no referring to items created earlier in the same group) | Client-supplied temporary ids | 01 §5.3 | A frontend gesture needs "create then modify" atomically |
+| B7 | Footage index re-analysis | **Manual only** (`POST /assets/{id}/analyze` with `force`); an analyzer `VERSION` bump does not re-run old assets | Automatic re-analysis on version change; index retention limits | [03 §5](https://github.com/profess/video-editing/blob/web-final/plans/completed/03-sprint-3-footage-index.md#5-risks-and-open-points) | An analyzer improves enough that old indexes matter |
+| D7 | Transcript UI | **None** (status badges only) | Read-only transcript/shot panel with click-to-seek; transcript-based editing | [03 §2](https://github.com/profess/video-editing/blob/web-final/plans/completed/03-sprint-3-footage-index.md#2-technical-plan) | After sprint 3, or when debugging the index needs it |
+| D8 | Overwrite drop | **None** (every drop makes room; plan 04) | Modifier that replaces what is under the dropped clip (trims/removes overlapped clips) | [04 §6](https://github.com/profess/video-editing/blob/web-final/plans/completed/04-make-room-drag.md#6-decisions) | Users need to replace footage in place |

@@ -1,7 +1,7 @@
 # src/operations/
 
 ## Purpose
-Every edit as a pure function over the project document, registered by name with a typed params struct (port of `backend/app/domain/operations/`; plan 12, D10 step 3).
+Every edit as a pure function over the project document, registered by name with a typed params struct (began as a port of the web app's; plan 12, D10 step 3).
 
 ## Contents
 - `operation.hpp`: the types: `EditContext` (assets, id source, actor), `OperationError`, `OperationSpec`.
@@ -27,11 +27,11 @@ Every edit as a pure function over the project document, registered by name with
 Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
 
 ## Adding an operation
-Write one module in `edits/` with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `cases/operations/`.
+Write one module in `edits/` with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `tests/cases/operations/`.
 
 ## Gotchas
 - `rule` codes and `field` paths (`ranges.0.start_ms`) are a contract with the agent. Don't rename them.
-- Ask `context.new_id()` for ids in the same order as the Python operation; the shared cases check it.
+- Ask `context.new_id()` for ids in the order that the cases expect.
 - Rules that span fields go in the params struct: static `check_item(op, path, item)` for a list item, `check(op)` for the whole. This keeps errors in the web app's order, so both name the same `field` (D-003).
 - References from `find_clip`, `require_track` and similar die when tracks or items are added or removed.
 - An `InvariantViolation` means a bug in an operation. The edit is refused and the document stays as it was.

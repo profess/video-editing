@@ -1,4 +1,4 @@
-// Which pictures and texts belong on the screen at a frame (port of compositor/src/scene.ts).
+// Which pictures and texts belong on the screen at a frame.
 #pragma once
 
 #include <map>
