@@ -59,11 +59,7 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         Flickable {
             id: scroll
@@ -145,11 +141,7 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         ColumnLayout {
             Layout.fillWidth: true

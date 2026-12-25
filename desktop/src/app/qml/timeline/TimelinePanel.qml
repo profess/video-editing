@@ -169,11 +169,7 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         // --- ruler, headers and tracks ---
         Item {

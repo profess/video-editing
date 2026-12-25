@@ -111,11 +111,8 @@ AppDialog {
             Accessible.name: qsTr("Model that describes the shots")
         }
 
-        Rectangle {
-            Layout.fillWidth: true
+        Divider {
             Layout.topMargin: 12
-            Layout.preferredHeight: 1
-            color: Theme.border
         }
 
         SpeechModelCard {

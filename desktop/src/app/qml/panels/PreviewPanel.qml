@@ -40,11 +40,7 @@ Item {
             color: panel.session.proposed ? Theme.proposal : Theme.warning
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter

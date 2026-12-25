@@ -52,11 +52,7 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         ListView {
             id: list
@@ -208,11 +204,8 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
+        Divider {
             visible: offer.visible
-            color: Theme.border
         }
 
         SpeechModelCard {

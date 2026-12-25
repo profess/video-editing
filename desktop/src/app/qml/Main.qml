@@ -414,32 +414,33 @@ ApplicationWindow {
         onAccepted: createDialog.open()
     }
 
-    FileDialog {
+    component ProjectDialog: FileDialog {
+        nameFilters: [qsTr("Video projects") + " (*." + window.app.projectExtension + ")"]
+    }
+
+    ProjectDialog {
         id: createDialog
 
         title: qsTr("New project")
         fileMode: FileDialog.SaveFile
         defaultSuffix: window.app.projectExtension
-        nameFilters: [qsTr("Video projects") + " (*." + window.app.projectExtension + ")"]
         currentFolder: StandardPaths.writableLocation(StandardPaths.MoviesLocation)
         onAccepted: window.leave(() => window.app.create(selectedFile, newProject.size.width, newProject.size.height, newProject.fps))
     }
 
-    FileDialog {
+    ProjectDialog {
         id: openDialog
 
         title: qsTr("Open project")
-        nameFilters: [qsTr("Video projects") + " (*." + window.app.projectExtension + ")"]
         onAccepted: window.leave(() => window.app.open(selectedFile))
     }
 
-    FileDialog {
+    ProjectDialog {
         id: duplicateDialog
 
         title: qsTr("Duplicate project")
         fileMode: FileDialog.SaveFile
         defaultSuffix: window.app.projectExtension
-        nameFilters: [qsTr("Video projects") + " (*." + window.app.projectExtension + ")"]
         onAccepted: window.app.duplicate(selectedFile)
     }
 }

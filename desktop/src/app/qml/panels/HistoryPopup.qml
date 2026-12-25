@@ -30,11 +30,7 @@ Popup {
             font.weight: Font.Medium
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         ListView {
             id: list

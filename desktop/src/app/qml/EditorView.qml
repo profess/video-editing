@@ -106,11 +106,7 @@ Item {
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Theme.border
-        }
+        Divider {}
 
         SplitView {
             Layout.fillWidth: true
@@ -178,11 +174,7 @@ Item {
                             }
                         }
 
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 1
-                            color: Theme.border
-                        }
+                        Divider {}
 
                         StackLayout {
                             id: side
