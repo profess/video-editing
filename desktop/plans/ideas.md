@@ -41,3 +41,5 @@ Make the CLI an actual CLI app, while still being able to edit the video
 
 ### I-3 Add Github Actions CI
 
+Done in [plan 17](completed/17-github-actions.md).
+

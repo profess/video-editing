@@ -11,6 +11,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [15-simplify-code](15-simplify-code.md) | draft | not-run | Run the goldfish test in a fresh session (part 1: less code; part 2: modules). |
 | [15-long-videos](15-long-videos.md) | draft | not-run | The user decides 15-a to 15-e in section 5; then the goldfish test. |
 | [16-subfolders](completed/16-subfolders.md) | completed | needs-retest | None. [Results](results/16-subfolders.md). |
+| [17-github-actions](completed/17-github-actions.md) | completed | not-run | None. [Results](results/17-github-actions.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 
 Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization.
