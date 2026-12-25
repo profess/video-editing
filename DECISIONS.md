@@ -1274,3 +1274,102 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** The app can't be given to others until Settings exist.
 
 **Revisit:** When building Settings: decide whether the gateway is still wanted.
+
+
+## D-012. Track plan lifecycle separately from review outcomes
+
+**Date:** 2026-12-22
+
+**Decision:** Current plans keep stable paths and record lifecycle, goldfish outcome, reviewed revision/evidence, blockers and next action in a tracking block. Each plan root has an index. Large plans track stages separately. Completed and retired plans use lifecycle folders; reviews and results use their existing purpose folders.
+
+**Options:** Separate folders for drafts, reviewed, blocked and approved plans; metadata plus an index.
+
+**Why:** Review, approval and implementation overlap: a reviewed plan may remain a draft, and an active master plan may contain both implemented and unreviewed stages. Stable paths avoid link churn. Review reports must identify the revision and scope; substantive changes invalidate affected readiness claims.
+
+**Accepted downside:** Index rows must be updated alongside plan metadata. Existing completed placement is retained even where historical checks remain open; those checks are explicit. Legacy review histories without revision evidence do not become fresh passes.
+
+**Revisit:** If manual index maintenance repeatedly drifts, generate the index from tracking blocks. Create retired directories only when they contain a retired plan.
+
+## D-013. The choices proposed for stage 2 of plan 13 apply
+
+**Date:** 2026-12-22
+
+**Decision:** One project is open at a time. Deleting a project moves its file to the Trash and never touches media. Adding a file that is in the project already selects it. Project files end in `.vproj` until the app has a name.
+
+**Options:** those in plan 13 §4.2, "Choices to confirm".
+
+**Why:** The user asked for the whole plan to be implemented; the proposals were the plan's defaults. They were not discussed one by one.
+
+**Accepted downside:** Changing the extension later means keeping the old one readable.
+
+**Revisit:** When the app gets its name.
+
+## D-014. One drawing class for preview and export, in the app's process
+
+**Date:** 2026-12-22
+
+**Decision:** `FrameDrawer` draws every frame with the GPU, for the window and for export. Export runs on a thread of the app and encodes with VideoToolbox at constant quality 70 and with macOS's AAC encoder.
+
+**Options:** a separate drawing path for export (Core Image or the CPU); a helper process; a fixed bit rate.
+
+**Why:** With one path, an exported frame can't differ from the preview; a test compares them. On the demo clips quality 70 has the similarity (SSIM) of x264 at CRF 18 and about the same size ([results](desktop/plans/results/13-stage5-export.md)).
+
+**Accepted downside:** A crash while exporting takes the app with it. Nothing is lost, since every edit is saved. Texts can sit up to 2 px from where the web app puts them, because Qt measures them.
+
+**Revisit:** If encoders crash in practice, or for formats beyond H.264.
+
+## D-015. Long work is stopped by a flag that it looks at
+
+**Date:** 2026-12-22
+
+**Decision:** Agent runs, model requests and analyzers take a `StopFlag` (an atomic bool) and look at it between steps. Closing a project sets it and waits for the thread.
+
+**Options:** `std::stop_token`; killing a helper process; letting threads finish on their own.
+
+**Why:** curl, FFmpeg and whisper.cpp all offer a callback that can return "stop", so one bool reaches everywhere. Waiting for the thread means nothing can use a closed project.
+
+**Accepted downside:** Closing a project while speech is being recognized can take up to two seconds.
+
+**Revisit:** If that wait is noticed.
+
+## D-016. The user downloads the speech model in the app
+
+**Date:** 2026-12-22
+
+**Decision:** The app offers the download of Whisper "small" and the voice detector (490 MB) from Hugging Face, checks their SHA-256 and keeps them in Application Support. Without them everything but the transcript works.
+
+**Options:** ship them with the app; download on first start without asking.
+
+**Why:** The app is about 180 MB; the models would more than triple it for people who don't use the agent. The checksums are built in, so a changed or damaged file is refused.
+
+**Accepted downside:** If the files move or change there, downloads fail until the app is updated. An interrupted download starts over.
+
+**Revisit:** When another model is chosen, or if the app gets its own server.
+
+## D-017. Settings with the user's own key come with the agent panel
+
+**Date:** 2026-12-22
+
+**Decision:** The Settings window of stage 8 is built already: key, server and models. The key is kept in the Keychain. What the user sets wins over the environment. Servers must use https, except on this Mac.
+
+**Options:** only `.env` until stage 8 (D-011).
+
+**Why:** Both need the same class, and the panel must say what to do without a key.
+
+**Accepted downside:** After each unsigned build macOS may ask again whether the app may read the saved key.
+
+**Revisit:** Whether the gateway of plan 12 (D4) is still wanted is open; it is the user's decision.
+
+## D-018. No notarization for now
+
+**Date:** 2026-12-22
+
+**Decision:** Notarization is removed from plan 13, and its untested steps from `scripts/package_app.sh`. The disk image is only signed ad hoc.
+
+**Options:** notarize now; keep the untested steps in the script; remove them.
+
+**Why:** Only the team uses the app. Notarization needs an Apple Developer account ($99 per year), and steps that nobody can run would rot.
+
+**Accepted downside:** Macs that download the app block it until the user allows it in System Settings.
+
+**Revisit:** Before giving the app to anyone outside the team. It then needs a Developer ID certificate, the hardened runtime with `com.apple.security.cs.allow-jit` (Qt compiles JavaScript while running), and `notarytool`.
