@@ -217,15 +217,10 @@ ProjectDocument ProjectFile::document_at(int seq) const {
 }
 
 ProjectFile::State ProjectFile::load() const {
-  Statement row(database_.get(),
-                "SELECT head, version, (SELECT max(seq) FROM history) FROM project",
-                Code::cannot_open);
+  Statement row(database_.get(), "SELECT head, version FROM project", Code::cannot_open);
   if (!row.step()) throw ProjectFileError(Code::not_a_project, "The project file is damaged.");
   const int head = row.number(0);
-  return {.document = document_at(head),
-          .head = head,
-          .last = row.number(2),
-          .version = row.integer(1)};
+  return {.document = document_at(head), .head = head, .version = row.integer(1)};
 }
 
 std::vector<MediaEntry> ProjectFile::media() const {

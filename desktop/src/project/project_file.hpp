@@ -56,7 +56,6 @@ class ProjectFile {
   struct State {
     ProjectDocument document;
     int head = 0;
-    int last = 0;
     std::int64_t version = 0;
   };
   State load() const;
