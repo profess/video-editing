@@ -31,6 +31,9 @@ class PictureStore {
   /// The first time from `from` to `to` whose exact picture is missing, or null.
   std::optional<std::int64_t> first_gap(std::int64_t from, std::int64_t to) const;
 
+  /// Whether pictures from `us` on take nearly all the room.
+  bool is_full_after(std::int64_t us) const;
+
   /// Drops the pictures farthest from `around` until no more than the allowed number are left.
   void trim(std::int64_t around);
   std::size_t size() const { return entries_.size(); }

@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 
 #include "footage/footage.hpp"
@@ -18,5 +19,14 @@ inline constexpr std::size_t kFootageLogBudget = 12'000;
 /// transcript tools have it), then the log is cut short with a note.
 std::string format_footage_log(const TimelineFootage& footage,
                                std::size_t budget = kFootageLogBudget);
+
+struct SourceLog {
+  std::string text;
+  /// The start of the first line that didn't fit.
+  std::optional<Ms> truncated_at_ms;
+};
+
+/// The same lines without notes, cut off after whole lines. Nothing is left out in between.
+SourceLog format_source_log(const TimelineFootage& footage, std::size_t budget = kFootageLogBudget);
 
 }  // namespace editor

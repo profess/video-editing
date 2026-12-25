@@ -57,7 +57,7 @@ std::optional<std::string> clean_caption(const std::string& text) {
 }
 
 CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& shots,
-                           LlmClient& vision) {
+                           LlmClient& vision, const StopFlag* stop) {
   CaptionsData data;
   data.captions.resize(shots.items.size());
   const std::size_t count = std::min(shots.items.size(), kMaxShots);
@@ -65,7 +65,7 @@ CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& s
   std::mutex mutex;
   std::string first_error;
   const auto work = [&] {
-    for (std::size_t i = next++; i < count; i = next++) {
+    for (std::size_t i = next++; i < count && !is_stopped(stop); i = next++) {
       try {
         const LlmResponse reply =
             vision.complete({question(path, shots.items[i])}, {}, Deadline::max());
@@ -82,6 +82,7 @@ CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& s
     workers.push_back(std::async(std::launch::async, work));
   }
   for (auto& worker : workers) worker.get();
+  throw_if_stopped(stop);
 
   if (count > 0 &&
       std::ranges::none_of(data.captions, [](const auto& text) { return text.has_value(); })) {

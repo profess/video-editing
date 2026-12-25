@@ -4,11 +4,15 @@
 #include <optional>
 #include <utility>
 
+#include "engine/mixer.hpp"
+
 namespace editor {
 namespace {
 
 /// How far to decode ahead while playing. Covers a hiccup without filling the memory.
 constexpr std::int64_t kAheadUs = 300'000;
+/// Enough for a second of 4K60 around the playhead; about 750 MB at 8 bits.
+constexpr std::size_t kPictures = 64;
 
 MediaFacts video_facts(const std::filesystem::path& file) {
   MediaFacts facts = probe(file);
@@ -16,12 +20,21 @@ MediaFacts video_facts(const std::filesystem::path& file) {
   return facts;
 }
 
+/// The file's own sound.
+SoundFeed file_sound(const std::filesystem::path& file, const MediaFacts& facts) {
+  if (!facts.has_audio) return nullptr;
+  const std::int64_t length = facts.duration_ms * (kSampleRate / 1000);
+  return mixed_sound({.entries = {{.clip_id = "", .asset_id = "", .length_samples = length}},
+                      .total_samples = length},
+                     {{"", file}});
+}
+
 }  // namespace
 
 Player::Player(const std::filesystem::path& file, std::function<void()> on_picture)
     : facts_(video_facts(file)),
-      sound_(facts_.has_audio ? std::optional(file) : std::nullopt),
-      video_(file, std::move(on_picture)) {
+      sound_(file_sound(file, facts_)),
+      video_(file, kPictures, std::move(on_picture)) {
   video_.want(0, 0);
 }
 

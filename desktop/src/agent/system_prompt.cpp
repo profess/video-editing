@@ -6,7 +6,9 @@
 
 #include "agent/footage_log.hpp"
 #include "agent/json_text.hpp"
+#include "agent/library_summary.hpp"
 #include "agent/system_prompt_text.hpp"
+#include "document/text.hpp"
 #include "document/timeline.hpp"
 #include "operations/registry.hpp"
 
@@ -27,16 +29,19 @@ constexpr const char* kPlanRule =
 }  // namespace
 
 std::string system_prompt(const ProjectDocument& document, const EditContext& context,
-                          const PerceptionContext& perception, AgentMode mode) {
+                          const PerceptionContext& perception, AgentMode mode,
+                          const std::string& brief) {
   const rfl::Generic no_params{rfl::Generic::Object()};
   const auto view = [&](const char* tool) {
     return json_text(run_read_tool(document, tool, no_params, context), JsonStyle::indented);
   };
-  const std::array<std::pair<std::string_view, std::string>, 5> values = {{
+  const std::array<std::pair<std::string_view, std::string>, 7> values = {{
       {"{seeing}", perception.frames ? kSeeingWithFrames : kSeeingWithoutFrames},
       {"{mode_rules}", mode == AgentMode::propose ? kPlanRule : ""},
+      {"{brief}", strip(brief).empty() ? "(none)" : strip(brief)},
       {"{project}", view("get_project")},
       {"{assets}", view("list_assets")},
+      {"{library}", library_summary(context.assets, perception.footage)},
       {"{footage}", format_footage_log(map_to_timeline(main_track(document), perception.footage))},
   }};
   // One pass over the template, so text from the project can't be taken for a placeholder.

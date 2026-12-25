@@ -15,6 +15,7 @@
 #include "agent/agent_loop.hpp"
 #include "agent/footage_log.hpp"
 #include "agent/json_text.hpp"
+#include "agent/library_summary.hpp"
 #include "agent/revise_prompt.hpp"
 #include "agent/system_prompt.hpp"
 #include "agent/tools.hpp"
@@ -78,15 +79,6 @@ struct FakeLlm : editor::LlmClient {
   }
 };
 
-editor::LlmResponse read_response(const ordered_json& data) {
-  editor::LlmResponse response;
-  if (!data.at("content").is_null()) response.content = data.at("content");
-  for (const auto& call : data.at("tool_calls")) {
-    response.tool_calls.push_back({call.at("id"), call.at("name"), call.at("arguments")});
-  }
-  return response;
-}
-
 editor::LlmResponse call(const std::string& tool, const std::string& arguments) {
   return {std::nullopt, {{"x", tool, arguments}}};
 }
@@ -100,8 +92,8 @@ TEST_P(AgentView, MatchesTheWebApp) {
   const auto document = read_document(data);
   FakeFrames frames;
   for (const auto& at : data.at("unavailable")) frames.unavailable.emplace(at.at(0), at.at(1));
-  editor::PerceptionContext context{read_footage(data.at("footage")), &frames,
-                                    data.at("calls_left")};
+  editor::PerceptionContext context{
+      read_footage(data.at("footage")), &frames, data.at("calls_left"), {}};
 
   const auto footage = editor::map_to_timeline(editor::main_track(document), context.footage);
   EXPECT_EQ(editor::format_footage_log(footage, data.at("budget")),
@@ -137,91 +129,14 @@ INSTANTIATE_TEST_SUITE_P(, AgentView, testing::ValuesIn([] {
                            return test_name(info) + "_" + std::to_string(info.index);
                          });
 
-// --- whole runs ---
+// --- revisions ---
 
-const ordered_json& run_fixture() {
+/// `start` is a project with three clips; `revisions` are requests and their prompts.
+const ordered_json& revision_fixture() {
   static const auto fixture =
-      read_ordered_json(std::filesystem::path(FIXTURES_DIR) / "agent_runs.json");
+      read_ordered_json(std::filesystem::path(FIXTURES_DIR) / "agent_revisions.json");
   return fixture;
 }
-
-/// A message with the wording of tool errors removed: only their rule and field are shared.
-ordered_json comparable(ordered_json message) {
-  if (message.at("role") != "tool") return message;
-  auto result = ordered_json::parse(message.at("content").get<std::string>());
-  if (result.at("ok") == true) return message;
-  result.at("error").erase("message");
-  message["content"] = result;
-  return message;
-}
-
-void expect_operations(const std::vector<editor::AppliedOperation>& actual,
-                       const ordered_json& expected) {
-  EXPECT_EQ(to_json(rfl::to_generic(actual)), json(expected));
-}
-
-class AgentRun : public testing::TestWithParam<AgentCase> {};
-
-TEST_P(AgentRun, MatchesTheWebApp) {
-  const ordered_json& data = GetParam().data;
-  FakeLlm llm;
-  for (const auto& step : data.at("script")) {
-    llm.script.push_back([step]() -> editor::LlmResponse {
-      if (step.is_null()) throw editor::LlmError("boom");
-      return read_response(step);
-    });
-  }
-  FakeFrames frames;
-  const bool vision = data.at("vision");
-  editor::PerceptionContext perception{read_footage(data.at("footage")), vision ? &frames : nullptr,
-                                       6};
-  const editor::AgentOptions options{
-      .mode = data.at("mode") == "propose" ? editor::AgentMode::propose : editor::AgentMode::apply,
-      .max_llm_calls = data.at("max_llm_calls")};
-  try {
-    const auto result =
-        editor::run_agent(data.at("prompt"), read_document(data), make_context(data.at("assets")),
-                          llm, perception, options);
-    ASSERT_TRUE(data.contains("result")) << "expected " << data.at("failure");
-    const auto& expected = data.at("result");
-    EXPECT_EQ(result.reply, expected.at("reply").get<std::string>());
-    EXPECT_EQ(json::parse(editor::write_document(result.document)), json(expected.at("document")));
-    EXPECT_EQ(result.llm_calls, expected.at("llm_calls").get<int>());
-    EXPECT_EQ(to_json(rfl::to_generic(result.looked_at)), json(expected.at("looked_at")));
-    expect_operations(result.operations, expected.at("operations"));
-  } catch (const editor::AgentFailed& error) {
-    ASSERT_TRUE(data.contains("failure")) << error.what();
-    const auto& expected = data.at("failure");
-    EXPECT_EQ(rfl::enum_to_string(error.code), expected.at("code").get<std::string>());
-    EXPECT_EQ(error.what(), expected.at("message").get<std::string>());
-    const auto& details = expected.at("details");
-    expect_operations(error.so_far.operations, details.at("operations"));
-    EXPECT_EQ(error.last_message ? json(*error.last_message) : json(),
-              json(details.at("last_message")));
-  }
-
-  ASSERT_EQ(llm.requests.size(), data.at("requests").size());
-  std::vector<editor::Message> before;
-  for (std::size_t i = 0; i < llm.requests.size(); ++i) {
-    const auto& expected = data.at("requests").at(i);
-    const auto& actual = llm.requests[i];
-    ASSERT_EQ(actual.size(), expected.size()) << "request " << i;
-    for (std::size_t m = 0; m < actual.size(); ++m) {
-      const auto message = ordered_json::parse(rfl::json::write(actual[m]));
-      if (expected.at(m) == "same") {
-        ASSERT_LT(m, before.size());
-        EXPECT_EQ(message, ordered_json::parse(rfl::json::write(before[m])));
-      } else {
-        EXPECT_EQ(comparable(message), comparable(expected.at(m)))
-            << "request " << i << ", message " << m;
-      }
-    }
-    before = actual;
-  }
-}
-
-INSTANTIATE_TEST_SUITE_P(, AgentRun, testing::ValuesIn(cases(run_fixture().at("runs"))),
-                         test_name<AgentCase>);
 
 class Revision : public testing::TestWithParam<AgentCase> {};
 
@@ -231,14 +146,14 @@ TEST_P(Revision, MatchesTheWebApp) {
   EXPECT_EQ(editor::build_revise_prompt(request), GetParam().data.at("prompt").get<std::string>());
 }
 
-INSTANTIATE_TEST_SUITE_P(, Revision, testing::ValuesIn(cases(run_fixture().at("revisions"))),
+INSTANTIATE_TEST_SUITE_P(, Revision, testing::ValuesIn(cases(revision_fixture().at("revisions"))),
                          test_name<AgentCase>);
 
 // --- what the fixtures can't express ---
 
 struct Agent : testing::Test {
-  editor::ProjectDocument document = read_document(run_fixture().at("runs").at(0));
-  editor::EditContext context = make_context(run_fixture().at("runs").at(0).at("assets"));
+  editor::ProjectDocument document = read_document(revision_fixture().at("start"));
+  editor::EditContext context = make_context(revision_fixture().at("start").at("assets"));
   editor::PerceptionContext perception;
   FakeLlm llm;
 };
@@ -250,12 +165,13 @@ TEST_F(Agent, OffersTheWebAppsTools) {
     const json definition = to_json(tool);
     actual[definition.at("function").at("name")] = definition;
   }
-  ASSERT_EQ(actual.size(), expected.size());
+  // The desktop has more tools; those of the web app stay the same.
+  EXPECT_EQ(actual.size(), expected.size() + 2);
   for (const json& tool : expected) {
     const json& got = actual[tool.at("function").at("name")];
     EXPECT_EQ(got, tool) << json::diff(tool, got);
   }
-  EXPECT_EQ(editor::tool_definitions(false).size(), expected.size() - 1);
+  EXPECT_EQ(editor::tool_definitions(false).size(), actual.size() - 1);
 }
 
 TEST_F(Agent, LeavesTheGivenDocumentUnchanged) {
@@ -303,6 +219,410 @@ TEST(JsonText, WritesNumbersAsPythonDoes) {
   for (const auto& [number, text] : numbers) {
     EXPECT_EQ(editor::json_text(rfl::Generic(number)), text);
   }
+}
+
+TEST_F(Agent, CanBeStoppedBetweenSteps) {
+  editor::StopFlag stop = false;
+  llm.script.push_back([&] {
+    stop = true;
+    return call("get_project", "{}");
+  });
+  try {
+    editor::run_agent("Do it", document, context, llm, perception, {.stop = &stop});
+    FAIL() << "was not stopped";
+  } catch (const editor::AgentFailed& error) {
+    EXPECT_EQ(error.code, editor::AgentFailed::Code::stopped);
+  }
+  EXPECT_EQ(llm.requests.size(), 1u);
+}
+
+// --- whole runs ---
+
+/// What the model got as the answer to its call number `n` in the last request.
+json answer(const FakeLlm& llm, std::size_t n) {
+  std::vector<json> answers;
+  for (const editor::Message& message : llm.requests.back()) {
+    const json m = to_json(message);
+    if (m.at("role") == "tool") answers.push_back(json::parse(m.at("content").get<std::string>()));
+  }
+  return answers.at(n);
+}
+
+std::string text_of(const editor::Message& message) { return to_json(message).at("content"); }
+
+std::function<editor::LlmResponse()> does(const std::string& tool, const std::string& arguments) {
+  return [=] { return call(tool, arguments); };
+}
+std::function<editor::LlmResponse()> says(const std::string& reply) {
+  return [=] { return editor::LlmResponse{reply, {}}; };
+}
+std::function<editor::LlmResponse()> fails() {
+  return []() -> editor::LlmResponse { throw editor::LlmError("boom"); };
+}
+
+TEST_F(Agent, TellsTheModelWhatWentWrong) {
+  llm.script = {
+      [] {
+        editor::LlmResponse response = call("explode", "{}");
+        response.tool_calls.push_back({"b", "split_clip", "{not json"});
+        response.tool_calls.push_back({"c", "split_clip", "[1]"});
+        response.tool_calls.push_back({"d", "split_clip", R"({"clip_id": "c1"})"});
+        response.tool_calls.push_back({"e", "view_frames", R"({"start_ms": 0, "end_ms": 5})"});
+        response.tool_calls.push_back({"f", "get_project", ""});
+        return response;
+      },
+      says("  Done it. \n")};
+  const auto result = editor::run_agent("x", document, context, llm, perception);
+  EXPECT_EQ(result.reply, "Done it.");
+  EXPECT_TRUE(result.operations.empty());
+  const auto rule = [&](std::size_t n) { return answer(llm, n).at("error").at("rule"); };
+  EXPECT_EQ(rule(0), "unknown_tool");
+  EXPECT_EQ(rule(1), "invalid_arguments");
+  EXPECT_EQ(rule(2), "invalid_arguments");
+  EXPECT_EQ(answer(llm, 3).at("error").at("field"), "at_ms");
+  EXPECT_EQ(rule(4), "unknown_tool");  // this model can't see
+  EXPECT_EQ(answer(llm, 5).at("ok"), true);
+}
+
+TEST_F(Agent, KeepsOnlyTheNewestFrames) {
+  FakeFrames frames;
+  perception = {.frames = &frames, .view_calls_left = 6};
+  for (int i = 0; i < 4; ++i) {
+    llm.script.push_back(does("view_frames", R"({"start_ms": 0, "end_ms": 1000, "count": 2})"));
+  }
+  llm.script.push_back(says("Done."));
+  const auto result = editor::run_agent("x", document, context, llm, perception);
+  EXPECT_EQ(result.looked_at.size(), 4U);
+  int with_images = 0;
+  int omitted = 0;
+  for (const editor::Message& message : llm.requests.back()) {
+    const json content = to_json(message).at("content");
+    if (content.is_array()) ++with_images;
+    if (content == "[frames from an earlier view_frames call omitted]") ++omitted;
+  }
+  EXPECT_EQ(with_images, 2);
+  EXPECT_EQ(omitted, 2);
+}
+
+TEST_F(Agent, SaysHowFarAFailedRunGot) {
+  const auto failure = [&](int calls) {
+    try {
+      editor::run_agent("x", document, context, llm, perception, {.max_llm_calls = calls});
+    } catch (const editor::AgentFailed& error) {
+      EXPECT_EQ(error.so_far.operations.size(), 1U);
+      return rfl::enum_to_string(error.code) + ": " + error.what();
+    }
+    return std::string("no failure");
+  };
+  const auto remove = does("delete_clip", R"({"clip_id": "c1"})");
+  llm.script = {remove, does("get_project", "{}")};
+  EXPECT_EQ(failure(2), "step_limit: the agent did not finish within 2 model calls");
+  llm.script = {remove, fails()};
+  EXPECT_EQ(failure(16), "llm_error: boom");
+}
+
+TEST_F(Agent, KnowsTheLibraryAndTheBrief) {
+  const auto prompt = [&](const editor::AgentOptions& options) {
+    llm = {};
+    llm.script = {says("Hi.")};
+    editor::run_agent("x", document, context, llm, perception, options);
+    return text_of(llm.requests.front().front());
+  };
+  EXPECT_NE(prompt({}).find("follow the request:\n(none)\n"), std::string::npos);
+  const std::string with_brief =
+      prompt({.mode = editor::AgentMode::propose, .brief = " For {kids}. "});
+  EXPECT_NE(with_brief.find("follow the request:\nFor {kids}.\n"), std::string::npos);
+  EXPECT_NE(with_brief.find("numbered plan"), std::string::npos);
+  EXPECT_NE(with_brief.find("(source times):\n- "), std::string::npos) << with_brief;
+  for (const char* placeholder : {"{brief}", "{library}", "{footage}", "{assets}", "{seeing}"}) {
+    EXPECT_EQ(with_brief.find(placeholder), std::string::npos) << placeholder;
+  }
+}
+
+// --- edit results of large projects ---
+
+TEST_F(Agent, RepeatsSmallProjectsAndOnlyTheChangesOfLargeOnes) {
+  const auto main_id = editor::track_id(editor::main_track(document));
+  const auto split = [](int n) {  // 100 ms pieces of c1, from its end
+    return does("split_clip",
+                R"({"clip_id": "c1", "at_ms": )" + std::to_string(10'000 - 100 * n) + "}");
+  };
+  const int before = 3;
+  for (int n = 0; n < 28; ++n) llm.script.push_back(split(n));
+  llm.script.push_back(
+      does("update_track", R"({"track_id": ")" + main_id + R"(", "muted": true})"));
+  llm.script.push_back(does("remove_ranges", R"({"ranges": [{"start_ms": 0, "end_ms": 20000}]})"));
+  llm.script.push_back(says("Done."));
+  editor::run_agent("x", document, context, llm, perception,
+                    {.max_llm_calls = 40, .review = false});
+
+  EXPECT_TRUE(answer(llm, 30 - before - 1).contains("project"));  // 30 items
+  const json large = answer(llm, 30 - before);                    // 31
+  EXPECT_FALSE(large.contains("project"));
+  const json& changes = large.at("changes");
+  EXPECT_EQ(changes.at("changed").size(), 2U);  // both halves
+  EXPECT_EQ(changes.at("changed").at(0).at("clip_id"), "c1");
+  EXPECT_EQ(changes.at("removed_ids"), json::array());
+  const json muted = answer(llm, 28).at("changes");
+  EXPECT_EQ(muted.at("changed"), json::array());
+  EXPECT_EQ(muted.at("tracks").at(0).at("muted"), true);
+}
+
+TEST_F(Agent, CountsChangesThatAreNotListed) {
+  auto& clips = *editor::clips_of(editor::main_track(document));
+  const std::string asset = clips.front().asset_id;
+  clips.clear();
+  for (editor::Ms at = 0; at < 8000; at += 100) {
+    clips.push_back({.id = "p" + std::to_string(at),
+                     .asset_id = asset,
+                     .timeline_start_ms = at,
+                     .source_in_ms = at,
+                     .source_out_ms = at + 100});
+  }
+  llm.script = {does("remove_ranges", R"({"ranges": [{"start_ms": 0, "end_ms": 3500}]})"),
+                says("x")};
+  editor::run_agent("x", document, context, llm, perception, {.review = false});
+  const json changes = answer(llm, 0).at("changes");
+  EXPECT_EQ(changes.at("changed").size(), 30U);  // of the 45 that moved
+  EXPECT_EQ(changes.at("more_changed"), 15);
+  EXPECT_EQ(changes.at("removed_ids").size(), 30U);
+  EXPECT_EQ(changes.at("more_removed"), 5);
+  EXPECT_EQ(changes.at("duration_ms"), 4500);
+}
+
+// --- the review round ---
+
+/// c1 has the word "trick" from 5000 to 6000 ms.
+class Review : public Agent {
+ protected:
+  void SetUp() override {
+    const std::string asset = editor::clips_of(editor::main_track(document))->front().asset_id;
+    editor::FootageLayers layers;
+    layers.transcript = {
+        .status = editor::LayerStatus::ready,
+        .data = editor::TranscriptData{"en", {{5000, 6000, "trick", {{5000, 6000, " trick"}}}}}};
+    perception.footage[asset] = {"a.mp4", layers};
+    start = editor::duration_ms(document);
+  }
+  editor::AgentResult run(std::vector<std::function<editor::LlmResponse()>> script,
+                          const editor::AgentOptions& options = {}) {
+    llm = {};
+    llm.script = {script.begin(), script.end()};
+    return editor::run_agent("x", document, context, llm, perception, options);
+  }
+  editor::Ms removed(const editor::AgentResult& result) const {
+    return start - editor::duration_ms(result.document);
+  }
+  static std::function<editor::LlmResponse()> cut(int from, int to) {
+    return does("remove_ranges", R"({"ranges": [{"start_ms": )" + std::to_string(from) +
+                                     R"(, "end_ms": )" + std::to_string(to) + "}]}");
+  }
+  editor::Ms start = 0;
+};
+
+TEST_F(Review, HappensOnlyAfterEditsWithMistakes) {
+  auto result = run({cut(0, 5000), says("Cut it.")});
+  EXPECT_FALSE(result.reviewed);
+  EXPECT_EQ(result.llm_calls, 2);
+  result = run({says("Nothing to do.")});
+  EXPECT_FALSE(result.reviewed);
+  result = run({cut(0, 5500), says("Cut it.")}, {.review = false});
+  EXPECT_FALSE(result.reviewed);
+  EXPECT_EQ(result.issues.size(), 1U);
+}
+
+TEST_F(Review, LetsTheModelFixItOnce) {
+  const auto result =
+      run({cut(0, 5500), says("Cut it."), cut(0, 500), says("Cut it, and the word.")});
+  EXPECT_TRUE(result.reviewed);
+  EXPECT_EQ(result.reply, "Cut it, and the word.");
+  EXPECT_EQ(removed(result), 6000);
+  EXPECT_EQ(result.operations.size(), 2U);
+  EXPECT_TRUE(result.issues.empty());
+  EXPECT_EQ(result.llm_calls, 4);
+  const auto& request = llm.requests.at(2);
+  EXPECT_EQ(text_of(request.at(request.size() - 2)), "Cut it.");
+  EXPECT_NE(text_of(request.back()).find("inside the word \"trick\""), std::string::npos);
+
+  const auto stubborn = run({cut(0, 5500), says("Cut it."), says("You wanted it so.")});
+  EXPECT_TRUE(stubborn.reviewed);
+  EXPECT_EQ(stubborn.reply, "You wanted it so.");
+  EXPECT_EQ(stubborn.issues.size(), 1U);  // no second round
+  EXPECT_EQ(stubborn.llm_calls, 3);
+}
+
+TEST_F(Review, NeverLosesTheEdit) {
+  const auto kept = [&](std::vector<std::function<editor::LlmResponse()>> review,
+                        const editor::AgentOptions& options = {}) {
+    review.insert(review.begin(), {cut(0, 5500), says("Cut it.")});
+    const auto result = run(std::move(review), options);
+    EXPECT_TRUE(result.reviewed);
+    EXPECT_EQ(result.issues.size(), 1U);
+    EXPECT_EQ(result.operations.size(), 1U);
+    return result.reply == "Cut it." && removed(result) == 5500;
+  };
+  EXPECT_TRUE(kept({fails()}));
+  EXPECT_TRUE(kept({cut(0, 500), does("get_project", "{}")}, {.max_llm_calls = 4}));
+  EXPECT_TRUE(kept({cut(0, 4000), says("Cut a lot more.")}));  // over 2 s and the word's 1 s
+  EXPECT_TRUE(kept({does("add_text", R"({"text": "x", "timeline_start_ms": 900000,
+                                         "duration_ms": 1000})"),
+                    says("Made it worse.")}));
+  // Calls and looks of the round that was thrown away still count.
+  EXPECT_EQ(run({cut(0, 5500), says("Cut it."), does("find_fillers", "{}"), fails()}).llm_calls, 4);
+}
+
+TEST_F(Review, DoesNotAcceptUndoingEverything) {
+  const std::string first = editor::clips_of(editor::main_track(document))->front().id;
+  const auto trim = [&](int at) {
+    return does("trim_clip",
+                R"({"clip_id": ")" + first + R"(", "source_out_ms": )" + std::to_string(at) + "}");
+  };
+  const auto length = editor::clips_of(editor::main_track(document))->front().source_out_ms;
+  const auto result =
+      run({trim(5500), says("Trimmed."), trim(static_cast<int>(length)), says("Undone.")});
+  EXPECT_EQ(result.reply, "Trimmed.");
+}
+
+TEST_F(Review, NeedsCallsAndTime) {
+  auto result = run({cut(0, 5500), says("Cut it.")}, {.max_llm_calls = 2});
+  EXPECT_FALSE(result.reviewed);
+  EXPECT_EQ(result.issues.size(), 1U);
+  result = run({cut(0, 5500), says("Cut it.")}, {.timeout = std::chrono::seconds(20)});
+  EXPECT_FALSE(result.reviewed);
+}
+
+TEST_F(Review, StoppingStillStops) {
+  editor::StopFlag stop = false;
+  const auto stop_now = [&]() -> editor::LlmResponse {
+    stop = true;
+    throw editor::LlmError("cut off");
+  };
+  EXPECT_THROW(run({cut(0, 5500), says("Cut it."), stop_now}, {.stop = &stop}),
+               editor::AgentFailed);
+}
+
+// --- the library ---
+
+editor::FootageLayers library_layers(int shots, int described) {
+  editor::FootageLayers layers;
+  layers.transcript.status = editor::LayerStatus::skipped;
+  editor::ShotsData list;
+  editor::CaptionsData captions;
+  for (editor::Ms i = 0; i < shots; ++i) {
+    list.items.push_back({i * 1000, i * 1000 + 1000, std::nullopt});
+    captions.captions.push_back(i < described ? std::optional("shot " + std::to_string(i))
+                                              : std::nullopt);
+  }
+  layers.shots = {.status = editor::LayerStatus::ready, .data = list};
+  layers.captions = {.status = editor::LayerStatus::ready, .data = captions};
+  return layers;
+}
+
+std::string summary(const editor::FootageLayers& layers) {
+  const std::string line =
+      editor::library_summary({{.id = "id", .duration_ms = 60'000, .original_filename = "a.mp4"}},
+                              {{"id", {"a.mp4", layers}}});
+  EXPECT_TRUE(line.starts_with("- a.mp4 (asset id): ")) << line;
+  return line.substr(20);
+}
+
+TEST(LibrarySummary, DescribesEveryState) {
+  EXPECT_EQ(editor::library_summary({}, {}), "(none)");
+  EXPECT_EQ(summary({}), "speech: not indexed yet. shots: not indexed yet.");
+  EXPECT_EQ(summary(library_layers(4, 4)),
+            "speech: none. 4 shots, for example: \"shot 0\"; \"shot 2\"; \"shot 3\"");
+  EXPECT_EQ(summary(library_layers(5, 2)),
+            "speech: none. 5 shots, 2 described, for example: \"shot 0\"; \"shot 1\"");
+  editor::FootageLayers layers = library_layers(1, 1);
+  layers.transcript = {
+      .status = editor::LayerStatus::ready,
+      .data = editor::TranscriptData{"en", {{400, 900, std::string(90, 'x'), {{400, 900, "x"}}}}}};
+  EXPECT_EQ(summary(layers),
+            "speech from 400 ms, begins \"" + std::string(79, 'x') + "…\". 1 shot: \"shot 0\"");
+  layers.transcript = {.status = editor::LayerStatus::failed};
+  layers.captions = {};
+  EXPECT_EQ(summary(layers),
+            "speech: unknown: indexing failed. 1 shot, descriptions: not indexed yet.");
+}
+
+TEST(LibrarySummary, StaysShort) {
+  const std::vector<editor::AssetInfo> assets(
+      200, {.id = "0123456789", .duration_ms = 1, .original_filename = "clip.mp4"});
+  const std::string text = editor::library_summary(assets, {});
+  EXPECT_LE(editor::character_count(text), 4000U);
+  EXPECT_GT(editor::character_count(text), 3800U);
+  EXPECT_TRUE(text.ends_with(" more files: use search_footage.")) << text.substr(3800);
+}
+
+class LibraryTools : public testing::Test {
+ protected:
+  json use(const std::string& tool, const json& arguments) {
+    const auto& tools = editor::perception_tools();
+    const auto found = std::ranges::find(tools, tool, &editor::PerceptionTool::name);
+    return to_json(found->run(document, generic(arguments), context).data);
+  }
+  std::string refusal(const std::string& tool, const json& arguments) {
+    try {
+      use(tool, arguments);
+    } catch (const editor::OperationError& error) {
+      return error.rule + " " + error.field.value_or("");
+    }
+    return "accepted";
+  }
+  editor::ProjectDocument document = read_document(revision_fixture().at("start"));
+  editor::PerceptionContext context{
+      .footage = {{"id", {"a.mp4", library_layers(4, 4)}}},
+      .assets = {{.id = "id", .duration_ms = 3500, .original_filename = "a.mp4"}}};
+};
+
+TEST_F(LibraryTools, SearchReturnsWhatAddClipTakes) {
+  EXPECT_EQ(use("search_footage", {{"query", "shot 3"}}), json::parse(R"({"matches": [
+                {"asset_id": "id", "filename": "a.mp4", "kind": "shots", "source_in_ms": 3000,
+                 "source_out_ms": 3500, "text": "shot 3", "on_timeline": []},
+                {"asset_id": "id", "filename": "a.mp4", "kind": "shots", "source_in_ms": 0,
+                 "source_out_ms": 1000, "text": "shot 0", "on_timeline": []},
+                {"asset_id": "id", "filename": "a.mp4", "kind": "shots", "source_in_ms": 1000,
+                 "source_out_ms": 2000, "text": "shot 1", "on_timeline": []},
+                {"asset_id": "id", "filename": "a.mp4", "kind": "shots", "source_in_ms": 2000,
+                 "source_out_ms": 3000, "text": "shot 2", "on_timeline": []}],
+              "total": 4, "not_indexed_yet": [], "indexing_failed": []})"));
+  EXPECT_EQ(use("search_footage", {{"query", "?!"}}).at("note"), "the query has no words");
+  context.footage["id"].layers.captions.status = editor::LayerStatus::failed;
+  const json nothing = use("search_footage", {{"query", "cat"}, {"kind", "shots"}});
+  EXPECT_EQ(nothing.at("indexing_failed"), json::array({"a.mp4"}));
+  EXPECT_EQ(nothing.at("note"),
+            "nothing found; try other words, or get_asset_footage to read a whole file. Some files "
+            "could not be searched.");
+  EXPECT_EQ(refusal("search_footage", {{"query", "x"}, {"asset_ids", {"id", "no"}}}),
+            "asset_not_found asset_ids.1");
+  EXPECT_EQ(refusal("search_footage", {{"query", "x"}, {"limit", 51}}), "params_invalid limit");
+}
+
+TEST_F(LibraryTools, ReadsOneFile) {
+  json seen = use("get_asset_footage",
+                  {{"asset_id", "id"}, {"source_in_ms", 2500}, {"source_out_ms", 9000}});
+  EXPECT_EQ(seen.at("log"),
+            "[00:02.500 = 2500 → 00:03.000 = 3000] SHOT: shot 2\n"
+            "[00:03.000 = 3000 → 00:03.500 = 3500] SHOT: shot 3");
+  EXPECT_EQ(seen.at("speech"), "none");
+  EXPECT_EQ(seen.at("captions"), "indexed");
+  EXPECT_FALSE(seen.contains("truncated_at_ms"));
+  EXPECT_EQ(refusal("get_asset_footage", {{"asset_id", "no"}}), "asset_not_found asset_id");
+  EXPECT_EQ(refusal("get_asset_footage", {{"asset_id", "id"}, {"source_in_ms", 3500}}),
+            "params_invalid source_in_ms");
+  EXPECT_EQ(refusal("get_asset_footage",
+                    {{"asset_id", "id"}, {"source_in_ms", 500}, {"source_out_ms", 500}}),
+            "params_invalid source_out_ms");
+}
+
+TEST_F(LibraryTools, CutsLongLogsAfterWholeLines) {
+  context.footage["id"].layers = library_layers(1000, 1000);
+  context.assets[0].duration_ms = 1'000'000;
+  const json seen = use("get_asset_footage", {{"asset_id", "id"}});
+  const std::string log = seen.at("log");
+  EXPECT_LE(editor::character_count(log), 12'000U);
+  const auto lines = std::ranges::count(log, '\n') + 1;
+  EXPECT_EQ(seen.at("truncated_at_ms"), lines * 1000);
 }
 
 }  // namespace

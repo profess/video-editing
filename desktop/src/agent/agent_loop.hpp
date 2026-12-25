@@ -12,24 +12,25 @@
 
 #include "agent/llm.hpp"
 #include "agent/perception.hpp"
-#include "operations/operation.hpp"
+#include "agent/stop.hpp"
+#include "footage/edit_issues.hpp"
+#include "operations/apply_group.hpp"
 
 namespace editor {
 
 /// Changes only the prompt: `propose` (Plan mode) asks for a numbered plan in the reply.
 enum class AgentMode { apply, propose };
 
-struct AppliedOperation {
-  std::string op;
-  /// The params as used: values converted and defaults filled in.
-  rfl::Generic params;
-  std::vector<std::string> created_ids;
-};
-
 struct AgentOptions {
   AgentMode mode = AgentMode::apply;
   int max_llm_calls = 16;
   std::chrono::milliseconds timeout{300'000};
+  /// What the user wrote about the whole project; empty if nothing.
+  std::string brief;
+  /// After an edit with likely mistakes, the model gets one round to fix or explain them.
+  bool review = true;
+  /// Ends the run with AgentFailed `stopped`. The client needs it too, to end a request.
+  const StopFlag* stop = nullptr;
 };
 
 struct AgentResult {
@@ -39,11 +40,16 @@ struct AgentResult {
   int llm_calls = 0;
   /// Perception calls made, as `{tool, args}`, for evaluation and debugging.
   std::vector<rfl::Generic> looked_at;
+  /// Likely mistakes in `document` that the run made.
+  std::vector<EditIssue> issues;
+  /// The model was shown its mistakes. Calls and looks of that round count, even if its result
+  /// was thrown away.
+  bool reviewed = false;
 };
 
 /// The run ended without a reply. Nothing it did counts.
 struct AgentFailed : std::runtime_error {
-  enum class Code { step_limit, timeout, llm_error };
+  enum class Code { step_limit, timeout, llm_error, stopped };
 
   AgentFailed(Code code, const std::string& message, AgentResult so_far,
               std::optional<std::string> last_message)

@@ -8,12 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
-
-#include "media/media_file.hpp"
-
-extern "C" {
-#include <libavutil/frame.h>
-}
+#include <utility>
 
 namespace editor {
 namespace {
@@ -77,8 +72,8 @@ double device_latency(AudioUnit unit) {
 
 double SoundOutput::now() { return seconds(mach_absolute_time()); }
 
-SoundOutput::SoundOutput(std::optional<std::filesystem::path> file)
-    : file_(std::move(file)), ring_(kBufferedFrames * kChannels) {
+SoundOutput::SoundOutput(SoundFeed feed)
+    : feed_(std::move(feed)), ring_(kBufferedFrames * kChannels) {
   const AudioComponentDescription description{.componentType = kAudioUnitType_Output,
                                               .componentSubType = kAudioUnitSubType_DefaultOutput,
                                               .componentManufacturer = kAudioUnitManufacturer_Apple,
@@ -218,44 +213,23 @@ bool SoundOutput::write(const float* samples, std::size_t count) {
   return !stopping_;
 }
 
+void SoundOutput::set_feed(SoundFeed feed) {
+  stop();
+  feed_ = std::move(feed);
+}
+
 void SoundOutput::mix(std::int64_t from_us) {
   static constexpr std::array<float, std::size_t{4800} * kChannels> kSilence{};
-  const std::int64_t from = from_us * kRate / kMicrosPerSecond;  // in frames of the output
-  std::int64_t at = from;
-  const auto silence_until = [&](std::int64_t end) {
-    while (at < end) {
-      const std::int64_t frames = std::min<std::int64_t>(end - at, 4800);
-      if (!write(kSilence.data(), static_cast<std::size_t>(frames) * kChannels)) return false;
-      at += frames;
-    }
-    return true;
-  };
-  if (file_) {
+  if (feed_) {
     try {
-      // Starts a little early, because sound comes in blocks and only whole ones are returned.
-      const Ms start_ms = std::max<Ms>(from_us / 1000 - 200, 0);
-      run_filters(
-          *file_, MediaKind::audio,
-          "aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo",
-          [&](const AVFrame& block) {
-            const std::int64_t end = block.pts + block.nb_samples;
-            if (end <= at) return !stopping_.load();
-            if (!silence_until(block.pts)) return false;
-            const std::int64_t skipped = at - block.pts;
-            const auto* samples = reinterpret_cast<const float*>(block.data[0]);
-            if (!write(samples + skipped * kChannels,
-                       static_cast<std::size_t>(end - at) * kChannels)) {
-              return false;
-            }
-            at = end;
-            return true;
-          },
-          start_ms);
+      feed_(from_us * kRate / kMicrosPerSecond, [this](const float* samples, std::int64_t frames) {
+        return write(samples, static_cast<std::size_t>(frames) * kChannels);
+      });
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
-      // Damaged sound: go on with silence, so that the pictures still play.
+      // Go on with silence, so that the pictures still play.
     }
   }
-  while (silence_until(at + kRate)) {
+  while (write(kSilence.data(), kSilence.size())) {
   }
 }
 

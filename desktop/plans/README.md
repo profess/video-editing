@@ -1,0 +1,35 @@
+# Desktop plans index
+
+Current migration plans stay at stable paths. Status comes from each plan’s tracking block; legacy review claims do not establish current readiness.
+
+| Plan | Status | Goldfish | Blocker / next action |
+|---|---|---|---|
+| [10-editing-toolkit](10-editing-toolkit.md) | draft | needs-retest | Confirm O9–O31, then establish the current reviewed revision. |
+| [12-desktop-migration](12-desktop-migration.md) | implementing | needs-retest | Reconcile remaining migration gates with plan 13 and record evidence. |
+| [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
+| [14-agent-perception](14-agent-perception.md) | draft | passed | The user confirms the open decisions in section 5; then step A can start. |
+| [15-simplify-code](15-simplify-code.md) | draft | not-run | Commit the app's uncommitted work, then run the goldfish test in a fresh session. |
+| [15-long-videos](15-long-videos.md) | draft | not-run | The user decides 15-a to 15-e in section 5; then the goldfish test. |
+| [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
+
+Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization.
+
+## Idea inbox
+
+[ideas.md](ideas.md) captures rough proposals before they become numbered specs. Entries include editing-agent follow-up questions to a vision specialist, targeted transcript retrieval, and modularizing the C++ app to limit technical debt.
+
+## Supporting records
+
+- [Perception critique](critiques/agent-perception.md)
+- [Goldfish review of plan 14, round 1](critiques/14-agent-perception-goldfish-round-1.md)
+- [Goldfish review of plan 14, round 2](critiques/14-agent-perception-goldfish-round-2.md)
+- [Goldfish review of plan 14, round 3](critiques/14-agent-perception-goldfish-round-3.md)
+- [Long-video critique](critiques/long-videos.md)
+- [Code-size critique](critiques/code-size.md)
+- [Operation port results](results/12-step3-operations-2026-12-20.md)
+- [Playback measurements, plan 13 stage 1](results/13-stage1-playback-2026-12-22.md)
+- [Export quality, plan 13 stage 5](results/13-stage5-export.md)
+- [Long-video baseline, plan 15](results/15-long-video-baseline-2026-12-22.md)
+- [Agent/analyzer port results](results/12-step4-5-agent-analyzers-2026-12-20.md)
+
+See the [shared tracking convention](../../plans/README.md#tracking-convention) and [web/shared plans index](../../plans/README.md). Create `completed/` and `retired/` here only when a desktop plan qualifies; neither is a review-status folder.

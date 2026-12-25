@@ -2,8 +2,9 @@
 //
 //   editor-cli agent < request.json    runs the agent on a project
 //   editor-cli analyze <media file>    builds a media file's footage index
+//   editor-cli retakes < index.json    finds repeated lines in what `analyze` printed
 //
-// Both write one JSON object to standard output. Configuration comes from the environment, with
+// Each writes one JSON object to standard output. Configuration comes from the environment, with
 // the names in .env.example. Formats: desktop/src/cli/AGENTS.md.
 #include <cstdlib>
 #include <exception>
@@ -12,7 +13,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <random>
 #include <rfl/json.hpp>
 #include <string>
 #include <vector>
@@ -22,7 +22,9 @@
 #include "agent/revise_prompt.hpp"
 #include "analysis/analyze.hpp"
 #include "document/document_json.hpp"
+#include "footage/retakes.hpp"
 #include "media/frames.hpp"
+#include "operations/ids.hpp"
 
 extern "C" {
 #include <libavutil/log.h>
@@ -45,6 +47,10 @@ struct AgentRequest {
   int max_llm_calls = AgentOptions().max_llm_calls;
   int max_view_calls = 6;
   double timeout_s = 300;
+  /// What the user wrote about the whole project.
+  std::string brief;
+  /// Whether the agent gets a round to fix mistakes that the app finds.
+  bool review = true;
 };
 
 struct AgentError {
@@ -61,6 +67,8 @@ struct AgentAnswer {
   std::vector<AppliedOperation> operations;
   int llm_calls = 0;
   std::vector<rfl::Generic> looked_at;
+  std::vector<EditIssue> issues;
+  bool reviewed = false;
 };
 
 struct AnalyzeAnswer {
@@ -81,18 +89,6 @@ ChatClient chat_client(const char* model_setting, const char* default_model) {
                      .model = setting(model_setting, default_model)});
 }
 
-/// A random id in the form the web app uses (UUID version 4).
-std::string new_uuid() {
-  static std::random_device random;
-  constexpr const char* digits = "0123456789abcdef";
-  std::string id = "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx";
-  for (char& c : id) {
-    if (c == 'x') c = digits[random() & 0xF];
-    if (c == 'y') c = digits[8 + (random() & 0x3)];
-  }
-  return id;
-}
-
 rfl::Generic document_json(const ProjectDocument& document) {
   return rfl::json::read<rfl::Generic>(write_document(document)).value();
 }
@@ -103,7 +99,9 @@ AgentAnswer answer(bool ok, AgentResult result) {
           .document = document_json(result.document),
           .operations = std::move(result.operations),
           .llm_calls = result.llm_calls,
-          .looked_at = std::move(result.looked_at)};
+          .looked_at = std::move(result.looked_at),
+          .issues = std::move(result.issues),
+          .reviewed = result.reviewed};
 }
 
 std::string run_agent_command(const std::string& input) {
@@ -131,7 +129,9 @@ std::string run_agent_command(const std::string& input) {
                         {.mode = request.mode,
                          .max_llm_calls = request.max_llm_calls,
                          .timeout = std::chrono::milliseconds(
-                             static_cast<std::int64_t>(request.timeout_s * 1000))}));
+                             static_cast<std::int64_t>(request.timeout_s * 1000)),
+                         .brief = request.brief,
+                         .review = request.review}));
   } catch (const AgentFailed& failed) {
     result = answer(false, failed.so_far);
     result.error = AgentError{rfl::enum_to_string(failed.code), failed.what(), failed.last_message};
@@ -154,6 +154,26 @@ std::string run_analyze_command(const std::filesystem::path& path) {
   return rfl::json::write(result);
 }
 
+struct RetakesAnswer {
+  std::vector<RetakeGroup> groups;
+  std::size_t total = 0;
+};
+
+/// The whole file on an empty timeline.
+std::string run_retakes_command(const std::string& input) {
+  const auto index = rfl::json::read<AnalyzeAnswer, rfl::DefaultIfMissing>(input).value();
+  VideoTrack track;
+  track.clips = std::vector<Clip>{{.id = "clip",
+                                   .asset_id = "file",
+                                   .timeline_start_ms = 0,
+                                   .source_in_ms = 0,
+                                   .source_out_ms = index.facts.duration_ms}};
+  RetakesAnswer answer{
+      .groups = find_retakes(track, map_to_timeline(track, {{"file", {"file", index.layers}}}))};
+  answer.total = answer.groups.size();
+  return rfl::json::write(answer);
+}
+
 int run(const std::vector<std::string>& arguments) {
   av_log_set_level(AV_LOG_QUIET);
   whisper_log_set([](ggml_log_level, const char*, void*) {}, nullptr);
@@ -166,8 +186,14 @@ int run(const std::vector<std::string>& arguments) {
     std::cout << run_analyze_command(arguments[1]) << "\n";
     return 0;
   }
+  if (arguments.size() == 1 && arguments[0] == "retakes") {
+    const std::string input(std::istreambuf_iterator<char>(std::cin), {});
+    std::cout << run_retakes_command(input) << "\n";
+    return 0;
+  }
   std::cerr << "usage: editor-cli agent < request.json\n"
-               "       editor-cli analyze <media file>\n";
+               "       editor-cli analyze <media file>\n"
+               "       editor-cli retakes < index.json\n";
   return 2;
 }
 

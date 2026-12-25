@@ -43,6 +43,11 @@ std::optional<std::int64_t> PictureStore::first_gap(std::int64_t from, std::int6
   return std::nullopt;
 }
 
+bool PictureStore::is_full_after(std::int64_t us) const {
+  const auto count = std::distance(entries_.lower_bound(us), entries_.end());
+  return static_cast<std::size_t>(count) + 2 >= max_pictures_;
+}
+
 void PictureStore::trim(std::int64_t around) {
   while (entries_.size() > max_pictures_) {
     const auto last = std::prev(entries_.end());

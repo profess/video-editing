@@ -90,4 +90,20 @@ std::string format_footage_log(const TimelineFootage& footage, std::size_t budge
   return join(out, "\n");
 }
 
+SourceLog format_source_log(const TimelineFootage& footage, std::size_t budget) {
+  SourceLog log;
+  std::vector<std::string> kept;
+  std::size_t used = 0;
+  for (const Line& line : lines_of(footage, true)) {
+    used += character_count(line.text) + (kept.empty() ? 0 : 1);
+    if (used > budget) {
+      log.truncated_at_ms = line.start;
+      break;
+    }
+    kept.push_back(line.text);
+  }
+  log.text = join(kept, "\n");
+  return log;
+}
+
 }  // namespace editor

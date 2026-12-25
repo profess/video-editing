@@ -6,6 +6,7 @@ layout(std140, binding = 0) uniform Block {
   mat4 correction;
   mat4 to_rgb;
   mat4 turn;
+  vec4 place;
   ivec4 options;
 };
 layout(binding = 1) uniform sampler2D luma;
@@ -55,8 +56,25 @@ float bend(float nits) {
   return pq_to_nits(vec3(e * top)).r;
 }
 
+// Averages the stored pixels under one drawn pixel, so that a large file stays smooth when small.
+vec3 stored() {
+  vec2 across = dFdx(at);
+  vec2 down = dFdy(at);
+  vec2 size = vec2(textureSize(luma, 0));
+  int n = clamp(int(ceil(max(length(across * size), length(down * size)) / 2.0)), 1, 4);
+  vec3 sum = vec3(0.0);
+  for (int y = 0; y < n; ++y) {
+    for (int x = 0; x < n; ++x) {
+      vec2 offset = (vec2(x, y) + 0.5) / float(n) - 0.5;
+      vec2 place = at + across * offset.x + down * offset.y;
+      sum += vec3(textureLod(luma, place, 0.0).r, textureLod(chroma, place, 0.0).rg);
+    }
+  }
+  return sum / float(n * n);
+}
+
 void main() {
-  vec3 yuv = vec3(texture(luma, at).r, texture(chroma, at).rg);
+  vec3 yuv = stored();
   vec3 rgb = (to_rgb * vec4(yuv, 1.0)).rgb;
   if (options.x != 0) {
     vec3 nits = options.x == 1 ? hlg_to_nits(clamp(rgb, 0.0, 1.0)) : pq_to_nits(clamp(rgb, 0.0, 1.0));

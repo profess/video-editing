@@ -7,7 +7,8 @@
 
 namespace editor {
 
-SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms) {
+SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms,
+                             const StopFlag* stop) {
   constexpr Ms kShortest = 500;
   SilencesData data;
   std::optional<Ms> start;
@@ -31,8 +32,9 @@ SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms) 
                     if (ends_first) close(*ends);
                     if (begins) start = begins;
                     if (ends && !ends_first) close(*ends);
-                    return true;
+                    return !is_stopped(stop);
                   });
+  throw_if_stopped(stop);
   close(end);  // a silence still open runs to the end of the sound
   return data;
 }

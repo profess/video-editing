@@ -57,7 +57,24 @@ std::size_t collect(char* data, std::size_t size, std::size_t count, void* out) 
   return size * count;
 }
 
-Reply post(const ChatEndpoint& endpoint, const std::string& body, milliseconds timeout) {
+/// curl calls this several times a second; anything but 0 ends the transfer.
+int check_stop(void* stop, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+  return is_stopped(static_cast<const StopFlag*>(stop)) ? 1 : 0;
+}
+
+/// False if stopped meanwhile.
+bool wait(milliseconds time, const StopFlag* stop) {
+  const auto end = steady_clock::now() + time;
+  while (!is_stopped(stop)) {
+    const auto left = end - steady_clock::now();
+    if (left <= left.zero()) return true;
+    std::this_thread::sleep_for(std::min<steady_clock::duration>(left, milliseconds(50)));
+  }
+  return false;
+}
+
+Reply post(const ChatEndpoint& endpoint, const std::string& body, milliseconds timeout,
+           const StopFlag* stop) {
   static const CURLcode ready = curl_global_init(CURL_GLOBAL_DEFAULT);
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(),
                                                                  curl_easy_cleanup);
@@ -79,6 +96,9 @@ Reply post(const ChatEndpoint& endpoint, const std::string& body, milliseconds t
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, collect);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &reply.body);
   curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, static_cast<long>(timeout.count()));
+  curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, check_stop);
+  curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, stop);
+  curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);  // required when used from threads
   if (const CURLcode code = curl_easy_perform(curl.get()); code != CURLE_OK) {
     return {0, curl_easy_strerror(code)};
@@ -118,7 +138,8 @@ LlmResponse parse(const std::string& body) {
 
 }  // namespace
 
-ChatClient::ChatClient(ChatEndpoint endpoint) : endpoint_(std::move(endpoint)) {}
+ChatClient::ChatClient(ChatEndpoint endpoint, const StopFlag* stop)
+    : endpoint_(std::move(endpoint)), stop_(stop) {}
 
 LlmResponse ChatClient::complete(const std::vector<Message>& messages,
                                  const std::vector<rfl::Generic>& tools, Deadline deadline) {
@@ -135,13 +156,12 @@ LlmResponse ChatClient::complete(const std::vector<Message>& messages,
   Reply reply{0, "out of time"};
   for (int attempt = 0; attempt <= kMaxRetries; ++attempt) {
     if (attempt > 0) {
-      const auto wait = endpoint_.retry_delay * (1 << (attempt - 1));
-      if (steady_clock::now() + wait >= deadline) break;
-      std::this_thread::sleep_for(wait);
+      const auto delay = endpoint_.retry_delay * (1 << (attempt - 1));
+      if (steady_clock::now() + delay >= deadline || !wait(delay, stop_)) break;
     }
     const auto left = duration_cast<milliseconds>(deadline - steady_clock::now());
-    if (left <= milliseconds(0)) break;
-    reply = post(endpoint_, body, std::min(left, endpoint_.timeout));
+    if (left <= milliseconds(0) || is_stopped(stop_)) break;
+    reply = post(endpoint_, body, std::min(left, endpoint_.timeout), stop_);
     if (is_success(reply)) return parse(reply.body);
     if (!is_temporary(reply)) break;
   }

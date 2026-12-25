@@ -3,12 +3,14 @@
 
 #include <filesystem>
 
+#include "agent/stop.hpp"
 #include "footage/footage.hpp"
 
 namespace editor {
 
 inline constexpr int kSilencesVersion = 1;
 
-SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms);
+SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms,
+                             const StopFlag* stop = nullptr);
 
 }  // namespace editor

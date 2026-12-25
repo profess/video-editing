@@ -1,0 +1,15 @@
+// Spoken and written text as words that can be compared.
+#pragma once
+
+#include <string>
+#include <vector>
+
+namespace editor {
+
+/// Lowercase words without punctuation; apostrophes inside words are kept.
+std::vector<std::u32string> normalize_tokens(const std::string& text);
+
+/// Exactly one filler token, in any spelling ("Umm,", "Hmm.", "ah").
+bool is_filler(const std::string& text);
+
+}  // namespace editor

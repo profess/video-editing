@@ -1,0 +1,84 @@
+// Opens and closes projects, and remembers the recent ones. Owns what the projects share.
+#pragma once
+
+#include <QtQmlIntegration/qqmlintegration.h>
+
+#include <QObject>
+#include <QUrl>
+#include <QVariantList>
+#include <memory>
+
+#include "app/agent_controller.hpp"
+#include "app/editor_session.hpp"
+#include "app/indexer.hpp"
+#include "app/model_settings.hpp"
+#include "app/speech_model.hpp"
+
+namespace editor {
+
+/// The file extension until the app has a name (plan 13 §4.2).
+inline constexpr const char* kProjectExtension = "vproj";
+
+class AppController : public QObject {
+  Q_OBJECT
+  QML_ELEMENT
+  QML_UNCREATABLE("made by main")
+  /// The open project, or null.
+  Q_PROPERTY(editor::EditorSession* session READ session NOTIFY sessionChanged)
+  /// The agent and the indexer of the open project, or null.
+  Q_PROPERTY(editor::AgentController* agent READ agent NOTIFY sessionChanged)
+  Q_PROPERTY(editor::Indexer* indexer READ indexer NOTIFY sessionChanged)
+  Q_PROPERTY(editor::ModelSettings* settings READ settings CONSTANT)
+  Q_PROPERTY(editor::SpeechModel* speech READ speech CONSTANT)
+  /// Newest first: `name`, `folder`, `url`, `missing`.
+  Q_PROPERTY(QVariantList recentProjects READ recent_projects NOTIFY recentProjectsChanged)
+  Q_PROPERTY(QString projectExtension READ project_extension CONSTANT)
+
+ public:
+  explicit AppController(std::unique_ptr<KeyStore> keys = keychain(), QObject* parent = nullptr);
+  ~AppController() override;
+
+  /// Closes the open project first. Replaces an existing project file.
+  Q_INVOKABLE bool create(const QUrl& file, int width, int height, int fps);
+  Q_INVOKABLE bool open(const QUrl& file);
+  /// Writes a copy and goes on with the original.
+  Q_INVOKABLE void duplicate(const QUrl& file);
+  /// Never touches the media.
+  Q_INVOKABLE void moveToTrash(const QUrl& file);
+  Q_INVOKABLE void forget(const QUrl& file);
+  Q_INVOKABLE void closeProject();
+
+  EditorSession* session() const { return open_.session.get(); }
+  AgentController* agent() const { return open_.agent.get(); }
+  Indexer* indexer() const { return open_.indexer.get(); }
+  ModelSettings* settings() { return &settings_; }
+  SpeechModel* speech() { return &speech_; }
+  QVariantList recent_projects() const;
+  QString project_extension() const { return QString::fromLatin1(kProjectExtension); }
+
+ signals:
+  void sessionChanged();
+  void recentProjectsChanged();
+  void message(const QString& text);
+
+ protected:
+  /// Projects opened from the Finder.
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
+ private:
+  void set_session(std::unique_ptr<EditorSession> session);
+  void remember(const QString& path);
+
+  /// In this order, because the others use the session.
+  struct OpenProject {
+    std::unique_ptr<EditorSession> session;
+    std::unique_ptr<AgentController> agent;
+    std::unique_ptr<Indexer> indexer;
+  };
+
+  ModelSettings settings_;
+  SpeechModel speech_;
+  OpenProject open_;
+};
+
+}  // namespace editor

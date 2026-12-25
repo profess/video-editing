@@ -8,19 +8,18 @@
 namespace editor {
 namespace {
 
-/// Enough for a second of 4K60 around the playhead; about 750 MB at 8 bits.
-constexpr std::size_t kMaxPictures = 64;
 /// Without a list of key frames, a jump farther than this seeks instead of decoding on.
 constexpr std::int64_t kFarUs = 2'000'000;
 
 }  // namespace
 
-VideoSource::VideoSource(const std::filesystem::path& path, std::function<void()> on_picture)
+VideoSource::VideoSource(const std::filesystem::path& path, std::size_t max_pictures,
+                         std::function<void()> on_picture)
     : decoder_(path),
       rotation_(decoder_.rotation()),
       in_hardware_(decoder_.in_hardware()),
       on_picture_(std::move(on_picture)),
-      store_(kMaxPictures),
+      store_(max_pictures),
       thread_([this] { work(); }) {}
 
 VideoSource::~VideoSource() {
@@ -63,6 +62,8 @@ void VideoSource::work() {
         wanted_changed_.wait(lock, [&] {
           if (stop_) return true;
           found = store_.first_gap(want_us_, want_us_ + ahead_us_);
+          // Decoding more than fits would drop pictures just to decode them again.
+          if (found && *found > want_us_ && store_.is_full_after(want_us_)) found.reset();
           return found.has_value();
         });
         if (stop_ || !found) return;

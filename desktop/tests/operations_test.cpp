@@ -7,6 +7,7 @@
 #include <string>
 
 #include "document/invariants.hpp"
+#include "operations/compare.hpp"
 #include "support.hpp"
 
 namespace {
@@ -298,6 +299,65 @@ TEST(Invariants, CatchDocumentsAnOperationMustNotProduce) {
   silent["tracks"][0]["kind"] = "audio";
   EXPECT_EQ(violation(silent, {{"a", asset(20000, false)}}),
             "clip c1 on an audio track has no audio");
+}
+
+// --- comparing documents, as the web app's diffDocuments does ---
+
+/// "c1 changed moved Main (video)" for each change.
+std::vector<std::string> changes(const json& before, const json& after) {
+  std::vector<std::string> lines;
+  for (const editor::DocumentChange& change :
+       editor::compare_documents(parse(before), parse(after))) {
+    lines.push_back(change.id + " " + rfl::enum_to_string(change.kind) + " " +
+                    (change.also_moved ? "moved " : "") + change.track);
+  }
+  return lines;
+}
+
+TEST(Compare, NamesWhatDiffers) {
+  using Lines = std::vector<std::string>;
+  const json before = two_clips();
+  EXPECT_EQ(changes(before, before), Lines{});
+
+  json split = before;
+  json& clips = split["tracks"][0]["clips"];
+  clips[0]["source_out_ms"] = 4000;
+  clips.insert(clips.begin() + 1, clip("n1", "a", 4000, 4000, 10000));
+  EXPECT_EQ(changes(before, split), (Lines{"c1 changed Main (video)", "n1 created Main (video)"}));
+
+  json ripple = before;
+  ripple["tracks"][0]["clips"] = {clip("c2", "a", 0, 0, 10000)};
+  EXPECT_EQ(changes(before, ripple), (Lines{"c2 moved Main (video)", "c1 removed Main (video)"}));
+
+  json trimmed = before;
+  trimmed["tracks"][0]["clips"] = {clip("c2", "a", 0, 1000, 10000)};
+  EXPECT_EQ(changes(before, trimmed),
+            (Lines{"c2 changed moved Main (video)", "c1 removed Main (video)"}));
+
+  json other_track = before;
+  other_track["tracks"][0]["clips"].erase(1);
+  other_track["tracks"][1]["clips"] = {clip("c2", "a", 10000, 0, 10000)};
+  EXPECT_EQ(changes(before, other_track), Lines{"c2 moved Upper (video)"});
+
+  json retitled = before;
+  retitled["tracks"][2]["items"][0]["text"] = "y";
+  EXPECT_EQ(changes(before, retitled), Lines{"t1 changed Text (overlay)"});
+}
+
+TEST(Compare, ListsTracksLast) {
+  using Lines = std::vector<std::string>;
+  const json before = two_clips();
+  json after = before;
+  std::swap(after["tracks"][0], after["tracks"][1]);
+  after["tracks"][0]["muted"] = true;
+  after["tracks"][2]["items"] = json::array();
+  after["tracks"].push_back({{"kind", "audio"}, {"id", "a1"}, {"name", "Music"}});
+  EXPECT_EQ(changes(before, after),
+            (Lines{"t1 removed Text (overlay)", "v2 changed moved Upper (video)",
+                   "video moved Main (video)", "a1 created Music (audio)"}));
+  json fewer = before;
+  fewer["tracks"].erase(1);
+  EXPECT_EQ(changes(before, fewer), Lines{"v2 removed Upper (video)"});
 }
 
 }  // namespace

@@ -1,0 +1,239 @@
+// The real window, driven with made-up mouse and key events. SCREENSHOTS=<folder> keeps pictures.
+#include <gtest/gtest.h>
+#include <unistd.h>
+
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTest>
+#include <filesystem>
+#include <set>
+
+#include "app/app_controller.hpp"
+#include "app/timeline_controller.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const fs::path kMedia = fs::path(FIXTURES_DIR) / "media";
+QStringList warnings;
+
+/// Tests must never touch the user's Keychain.
+struct FakeKeys : editor::KeyStore {
+  bool has_key() const override { return true; }
+  std::optional<std::string> key() const override { return "secret"; }
+  bool set_key(const std::string&) override { return false; }
+};
+
+class Application : public testing::Environment {
+  void SetUp() override {
+    if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
+    static int count = 1;
+    static char name[] = "window_tests";
+    static char* arguments[] = {name};
+    new QGuiApplication(count, arguments);  // never deleted: Qt can't be taken down after main()
+    QCoreApplication::setOrganizationName(QStringLiteral("video-editor-tests"));
+    QCoreApplication::setApplicationName(QString::number(getpid()));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    // No downloaded speech model, no real language model.
+    QStandardPaths::setTestModeEnabled(true);
+    for (const char* name : {"NRP_BASE_URL", "WHISPER_CPP_MODEL", "WHISPER_CPP_VAD_MODEL"}) {
+      qputenv(name, "");
+    }
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+  }
+  void TearDown() override { QFile::remove(QSettings().fileName()); }
+};
+const auto* const kApplication = testing::AddGlobalTestEnvironment(new Application);
+
+QUrl url(const fs::path& path) {
+  return QUrl::fromLocalFile(QString::fromStdString(path.string()));
+}
+
+/// Adds a title, however often it is asked.
+struct TitleModel : editor::LlmClient {
+  editor::LlmResponse complete(const std::vector<editor::Message>& messages,
+                               const std::vector<rfl::Generic>& tools, editor::Deadline) override {
+    if (tools.empty()) return {.content = "A test picture.", .tool_calls = {}};
+    if (messages.size() > 2) return {.content = "I added the title “Intro”.", .tool_calls = {}};
+    return {
+        .content = std::nullopt,
+        .tool_calls = {{"1", "add_text",
+                        R"({"text": "Intro", "timeline_start_ms": 4000, "duration_ms": 2000})"}}};
+  }
+};
+
+class Window : public testing::Test {
+ protected:
+  void SetUp() override {
+    folder = fs::temp_directory_path() / ("window-test-" + std::to_string(getpid()));
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    app.settings()->set_connect([](const auto&...) { return std::make_unique<TitleModel>(); });
+    QObject::connect(&engine, &QQmlEngine::warnings, [](const QList<QQmlError>& errors) {
+      for (const QQmlError& error : errors) warnings << error.toString();
+    });
+    warnings.clear();
+    engine.setInitialProperties({{"app", QVariant::fromValue(&app)}});
+    engine.loadFromModule("Editor", "Main");
+    ASSERT_FALSE(engine.rootObjects().isEmpty());
+    window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
+  }
+  void TearDown() override {
+    app.closeProject();
+    fs::remove_all(folder);
+    EXPECT_EQ(warnings.join("\n").toStdString(), "");
+  }
+
+  editor::EditorSession& session() { return *app.session(); }
+
+  /// A project with the fixture files, one clip and one text.
+  void open_example() {
+    ASSERT_TRUE(app.create(url(folder / "Holiday"), 1280, 720, 30));
+    session().addFiles({url(kMedia / "footage.mkv"), url(kMedia / "sound.m4a")});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return session().media()->rowCount() == 2; }));
+    session().addToTimeline(session().media()->rows()[0].id);
+    session().addText();
+    QTest::qWait(300);
+  }
+
+  void screenshot(const char* name) {
+    const QString target = qEnvironmentVariable("SCREENSHOTS");
+    if (target.isEmpty()) return;
+    QTest::qWait(300);
+    window->grabWindow().save(target + "/" + name + ".png");
+  }
+
+  QPoint scene(const QQuickItem* item, QPointF at) const { return item->mapToScene(at).toPoint(); }
+
+  void type(const char* text) {
+    for (; *text; ++text) QTest::keyClick(window, *text);
+  }
+
+  template <class T>
+  T* find() const {
+    std::function<T*(QQuickItem*)> look = [&](QQuickItem* item) -> T* {
+      if (auto* found = qobject_cast<T*>(item)) return found;
+      for (QQuickItem* child : item->childItems()) {
+        if (T* found = look(child)) return found;
+      }
+      return nullptr;
+    };
+    return look(window->contentItem());
+  }
+  /// Where the tracks begin.
+  QPoint tracks() const {
+    auto* controller = window->findChild<editor::TimelineController*>();
+    auto* panel = qobject_cast<QQuickItem*>(controller->parent());
+    return scene(panel, {188, 38 + 1 + 28 + 1});
+  }
+
+  fs::path folder;
+  editor::AppController app{std::make_unique<FakeKeys>()};
+  QQmlApplicationEngine engine;
+  QQuickWindow* window = nullptr;
+};
+
+TEST_F(Window, ShowsTheProjects) {
+  screenshot("start");
+  open_example();
+  screenshot("editor");
+  app.closeProject();
+  QTest::qWait(100);
+  screenshot("start-with-recent");
+}
+
+TEST_F(Window, TalksWithTheAgent) {
+  open_example();
+  editor::AgentController& agent = *app.agent();
+  const auto done = [&] { return !agent.busy(); };
+  const auto turn = [&](std::size_t i) { return agent.turns()->rows().at(i); };
+  agent.set_plan(false);
+
+  QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+  screenshot("agent-empty");
+  auto* brief = window->findChild<QQuickItem*>(QStringLiteral("brief"));
+  ASSERT_NE(brief, nullptr);
+  brief->setVisible(true);
+  brief->forceActiveFocus();
+  type("short and calm");
+  screenshot("agent-brief");
+  brief->setVisible(false);
+  EXPECT_EQ(session().brief(), "short and calm");
+  auto* request = window->findChild<QQuickItem*>(QStringLiteral("agentRequest"));
+  ASSERT_NE(request, nullptr);
+  request->forceActiveFocus();
+  type("add a title");
+  EXPECT_EQ(session().history()->rowCount(), 2);  // typing T or S edits nothing
+  QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+  ASSERT_TRUE(QTest::qWaitFor(done));
+  ASSERT_EQ(agent.turns()->rowCount(), 1);
+  EXPECT_EQ(turn(0).prompt, "add a title");
+  EXPECT_EQ(session().history()->rowCount(), 3);
+  EXPECT_EQ(request->property("text").toString(), "");
+  screenshot("agent-normal");
+
+  QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+  EXPECT_TRUE(agent.plan());
+  type("another");
+  QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+  ASSERT_TRUE(QTest::qWaitFor(done));
+  EXPECT_TRUE(turn(1).open);
+  agent.showProposed(true);
+  screenshot("agent-review");
+  EXPECT_EQ(turn(1).issues.size(), 0);
+  agent.apply();
+  EXPECT_EQ(turn(1).status, "applied");
+  screenshot("agent-applied");
+}
+
+TEST_F(Window, DrawsNewPicturesWhilePlaying) {
+  if (QGuiApplication::platformName() == "offscreen") {
+    GTEST_SKIP() << "nothing is drawn here; run with QT_QPA_PLATFORM=cocoa";
+  }
+  open_example();
+  session().togglePlaying();
+  if (!session().playing()) GTEST_SKIP() << "this machine has no sound output";
+  // Red for two seconds, then a test picture, then blue.
+  std::set<QRgb> colours;
+  std::string seen;
+  const QPoint middle(window->width() / 2, window->height() / 4);
+  while (session().playing() && session().playhead_ms() < 5000) {
+    QTest::qWait(500);
+    const QImage picture = window->grabWindow();
+    const QRgb colour = picture.pixel(middle * picture.devicePixelRatio());
+    colours.insert(colour);
+    seen +=
+        std::to_string(session().playhead_ms()) + " " + QColor(colour).name().toStdString() + "; ";
+  }
+  EXPECT_GE(colours.size(), 2U) << seen;
+}
+
+TEST_F(Window, HasSettings) {
+  QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
+  QTest::qWait(300);
+  screenshot("settings");
+}
+
+TEST_F(Window, EditsWithTheMouseAndKeys) {
+  open_example();
+  const QPoint main_row = tracks() + QPoint(100, 28 + 64 + 32);
+  QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
+  EXPECT_EQ(session().selection()["kind"], "clip");
+  screenshot("clip-selected");
+  session().seek(2000);
+  QTest::keyClick(window, Qt::Key_S);
+  EXPECT_EQ(session().history()->rowCount(), 3);
+  QTest::keyClick(window, Qt::Key_Backspace, Qt::ShiftModifier);
+  EXPECT_EQ(session().history()->rowCount(), 4);
+  QTest::keyClick(window, Qt::Key_Left);
+  EXPECT_EQ(session().playhead_ms(), 1967);
+}
+
+}  // namespace

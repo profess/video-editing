@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(video_editor_desktop CXX)
+project(video_editor_desktop VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,9 +23,13 @@ target_compile_options(document PRIVATE -Wall -Wextra)
 add_library(operations STATIC
   src/operations/add_clip.cpp
   src/operations/add_text.cpp
+  src/operations/apply_group.cpp
   src/operations/common.cpp
+  src/operations/compare.cpp
   src/operations/delete_clip.cpp
   src/operations/delete_text.cpp
+  src/operations/describe.cpp
+  src/operations/ids.cpp
   src/operations/move_clip.cpp
   src/operations/params.cpp
   src/operations/placement.cpp
@@ -40,13 +44,29 @@ add_library(operations STATIC
 target_link_libraries(operations PUBLIC document)
 target_compile_options(operations PRIVATE -Wall -Wextra)
 
+# What belongs on the screen and in the sound at each frame.
+add_library(planner STATIC
+  src/planner/audio_plan.cpp src/planner/scene.cpp src/planner/text_layout.cpp)
+target_link_libraries(planner PUBLIC operations)
+target_compile_options(planner PRIVATE -Wall -Wextra)
+
+# Snapping, and what a drag on the timeline means.
+add_library(timeline STATIC src/timeline/drag.cpp src/timeline/snapping.cpp)
+target_link_libraries(timeline PUBLIC planner)
+target_compile_options(timeline PRIVATE -Wall -Wextra)
+
 # What is in the footage, on the timeline.
-add_library(footage STATIC src/footage/footage.cpp)
+add_library(footage STATIC
+  src/footage/edit_issues.cpp
+  src/footage/footage.cpp
+  src/footage/retakes.cpp
+  src/footage/search.cpp
+  src/footage/tokens.cpp)
 target_link_libraries(footage PUBLIC document)
 target_compile_options(footage PRIVATE -Wall -Wextra)
 
-# The agent. Its system prompt is the web app's file, built in (plans/12 D10(d)).
-set(SYSTEM_PROMPT_FILE backend/app/agent/prompts/system_v2.md)
+# The agent. Its system prompt is a file that is built in (plans/14 §4.7).
+set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v3.md)
 set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/../${SYSTEM_PROMPT_FILE})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${system_prompt_path})
 file(READ ${system_prompt_path} SYSTEM_PROMPT_TEXT)
@@ -58,6 +78,7 @@ add_library(agent STATIC
   src/agent/chat_client.cpp
   src/agent/footage_log.cpp
   src/agent/json_text.cpp
+  src/agent/library_summary.cpp
   src/agent/llm.cpp
   src/agent/perception.cpp
   src/agent/revise_prompt.cpp
@@ -70,11 +91,17 @@ target_compile_options(agent PRIVATE -Wall -Wextra)
 
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
-add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/media_file.cpp)
+add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/media_file.cpp
+  src/media/sound_reader.cpp)
 target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
 target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
 target_compile_options(media PRIVATE -Wall -Wextra)
+
+# The open project and its file: SQLite from macOS, as curl above.
+add_library(project STATIC src/project/project.cpp src/project/project_file.cpp)
+target_link_libraries(project PUBLIC media operations PUBLIC sqlite3)
+target_compile_options(project PRIVATE -Wall -Wextra)
 
 # The analyzers that build an asset's footage index.
 find_package(whisper CONFIG REQUIRED)
@@ -95,35 +122,99 @@ target_compile_options(editor-cli PRIVATE -Wall -Wextra)
 add_library(playback STATIC
   src/engine/colour.cpp
   src/engine/frame_times.cpp
+  src/engine/mixer.cpp
   src/engine/picture_store.cpp
   src/engine/player.cpp
+  src/engine/preview.cpp
   src/engine/sound_output.cpp
+  src/engine/source_pool.cpp
   src/engine/video_decoder.cpp
   src/engine/video_source.cpp)
-target_link_libraries(playback PUBLIC media
+target_link_libraries(playback PUBLIC media planner
   "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreVideo")
 target_compile_options(playback PRIVATE -Wall -Wextra)
 
 # The app's window. Off by default, so the rest builds without Qt (plan 13 §4.1).
 option(EDITOR_APP "Build the app; needs Qt 6.10" OFF)
+# For us only: the app also reads the repo's .env, whose path is built in (never its contents).
+option(EDITOR_DEV_ENV "Read the model settings from the repo's .env" OFF)
 if(EDITOR_APP)
   enable_language(OBJCXX)
   set(QT_NO_PRIVATE_MODULE_WARNING ON)  # RHI counts as private; the Qt version is pinned (D-009)
-  find_package(Qt6 6.10 REQUIRED COMPONENTS Gui GuiPrivate Quick QuickControls2 ShaderTools)
+  find_package(Qt6 6.10 REQUIRED COMPONENTS Gui GuiPrivate Network Quick QuickControls2 ShaderTools)
   qt_standard_project_setup(REQUIRES 6.10)
-  set_source_files_properties(src/app/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
-  qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/measure.cpp)
-  qt_add_qml_module(editor URI Editor
-    QML_FILES src/app/Main.qml
+
+  # Drawing frames with the GPU, for the window and for export.
+  qt_add_library(drawing STATIC src/engine/frame_drawer.mm src/engine/offscreen.mm
+    src/engine/text_painter.cpp)
+  set_source_files_properties(src/engine/frame_drawer.mm src/engine/offscreen.mm
+    PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+  qt_add_shaders(drawing shaders NOGLSL NOHLSL PREFIX /engine/shaders BASE src/engine/shaders
+    FILES src/engine/shaders/image.frag src/engine/shaders/image.vert
+      src/engine/shaders/video.frag src/engine/shaders/video.vert)
+  # The web app's font, so that texts look the same.
+  qt_add_resources(drawing fonts PREFIX /engine/fonts BASE ../compositor/assets
+    FILES ../compositor/assets/DejaVuSans.ttf)
+  target_link_libraries(drawing PUBLIC playback Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
+  target_compile_options(drawing PRIVATE -Wall -Wextra)
+
+  # The finished video as a file.
+  qt_add_library(video_export STATIC src/export/export_video.cpp src/export/movie_writer.cpp)
+  target_link_libraries(video_export PUBLIC drawing)
+  target_compile_options(video_export PRIVATE -Wall -Wextra)
+
+  # The window and what it binds to. A library, so that tests can use it without a window.
+  file(GLOB editor_qml RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/app/qml/*.qml)
+  foreach(file ${editor_qml})
+    get_filename_component(name ${file} NAME)
+    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${name})
+  endforeach()
+  set_source_files_properties(src/app/qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+  file(GLOB editor_icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS src/app/icons/*.svg)
+  foreach(file ${editor_icons})
+    get_filename_component(name ${file} NAME)
+    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS icons/${name})
+  endforeach()
+  qt_add_library(editor_ui STATIC)
+  qt_add_qml_module(editor_ui URI Editor OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Editor
+    QML_FILES ${editor_qml}
+    RESOURCES ${editor_icons}
     SOURCES
+      src/app/agent_controller.cpp src/app/agent_controller.hpp
+      src/app/app_controller.cpp src/app/app_controller.hpp
+      src/app/editor_session.cpp src/app/editor_session.hpp
+      src/app/environment.cpp src/app/environment.hpp
+      src/app/export_controller.cpp src/app/export_controller.hpp
+      src/app/indexer.cpp src/app/indexer.hpp
+      src/app/key_store.cpp src/app/key_store.hpp
+      src/app/media_importer.cpp src/app/media_importer.hpp
+      src/app/model_settings.cpp src/app/model_settings.hpp
+      src/app/models.cpp src/app/models.hpp
       src/app/player_controller.cpp src/app/player_controller.hpp
-      src/engine/video_item.hpp src/engine/video_item.mm)
-  set_source_files_properties(src/engine/video_item.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
-  qt_add_shaders(editor shaders PREFIX /engine/shaders BASE src/engine/shaders
-    FILES src/engine/shaders/video.frag src/engine/shaders/video.vert)
-  target_include_directories(editor PRIVATE src/app src/engine)
-  target_link_libraries(editor PRIVATE playback Qt6::GuiPrivate Qt6::Quick Qt6::QuickControls2
-    "-framework Metal")
+      src/app/speech_model.cpp src/app/speech_model.hpp
+      src/app/timeline_controller.cpp src/app/timeline_controller.hpp
+      src/engine/preview_item.cpp src/engine/preview_item.hpp
+      src/engine/video_item.cpp src/engine/video_item.hpp)
+  target_include_directories(editor_ui PUBLIC src/app src/engine)  # Qt's generated code needs them
+  target_link_libraries(editor_ui PUBLIC analysis video_export project timeline
+    Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickControls2
+    "-framework CoreFoundation" "-framework Security")
+  target_compile_options(editor_ui PRIVATE -Wall -Wextra)
+  if(EDITOR_DEV_ENV)
+    cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH repo)
+    set_source_files_properties(src/app/environment.cpp PROPERTIES COMPILE_DEFINITIONS
+      EDITOR_ENV_FILE="${repo}/.env")
+  endif()
+
+  qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/measure.cpp)
+  target_link_libraries(editor PRIVATE editor_ui editor_uiplugin)
+  # Placeholders until the app has a name (plan 13 §4.3). The Finder knows projects by the id.
+  set(EDITOR_NAME "Video Editor")
+  set(EDITOR_BUNDLE_ID "local.video-editor")
+  target_sources(editor PRIVATE packaging/app.icns)
+  set_source_files_properties(packaging/app.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(editor PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/packaging/Info.plist.in)
   target_compile_options(editor PRIVATE -Wall -Wextra)
 endif()
 
@@ -136,11 +227,13 @@ if(BUILD_TESTING)
 
   function(add_suite name source)
     add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE analysis playback GTest::gtest_main
+    target_link_libraries(${name} PRIVATE analysis playback project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_options(${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/operations"
+      TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../cases/timeline"
+      COMPOSITOR_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../compositor/cases"
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas")
     gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
@@ -149,8 +242,32 @@ if(BUILD_TESTING)
   add_suite(document_tests tests/document_json_test.cpp)
   add_suite(operation_case_tests tests/operation_cases_test.cpp)
   add_suite(operation_tests tests/operations_test.cpp)
+  add_suite(footage_tests tests/footage_test.cpp)
   add_suite(agent_tests tests/agent_test.cpp)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
   add_suite(analysis_tests tests/analysis_test.cpp)
+  add_suite(planner_tests tests/planner_test.cpp)
+  add_suite(timeline_tests tests/timeline_test.cpp)
   add_suite(playback_tests tests/playback_test.cpp)
+  add_suite(preview_tests tests/preview_test.cpp)
+  add_suite(project_tests tests/project_test.cpp)
+  if(EDITOR_APP)
+    add_suite(drawing_tests tests/drawing_test.cpp)
+    target_link_libraries(drawing_tests PRIVATE drawing)
+    add_suite(export_tests tests/export_test.cpp)
+    target_link_libraries(export_tests PRIVATE video_export)
+    add_suite(app_tests tests/app_test.cpp)
+    target_link_libraries(app_tests PRIVATE editor_ui)
+    add_suite(app_agent_tests tests/app_agent_test.cpp)
+    target_link_libraries(app_agent_tests PRIVATE editor_ui)
+    find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
+    add_suite(window_tests tests/window_test.cpp)
+    target_link_libraries(window_tests PRIVATE editor_ui editor_uiplugin Qt6::Test)
+    qt_import_qml_plugins(window_tests)
+    # By hand: it needs the network, a key and the speech model.
+    add_executable(demo_run tests/demo_run.cpp)
+    target_link_libraries(demo_run PRIVATE editor_ui editor_uiplugin Qt6::Test)
+    target_compile_options(demo_run PRIVATE -Wall -Wextra)
+    qt_import_qml_plugins(demo_run)
+  endif()
 endif()

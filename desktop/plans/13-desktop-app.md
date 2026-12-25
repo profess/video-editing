@@ -1,6 +1,18 @@
 # 13: The desktop app
 
-**Status: DRAFT, 2026-12-20.** Scope, order and the decisions in §5 are agreed. Two goldfish tests on the same day found gaps that are now fixed here. Each later stage gets its details filled in here before it is built. **Stage 1 is built (`desktop/src/engine/`, `desktop/src/app/`); its measurements are still to be made.**
+## Plan tracking
+
+| Field | Value |
+|---|---|
+| kind | master |
+| status | implementing |
+| goldfish | needs-retest |
+| reviewed_revision | not-recorded |
+| review_evidence | Legacy review history is described below; no reviewed revision or standalone goldfish report is recorded. |
+| blocked_by | none; open checks are in the tracking table. |
+| next_action | Run `demo_run` with the real models, then settle the open points of stage 1. |
+
+**Status: all stages are built, 2026-12-22.** The user asked for the whole plan to be implemented; stages 3 to 8 were built without a detailed design or goldfish review first. What was built, and where it differs from the design below, is in §4.3. Still open: some stage 1 pass marks, the evaluation bar of stage 6, the checks by hand, and the app's name.
 
 Builds on [12-desktop-migration.md](../plans/12-desktop-migration.md), whose decisions are cited as "12 D5" and so on. Where the two differ, this plan applies. The C++ document, operations, agent and analyzers exist already (12 D10, `desktop/src/`).
 
@@ -10,7 +22,7 @@ The desktop app has its core but no window, playback, project files or export. T
 
 **Done when** every step of [DEMO.md](../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
 
-**Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), and the gateway server. Notarization and the user's own API key come after parity, in stage 8.
+**Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), the gateway server, and notarization (D-018). The user's own API key comes after parity, in stage 8.
 
 ## 2. Technical plan
 
@@ -97,6 +109,22 @@ So that it can be added without rework, the settings are read in one place (`app
 
 ## 3. Stages
 
+### Stage tracking
+
+This table separates implementation from review. Existing source work does not prove acceptance checks passed. Update each row with evidence as work finishes; the old stage descriptions below remain the scope reference.
+
+| Stage | Status | Goldfish | Next action |
+|---|---|---|---|
+| 1 Playback test | implementing | needs-retest; historical whole-plan reviews have no revision/scope record | Measured, [not passed yet](results/13-stage1-playback-2026-12-22.md): find out why single seeks time out, measure `long_gop`, repair the frame-number check. |
+| 2 Open, edit, save | implementing | not-recorded for what was built | Built, tests pass. Check the lines "2" of §6 by hand. |
+| 3 Timeline playback | implementing | not-recorded | Built, tests pass. Check by hand, with several 4K layers. |
+| 4 Manual editing | implementing | not-recorded | Built, tests pass. Check by hand. |
+| 5 Export | implementing | not-recorded | Built, tests pass; [quality measured](results/13-stage5-export.md). Check with phone footage. |
+| 6 Agent integration | implementing | not-recorded | Built, tests pass with a scripted model. With `gemma4-12b` the demo chain passed 3 of 5 runs; the bar is 4. Both failures were the B-roll step, and one of them also happened once with the web agent. Repeat with more runs; a comparison was cut off by a network failure. |
+| 7 Finish | implementing | not-recorded | Built; the disk image starts without Qt installed. Run `demo_run` and `DEMO.md` twice (not done), choose name and icon. |
+| 8 Own key | implementing | not-recorded | Settings and Keychain are built, tests pass. Check by hand with a real key. |
+
+
 Each stage ends with something to open and try, and with its tests, docs and results.
 
 | # | Stage | You can then | Done when |
@@ -108,7 +136,7 @@ Each stage ends with something to open and try, and with its tests, docs and res
 | 5 | Export | get an MP4 | S7 works; chosen frames match the preview |
 | 6 | Agent | use Normal and Plan mode | S2 to S5 work |
 | 7 | Finish | start it like any Mac app (team only: built with `EDITOR_DEV_ENV`) | all of §6 ticked, `DEMO.md` run twice without a fault |
-| 8 | Ready to share | give it to others | Settings with the user's own key (§2.7), notarization. Not part of "what the web app does" |
+| 8 | Own key | use the agent with your own key | Settings with the user's own key (§2.7). Not part of "what the web app does" |
 
 **Before stage 6:** the evaluation with the real model (12 §3.1; 4 of 5 demo chains). It can run any time.
 
@@ -170,7 +198,7 @@ Results go to `plans/results/13-stage1-playback-<date>.md`.
 
 ### 4.2 Stage 2: open, edit, save
 
-**Status: design proposed 2026-12-21, not agreed yet.** The choices to confirm are at the end of this section.
+**Status: built 2026-12-22.** The choices at the end of this section apply (D-013). §4.3 lists where the code differs from this design.
 
 **Result:** make a project, add media, edit it on the timeline, undo, quit, reopen, and see the exact picture at the playhead. No playback and no text yet (stage 3), no inspector (stage 4), no agent (stage 6).
 
@@ -318,7 +346,7 @@ class Project {
 | `history` | `seq` (primary key), `actor`, `operations` (JSON), `document` (JSON, **after** the edit), `at_ms` |
 | `media` | `id`, `position`, `filename`, `path`, `relative_path`, `size_bytes`, `modified_ns`, and the fields of `MediaFacts` |
 
-- **The current document is `history[head].document`.** Entry 0 is the new, empty project. So the document can't disagree with the history, and "before" is simply the previous entry. The footage index gets its table in stage 6, which raises the format number.
+- **The current document is `history[head].document`.** Entry 0 is the new, empty project. So the document can't disagree with the history, and "before" is simply the previous entry. The footage index has its table from the start, in format 1.
 - **Locking:** `locking_mode=EXCLUSIVE` with `journal_mode=DELETE`, and one write right after opening to take the lock. SQLite keeps it until the file is closed, which is how a second copy of the app is refused.
 - **Name:** the project's name is its file name. New projects start as the web app's do: video track "Main" below overlay track "Text".
 - **Locate** refuses a file whose duration differs by more than 50 ms, or that lacks the picture or sound the original had. Otherwise its facts replace the old ones, except the duration, so existing edits stay valid.
@@ -461,7 +489,7 @@ Each step builds, passes its tests, and can be committed alone.
 
 2a and 2b don't depend on the stage 1 measurements. 2c does.
 
-#### Choices to confirm
+#### Choices (applied, D-013)
 
 | # | Proposal | Instead of |
 |---|---|---|
@@ -472,17 +500,49 @@ Each step builds, passes its tests, and can be committed alone.
 
 **For stage 3:** text is measured by Qt instead of the browser. The font (DejaVu Sans) and the layout rules stay. Lines break only where the text has line breaks, so only sizes and positions can differ. Proposal: accept up to 2 px at 1080p.
 
-### 4.3 Stages 3 to 7
+### 4.3 What was built
 
-To detail before building. Known questions:
+Each directory's `AGENTS.md` describes the code. This section has what a reader of the design above would not expect.
 
-| Stage | Question |
+**Differences from §4.2**
+
+| Designed | Built |
 |---|---|
-| 3 | How far text may differ from the web app (proposal at the end of §4.2) |
-| 3 | How many layers play live, and what is shown beyond that (the web app: 6, then a placeholder); size of the frame cache |
-| 5 | The VideoToolbox quality setting that matches x264 at CRF 18. Measure it |
-| 6 | Where the speech models (490 MB) come from: download in the app with progress and a checksum, into Application Support |
-| 7 | App name, icon and the project file's extension |
+| `Layer` | `SceneLayer`: `Layer` is a part of the footage index |
+| `PictureDrawer`, used by two QML items | `FrameDrawer`, which draws whole frames for both items and for export (D-014) |
+| `EditorSession::commit` is private | `edit()` is public C++, because `TimelineController` needs it. QML can't call it, and it is still the only caller of `Project::commit` |
+| `Preview::set_media` and `set_document` | one `set_project(document, assets, files)`, so that both always fit together |
+| Drags return `DragResult`; texts not covered | `text_drag` exists too, also between overlay tracks |
+| `VideoSource` at 8 pictures and 6 files | the same limits, shared by all layers of the pool |
+
+**Stage 3, playback.** `Mixer` mixes the audio plan ahead of the sound output, which stays the clock. Hide and mute are in the document; solo is only in the window and never saved. Text is measured by Qt with the web app's font: up to 2 px of difference is accepted.
+
+**Stage 4, manual editing.** Every field commits once, on Return or when it loses the focus, as one undo step.
+
+**Stage 5, export.** On a thread of the app (D-014). Always the saved project, never a proposal shown at that moment. Leaving the project or quitting asks before it stops an export.
+
+**Stage 6, agent**
+
+- `AgentController` holds the conversation. It lasts until the project is closed and is not saved.
+- A run gets copies of the document, the assets and the index. Its result is saved only if the project's version is still the same; otherwise it stays as "Out of date" with Review and Re-run (13-h).
+- One review is open at a time. The newest Plan request opens its own, unless the user discarded the review it came from. A review starts at Current.
+- "Undone" is found through the history: the entry's number and time.
+- New compared with the web app: a Stop button, and the reason when the model's server fails.
+- `Indexer` makes only layers that are not ready. Without a key or speech model those layers stay open ("Partly indexed") and are made as soon as there is one. Files that were indexed before are not touched.
+- The speech model is downloaded in the app (D-016).
+
+**Stage 7, finish.** `scripts/package_app.sh` makes a disk image with everything the app needs. It refuses to package a build with `EDITOR_DEV_ENV`, one that contains the key from `.env`, or one that needs a library of this Mac. The name "Video Editor", the bundle id `local.video-editor`, the icon and `.vproj` are placeholders. `tests/demo_run.cpp` runs the script of `DEMO.md` with the real models.
+
+**Stage 8, own key.** Settings (⌘,) are built (D-017). Notarization was dropped from this plan (D-018).
+
+**Still open**
+
+- The open points of the stage 1 measurements ([results](results/13-stage1-playback-2026-12-22.md)).
+- The demo chain with the real model: 3 of 5, the bar is 4 of 5. `demo_run` has been built but never run.
+- A pass through §6 by hand with real footage. The tests cover the classes behind the window, and the window itself only in part.
+- The app's name, icon, bundle id and extension: the user's decision.
+- Whether the gateway of 12 D4 is still wanted.
+- A list of licences in the app's window (they are in the bundle).
 
 ## 5. Decisions
 
@@ -500,50 +560,50 @@ To detail before building. Known questions:
 
 ## 6. Checklist
 
-What the web app does, with the stage that brings it.
+What the web app does, with the stage that brings it. Ticked: built, and covered by automated tests or seen in screenshots. None has had a full check by hand yet (§4.3).
 
 **Projects and media**
-- [ ] 2 Create (name, size presets, frame rate), open, delete; recent projects
-- [ ] 2 Add video and audio-only files by dialog and by drop; refuse others with a reason
-- [ ] 2 Library rows: name, duration, size, rate, audio-only mark
-- [ ] 2 Add to the timeline by drag (outline, others make room, new track) and by button
-- [ ] 2 Missing files marked, Locate…; Duplicate Project… (new, §2.3)
-- [ ] 6 Index badge per file with details per layer, and Retry
+- [x] 2 Create (name, size presets, frame rate), open, delete; recent projects
+- [x] 2 Add video and audio-only files by dialog and by drop; refuse others with a reason
+- [x] 2 Library rows: name, duration, size, rate, audio-only mark
+- [x] 2 Add to the timeline by drag (outline, others make room, new track) and by button
+- [x] 2 Missing files marked, Locate…; Duplicate Project… (new, §2.3)
+- [x] 6 Index badge per file with details per layer, and Retry
 
 **Timeline**
-- [ ] 2 All tracks, clips and text; ruler; zoom with ⌘ and scroll; selection
-- [ ] 2 Drag to move, also to other tracks; trim at the edges; Shift for ripple trim
-- [ ] 2 Snapping, with a switch; always whole frames
-- [ ] 2 Playhead: click, drag on the ruler or its head; with the head focused, arrows step a frame, with Shift a second, Home and End
-- [ ] 2 Split, delete, ripple delete
-- [ ] 3 Add text at the playhead (button and T)
-- [ ] 6 Banner while a Normal run is working
-- [ ] 4 Tracks: add, rename, reorder, delete (asks first if it isn't empty), lock, sync lock
-- [ ] 3 Hide, mute, solo
+- [x] 2 All tracks, clips and text; ruler; zoom with ⌘ and scroll; selection
+- [x] 2 Drag to move, also to other tracks; trim at the edges; Shift for ripple trim
+- [x] 2 Snapping, with a switch; always whole frames
+- [x] 2 Playhead: click, drag on the ruler or its head; with the head focused, arrows step a frame, with Shift a second, Home and End
+- [x] 2 Split, delete, ripple delete
+- [x] 3 Add text at the playhead (button and T)
+- [x] 6 Banner while a Normal run is working
+- [x] 4 Tracks: add, rename, reorder, delete (asks first if it isn't empty), lock, sync lock
+- [x] 3 Hide, mute, solo
 
 **Preview**
-- [ ] 2 Exact picture when paused
-- [ ] 3 Playback with sound, several layers and text; play, pause, step, start, end
-- [ ] 3 Says when media is missing or can't keep up
+- [x] 2 Exact picture when paused
+- [x] 3 Playback with sound, several layers and text; play, pause, step, start, end
+- [x] 3 Says when media is missing or can't keep up
 
 **Inspector, history, shortcuts**
-- [ ] 4 Clip: start, in and out, ripple switch. Text: content, start, duration, size, position, colour, background. Nothing selected: facts about the project
-- [ ] 4 Time fields take `m:ss.mmm` or seconds; Esc restores; one undo step per change
-- [ ] 2 Undo and redo
-- [ ] 2 A plain message when an edit is refused
-- [ ] 4 History list with You and Agent, undone entries dimmed
-- [ ] 4 Shortcuts as in the web app's list, and the list itself (without "Alt + drag", which the web app no longer has)
+- [x] 4 Clip: start, in and out, ripple switch. Text: content, start, duration, size, position, colour, background. Nothing selected: facts about the project
+- [x] 4 Time fields take `m:ss.mmm` or seconds; Esc restores; one undo step per change
+- [x] 2 Undo and redo
+- [x] 2 A plain message when an edit is refused
+- [x] 4 History list with You and Agent, undone entries dimmed
+- [x] 4 Shortcuts as in the web app's list, and the list itself (without "Alt + drag", which the web app no longer has)
 
 **Agent**
-- [ ] 6 Normal and Plan mode, Shift+Tab, the mode remembered, ⌘Enter, example prompts, conversation
-- [ ] 6 What it did in plain words; Undo agent edit; "Undone"
-- [ ] 6 Review: Current and Proposed, list of changes, Apply, Revise, Re-run, Discard, out of date
-- [ ] 6 Proposed view is read-only, and labelled "Proposed (not saved)" on the timeline and preview
-- [ ] 6 Clear messages for each failure; Retry
+- [x] 6 Normal and Plan mode, Shift+Tab, the mode remembered, ⌘Enter, example prompts, conversation
+- [x] 6 What it did in plain words; Undo agent edit; "Undone"
+- [x] 6 Review: Current and Proposed, list of changes, Apply, Revise, Re-run, Discard, out of date
+- [x] 6 Proposed view is read-only, and labelled "Proposed (not saved)" on the timeline and preview
+- [x] 6 Clear messages for each failure; Retry
 
 **Export**
-- [ ] 5 Progress, choose where to save, show in Finder. New: cancel, because quitting must be able to stop it
-- [ ] 5 Names what blocks it: empty project, missing media
+- [x] 5 Progress, choose where to save, show in Finder. New: cancel, because quitting must be able to stop it
+- [x] 5 Names what blocks it: empty project, missing media
 
 **Dropped, because a desktop app doesn't need it:** uploads and their size limit, proxies and intermediates, the renderer service, the job server and polling, version conflicts between browser tabs, the connection indicator, download links, the list of recent exports (they are files in the Finder).
 
