@@ -12,7 +12,7 @@
 | blocked_by | none |
 | next_action | none |
 
-**Done on 2026-12-25.** [Results](../results/17-github-actions.md): everything runs, nothing is excluded, 3.5 minutes with the caches. Two things differ from the first draft: Qt is cached even if a test fails, and one test was changed because it relied on short waits.
+**Done on 2026-12-25.** [Results](../results/17-github-actions.md): everything runs, nothing is excluded, 3.5 minutes with the caches. Two things differ from the first draft: Qt is cached even if a test fails, and two tests were changed: one relied on short waits, one shared a temporary file with another.
 
 ## 1. Problem
 
@@ -68,8 +68,8 @@ The trial also found that **a shallow clone of vcpkg doesn't work:** `cmake` fai
 Create `.github/workflows/desktop-tests.yml` at the root of the repo, where GitHub looks for it. Actions are pinned to commits, because a tag can be moved.
 
 ```yaml
-# The desktop app's tests (desktop/plans/completed/17-github-actions.md). Needs no secrets: no test uses the
-# network or a real model.
+# The desktop app's tests (desktop/plans/completed/17-github-actions.md).
+# Needs no secrets: no test uses the network or a real model.
 name: Desktop tests
 
 on:

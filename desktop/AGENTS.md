@@ -50,7 +50,7 @@ To give the app to someone: `scripts/package_app.sh` makes `build/package/<name>
 
 The first configure takes long, because it builds FFmpeg and whisper.cpp. libcurl comes with macOS.
 
-GitHub runs the tests of the preset `app` on `main` and in pull requests ([desktop-tests.yml](../.github/workflows/desktop-tests.yml), D-020), but only if one of its `paths` has changed. **If the build or a test starts to read another folder outside `desktop/`, add it there.** The runner is slow: a test must not count on short waits being short.
+GitHub runs the tests of the preset `app` on `main` and in pull requests ([desktop-tests.yml](../.github/workflows/desktop-tests.yml), D-020), but only if one of its `paths` has changed. **If the build or a test starts to read another folder outside `desktop/`, add it there.** The runner is slow: a test must not count on short waits being short. Tests run at the same time: give temporary files a name of their own (`getpid()`).
 
 After an intended format change: `UPDATE_SNAPSHOTS=1 build/debug/document_tests`, then review the schema diff.
 
