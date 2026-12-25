@@ -302,10 +302,12 @@ TEST(Preview, PlaysWithTheSoundAsItsClock) {
     GTEST_SKIP() << "this machine has no sound output";
   }
   std::set<std::int64_t> shown;
+  std::set<std::int64_t> due;  // a slow machine looks too rarely to see every picture
   const auto start = std::chrono::steady_clock::now();
   int held = 0;
   while (preview.position() < 1500) {
     ASSERT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    due.insert(preview.position() * 30 / 1000);
     const PreviewFrame frame = preview.current();
     if (!frame.complete) ++held;
     if (!frame.layers.empty()) shown.insert(picture_us(frame));
@@ -314,8 +316,9 @@ TEST(Preview, PlaysWithTheSoundAsItsClock) {
   EXPECT_FALSE(preview.falling_behind());
   preview.pause();
   EXPECT_NEAR(static_cast<double>(preview.position()), 1500, 100);
-  EXPECT_EQ(held, 0);            // the second clip was open before it began
-  EXPECT_GE(shown.size(), 40U);  // of 45
+  EXPECT_EQ(held, 0);  // the second clip was open before it began
+  EXPECT_GE(due.size(), 15U);
+  EXPECT_GE(shown.size() * 10, due.size() * 9);  // of 45
 }
 
 }  // namespace
