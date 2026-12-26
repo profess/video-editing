@@ -7,4 +7,5 @@ __pycache__/
 .mypy_cache/
 .playwright-mcp/
 node_modules/
-desktop/build/
+/build/
+/desktop/build/

@@ -1,0 +1,1869 @@
+{
+  "description": "make_room on add_clip and move_clip: canonical cases R1-R16 (plans/completed/04-make-room-drag.md §4.1).",
+  "cases": [
+    {
+      "id": "R1 library drop onto B, nearer its start",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 6000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [n1 5s-8s new@0s] [B 8s-13s b@0s] [C 13s-18s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R2 library drop onto B, nearer its end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 9000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [B 5s-10s b@0s] [n1 10s-13s new@0s] [C 13s-18s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R3 a tie goes to the start",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 7500,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [n1 5s-8s new@0s] [B 8s-13s b@0s] [C 13s-18s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R4 exactly on a boundary counts as inside the clip that starts there",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 5000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [n1 5s-8s new@0s] [B 8s-13s b@0s] [C 13s-18s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R5 after the end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 20000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [B 5s-10s b@0s] [C 10s-15s c@0s] [gap 15s-20s] [n1 20s-23s new@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R6 gap that fits: placed exactly, nothing moves",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 6000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [gap 5s-6s] [n1 6s-9s new@0s] [gap 9s-10s] [C 10s-15s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R7 gap too small: later clips move by the shortfall",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 8000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [gap 5s-8s] [n1 8s-11s new@0s] [C 11s-16s c@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R8 text follows the simple sync-lock",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "id": "T1",
+                "text": "one",
+                "timeline_start_ms": 4000,
+                "duration_ms": 2000,
+                "kind": "text"
+              },
+              {
+                "id": "T2",
+                "text": "two",
+                "timeline_start_ms": 12000,
+                "duration_ms": 1000,
+                "kind": "text"
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 6000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [n1 5s-8s new@0s] [B 8s-13s b@0s] [C 13s-18s c@0s]",
+          "text": "[T1 4s-6s \"one\" bottom] [T2 15s-16s \"two\" bottom]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "R9 move C onto A, nearer its start: reorder to the front",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "C",
+            "timeline_start_ms": 1000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[C 0s-5s c@0s] [A 5s-10s a@0s] [B 10s-15s b@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R10 move A onto C, nearer its end: reorder to the end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "A",
+            "timeline_start_ms": 14000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[B 0s-5s b@0s] [C 5s-10s c@0s] [A 10s-15s a@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R11 move A onto C, nearer its start",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "A",
+            "timeline_start_ms": 11000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[B 0s-5s b@0s] [A 5s-10s a@0s] [C 10s-15s c@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R12 move into free space after the end: the old slot stays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "A",
+            "timeline_start_ms": 20000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[gap 0s-5s] [B 5s-10s b@0s] [C 10s-15s c@0s] [gap 15s-20s] [A 20s-25s a@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R13 move into a gap too small: push by the shortfall, the old slot stays",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 20000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "B",
+            "timeline_start_ms": 7000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [gap 5s-7s] [B 7s-12s b@0s] [C 12s-17s c@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R14 a nudge into its own space pushes by the shortfall",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "B",
+            "timeline_start_ms": 6000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [gap 5s-6s] [B 6s-11s b@0s] [C 11s-16s c@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R15 a reorder that changes nothing",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "B",
+            "timeline_start_ms": 4000,
+            "make_room": true
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "video": "[A 0s-5s a@0s] [B 5s-10s b@0s] [C 10s-15s c@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "R16 negative start is rejected (add_clip)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": -1000,
+            "make_room": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "negative_time",
+        "field": "timeline_start_ms"
+      }
+    },
+    {
+      "id": "R16 negative start is rejected (move_clip)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "B",
+            "timeline_start_ms": -1000,
+            "make_room": true
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "negative_time",
+        "field": "timeline_start_ms"
+      }
+    },
+    {
+      "id": "without make_room overlaps are still rejected (add_clip)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "new",
+            "timeline_start_ms": 6000
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "overlap",
+        "field": "timeline_start_ms"
+      }
+    },
+    {
+      "id": "without make_room overlaps are still rejected (move_clip)",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "video",
+            "kind": "video",
+            "name": "Main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "b",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "C",
+                "asset_id": "c",
+                "timeline_start_ms": 10000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text"
+          }
+        ]
+      },
+      "assets": {
+        "a": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "a.mp4",
+          "has_video": true
+        },
+        "b": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "b.mp4",
+          "has_video": true
+        },
+        "c": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "c.mp4",
+          "has_video": true
+        },
+        "new": {
+          "duration_ms": 3000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "new.mp4",
+          "has_video": true
+        }
+      },
+      "operations": [
+        {
+          "name": "move_clip",
+          "params": {
+            "clip_id": "C",
+            "timeline_start_ms": 1000
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "overlap",
+        "field": "timeline_start_ms"
+      }
+    }
+  ]
+}

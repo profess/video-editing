@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code hook: after Claude edits a C++ file under desktop/, format it and lint it.
+# Claude Code hook: after Claude edits a C++ file of the app, format it and lint it.
 #
 # clang-format rewrites the file in place. clang-tidy findings go back to Claude (exit 2) to fix.
 # Any other problem, such as a missing tool, is shown to the user (exit 1) and blocks nothing.
@@ -10,7 +10,7 @@ FORMAT=clang-format@21.1.8
 TIDY=clang-tidy@21.1.6
 
 file=$(jq -r '.tool_input.file_path // empty') || exit 1
-root=$(cd "$(dirname "$0")/../../desktop" && pwd -P) || exit 1
+root=$(cd "$(dirname "$0")/../.." && pwd -P) || exit 1
 [ -f "$file" ] || exit 0
 file=$(cd "$(dirname "$file")" && pwd -P)/$(basename "$file")
 case "$file" in
@@ -39,7 +39,7 @@ for preset in debug app app-release; do
   fi
 done
 if [ -z "$build" ]; then
-  echo "cpp-lint hook: clang-tidy skipped; configure a build in desktop/ that has this file" >&2
+  echo "cpp-lint hook: clang-tidy skipped; configure a build that has this file" >&2
   exit 1
 fi
 sdk=$(xcrun --show-sdk-path) || exit 1
