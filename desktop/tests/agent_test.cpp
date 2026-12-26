@@ -16,6 +16,7 @@
 #include "agent/json_text.hpp"
 #include "agent/prompts/footage_log.hpp"
 #include "agent/prompts/library_summary.hpp"
+#include "agent/prompts/outline.hpp"
 #include "agent/prompts/revise_prompt.hpp"
 #include "agent/prompts/system_prompt.hpp"
 #include "agent/tools/tools.hpp"
@@ -87,6 +88,30 @@ editor::LlmResponse call(const std::string& tool, const std::string& arguments) 
 
 class AgentView : public testing::TestWithParam<AgentCase> {};
 
+/// The web app's answer as the desktop gives it: lists of silences and fillers are shorter and
+/// always have a total (plan 15 §4.7).
+std::string desktop_answer(const std::string& tool, const std::string& web_answer) {
+  const char* list = tool == "get_silences" ? "silences" : "fillers";
+  if (tool != "get_silences" && tool != "find_fillers") return web_answer;
+  const auto web = ordered_json::parse(web_answer);
+  const std::size_t more = web.contains("truncated_at_ms") ? 1 : 0;  // in the only such fixture
+  const std::size_t total = web.value("total", web.at(list).size() + more);
+  ordered_json answer;
+  answer[list] = ordered_json::array();
+  for (std::size_t i = 0; i < std::min<std::size_t>(total, 100); ++i) {
+    answer[list].push_back(web.at(list).at(i));
+  }
+  answer["total"] = total;
+  if (total > 100) {
+    if (tool == "get_silences") answer["truncated_at_ms"] = web.at(list).at(100).at("start_ms");
+    answer["note"] = std::string("use cut_") + list + " to cut them all";
+  }
+  for (const auto& [key, value] : web.items()) {
+    if (key != list && key != "total" && key != "truncated_at_ms") answer[key] = value;
+  }
+  return answer.dump();
+}
+
 TEST_P(AgentView, MatchesTheWebApp) {
   const ordered_json& data = GetParam().data;
   const auto document = read_document(data);
@@ -106,7 +131,13 @@ TEST_P(AgentView, MatchesTheWebApp) {
   try {
     const auto seen = tool->run(document, generic(data.at("arguments")), context);
     ASSERT_TRUE(data.contains("result")) << "expected " << data.at("error");
-    EXPECT_EQ(editor::json_text(seen.data), data.at("result").get<std::string>());
+    const std::string answer = editor::json_text(seen.data);
+    const std::string expected = desktop_answer(data.at("tool"), data.at("result"));
+    if (expected == data.at("result").get<std::string>()) {
+      EXPECT_EQ(answer, expected);
+    } else {
+      EXPECT_EQ(ordered_json::parse(answer), ordered_json::parse(expected));
+    }
     ordered_json images = ordered_json::array();
     for (const auto& image : seen.images) images.push_back({image.label, image.jpeg});
     EXPECT_EQ(images, data.at("images"));
@@ -165,10 +196,15 @@ TEST_F(Agent, OffersTheWebAppsTools) {
     const json definition = to_json(tool);
     actual[definition.at("function").at("name")] = definition;
   }
-  // The desktop has more tools; those of the web app stay the same.
-  EXPECT_EQ(actual.size(), expected.size() + 2);
-  for (const json& tool : expected) {
-    const json& got = actual[tool.at("function").at("name")];
+  // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
+  // because the desktop can cut silences and fillers by rule.
+  EXPECT_EQ(actual.size(), expected.size() + 5);
+  for (json tool : expected) {
+    const std::string name = tool.at("function").at("name");
+    const json& got = actual[name];
+    if (name == "get_silences" || name == "find_fillers") {
+      tool["function"]["description"] = got.at("function").at("description");
+    }
     EXPECT_EQ(got, tool) << json::diff(tool, got);
   }
   EXPECT_EQ(editor::tool_definitions(false).size(), actual.size() - 1);
@@ -348,22 +384,22 @@ TEST_F(Agent, RepeatsSmallProjectsAndOnlyTheChangesOfLargeOnes) {
                 R"({"clip_id": "c1", "at_ms": )" + std::to_string(10'000 - 100 * n) + "}");
   };
   const int before = 3;
-  for (int n = 0; n < 28; ++n) llm.script.push_back(split(n));
+  for (int n = 0; n < 58; ++n) llm.script.push_back(split(n));
   llm.script.push_back(
       does("update_track", R"({"track_id": ")" + main_id + R"(", "muted": true})"));
   llm.script.push_back(does("remove_ranges", R"({"ranges": [{"start_ms": 0, "end_ms": 20000}]})"));
   llm.script.push_back(says("Done."));
   editor::run_agent("x", document, context, llm, perception,
-                    {.max_llm_calls = 40, .review = false});
+                    {.max_llm_calls = 70, .review = false});
 
-  EXPECT_TRUE(answer(llm, 30 - before - 1).contains("project"));  // 30 items
-  const json large = answer(llm, 30 - before);                    // 31
+  EXPECT_TRUE(answer(llm, 60 - before - 1).contains("project"));  // 60 items
+  const json large = answer(llm, 60 - before);                    // 61
   EXPECT_FALSE(large.contains("project"));
   const json& changes = large.at("changes");
   EXPECT_EQ(changes.at("changed").size(), 2U);  // both halves
   EXPECT_EQ(changes.at("changed").at(0).at("clip_id"), "c1");
   EXPECT_EQ(changes.at("removed_ids"), json::array());
-  const json muted = answer(llm, 28).at("changes");
+  const json muted = answer(llm, 58).at("changes");
   EXPECT_EQ(muted.at("changed"), json::array());
   EXPECT_EQ(muted.at("tracks").at(0).at("muted"), true);
 }
@@ -372,21 +408,21 @@ TEST_F(Agent, CountsChangesThatAreNotListed) {
   auto& clips = *editor::clips_of(editor::main_track(document));
   const std::string asset = clips.front().asset_id;
   clips.clear();
-  for (editor::Ms at = 0; at < 8000; at += 100) {
+  for (editor::Ms at = 0; at < 8000; at += 50) {
     clips.push_back({.id = "p" + std::to_string(at),
                      .asset_id = asset,
                      .timeline_start_ms = at,
                      .source_in_ms = at,
-                     .source_out_ms = at + 100});
+                     .source_out_ms = at + 50});
   }
   llm.script = {does("remove_ranges", R"({"ranges": [{"start_ms": 0, "end_ms": 3500}]})"),
                 says("x")};
   editor::run_agent("x", document, context, llm, perception, {.review = false});
   const json changes = answer(llm, 0).at("changes");
-  EXPECT_EQ(changes.at("changed").size(), 30U);  // of the 45 that moved
-  EXPECT_EQ(changes.at("more_changed"), 15);
+  EXPECT_EQ(changes.at("changed").size(), 30U);  // of the 90 that moved
+  EXPECT_EQ(changes.at("more_changed"), 60);
   EXPECT_EQ(changes.at("removed_ids").size(), 30U);
-  EXPECT_EQ(changes.at("more_removed"), 5);
+  EXPECT_EQ(changes.at("more_removed"), 40);
   EXPECT_EQ(changes.at("duration_ms"), 4500);
 }
 
@@ -545,6 +581,21 @@ TEST(LibrarySummary, DescribesEveryState) {
             "speech: unknown: indexing failed. 1 shot, descriptions: not indexed yet.");
 }
 
+TEST(LibrarySummary, SaysHowFarALayerGoes) {
+  editor::FootageLayers layers = library_layers(5, 2);
+  layers.captions.status = editor::LayerStatus::running;
+  layers.transcript = {
+      .status = editor::LayerStatus::running,
+      .data = editor::TranscriptData{"en", {{400, 900, "Hi.", {{400, 900, "Hi."}}}}},
+      .covered_ms = 60'000};
+  EXPECT_EQ(summary(layers),
+            "speech from 400 ms, begins \"Hi.\", indexed up to 60000 ms, the rest is not indexed "
+            "yet. 5 shots, 2 of 5 shots described, the rest not yet, for example: \"shot 0\"; "
+            "\"shot 1\"");
+  layers.transcript.data->sentences.clear();
+  EXPECT_TRUE(summary(layers).starts_with("speech: indexed up to 60000 ms, the rest is not"));
+}
+
 TEST(LibrarySummary, StaysShort) {
   const std::vector<editor::AssetInfo> assets(
       200, {.id = "0123456789", .duration_ms = 1, .original_filename = "clip.mp4"});
@@ -587,7 +638,7 @@ TEST_F(LibraryTools, SearchReturnsWhatAddClipTakes) {
                  "source_out_ms": 3000, "text": "shot 2", "on_timeline": []}],
               "total": 4, "not_indexed_yet": [], "indexing_failed": []})"));
   EXPECT_EQ(use("search_footage", {{"query", "?!"}}).at("note"), "the query has no words");
-  context.footage["id"].layers.captions.status = editor::LayerStatus::failed;
+  context.footage["id"].layers.captions = {.status = editor::LayerStatus::failed};
   const json nothing = use("search_footage", {{"query", "cat"}, {"kind", "shots"}});
   EXPECT_EQ(nothing.at("indexing_failed"), json::array({"a.mp4"}));
   EXPECT_EQ(nothing.at("note"),
@@ -623,6 +674,177 @@ TEST_F(LibraryTools, CutsLongLogsAfterWholeLines) {
   EXPECT_LE(editor::character_count(log), 12'000U);
   const auto lines = std::ranges::count(log, '\n') + 1;
   EXPECT_EQ(seen.at("truncated_at_ms"), lines * 1000);
+}
+
+// --- long timelines ---
+
+/// One long clip with a word every 2 s, every 10th an "um", and 1 s of silence in between.
+class LongTimeline : public Agent {
+ protected:
+  void SetUp() override { make(600); }
+
+  void make(int seconds) {
+    auto& clips = *editor::clips_of(editor::main_track(document));
+    const std::string asset = clips.front().asset_id;
+    clips = {{.id = "c1", .asset_id = asset, .source_out_ms = seconds * 1000}};
+    const std::string main_id = editor::track_id(editor::main_track(document));
+    std::erase_if(document.tracks,
+                  [&](const editor::Track& track) { return editor::track_id(track) != main_id; });
+    std::ranges::find(context.assets, asset, &editor::AssetInfo::id)->duration_ms = seconds * 1000;
+    editor::TranscriptData transcript{"en", {}};
+    editor::SilencesData silences;
+    editor::ShotsData shots;
+    editor::CaptionsData captions;
+    for (int i = 0; i < seconds / 2; ++i) {
+      const editor::Ms at = i * 2000;
+      const std::string text = i % 10 == 9 ? "Umm." : "word" + std::to_string(i);
+      transcript.sentences.push_back({at, at + 1000, text, {{at, at + 1000, " " + text}}});
+      silences.items.push_back({at + 1000, at + 2000});
+    }
+    for (int i = 0; i < seconds / 20; ++i) {
+      shots.items.push_back({i * 20'000, (i + 1) * 20'000, {}});
+      captions.captions.emplace_back("a rather long description of what shot " + std::to_string(i) +
+                                     " shows, " + std::string(100, 'x'));
+    }
+    const auto ready = editor::LayerStatus::ready;
+    perception.footage = {{asset,
+                           {"a.mp4",
+                            {.silences = {.status = ready, .data = silences},
+                             .transcript = {.status = ready, .data = transcript},
+                             .shots = {.status = ready, .data = shots},
+                             .captions = {.status = ready, .data = captions}}}}};
+  }
+
+  /// Runs one tool call and returns its answer.
+  json use(const std::string& tool, const std::string& arguments) {
+    llm = {};
+    llm.script = {does(tool, arguments), says("Done.")};
+    result = editor::run_agent("x", document, context, llm, perception, {.review = false});
+    return answer(llm, 0);
+  }
+
+  std::string outline() const {
+    return editor::footage_outline(
+        editor::map_to_timeline(editor::main_track(document), perception.footage),
+        editor::duration_ms(document));
+  }
+
+  editor::FootageLayers& layers() { return perception.footage.begin()->second.layers; }
+
+  editor::AgentResult result;
+};
+
+TEST_F(LongTimeline, HasAnOutlineOfItsFootage) {
+  for (const auto& [minutes, sections] : {std::pair(1, 1), {50, 50}, {180, 36}}) {
+    make(minutes * 60);
+    const std::string text = outline();
+    EXPECT_LE(editor::character_count(text), 12'000U) << minutes;
+    EXPECT_EQ(std::ranges::count(text, '\n'), sections) << text;
+  }
+  make(120);
+  EXPECT_NE(outline().find("SAID (30 words): \"word0 word1"), std::string::npos) << outline();
+  EXPECT_NE(outline().find("SHOWN at 60000-80000: \"a rather long description of what shot 3"),
+            std::string::npos);
+  EXPECT_NE(outline().find("30 silences, 30000 ms"), std::string::npos);
+  layers().transcript.status = editor::LayerStatus::pending;
+  layers().transcript.covered_ms = 60'000;
+  EXPECT_NE(outline().find("Only partly indexed: a.mp4"), std::string::npos) << outline();
+  layers().captions = {};
+  EXPECT_NE(outline().find("SHOWN: (not described)"), std::string::npos) << outline();
+  layers() = {};
+  EXPECT_EQ(outline().find("SAID ("), std::string::npos) << outline();
+  EXPECT_EQ(outline().find("SHOWN:"), std::string::npos) << outline();
+}
+
+TEST_F(LongTimeline, GetsTheOutlineOnlyIfTheLogIsTooLong) {
+  const auto prompt = [&] {
+    use("list_assets", "{}");
+    return to_json(llm.requests.front().front()).at("content").get<std::string>();
+  };
+  EXPECT_NE(prompt().find("Outline in sections of"), std::string::npos);
+  EXPECT_NE(prompt().find("The footage below is an outline"), std::string::npos);
+  make(20);
+  EXPECT_EQ(prompt().find("Outline in sections of"), std::string::npos);
+  EXPECT_EQ(prompt().find("The footage below is an outline"), std::string::npos);
+}
+
+TEST_F(LongTimeline, CutsSilencesByRule) {
+  json seen = use("cut_silences", "{}");
+  EXPECT_EQ(seen.at("cut"), json::parse(R"({"ranges": 300, "removed_ms": 300000})"));
+  EXPECT_EQ(editor::duration_ms(result.document), 300'000);
+  ASSERT_EQ(result.operations.size(), 1U);
+  EXPECT_EQ(result.operations[0].op, "remove_ranges");
+
+  seen = use("cut_silences", R"({"start_ms": 1500, "end_ms": 6000, "keep_ms": 200})");
+  EXPECT_EQ(seen.at("cut"), json::parse(R"({"ranges": 3, "removed_ms": 1900})"));
+  seen = use("cut_silences", R"({"min_ms": 1001})");
+  EXPECT_EQ(seen.at("cut").at("ranges"), 0);
+  EXPECT_NE(seen.at("note").get<std::string>().find("no silence of at least 1001 ms"),
+            std::string::npos);
+  EXPECT_TRUE(result.operations.empty());
+  EXPECT_FALSE(use("cut_silences", R"({"start_ms": 5, "end_ms": 5})").at("ok"));
+  EXPECT_FALSE(use("cut_silences", R"({"track_id": "no"})").at("ok"));
+
+  make(2400);
+  seen = use("cut_silences", "{}");  // more than one remove_ranges takes
+  EXPECT_EQ(seen.at("cut").at("ranges"), 1200);
+  EXPECT_EQ(result.operations.size(), 3U);
+  const auto& clips = *editor::clips_of(editor::main_track(result.document));
+  ASSERT_EQ(clips.size(), 1200U);
+  for (std::size_t i = 0; i < clips.size(); ++i) {
+    ASSERT_EQ(clips[i].source_in_ms, static_cast<editor::Ms>(i) * 2000);
+    ASSERT_EQ(clips[i].timeline_start_ms, static_cast<editor::Ms>(i) * 1000);
+  }
+}
+
+TEST_F(LongTimeline, CutsFillersByRule) {
+  EXPECT_EQ(use("cut_fillers", "{}").at("cut").at("ranges"), 30);
+  EXPECT_EQ(use("cut_fillers", R"({"start_ms": 0, "end_ms": 60000})").at("cut").at("ranges"), 3);
+  const json none = use("cut_fillers", R"({"except": ["um"]})");
+  EXPECT_EQ(none.at("cut").at("ranges"), 0);
+  EXPECT_EQ(none.at("note"), "no filler words found in the range");
+  layers().transcript.status = editor::LayerStatus::pending;
+  layers().transcript.covered_ms = 300'000;
+  EXPECT_TRUE(use("cut_fillers", "{}").contains("partly_indexed"));
+}
+
+TEST_F(LongTimeline, ShowsLargeProjectsInParts) {
+  const auto split_into = [&](int count) {
+    auto& clips = *editor::clips_of(editor::main_track(document));
+    const editor::Clip first = clips.front();
+    clips.clear();
+    for (int i = 0; i < count; ++i) {
+      editor::Clip clip = first;
+      clip.id = "p" + std::to_string(i);
+      clip.timeline_start_ms = clip.source_in_ms = i * 100;
+      clip.source_out_ms = clip.source_in_ms + 100;
+      clips.push_back(clip);
+    }
+  };
+  split_into(60);
+  EXPECT_EQ(use("get_project", "{}").at("data").at("clips").size(), 60U);
+  split_into(61);
+  json project = use("get_project", "{}").at("data");
+  EXPECT_FALSE(project.contains("clips"));
+  EXPECT_EQ(project.at("tracks").at(0).at("item_count"), 61);
+  EXPECT_EQ(project.at("tracks").at(0).at("last_item").at("clip_id"), "p60");
+  split_into(130);
+  json clips = use("get_clips", R"({"start_ms": 100, "end_ms": 300})").at("data");
+  EXPECT_EQ(clips.at("clips").size(), 2U);
+  EXPECT_FALSE(clips.contains("truncated_at_ms"));
+  clips = use("get_clips", R"({"start_ms": 0, "end_ms": 13000})").at("data");
+  EXPECT_EQ(clips.at("clips").size(), 100U);
+  EXPECT_EQ(clips.at("truncated_at_ms"), 10'000);
+  EXPECT_FALSE(use("get_clips", R"({"track_id": "no", "start_ms": 0, "end_ms": 1})").at("ok"));
+
+  std::string ranges;
+  for (int i = 0; i < 40; ++i) {
+    ranges += (i ? ", " : "") + std::string("{\"start_ms\": ") + std::to_string(i * 100 + 20) +
+              ", \"end_ms\": " + std::to_string(i * 100 + 60) + "}";
+  }
+  const json cut = use("remove_ranges", "{\"ranges\": [" + ranges + "]}");
+  EXPECT_EQ(cut.at("created_ids").size(), 30U);
+  EXPECT_EQ(cut.at("more_created"), 10);
 }
 
 }  // namespace

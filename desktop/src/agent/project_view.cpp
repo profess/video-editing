@@ -1,0 +1,118 @@
+#include "agent/project_view.hpp"
+
+#include <algorithm>
+#include <map>
+#include <set>
+
+#include "agent/json_text.hpp"
+#include "document/generic.hpp"
+#include "document/timeline.hpp"
+#include "operations/registry.hpp"
+
+namespace editor {
+namespace {
+
+using Object = rfl::Generic::Object;
+using Array = rfl::Generic::Array;
+using rfl::Generic;
+
+constexpr std::size_t kMaxListedChanges = 30;
+
+Object full_view(const ProjectDocument& document) {
+  return run_read_tool(document, "get_project", Generic(Object()), {}).to_object().value();
+}
+
+std::vector<ViewedItem> items_of_view(const Object& project) {
+  std::vector<ViewedItem> items;
+  for (const auto& [list, id] : {std::pair("clips", "clip_id"), std::pair("texts", "text_id")}) {
+    const Array entries = project.at(list).to_array().value();
+    for (const Generic& entry : entries) {
+      const Object item = entry.to_object().value();
+      items.push_back({item.at(id).to_string().value(), std::string(id) == "text_id", item});
+    }
+  }
+  std::ranges::stable_sort(items, {}, [](const ViewedItem& item) {
+    return item.fields.at("timeline_start_ms").to_int64().value();
+  });
+  return items;
+}
+
+std::size_t item_count(const Track& track) {
+  if (const auto* clips = clips_of(track)) return clips->size();
+  return items_of(track)->size();
+}
+
+std::size_t item_count(const ProjectDocument& document) {
+  std::size_t count = 0;
+  for (const Track& track : document.tracks) count += item_count(track);
+  return count;
+}
+
+/// The project without its clips and texts. A track says how many it has, and shows two.
+Generic outline_of(const ProjectDocument& document) {
+  Object view = full_view(document);
+  const std::vector<ViewedItem> items = items_of_view(view);
+  Array tracks;
+  const Array all = view.at("tracks").to_array().value();
+  for (const Generic& entry : all) {
+    Object track = entry.to_object().value();
+    const std::string id = track.at("id").to_string().value();
+    std::vector<const ViewedItem*> own;
+    for (const ViewedItem& item : items) {
+      if (item.fields.at("track_id").to_string().value() == id) own.push_back(&item);
+    }
+    track["item_count"] = Generic(static_cast<std::int64_t>(own.size()));
+    if (!own.empty()) {
+      track["first_item"] = Generic(own.front()->fields);
+      track["last_item"] = Generic(own.back()->fields);
+    }
+    tracks.emplace_back(track);
+  }
+  return object({{"settings", view.at("settings")},
+                 {"duration_ms", view.at("duration_ms")},
+                 {"tracks", tracks},
+                 {"note", std::to_string(items.size()) +
+                              " clips and texts. Use get_clips to see those in a time range."}});
+}
+
+}  // namespace
+
+bool is_large(const ProjectDocument& document) { return item_count(document) > kMaxListedItems; }
+
+Generic project_view(const ProjectDocument& document) {
+  return is_large(document) ? outline_of(document) : Generic(full_view(document));
+}
+
+std::vector<ViewedItem> items_view(const ProjectDocument& document) {
+  return items_of_view(full_view(document));
+}
+
+Generic changes_view(const ProjectDocument& before, const ProjectDocument& after) {
+  const Object view = full_view(after);
+  std::map<std::string, std::string> old_text;
+  const std::vector<ViewedItem> old_items = items_view(before);
+  for (const ViewedItem& item : old_items) old_text[item.id] = json_text(Generic(item.fields));
+  Array changed;
+  std::set<std::string> present;
+  std::size_t changed_count = 0;
+  for (const ViewedItem& item : items_of_view(view)) {
+    present.insert(item.id);
+    const auto old = old_text.find(item.id);
+    if (old != old_text.end() && old->second == json_text(Generic(item.fields))) continue;
+    if (++changed_count <= kMaxListedChanges) changed.emplace_back(item.fields);
+  }
+  Array removed;
+  std::size_t removed_count = 0;
+  for (const ViewedItem& item : old_items) {
+    if (present.contains(item.id)) continue;
+    if (++removed_count <= kMaxListedChanges) removed.emplace_back(item.id);
+  }
+  return object({{"duration_ms", view.at("duration_ms")},
+                 {"tracks", view.at("tracks")},
+                 {"changed", changed},
+                 {"more_changed", static_cast<std::int64_t>(changed_count - changed.size())},
+                 {"removed_ids", removed},
+                 {"more_removed", static_cast<std::int64_t>(removed_count - removed.size())}});
+}
+
+}  // namespace editor

@@ -20,6 +20,7 @@ struct Script {
   std::vector<std::string> prompts;  // the user's part of each run's first message
   std::string system;                // of the last run
   std::atomic<bool> hold = false;
+  std::atomic<int> captions = 1000;  // after these, captions wait until they are stopped
 };
 
 struct ScriptedLlm : editor::LlmClient {
@@ -28,7 +29,14 @@ struct ScriptedLlm : editor::LlmClient {
 
   LlmResponse complete(const std::vector<editor::Message>& messages,
                        const std::vector<rfl::Generic>& tools, editor::Deadline) override {
-    if (tools.empty()) return {.content = "A picture.", .tool_calls = {}};  // a shot caption
+    if (tools.empty()) {  // a shot caption
+      const bool answers = !script || script->captions-- > 0;
+      while (!answers && !editor::is_stopped(stop)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+      if (!answers) throw editor::LlmError("the request was cut off");
+      return {.content = "A picture.", .tool_calls = {}};
+    }
     while (script->hold && !editor::is_stopped(stop)) {
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -300,6 +308,45 @@ TEST_F(Agent, IndexesFilesByItself) {
   ASSERT_TRUE(app.open(file));
   EXPECT_FALSE(app.indexer()->busy());  // nothing to do again
   EXPECT_TRUE(session().project().footage(footage.toStdString()).shots.ready());
+}
+
+TEST_F(Agent, GoesOnWithAnIndexThatWasInterrupted) {
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  script->captions = 1;
+  session().library()->put_footage(footage.toStdString(),
+                                   {.transcript = {.status = editor::LayerStatus::skipped}});
+  app.indexer()->retry(footage);
+  const auto row = [&] { return session().library()->media()->rows()[0]; };
+  ASSERT_TRUE(wait([&] { return script->captions < 0; }));  // one described, another under way
+  ASSERT_TRUE(wait([&] { return row().index_label.startsWith("Descriptions"); }));
+  const QUrl file = url(session().project().path());
+  app.closeProject();  // sooner than captions are saved while they are made
+  script->captions = 1000;
+
+  auto project = editor::Project::open(file.toLocalFile().toStdString());
+  const auto captions = project.footage(footage.toStdString()).captions;
+  EXPECT_EQ(captions.status, editor::LayerStatus::running);
+  ASSERT_TRUE(captions.data);
+  EXPECT_EQ(std::ranges::count(captions.data->captions, std::optional<std::string>("A picture.")),
+            1);
+}
+
+TEST_F(Editor, ShowsHowFarAnIndexGoes) {
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  session().library()->put_footage(
+      footage.toStdString(),
+      {.silences = {.status = editor::LayerStatus::ready, .data = editor::SilencesData{}},
+       .transcript = {.status = editor::LayerStatus::running,
+                      .data = editor::TranscriptData{},
+                      .covered_ms = 5000}});
+  const auto row = [&] { return session().library()->media()->rows()[0]; };
+  EXPECT_EQ(row().index_label, "Partly indexed");
+  EXPECT_TRUE(row().index_detail.contains("Transcript: waiting, up to 0:05"))
+      << row().index_detail.toStdString();
+  session().library()->show_indexing(footage.toStdString(), "Speech 66 %");
+  session().library()->show_heard("and then");
+  EXPECT_EQ(row().heard, "and then");
+  EXPECT_EQ(session().library()->media()->rows()[1].heard, "");
 }
 
 TEST_F(Editor, CaptionsWaitForAKey) {

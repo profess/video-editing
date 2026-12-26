@@ -1,4 +1,4 @@
-// The tools offered to the model: every operation, read tool and perception tool.
+// The tools offered to the model: every operation, read tool, bulk cut and perception tool.
 #pragma once
 
 #include <rfl.hpp>

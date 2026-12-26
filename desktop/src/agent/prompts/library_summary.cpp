@@ -2,7 +2,9 @@
 
 #include <set>
 
+#include "agent/prompts/footage_log.hpp"
 #include "document/text.hpp"
+#include "footage/layer_state.hpp"
 #include "footage/search.hpp"
 
 namespace editor {
@@ -14,16 +16,12 @@ constexpr std::size_t kMoreFiles = 60;
 constexpr std::size_t kMaxCaption = 100;
 constexpr std::size_t kMaxSpeech = 80;
 
-std::string quoted(const std::string& text, std::size_t most) {
-  const std::u32string characters = decode_utf8(text);
-  if (characters.size() <= most) return "\"" + text + "\"";
-  return "\"" + strip(encode_utf8(characters.substr(0, most - 1))) + "…\"";
-}
-
 std::string speech_part(const Layer<TranscriptData>& speech) {
-  const LayerState state = layer_state(speech);
-  const TranscriptData* data = speech.ready();
-  if (state != LayerState::indexed || !data) return std::string("speech: ") + describe(state) + ".";
+  const bool partly = layer_state(speech) == LayerState::partly;
+  const TranscriptData* data = speech.available();
+  if (!data || data->sentences.empty() || (!partly && !speech.ready())) {
+    return "speech: " + describe(speech) + ".";
+  }
   std::string begins;
   for (const Sentence& sentence : data->sentences) {
     if (!begins.empty()) begins += " ";
@@ -31,29 +29,32 @@ std::string speech_part(const Layer<TranscriptData>& speech) {
     if (character_count(begins) > kMaxSpeech) break;
   }
   return "speech from " + std::to_string(data->sentences.front().start_ms) + " ms, begins " +
-         quoted(begins, kMaxSpeech) + ".";
+         excerpt(begins, kMaxSpeech) + (partly ? ", " + describe(speech) : "") + ".";
 }
 
 std::string shots_part(const FootageLayers& layers) {
-  const LayerState state = layer_state(layers.shots);
   const ShotsData* data = layers.shots.ready();
-  if (state != LayerState::indexed || !data) return std::string("shots: ") + describe(state) + ".";
+  if (!data || data->items.empty()) return "shots: " + describe(layers.shots) + ".";
   const std::size_t count = data->items.size();
   std::string text = std::to_string(count) + (count == 1 ? " shot" : " shots");
-  const CaptionsData* captions = layers.captions.ready();
-  if (const LayerState known = layer_state(layers.captions);
-      known != LayerState::indexed || !captions) {
-    return text + ", descriptions: " + describe(known) + ".";
+  const CaptionsData* captions = layers.captions.available();
+  const LayerState known = layer_state(layers.captions);
+  if (!captions || (known != LayerState::indexed && known != LayerState::partly)) {
+    return text + ", descriptions: " + describe(layers.captions) + ".";
   }
   std::vector<std::string> described;
   for (const auto& caption : captions->captions) {
     if (caption && !caption->empty()) described.push_back(*caption);
   }
-  if (described.size() < count) text += ", " + std::to_string(described.size()) + " described";
+  if (known == LayerState::partly) {
+    text += ", " + describe(layers.captions);
+  } else if (described.size() < count) {
+    text += ", " + std::to_string(described.size()) + " described";
+  }
   text += count == 1 ? ": " : ", for example: ";
   std::string separator;
   for (const std::size_t i : std::set{std::size_t{0}, described.size() / 2, described.size() - 1}) {
-    text += separator + quoted(described[i], kMaxCaption);
+    text += separator + excerpt(described[i], kMaxCaption);
     separator = "; ";
   }
   return text;

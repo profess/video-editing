@@ -31,16 +31,19 @@ std::vector<std::u32string> normalize_tokens(const std::string& text) {
   return tokens;
 }
 
-bool is_filler(const std::string& text) {
-  // Spellings with repeated letters collapsed: um/umm -> um, hmm -> hm, mm/mmm -> m.
-  static const std::set<std::u32string> fillers = {U"um",  U"uh", U"uhm", U"ah", U"er",
-                                                   U"erm", U"hm", U"m",   U"mhm"};
+std::u32string filler_spelling(const std::string& text) {
   std::vector<std::u32string> tokens = normalize_tokens(text);
-  if (tokens.size() != 1) return false;
+  if (tokens.size() != 1) return {};
   std::u32string& token = tokens.front();
   const auto repeated = std::ranges::unique(token);
   token.erase(repeated.begin(), repeated.end());
-  return fillers.contains(token);
+  return token;
+}
+
+bool is_filler(const std::string& text) {
+  static const std::set<std::u32string> fillers = {U"um",  U"uh", U"uhm", U"ah", U"er",
+                                                   U"erm", U"hm", U"m",   U"mhm"};
+  return fillers.contains(filler_spelling(text));
 }
 
 }  // namespace editor

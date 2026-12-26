@@ -3,15 +3,19 @@
 //   editor [project]                   opens the window
 //   editor --playback-test [video]     the window of the playback test (plan 13 §4.1)
 //   editor --measure <video>           measures playback, prints JSON and quits
+//   editor --measure-cuts <n> [--while-indexing] [--export] <video>
+//                                      the same for a project with n cuts (plan 15 §4.8)
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
 
 #include "app/app_controller.hpp"
 #include "app/playback_test/measure.hpp"
+#include "app/playback_test/measure_project.hpp"
 #include "app/playback_test/player_controller.hpp"
 
 extern "C" {
@@ -51,6 +55,22 @@ int run_editor(const QStringList& files) {
   return result;
 }
 
+/// Without the user's settings and key.
+int run_project_measurement(const editor::ProjectMeasurement& what) {
+  QGuiApplication::setApplicationName(QStringLiteral("Video Editor measurement"));
+  QStandardPaths::setTestModeEnabled(true);
+  editor::AppController controller(editor::no_keys());
+  QQmlApplicationEngine engine;
+  engine.setInitialProperties({{"app", QVariant::fromValue(&controller)}});
+  engine.loadFromModule("Editor", "Main");
+  if (engine.rootObjects().isEmpty()) return 1;
+  auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+  QTimer::singleShot(0, window, [&] { editor::measure_project(&controller, window, what); });
+  const int result = QGuiApplication::exec();
+  controller.closeProject();
+  return result;
+}
+
 }  // namespace
 
 int main(int count, char** arguments) {
@@ -66,12 +86,22 @@ int main(int count, char** arguments) {
   parser.addPositionalArgument("file", "The project to open, or the video to test with.");
   const QCommandLineOption testing("playback-test", "Open the window of the playback test.");
   const QCommandLineOption measuring("measure", "Measure playback, print JSON and quit.");
-  parser.addOptions({testing, measuring});
+  const QCommandLineOption cuts("measure-cuts", "Measure a project with this many cuts.", "n");
+  const QCommandLineOption indexing("while-indexing", "Measure while the video is indexed.");
+  const QCommandLineOption exporting("export", "Measure only how long the export takes.");
+  parser.addOptions({testing, measuring, cuts, indexing, exporting});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
   if (parser.isSet(measuring) || parser.isSet(testing)) {
     return run_playback_test(files, parser.isSet(measuring));
+  }
+  if (parser.isSet(cuts)) {
+    if (files.isEmpty()) parser.showHelp(2);
+    return run_project_measurement({.video = files.first(),
+                                    .clips = parser.value(cuts).toInt() + 1,
+                                    .while_indexing = parser.isSet(indexing),
+                                    .only_export = parser.isSet(exporting)});
   }
   return run_editor(files);
 }

@@ -35,13 +35,14 @@ const char* upright_filter(int degrees) {
   }
 }
 
-Decoder open_decoder(const AVStream& stream) {
+Decoder open_decoder(const AVStream& stream, bool keyframes_only) {
   const AVCodec* codec = avcodec_find_decoder(stream.codecpar->codec_id);
   if (!codec) throw MediaError("the file's format is not supported");
   Decoder decoder(allocated(avcodec_alloc_context3(codec)));
   check(avcodec_parameters_to_context(decoder.get(), stream.codecpar), "cannot decode the file");
   decoder->pkt_timebase = stream.time_base;
   decoder->thread_count = 0;  // as many as there are cores
+  if (keyframes_only) decoder->skip_frame = AVDISCARD_NONKEY;
   check(avcodec_open2(decoder.get(), codec, nullptr), "cannot decode the file");
   return decoder;
 }
@@ -170,7 +171,7 @@ MediaFacts probe(const std::filesystem::path& path) {
 }
 
 Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::string& filters,
-               const FrameSink& sink, Ms start_ms) {
+               const FrameSink& sink, const ReadRange& range) {
   const bool audio = kind == MediaKind::audio;
   const Input input = open(path);
   AVStream* stream = audio ? audio_stream(*input) : video_stream(*input);
@@ -178,17 +179,19 @@ Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::str
   for (unsigned i = 0; i < input->nb_streams; ++i) {
     if (input->streams[i] != stream) input->streams[i]->discard = AVDISCARD_ALL;
   }
-  const Decoder decoder = open_decoder(*stream);
+  if (range.keyframes_only) stream->discard = AVDISCARD_NONKEY;
+  const Decoder decoder = open_decoder(*stream, range.keyframes_only);
   const std::string description = (audio ? "" : upright_filter(rotation(*stream))) + filters;
 
   // Files may start at a time other than 0.
   const std::int64_t origin = av::origin(*input);
-  const std::int64_t from = origin + start_ms * (AV_TIME_BASE / 1000);
-  if (start_ms > 0) seek(*input, from);
+  const std::int64_t from = origin + range.start_ms * (AV_TIME_BASE / 1000);
+  if (range.start_ms > 0) seek(*input, from);
 
   std::optional<Filters> chain;
   AVRational time_base{};
   std::int64_t end = 0;  // of the last frame, in time_base units
+  bool past_end = false;
   /// False to stop.
   const auto handle = [&](AVFrame& frame) {
     if (frame.best_effort_timestamp == AV_NOPTS_VALUE) return true;
@@ -204,6 +207,9 @@ Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::str
                 av_rescale_q(origin, AV_TIME_BASE_Q, time_base);
     end = frame.pts +
           (audio ? frame.nb_samples : av_rescale_q(frame.duration, stream->time_base, time_base));
+    const Ms at = seconds_to_ms(static_cast<double>(frame.pts) * av_q2d(time_base));
+    if (range.on_position) range.on_position(at);
+    if (range.end_ms && at >= *range.end_ms) past_end = true;
     return chain->push(&frame, sink);
   };
 
@@ -211,7 +217,7 @@ Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::str
   const Frame frame(allocated(av_frame_alloc()));
   bool go_on = true;
   bool at_end = false;
-  while (go_on && !at_end) {
+  while (go_on && !past_end && !at_end) {
     at_end = av_read_frame(input.get(), packet.get()) < 0;
     if (!at_end && packet->stream_index != stream->index) {
       av_packet_unref(packet.get());
@@ -220,7 +226,7 @@ Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::str
     // A damaged packet is skipped, as the ffmpeg tool does.
     avcodec_send_packet(decoder.get(), at_end ? nullptr : packet.get());
     av_packet_unref(packet.get());
-    while (go_on && avcodec_receive_frame(decoder.get(), frame.get()) >= 0) {
+    while (go_on && !past_end && avcodec_receive_frame(decoder.get(), frame.get()) >= 0) {
       go_on = handle(*frame);
       av_frame_unref(frame.get());
     }

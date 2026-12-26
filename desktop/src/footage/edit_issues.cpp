@@ -34,7 +34,7 @@ bool is_muted(const Track& track) {
 
 /// The word that a cut at `edge` runs through; null if there is none, or a silence is there.
 const Word* cut_word(const FootageLayers& layers, Ms edge) {
-  const TranscriptData* speech = layers.transcript.ready();
+  const TranscriptData* speech = layers.transcript.available();
   if (!speech) return nullptr;
   if (const SilencesData* silences = layers.silences.ready()) {
     for (const Silence& silence : silences->items) {

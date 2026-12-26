@@ -7,6 +7,7 @@
 namespace editor {
 namespace {
 
+/// Zooming out goes this far, or further if only then the whole project fits.
 constexpr double kMinZoom = 5;
 constexpr double kMaxZoom = 400;
 /// Room after the last clip.
@@ -33,7 +34,12 @@ double TimelineController::content_width() const {
 }
 
 void TimelineController::zoom(double factor) {
-  const double next = std::clamp(px_per_second_ * factor, kMinZoom, kMaxZoom);
+  double least = kMinZoom;
+  if (session_ && view_width_ > 0) {
+    const auto all = static_cast<double>(session_->duration() + kTail);
+    least = std::min(least, view_width_ * 1000 / all);
+  }
+  const double next = std::clamp(px_per_second_ * factor, least, kMaxZoom);
   if (next == px_per_second_) return;
   px_per_second_ = next;
   emit zoomChanged();

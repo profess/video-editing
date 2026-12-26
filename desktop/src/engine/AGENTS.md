@@ -35,6 +35,7 @@ The drawing thread asks `Player::current`. That takes the time from the sound, r
 ## Gotchas
 - All times are µs from the start of the **file** (D-007).
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
+- 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.
 - `SoundOutput::fill` runs on the real-time audio thread: no locks, no memory allocation, no files.
 - The clock never runs ahead of the sound handed over. If the mixer falls behind, playback waits.
 - A `VideoSource` of the playback test keeps up to 64 pictures, about 750 MB of 4K at 8 bits. The pool gives each clip a much smaller limit, because several are open at once.

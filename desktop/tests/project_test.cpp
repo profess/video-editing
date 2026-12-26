@@ -103,7 +103,10 @@ TEST_F(ProjectTest, KeepsEverythingWhenReopened) {
     undone = json(project);
     project.undo();
     project.put_footage(asset, {.silences = {.status = editor::LayerStatus::ready,
-                                             .data = editor::SilencesData{{{100, 900}}}}});
+                                             .data = editor::SilencesData{{{100, 900}}}},
+                                .transcript = {.status = editor::LayerStatus::running,
+                                               .data = editor::TranscriptData{"", {}},
+                                               .covered_ms = 60'000}});
   }
   EXPECT_FALSE(fs::exists(folder_ / "edit.vproj-journal"));
   EXPECT_FALSE(fs::exists(folder_ / "edit.vproj-wal"));
@@ -115,6 +118,10 @@ TEST_F(ProjectTest, KeepsEverythingWhenReopened) {
   EXPECT_EQ(project.media().front().info.original_filename, "talk.mp4");
   EXPECT_EQ(project.footage(project.media().front().info.id).silences.ready()->items[0].end_ms,
             900);
+  const auto& speech = project.footage(project.media().front().info.id).transcript;
+  EXPECT_TRUE(speech.is_pending());  // begun: goes on from here
+  EXPECT_TRUE(speech.available());
+  EXPECT_EQ(speech.covered_ms, 60'000);
   ASSERT_EQ(project.history().size(), 2);
   EXPECT_EQ(project.history()[0].operations[0].op, "add_clip");
   ASSERT_TRUE(project.can_redo());

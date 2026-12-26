@@ -48,10 +48,12 @@ bool PictureStore::is_full_after(std::int64_t us) const {
   return static_cast<std::size_t>(count) + 2 >= max_pictures_;
 }
 
-void PictureStore::trim(std::int64_t around) {
+void PictureStore::trim(std::int64_t around, bool forward) {
   while (entries_.size() > max_pictures_) {
+    const auto first = entries_.begin();
     const auto last = std::prev(entries_.end());
-    const bool drop_first = around - entries_.begin()->first > last->first - around;
+    const bool is_past = entries_.size() > 1 && std::next(first)->first <= around;
+    const bool drop_first = (forward && is_past) || around - first->first > last->first - around;
     entries_.erase(drop_first ? entries_.begin() : last);
   }
 }

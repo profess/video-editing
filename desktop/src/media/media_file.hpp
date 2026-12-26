@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -35,11 +36,22 @@ enum class MediaKind { audio, video };
 /// Gets each frame that leaves the filters. Returns whether to go on.
 using FrameSink = std::function<bool(const AVFrame&)>;
 
-/// Decodes the file's video or audio from `start_ms` on and runs it through `filters`, written as
-/// for the `ffmpeg` tool. Times count from the file's own start. Pictures come upright. Returns
-/// the end of the last decoded frame.
+/// Which part of a file to read.
+struct ReadRange {
+  Ms start_ms = 0;
+  /// Stops after the first frame at or after it. Null: to the end.
+  std::optional<Ms> end_ms;
+  /// Skips all other pictures without decoding them.
+  bool keyframes_only = false;
+  /// Gets the time of each frame before it is filtered.
+  std::function<void(Ms)> on_position;
+};
+
+/// Decodes a part of the file's video or audio and runs it through `filters`, written as for the
+/// `ffmpeg` tool. Times count from the file's own start. Pictures come upright. Returns the end of
+/// the last decoded frame.
 Ms run_filters(const std::filesystem::path& path, MediaKind kind, const std::string& filters,
-               const FrameSink& sink, Ms start_ms = 0);
+               const FrameSink& sink, const ReadRange& range = {});
 
 /// A metadata value that a filter left on the frame, or null.
 const char* frame_metadata(const AVFrame& frame, const char* key);

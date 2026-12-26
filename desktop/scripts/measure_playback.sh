@@ -3,6 +3,7 @@
 #
 # Takes about a minute per clip. Leave the Mac alone meanwhile: the window must stay visible, and
 # other programs change the numbers. Needs mains power and Low Power Mode off.
+# For a project with many clips: editor --measure-cuts <n> [--while-indexing] [--export] <video>
 set -euo pipefail
 clips=${1:?usage: measure_playback.sh <folder with clips> <results folder>}
 results=${2:?usage: measure_playback.sh <folder with clips> <results folder>}

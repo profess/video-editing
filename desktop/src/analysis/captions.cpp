@@ -1,7 +1,7 @@
 #include "analysis/captions.hpp"
 
 #include <algorithm>
-#include <atomic>
+#include <bit>
 #include <future>
 #include <mutex>
 #include <vector>
@@ -12,7 +12,9 @@
 namespace editor {
 namespace {
 
-constexpr std::size_t kMaxShots = 200;
+constexpr std::size_t kOldMaxShots = 200;  // in version 1
+/// Failed requests in a row after which the model counts as gone.
+constexpr int kGiveUpAfter = 8;
 constexpr std::size_t kAtOnce = 4;
 constexpr Ms kFramesPerShot = 4;
 constexpr std::size_t kMaxCaptionCharacters = 300;
@@ -56,41 +58,90 @@ std::optional<std::string> clean_caption(const std::string& text) {
   return encode_utf8(caption);
 }
 
+bool was_cut_off(const Layer<CaptionsData>& captions) {
+  const CaptionsData* data = captions.ready();
+  return data && captions.version == 1 && data->captions.size() > kOldMaxShots;
+}
+
+std::vector<std::size_t> spread_order(std::size_t count) {
+  std::vector<std::size_t> order;
+  order.reserve(count);
+  const std::size_t places = std::bit_ceil(count);
+  for (std::size_t i = 0; count > 0 && i < places; ++i) {
+    std::size_t mirrored = 0;  // the bits of i in reverse
+    for (std::size_t bit = 1; bit < places; bit <<= 1U) {
+      mirrored = mirrored << 1U | static_cast<std::size_t>((i & bit) != 0);
+    }
+    if (mirrored < count) order.push_back(mirrored);
+  }
+  return order;
+}
+
 CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& shots,
-                           LlmClient& vision, const StopFlag* stop) {
-  CaptionsData data;
-  data.captions.resize(shots.items.size());
-  const std::size_t count = std::min(shots.items.size(), kMaxShots);
-  std::atomic<std::size_t> next = 0;
-  std::mutex mutex;
-  std::string first_error;
+                           CaptionsData so_far, LlmClient& vision, const CaptionOptions& options) {
+  so_far.captions.resize(shots.items.size());
+  std::vector<std::size_t> order = spread_order(shots.items.size());
+  std::erase_if(order, [&](std::size_t shot) { return so_far.captions[shot].has_value(); });
+
+  std::mutex mutex;  // for all below
+  std::size_t next = 0;
+  int failed_in_a_row = 0;
+  bool answered = false;
+  std::string model_error;
+  std::string file_error;
+  const auto take = [&]() -> std::optional<std::size_t> {
+    const std::scoped_lock lock(mutex);
+    if (next == order.size() || failed_in_a_row >= kGiveUpAfter || is_stopped(options.stop)) {
+      return std::nullopt;
+    }
+    return order[next++];
+  };
+  const auto model_failed = [&](const std::string& why) {
+    ++failed_in_a_row;
+    if (model_error.empty()) model_error = why;
+  };
   const auto work = [&] {
-    for (std::size_t i = next++; i < count && !is_stopped(stop); i = next++) {
+    if (options.on_thread) options.on_thread();
+    while (const auto shot = take()) {
       try {
-        const LlmResponse reply =
-            vision.complete({question(path, shots.items[i])}, {}, Deadline::max());
-        data.captions[i] = clean_caption(reply.content.value_or(""));
-      } catch (const std::runtime_error& error) {  // FrameUnavailable or LlmError
+        const Message asked = question(path, shots.items[*shot]);
+        const LlmResponse reply = vision.complete({asked}, {}, Deadline::max());
+        auto caption = clean_caption(reply.content.value_or(""));
         const std::scoped_lock lock(mutex);
-        if (first_error.empty()) first_error = error.what();
+        if (!caption) {
+          model_failed("the model returned no captions");
+          continue;
+        }
+        answered = true;
+        failed_in_a_row = 0;
+        so_far.captions[*shot] = std::move(caption);
+        if (options.on_some) options.on_some(so_far);
+      } catch (const FrameUnavailable& error) {  // says nothing about the model
+        const std::scoped_lock lock(mutex);
+        if (file_error.empty()) file_error = error.what();
+      } catch (const std::runtime_error& error) {  // LlmError
+        const std::scoped_lock lock(mutex);
+        model_failed(error.what());
       }
     }
   };
   std::vector<std::future<void>> workers;
   workers.reserve(kAtOnce);
-  for (std::size_t i = 0; i < std::min(count, kAtOnce); ++i) {
+  for (std::size_t i = 0; i < std::min(order.size(), kAtOnce); ++i) {
     workers.push_back(std::async(std::launch::async, work));
   }
   for (auto& worker : workers) worker.get();
-  throw_if_stopped(stop);
+  throw_if_stopped(options.stop);
 
-  if (count > 0 &&
-      std::ranges::none_of(data.captions, [](const auto& text) { return text.has_value(); })) {
-    throw std::runtime_error(
-        "no shot could be captioned: " +
-        (first_error.empty() ? "the model returned no captions" : first_error));
+  const bool described =
+      std::ranges::any_of(so_far.captions, [](const auto& caption) { return caption.has_value(); });
+  if (!described && !shots.items.empty()) {
+    throw std::runtime_error("no shot could be captioned: " +
+                             (model_error.empty() ? file_error : model_error));
   }
-  return data;
+  const bool gone = failed_in_a_row >= kGiveUpAfter || (!answered && !model_error.empty());
+  if (gone) throw std::runtime_error("the model stopped answering: " + model_error);
+  return so_far;
 }
 
 }  // namespace editor

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
 #include <utility>
 
 #include "media/media_file.hpp"
@@ -46,15 +47,104 @@ ShotsData build_shots(std::vector<Ms> cuts, Ms duration_ms) {
   return shots;
 }
 
-ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms, const StopFlag* stop) {
-  std::vector<Ms> cuts;
-  run_filters(path, MediaKind::video, "scale=320:-2,scdet=threshold=10", [&](const AVFrame& frame) {
-    if (const char* seconds = frame_metadata(frame, "lavfi.scd.time")) {
-      cuts.push_back(seconds_to_ms(std::strtod(seconds, nullptr)));
-    }
-    return !is_stopped(stop);
-  });
+namespace {
+
+constexpr const char* kCompare = "scale=320:-2,scdet=threshold=10";
+
+/// Whether two neighbouring keyframes leave room for a cut between them.
+bool may_have_cut(const Keyframe& before, const Keyframe& now) {
+  constexpr double kSameScene = 8;
+  constexpr Ms kFarApart = 2'500;
+  return now.difference >= kSameScene || now.at_ms - before.at_ms > kFarApart;
+}
+
+/// Where to look at every picture. The whole file if the keyframes rule out less than half of it:
+/// then going over it twice saves nothing.
+std::vector<Stretch> find_stretches(const std::filesystem::path& path, Ms duration_ms,
+                                    const std::function<void(Ms)>& on_position,
+                                    const StopFlag* stop) {
+  std::vector<Keyframe> keyframes;
+  Ms at = 0;
+  Ms unclear = 0;
+  run_filters(path, MediaKind::video, kCompare,
+              [&](const AVFrame& frame) {
+                const char* difference = frame_metadata(frame, "lavfi.scd.mafd");
+                keyframes.push_back({at, difference ? std::strtod(difference, nullptr) : 100});
+                if (keyframes.size() > 1) {
+                  const Keyframe& before = keyframes[keyframes.size() - 2];
+                  if (may_have_cut(before, keyframes.back())) unclear += at - before.at_ms;
+                }
+                return !is_stopped(stop) && unclear <= duration_ms / 2;
+              },
+              {.keyframes_only = true, .on_position = [&](Ms position) {
+                 at = position;
+                 on_position(position);
+               }});
   throw_if_stopped(stop);
+  if (!keyframes.empty()) unclear += duration_ms - keyframes.back().at_ms;
+  if (unclear > duration_ms / 2) return {{0, 0, duration_ms}};
+  return choose_stretches(keyframes, duration_ms);
+}
+
+}  // namespace
+
+std::vector<Stretch> choose_stretches(const std::vector<Keyframe>& keyframes, Ms duration_ms) {
+  if (keyframes.empty()) return {{0, 0, duration_ms}};
+  std::vector<Stretch> stretches;
+  const auto add = [&](Ms read_from, Ms start, Ms end) {
+    if (end <= start) return;
+    if (!stretches.empty() && stretches.back().end_ms == start) {
+      stretches.back().end_ms = end;
+    } else {
+      stretches.push_back({read_from, start, end});
+    }
+  };
+  /// Where to begin reading for what starts at this keyframe.
+  const auto lead = [&](std::size_t i) { return i > 0 ? keyframes[i - 1].at_ms : 0; };
+  add(0, 0, keyframes.front().at_ms);
+  for (std::size_t i = 1; i < keyframes.size(); ++i) {
+    if (may_have_cut(keyframes[i - 1], keyframes[i])) {
+      add(lead(i - 1), keyframes[i - 1].at_ms, keyframes[i].at_ms);
+    }
+  }
+  add(lead(keyframes.size() - 1), keyframes.back().at_ms, duration_ms);
+  return stretches;
+}
+
+ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
+                       const std::function<void(double)>& on_progress, const StopFlag* stop) {
+  constexpr double kFirstPass = 0.2;  // of the progress
+  const auto report = [&](double share) {
+    if (on_progress) on_progress(std::min(share, 1.0));
+  };
+  const auto length = static_cast<double>(std::max<Ms>(duration_ms, 1));
+  const std::vector<Stretch> stretches = find_stretches(
+      path, duration_ms, [&](Ms at) { report(kFirstPass * static_cast<double>(at) / length); },
+      stop);
+
+  double whole = 0;
+  for (const Stretch& s : stretches) whole += static_cast<double>(s.end_ms - s.read_from_ms);
+  double done = 0;
+  std::vector<Ms> cuts;
+  for (const Stretch& stretch : stretches) {
+    const bool to_the_end = stretch.end_ms >= duration_ms;
+    run_filters(path, MediaKind::video, kCompare,
+                [&](const AVFrame& frame) {
+                  if (const char* seconds = frame_metadata(frame, "lavfi.scd.time")) {
+                    const Ms cut = seconds_to_ms(std::strtod(seconds, nullptr));
+                    if (cut > stretch.start_ms && cut <= stretch.end_ms) cuts.push_back(cut);
+                  }
+                  return !is_stopped(stop);
+                },
+                {.start_ms = stretch.read_from_ms,
+                 .end_ms = to_the_end ? std::nullopt : std::optional(stretch.end_ms),
+                 .on_position = [&](Ms at) {
+                   const auto read = static_cast<double>(at - stretch.read_from_ms);
+                   report(kFirstPass + (1 - kFirstPass) * (done + read) / whole);
+                 }});
+    throw_if_stopped(stop);
+    done += static_cast<double>(stretch.end_ms - stretch.read_from_ms);
+  }
   return build_shots(std::move(cuts), duration_ms);
 }
 

@@ -151,6 +151,7 @@ PreviewFrame Preview::current() {
   if (playing_) prepare_upcoming(now, in_use);
   pool_.trim(in_use);
   if (frame.exact) exact_at_ = SoundOutput::now();
+  if (on_frame_) on_frame_(number, frame.exact);
   return frame;
 }
 

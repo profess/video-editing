@@ -35,6 +35,7 @@ Item {
         id: controller
 
         session: panel.session
+        viewWidth: view.width
     }
 
     Connections {
@@ -349,6 +350,7 @@ Item {
                                         selected: itemId === panel.session.selectedId
                                         dragged: itemId === controller.draggedId
                                         viewLeft: area.scrollX
+                                        viewWidth: view.width
                                         opacity: track.hidden ? 0.4 : dragged ? 0.8 : 1
                                     }
                                 }

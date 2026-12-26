@@ -9,6 +9,9 @@ namespace editor {
 /// Lowercase words without punctuation; apostrophes inside words are kept.
 std::vector<std::u32string> normalize_tokens(const std::string& text);
 
+/// How a filler is compared: "Hmmm," and "hm" are both "hm". Empty if there is not just one word.
+std::u32string filler_spelling(const std::string& text);
+
 /// Exactly one filler token, in any spelling ("Umm,", "Hmm.", "ah").
 bool is_filler(const std::string& text);
 

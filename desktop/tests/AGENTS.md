@@ -26,7 +26,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `support.hpp`: JSON and fixture helpers.
 - `fixtures/tools.json`, `fixtures/read_tools.json`: the web app's agent tool schemas and read-tool results.
 - `fixtures/agent_tools.json`, `agent_views.json`, `agent_revisions.json`: the web app's tool definitions, perception answers and logs, prompts that revise a proposal, and a project to start tests from. Made by `backend/scripts/export_agent_fixtures.py`.
-- `fixtures/media/`: three small generated files, and in `expected.json` what the web app finds in them.
+- `fixtures/media/`: small generated files. `expected.json` is what the web app finds in three of them. `beeps_44.mkv` and `beeps_48.mkv` beep every second and have a hole in the sound; `cuts.mkv` has cuts at 4, 7.5 and 11 s and a keyframe every second.
 - `fixtures/web_projects/`: the six projects in the web app's development database. `stored` is the JSON as saved, `loaded` is what the Pydantic model makes of it.
 - `fixtures/constructed.json`: the same pairs for what those projects lack (audio tracks, flags, omitted defaults, non-ASCII text).
 - `fixtures/rejected.json`: documents the Pydantic model rejects.

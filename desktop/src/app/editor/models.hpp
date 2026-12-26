@@ -84,6 +84,8 @@ struct MediaRow {
   QString index_state;
   QString index_label;
   QString index_detail;
+  /// What the speech recognizer just heard, while it works on this file.
+  QString heard;
   static const std::vector<Role<MediaRow>>& roles();
   bool operator==(const MediaRow&) const = default;
 };
@@ -95,8 +97,13 @@ class MediaModel : public RowModel<MediaRow> {
  public:
   using RowModel::RowModel;
 
-  /// `busy` is the asset whose index is being made, with a word for the layer.
-  void show(const Project& project, const std::string& busy, const QString& layer);
+  /// The asset whose index is being made, if any.
+  struct Indexing {
+    std::string asset_id;
+    QString steps;
+    QString heard;
+  };
+  void show(const Project& project, const Indexing& indexing);
 };
 
 struct HistoryRow {

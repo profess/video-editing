@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <vector>
 
+#include "document/text.hpp"
 #include "document/timeline.hpp"
 
 namespace editor {
@@ -27,8 +29,7 @@ std::string at(Ms ms) { return format_ms(ms) + " = " + std::to_string(ms); }
 std::vector<Line> lines_of(const TimelineFootage& footage, bool with_speech) {
   std::vector<Line> lines;
   const auto add = [&](const auto& item, int order, const std::string& body) {
-    lines.push_back(
-        {item.start_ms, order, "[" + at(item.start_ms) + " → " + at(item.end_ms) + "] " + body});
+    lines.push_back({item.start_ms, order, time_range(item.start_ms, item.end_ms) + " " + body});
   };
   for (const Shot& shot : footage.shots) {
     add(shot, 0, shot.caption.value_or("").empty() ? "SHOT" : "SHOT: " + *shot.caption);
@@ -42,6 +43,15 @@ std::vector<Line> lines_of(const TimelineFootage& footage, bool with_speech) {
   return lines;
 }
 
+/// Characters of the lines, each with its line break.
+std::size_t length(const std::vector<Line>& lines) {
+  std::size_t total = 0;
+  for (const Line& line : lines) total += character_count(line.text) + 1;
+  return total;
+}
+
+}  // namespace
+
 std::string join(const std::vector<std::string>& parts, const char* separator) {
   std::string out;
   for (const std::string& part : parts) {
@@ -51,14 +61,25 @@ std::string join(const std::vector<std::string>& parts, const char* separator) {
   return out;
 }
 
-/// Characters of the lines, each with its line break.
-std::size_t length(const std::vector<Line>& lines) {
-  std::size_t total = 0;
-  for (const Line& line : lines) total += character_count(line.text) + 1;
-  return total;
+std::string time_range(Ms start, Ms end) { return "[" + at(start) + " → " + at(end) + "]"; }
+
+std::string excerpt(const std::string& text, std::size_t most) {
+  const std::u32string characters = decode_utf8(text);
+  if (characters.size() <= most) return "\"" + text + "\"";
+  return "\"" + strip(encode_utf8(characters.substr(0, most - 1))) + "…\"";
 }
 
-}  // namespace
+std::vector<std::string> indexing_notes(const TimelineFootage& footage) {
+  std::vector<std::string> out;
+  out.reserve(footage.partly.size() + footage.pending.size());
+  for (const TimelineFootage::Partly& part : footage.partly) {
+    out.push_back("Only partly indexed: " + part.file + ": " + part.text);
+  }
+  for (const auto& [file, layers] : footage.pending) {
+    out.push_back("Still indexing " + file + ": " + join(layers, ", "));
+  }
+  return out;
+}
 
 std::string format_footage_log(const TimelineFootage& footage, std::size_t budget) {
   std::vector<Line> lines = lines_of(footage, true);
@@ -84,9 +105,7 @@ std::string format_footage_log(const TimelineFootage& footage, std::size_t budge
   out.reserve(out.size() + lines.size() + notes.size());
   for (const Line& line : lines) out.push_back(line.text);
   out.insert(out.end(), notes.begin(), notes.end());
-  for (const auto& [file, layers] : footage.pending) {
-    out.push_back("Still indexing " + file + ": " + join(layers, ", "));
-  }
+  std::ranges::move(indexing_notes(footage), std::back_inserter(out));
   return join(out, "\n");
 }
 

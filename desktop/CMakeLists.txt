@@ -58,6 +58,7 @@ target_link_libraries(timeline PUBLIC operations planner)
 add_library(footage STATIC
   src/footage/edit_issues.cpp
   src/footage/footage.cpp
+  src/footage/layer_state.cpp
   src/footage/retakes.cpp
   src/footage/search.cpp
   src/footage/tokens.cpp)
@@ -69,7 +70,7 @@ add_library(model STATIC src/model/chat_client.cpp src/model/llm.cpp)
 target_link_libraries(model PUBLIC document PRIVATE curl)
 
 # The agent. Its system prompt is a file that is built in (plans/14 §4.7).
-set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v3.md)
+set(SYSTEM_PROMPT_FILE desktop/src/agent/prompts/system_v4.md)
 set(system_prompt_path ${CMAKE_CURRENT_SOURCE_DIR}/../${SYSTEM_PROMPT_FILE})
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${system_prompt_path})
 file(READ ${system_prompt_path} SYSTEM_PROMPT_TEXT)
@@ -79,12 +80,17 @@ configure_file(src/agent/prompts/system_prompt_text.hpp.in
 add_library(agent STATIC
   src/agent/agent_loop.cpp
   src/agent/edit_review.cpp
+  src/agent/project_view.cpp
   src/agent/prompts/footage_log.cpp
+  src/agent/prompts/outline.cpp
+  src/agent/tools/bulk_cuts.cpp
+  src/agent/tools/cut_ranges.cpp
   src/agent/tools/frame_tools.cpp
   src/agent/json_text.cpp
   src/agent/prompts/library_summary.cpp
   src/agent/tools/library_tools.cpp
   src/agent/tools/perception.cpp
+  src/agent/tools/project_tools.cpp
   src/agent/prompts/revise_prompt.cpp
   src/agent/prompts/system_prompt.cpp
   src/agent/tool_runner.cpp
@@ -113,6 +119,7 @@ add_library(analysis STATIC
   src/analysis/captions.cpp
   src/analysis/shots.cpp
   src/analysis/silences.cpp
+  src/analysis/sound_parts.cpp
   src/analysis/transcript.cpp)
 target_link_libraries(analysis PUBLIC media model whisper)
 
@@ -208,7 +215,8 @@ if(EDITOR_APP)
       EDITOR_ENV_FILE="${repo}/.env")
   endif()
 
-  qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/playback_test/measure.cpp)
+  qt_add_executable(editor MACOSX_BUNDLE src/app/main.cpp src/app/playback_test/measure.cpp
+                 src/app/playback_test/measure_project.cpp)
   target_link_libraries(editor PRIVATE editor_ui editor_uiplugin)
   # Placeholders until the app has a name (plan 13 §4.3). The Finder knows projects by the id.
   set(EDITOR_NAME "Video Editor")

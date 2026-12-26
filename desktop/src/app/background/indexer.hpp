@@ -25,10 +25,10 @@ class Indexer : public QObject {
  public:
   /// All three must outlive it.
   Indexer(EditorSession* session, const ModelSettings* settings, const SpeechModel* speech);
-  /// Stops, which takes up to two seconds. Finished layers are saved already.
+  /// Stops, which takes up to two seconds, and saves what is there. The next one goes on from it.
   ~Indexer() override;
 
-  /// Makes again what failed.
+  /// Goes on with what failed.
   Q_INVOKABLE void retry(const QString& asset_id);
   bool busy() const { return !current_.empty(); }
 

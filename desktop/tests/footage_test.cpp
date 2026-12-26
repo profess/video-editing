@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "footage/edit_issues.hpp"
+#include "footage/layer_state.hpp"
 #include "footage/retakes.hpp"
 #include "footage/search.hpp"
 #include "support.hpp"
@@ -231,13 +232,63 @@ TEST(AssetFootage, HasSourceTimes) {
 
 TEST(LayerState, HasThreeKindsOfNothing) {
   FootageLayers layers;
-  EXPECT_STREQ(describe(layer_state(layers.transcript)), "not indexed yet");
+  EXPECT_EQ(describe(layers.transcript), "not indexed yet");
   layers.transcript.status = LayerStatus::failed;
-  EXPECT_STREQ(describe(layer_state(layers.transcript)), "unknown: indexing failed");
+  EXPECT_EQ(describe(layers.transcript), "unknown: indexing failed");
   layers.transcript.status = LayerStatus::skipped;
-  EXPECT_STREQ(describe(layer_state(layers.transcript)), "none");
-  EXPECT_STREQ(describe(layer_state(spoken({}).transcript)), "none");
-  EXPECT_STREQ(describe(layer_state(spoken({speech(0, "hi")}).transcript)), "indexed");
+  EXPECT_EQ(describe(layers.transcript), "none");
+  EXPECT_EQ(describe(spoken({}).transcript), "none");
+  EXPECT_EQ(describe(spoken({speech(0, "hi")}).transcript), "indexed");
+}
+
+/// Speech up to 20 s and one of two captions.
+FootageLayers begun(LayerStatus status) {
+  FootageLayers layers = filmed({"A dog", std::nullopt});
+  layers.captions.status = status;
+  layers.transcript = {.status = status,
+                       .data = editor::TranscriptData{"", {speech(1000, "my dog")}},
+                       .covered_ms = 20'000};
+  return layers;
+}
+
+TEST(LayerState, SaysHowFarALayerGoes) {
+  EXPECT_EQ(describe(begun(LayerStatus::running).transcript),
+            "indexed up to 20000 ms, the rest is not indexed yet");
+  EXPECT_EQ(describe(begun(LayerStatus::failed).transcript),
+            "indexed up to 20000 ms, the rest is unknown: indexing failed");
+  EXPECT_EQ(describe(begun(LayerStatus::running).captions),
+            "1 of 2 shots described, the rest not yet");
+  EXPECT_EQ(describe(begun(LayerStatus::failed).captions),
+            "1 of 2 shots described, the rest is unknown: indexing failed");
+  EXPECT_EQ(describe(begun(LayerStatus::ready).captions), "indexed");  // the rest was tried
+
+  FootageLayers silent = begun(LayerStatus::running);
+  silent.transcript.data->sentences.clear();  // nothing was said so far
+  EXPECT_EQ(describe(silent.transcript), "indexed up to 20000 ms, the rest is not indexed yet");
+}
+
+TEST_F(Search, ReadsLayersThatAreOnlyBegun) {
+  indexes = {{"dogs", {"dogs.mp4", begun(LayerStatus::running)}}};
+  assets = {asset("dogs")};
+  EXPECT_EQ(find("dog"), (Lines{"dogs 0 A dog", "dogs 1000 my dog"}));
+  EXPECT_EQ(result.partly_indexed,
+            (Lines{"dogs.mp4: speech indexed up to 20000 ms, the rest is not indexed yet",
+                   "dogs.mp4: 1 of 2 shots described, the rest not yet"}));
+  EXPECT_TRUE(result.not_indexed_yet.empty());
+  find("dog", editor::FootageQuery::Kind::speech);
+  EXPECT_EQ(result.partly_indexed.size(), 1U);
+}
+
+TEST(TimelineFootage, HasWhatThereIsOfEachLayer) {
+  const FootageIndexes indexes = {{"a", {"a.mp4", begun(LayerStatus::running)}}};
+  const Track track = video("main", {clip("c", "a", 0, 0, 8000), clip("d", "a", 8000, 0, 8000)});
+  const auto footage = editor::map_to_timeline(track, indexes);
+  EXPECT_EQ(footage.sentences.size(), 2U);
+  EXPECT_EQ(footage.shots.at(0).caption, "A dog");
+  EXPECT_TRUE(footage.pending.empty());
+  EXPECT_EQ(footage.partly.size(), 2U);  // once per file and layer
+  EXPECT_EQ(footage.partly_indexed("captions"),
+            Lines{"a.mp4: 1 of 2 shots described, the rest not yet"});
 }
 
 // --- issues ---

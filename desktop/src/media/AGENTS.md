@@ -4,7 +4,7 @@
 Reads media files with FFmpeg's libraries, inside the app.
 
 ## Contents
-- `media_file.hpp/.cpp`: `probe` (duration, size, rate, streams) and `run_filters` (decode audio or video and pass it through FFmpeg filters).
+- `media_file.hpp/.cpp`: `probe` (duration, size, rate, streams) and `run_filters` (decode audio or video, all or a `ReadRange` of it, and pass it through FFmpeg filters).
 - `libav.hpp/.cpp`: opening files and other shared pieces around FFmpeg, also used by `src/engine/`.
 - `sound_reader.hpp/.cpp`: a file's sound from any time on, in the format of the mixer.
 - `frames.hpp/.cpp`: one frame as a JPEG 384 pixels wide, and `AssetFrames`, the agent's `FrameSource`.

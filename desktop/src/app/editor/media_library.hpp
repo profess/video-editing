@@ -36,6 +36,8 @@ class MediaLibrary : public QObject {
   void put_footage(const std::string& asset_id, FootageLayers layers);
   /// Which file is being indexed, and what to call the step; empty if none.
   void show_indexing(const std::string& asset_id, const QString& step);
+  /// The newest words of the file being indexed; empty for none. Never saved.
+  void show_heard(const QString& text);
   /// Shows the project's files as they are now.
   void refresh();
 
@@ -53,6 +55,7 @@ class MediaLibrary : public QObject {
   MediaModel media_;
   std::string indexing_;
   QString indexing_step_;
+  QString heard_;
   MediaImporter importer_;
 };
 

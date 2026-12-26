@@ -118,10 +118,17 @@ std::string plain_message(const OperationError& error) {
 
 std::string format_time(Ms ms) {
   const Ms total = std::abs(ms);
-  std::array<char, 40> text{};
-  std::snprintf(text.data(), text.size(), "%s%lld:%02lld.%03lld", ms < 0 ? "-" : "",
-                static_cast<long long>(total / 60'000), static_cast<long long>(total / 1000 % 60),
-                static_cast<long long>(total % 1000));
+  const long long hours = total / 3'600'000;
+  const long long minutes = total / 60'000 % 60;
+  std::array<char, 24> front{};
+  if (hours > 0) {
+    std::snprintf(front.data(), front.size(), "%lld:%02lld", hours, minutes);
+  } else {
+    std::snprintf(front.data(), front.size(), "%lld", minutes);
+  }
+  std::array<char, 48> text{};
+  std::snprintf(text.data(), text.size(), "%s%s:%02lld.%03lld", ms < 0 ? "-" : "", front.data(),
+                static_cast<long long>(total / 1000 % 60), static_cast<long long>(total % 1000));
   return text.data();
 }
 
@@ -133,13 +140,15 @@ std::string format_short(Ms ms) {
 }
 
 std::optional<Ms> parse_time(const std::string& text) {
-  static const std::regex form(R"(\s*(?:(\d{1,6}):)?(\d{1,9}(?:\.\d+)?)s?\s*)");
+  static const std::regex form(R"(\s*(?:(?:(\d{1,3}):)?(\d{1,6}):)?(\d{1,9}(?:\.\d+)?)s?\s*)");
   std::smatch match;
   if (!std::regex_match(text, match, form)) return std::nullopt;
-  const double minutes = match[1].matched ? std::stod(match[1]) : 0;
-  const double seconds = std::stod(match[2]);
-  if (match[1].matched && seconds >= 60) return std::nullopt;
-  return std::llround((minutes * 60 + seconds) * 1000);
+  const double hours = match[1].matched ? std::stod(match[1]) : 0;
+  const double minutes = match[2].matched ? std::stod(match[2]) : 0;
+  const double seconds = std::stod(match[3]);
+  if (match[1].matched && minutes >= 60) return std::nullopt;
+  if (match[2].matched && seconds >= 60) return std::nullopt;
+  return std::llround(((hours * 60 + minutes) * 60 + seconds) * 1000);
 }
 
 }  // namespace editor

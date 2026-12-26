@@ -14,11 +14,11 @@ std::string describe_operation(const std::string& op, const rfl::Generic& params
 /// Why an edit was refused, without ids or parameter names.
 std::string plain_message(const OperationError& error);
 
-/// 62000 as "1:02.000".
+/// 62000 as "1:02.000", and from one hour on "1:02:03.000".
 std::string format_time(Ms ms);
 /// Without trailing zeros: "0:12" or "0:12.5".
 std::string format_short(Ms ms);
-/// Reads "1:02.5", "12.5" or "12.5s". Null if it is no time.
+/// Reads "1:02:03", "1:02.5", "12.5" or "12.5s". Null if it is no time.
 std::optional<Ms> parse_time(const std::string& text);
 
 }  // namespace editor

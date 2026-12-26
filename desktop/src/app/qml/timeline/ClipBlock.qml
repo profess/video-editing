@@ -19,9 +19,12 @@ Rectangle {
     property bool dragged: false
     /// The part of the track that can be seen, so that the label of a long clip stays in view.
     property double viewLeft: 0
+    property double viewWidth: Infinity
 
     x: startMs * pxPerSecond / 1000
     width: Math.max(2, durationMs * pxPerSecond / 1000)
+    // Drawing takes as long as there are visible items, also those outside the window.
+    visible: x + width >= viewLeft && x <= viewLeft + viewWidth
     radius: Theme.radius
     clip: true
     opacity: dragged ? 0.8 : 1

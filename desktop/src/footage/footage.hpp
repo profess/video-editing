@@ -52,7 +52,7 @@ struct TranscriptData {
 struct ShotsData {
   std::vector<Shot> items;
 };
-/// One caption per shot, in shot order; null where captioning failed or was capped.
+/// One caption per shot, in shot order; null where there is none (yet).
 struct CaptionsData {
   std::vector<std::optional<std::string>> captions;
 };
@@ -67,10 +67,15 @@ struct Layer {
   std::optional<std::string> error;
   /// Version of the analyzer that made the data.
   std::optional<int> version;
+  /// How far the data of an unfinished transcript goes, from the file's start.
+  std::optional<Ms> covered_ms;
 
-  /// The data, if the layer is ready.
+  /// The data, if the layer is complete.
   const Data* ready() const { return status == LayerStatus::ready && data ? &*data : nullptr; }
-  /// Failed and skipped are final, so they are not pending.
+  /// The data there is, complete or not.
+  const Data* available() const { return data ? &*data : nullptr; }
+  /// Still to be made or finished. Failed and skipped are final. `running` in a project file means
+  /// begun and not finished.
   bool is_pending() const {
     return status == LayerStatus::pending || status == LayerStatus::running;
   }
@@ -94,15 +99,26 @@ using FootageIndexes = std::map<std::string, FootageIndex>;
 
 /// The index of every clip on one track, in timeline ms and timeline order.
 struct TimelineFootage {
+  /// A layer that covers only a part of its file.
+  struct Partly {
+    std::string file;
+    std::string layer;
+    /// How far it goes, for the agent: "speech indexed up to 60000 ms, the rest is …".
+    std::string text;
+  };
+
   std::vector<Silence> silences;
   std::vector<Sentence> sentences;
   std::vector<Shot> shots;
-  /// Filename to the layers still being made, for assets used on the track.
+  /// Filename to the layers without any data yet, for assets used on the track.
   std::map<std::string, std::vector<std::string>> pending;
+  std::vector<Partly> partly;
 
   std::vector<Word> words() const;
-  /// Files on the track whose `layer` is still being made.
+  /// Files on the track whose `layer` has no data yet.
   std::vector<std::string> waiting_for(const std::string& layer) const;
+  /// "<file>: <text>" for files on the track whose `layer` is only partly made.
+  std::vector<std::string> partly_indexed(const std::string& layer) const;
 };
 
 /// `track` must be a video or audio track of a valid document.

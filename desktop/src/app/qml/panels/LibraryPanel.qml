@@ -88,6 +88,7 @@ Item {
                 required property string indexState
                 required property string indexLabel
                 required property string indexDetail
+                required property string heard
 
                 width: list.width - 16
                 height: content.implicitHeight + 16
@@ -172,6 +173,17 @@ Item {
 
                             ToolTip.visible: overIndex.hovered && row.indexDetail !== ""
                             ToolTip.text: row.indexDetail
+                        }
+
+                        // The newest words stay visible.
+                        Caption {
+                            Layout.fillWidth: true
+                            visible: row.heard !== ""
+                            text: row.heard
+                            elide: Text.ElideLeft
+                            maximumLineCount: 1
+                            textFormat: Text.PlainText
+                            color: Theme.faint
                         }
                     }
 

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <string>
 
+#include "agent/tools/cut_ranges.hpp"
 #include "agent/tools/perception_common.hpp"
 #include "agent/tools/perception_specs.hpp"
 #include "footage/tokens.hpp"
@@ -18,20 +19,10 @@ using Array = rfl::Generic::Array;
 constexpr Ms kMaxTranscriptSpan = 600'000;
 constexpr std::size_t kMaxWords = 2'000;
 constexpr std::size_t kMaxMatches = 20;
-/// Results meant to be cut are capped at what one remove_ranges call accepts.
-constexpr std::size_t kMaxCutRanges = 500;
+/// More silences or fillers are cut with cut_silences and cut_fillers, not one by one.
+constexpr std::size_t kMaxListedRanges = 100;
 
 Generic word_view(const Word& word) { return span(word.start_ms, word.end_ms, word.text); }
-
-/// Adds why a transcript result may be empty.
-void note_transcript(const TimelineFootage& footage, Object& data) {
-  if (const auto files = footage.waiting_for("transcript"); !files.empty()) {
-    data["pending"] = Generic(to_array(files));
-    data["note"] = Generic("transcription is still running for these files");
-  } else if (footage.sentences.empty()) {
-    data["note"] = Generic("no speech found (no audio, nothing said, or transcription failed)");
-  }
-}
 
 // --- get_transcript ---
 
@@ -119,18 +110,12 @@ PerceptionResult find_in_transcript(const ProjectDocument& document,
 
 struct GetSilencesParams {
   TrackId track_id;
-  Description<"Timeline start (ms). Default: start of the timeline.", std::optional<Time>> start_ms;
-  Description<"Timeline end (ms). Default: end of the timeline.", std::optional<Time>> end_ms;
+  OptionalStart start_ms;
+  OptionalEnd end_ms;
   using MinMs = Description<"Shortest silence to return (ms).", Time>;
   DefaultVal<MinMs> min_ms = MinMs(Time(500));
 
-  void check(const std::string& op) const {
-    const auto& start = start_ms.value();
-    const auto& end = end_ms.value();
-    if (start && end && end->value() <= start->value()) {
-      throw OperationError(op, "params_invalid", "end_ms must be greater than start_ms");
-    }
-  }
+  void check(const std::string& op) const { check_part(op, start_ms, end_ms); }
 };
 
 PerceptionResult get_silences(const ProjectDocument& document, const GetSilencesParams& p,
@@ -138,32 +123,19 @@ PerceptionResult get_silences(const ProjectDocument& document, const GetSilences
   const Track& track = inspect_track(document, "get_silences", p.track_id.value());
   const TimelineFootage footage = map_to_timeline(track, context.footage);
   const Ms shortest = raw(p.min_ms);
-  std::vector<Silence> silences;
-  for (Silence silence : footage.silences) {
-    if (const auto& start = p.start_ms.value()) {
-      silence.start_ms = std::max(silence.start_ms, start->value());
-    }
-    if (const auto& end = p.end_ms.value()) silence.end_ms = std::min(silence.end_ms, end->value());
-    const Ms length = silence.end_ms - silence.start_ms;
-    if (length > 0 && length >= shortest) silences.push_back(silence);
-  }
-
+  const std::vector<Silence> silences = silences_in(footage, p.start_ms, p.end_ms, shortest);
   Array shown;
-  for (std::size_t i = 0; i < std::min(silences.size(), kMaxCutRanges); ++i) {
+  for (std::size_t i = 0; i < std::min(silences.size(), kMaxListedRanges); ++i) {
     shown.push_back(span(silences[i].start_ms, silences[i].end_ms));
   }
   Object data;
   data["silences"] = Generic(shown);
-  if (silences.size() > kMaxCutRanges) {
-    data["truncated_at_ms"] = Generic(silences[kMaxCutRanges].start_ms);
+  data["total"] = Generic(static_cast<std::int64_t>(silences.size()));
+  if (silences.size() > kMaxListedRanges) {
+    data["truncated_at_ms"] = Generic(silences[kMaxListedRanges].start_ms);
+    data["note"] = Generic("use cut_silences to cut them all");
   }
-  if (const auto files = footage.waiting_for("silences"); !files.empty()) {
-    data["pending"] = Generic(to_array(files));
-    data["note"] = Generic("silence detection is still running for these files");
-  } else if (silences.empty()) {
-    data["note"] = Generic("no silence of at least " + std::to_string(shortest) +
-                           " ms found in the range (or no audio, or silence detection failed)");
-  }
+  note_silences(footage, silences.empty(), shortest, data);
   return {Generic(data), {}};
 }
 
@@ -177,16 +149,15 @@ PerceptionResult find_fillers(const ProjectDocument& document, const FindFillers
                               PerceptionContext& context) {
   const Track& track = inspect_track(document, "find_fillers", p.track_id.value());
   const TimelineFootage footage = map_to_timeline(track, context.footage);
-  Array fillers;
-  std::int64_t total = 0;
-  for (const Word& word : footage.words()) {
-    if (!is_filler(word.text)) continue;
-    ++total;
-    if (fillers.size() < kMaxCutRanges) fillers.push_back(word_view(word));
+  const std::vector<Word> fillers = fillers_in(footage, {}, {});
+  Array shown;
+  for (std::size_t i = 0; i < std::min(fillers.size(), kMaxListedRanges); ++i) {
+    shown.push_back(word_view(fillers[i]));
   }
   Object data;
-  data["fillers"] = Generic(fillers);
-  data["total"] = Generic(total);
+  data["fillers"] = Generic(shown);
+  data["total"] = Generic(static_cast<std::int64_t>(fillers.size()));
+  if (fillers.size() > kMaxListedRanges) data["note"] = Generic("use cut_fillers to cut them all");
   note_transcript(footage, data);
   return {Generic(data), {}};
 }
@@ -214,8 +185,8 @@ PerceptionTool get_silences_spec() {
       "get_silences",
       "Return the silent ranges (no sound) on the current timeline, each with its exact "
       "timeline start and end (ms). Optionally only between start_ms and end_ms, and only "
-      "pauses of at least min_ms. To cut silences, pass these ranges unchanged to one "
-      "remove_ranges call.",
+      "pauses of at least min_ms. To cut all silences, use cut_silences. To cut only some, pass "
+      "their ranges unchanged to one remove_ranges call.",
       get_silences);
 }
 
@@ -223,8 +194,8 @@ PerceptionTool find_fillers_spec() {
   return tool<FindFillersParams>(
       "find_fillers",
       "Return every filler word (um, uh, ah, er, hmm, in any spelling) on the current "
-      "timeline, each with its exact timeline start and end (ms). Cut them with one "
-      "remove_ranges call.",
+      "timeline, each with its exact timeline start and end (ms). To cut them all, use "
+      "cut_fillers. To cut only some, pass their ranges to one remove_ranges call.",
       find_fillers);
 }
 

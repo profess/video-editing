@@ -35,7 +35,9 @@ class PictureStore {
   bool is_full_after(std::int64_t us) const;
 
   /// Drops the pictures farthest from `around` until no more than the allowed number are left.
-  void trim(std::int64_t around);
+  /// `forward`, while playing: first those that were shown already. Otherwise a small store drops
+  /// the picture it just got, and it is decoded again and again.
+  void trim(std::int64_t around, bool forward = false);
   std::size_t size() const { return entries_.size(); }
 
  private:

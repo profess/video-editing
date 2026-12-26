@@ -6,9 +6,11 @@
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
+#include <functional>
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "engine/preview.hpp"
@@ -44,6 +46,11 @@ class Playback : public QObject {
             const std::vector<MediaEntry>& media);
   /// After `show`: moves the playhead back if it is behind the end.
   void stay_inside();
+
+  /// See Preview::watch.
+  void watch(std::function<void(std::int64_t frame, bool exact)> on_frame) {
+    preview_->watch(std::move(on_frame));
+  }
 
   qint64 playhead_ms() const { return playhead_; }
   bool playing() const { return preview_->playing(); }

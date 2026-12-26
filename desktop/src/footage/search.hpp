@@ -11,20 +11,6 @@
 
 namespace editor {
 
-/// What the agent is told about a layer. The five stored statuses would need interpretation.
-enum class LayerState {
-  indexed,
-  not_yet,  ///< still to be made
-  none,     ///< there is nothing of this kind in the file
-  unknown,  ///< indexing failed
-};
-
-LayerState layer_state(const Layer<TranscriptData>& speech);
-LayerState layer_state(const Layer<ShotsData>& shots);
-LayerState layer_state(const Layer<CaptionsData>& captions);
-/// "indexed", "not indexed yet", "none" or "unknown: indexing failed".
-const char* describe(LayerState state);
-
 struct FootageQuery {
   enum class Kind { any, speech, shots };
 
@@ -58,6 +44,8 @@ struct FootageSearch {
   std::size_t total = 0;
   /// Searched files whose layer is missing, by name.
   std::vector<std::string> not_indexed_yet;
+  /// "<filename>: <how far the layer goes>", for those that could be searched only in part.
+  std::vector<std::string> partly_indexed;
   std::vector<std::string> indexing_failed;
   /// The query has no words at all.
   bool empty_query = false;

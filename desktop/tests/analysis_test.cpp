@@ -5,8 +5,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -15,6 +17,8 @@
 #include "analysis/captions.hpp"
 #include "analysis/shots.hpp"
 #include "analysis/silences.hpp"
+#include "analysis/sound_parts.hpp"
+#include "analysis/transcript.hpp"
 #include "media/frames.hpp"
 #include "support.hpp"
 
@@ -153,6 +157,162 @@ TEST(Shots, CoverTheAssetInPartsOfOneToTenSeconds) {
   EXPECT_EQ(build({}, 400), (Spans{{0, 400}}));
 }
 
+TEST(Shots, AreLookedForOnlyWhereKeyframesDiffer) {
+  using Stretches = std::vector<editor::Stretch>;
+  const auto choose = editor::choose_stretches;
+  EXPECT_EQ(choose({}, 9000), (Stretches{{0, 0, 9000}}));
+  EXPECT_EQ(choose({{0, 0}}, 9000), (Stretches{{0, 0, 9000}}));
+  // The same scene all along: only what comes after the last keyframe.
+  EXPECT_EQ(choose({{0, 0}, {1000, 7.9}, {3500, 2}}, 4000), (Stretches{{1000, 3500, 4000}}));
+  // One that differs, with the keyframe before it to get going.
+  EXPECT_EQ(choose({{0, 0}, {1000, 0}, {2000, 0}, {3000, 8}, {4000, 0}}, 4000),
+            (Stretches{{1000, 2000, 3000}}));
+  // Far apart, and neighbours are joined.
+  EXPECT_EQ(choose({{0, 0}, {1000, 0}, {3501, 0}, {4000, 50}, {5000, 0}}, 5000),
+            (Stretches{{0, 1000, 4000}}));
+  // The file doesn't begin with a keyframe.
+  EXPECT_EQ(choose({{500, 0}, {1000, 0}}, 1000), (Stretches{{0, 0, 500}}));
+}
+
+/// Cuts at 4, 7.5 and 11 s, and in between a pattern that moves fast. A keyframe every second.
+TEST(Shots, AreTheSameAsWhenEveryPictureIsRead) {
+  const auto facts = editor::probe(kMedia / "cuts.mkv");
+  std::vector<double> steps;
+  const auto shots = editor::detect_shots(kMedia / "cuts.mkv", facts.duration_ms,
+                                          [&](double share) { steps.push_back(share); });
+  std::vector<editor::Ms> starts;
+  for (const editor::Shot& shot : shots.items) starts.push_back(shot.start_ms);
+  EXPECT_EQ(starts, (std::vector<editor::Ms>{0, 4000, 7500, 11'000}));
+  EXPECT_TRUE(std::ranges::is_sorted(steps));
+  EXPECT_GT(steps.back(), 0.99);
+}
+
+// --- sound in parts ---
+
+/// Quiet noise, with silence in the given ranges (ms).
+std::vector<float> noise(editor::Ms length, const Spans& silences) {
+  std::vector<float> samples(static_cast<std::size_t>(length * editor::kSamplesPerMs));
+  for (std::size_t i = 0; i < samples.size(); ++i) samples[i] = i % 2 == 0 ? 0.25F : -0.25F;
+  for (const auto& [from, to] : silences) {
+    std::fill(samples.begin() + from * editor::kSamplesPerMs,
+              samples.begin() + to * editor::kSamplesPerMs, 0.0F);
+  }
+  return samples;
+}
+
+TEST(SoundParts, AreCutWhereItIsQuiet) {
+  const auto cut = [](const Spans& silences) {
+    return editor::quietest_point(noise(80'000, silences), 0, 60'000);
+  };
+  EXPECT_EQ(cut({}), 60'000);                  // equally loud everywhere: at the mark
+  EXPECT_EQ(cut({{50'000, 50'300}}), 50'160);  // the first middle inside, from the mark
+  EXPECT_EQ(cut({{40'000, 42'000}}), 60'000);  // too far away
+  EXPECT_EQ(cut({{52'000, 53'000}, {66'000, 67'000}}), 66'160);  // the nearer one
+  const auto samples = noise(80'000, {{59'000, 59'400}});
+  EXPECT_EQ(editor::quietest_point(samples, 100'000, 160'000), 159'240);  // times in the file
+}
+
+using Parts = std::vector<editor::SoundPart>;
+
+Parts read_parts(const fs::path& file, editor::Ms from, editor::Ms duration) {
+  Parts parts;
+  editor::read_sound_parts(file, from, duration,
+                           [&](editor::SoundPart part) { parts.push_back(std::move(part)); });
+  return parts;
+}
+
+/// When each beep begins, in ms of the file.
+std::vector<double> beeps(const Parts& parts) {
+  std::vector<double> starts;
+  double last = -1000;
+  for (const editor::SoundPart& part : parts) {
+    for (std::size_t i = 0; i < part.samples.size(); ++i) {
+      if (std::abs(part.samples[i]) < 0.1F) continue;
+      const double at =
+          static_cast<double>(part.start_ms) + static_cast<double>(i) / editor::kSamplesPerMs;
+      if (at - last > 100) starts.push_back(at);
+      last = at;
+    }
+  }
+  return starts;
+}
+
+/// A beep each second for 20 s, without any sound from about 4.3 to 7.6 s.
+class SoundPartsOf : public testing::TestWithParam<const char*> {};
+
+TEST_P(SoundPartsOf, HaveTheirTimeInTheFile) {
+  const fs::path file = kMedia / GetParam();
+  // From the start, in the middle, inside the hole.
+  for (const editor::Ms from : {0, 2'500, 6'500, 10'500}) {
+    const auto heard = beeps(read_parts(file, from, 20'000));
+    std::vector<double> expected;
+    for (int second = 0; second < 20; ++second) {
+      if (second * 1000 >= from && (second <= 4 || second >= 8)) expected.push_back(second * 1000);
+    }
+    ASSERT_EQ(heard.size(), expected.size()) << from;
+    for (std::size_t i = 0; i < heard.size(); ++i) EXPECT_NEAR(heard[i], expected[i], 1) << from;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(, SoundPartsOf, testing::Values("beeps_44.mkv", "beeps_48.mkv"),
+                         [](const auto& info) { return fs::path(info.param).stem().string(); });
+
+/// A sound file with one 16-bit channel.
+fs::path write_wav(const std::vector<float>& samples) {
+  const fs::path file =
+      fs::path(testing::TempDir()) / ("sound-" + std::to_string(getpid()) + ".wav");
+  std::ofstream out(file, std::ios::binary);
+  const auto number = [&](std::uint32_t value, int bytes) {
+    for (int i = 0; i < bytes; ++i) out.put(static_cast<char>(value >> (8 * i)));
+  };
+  const auto size = static_cast<std::uint32_t>(samples.size() * 2);
+  out << "RIFF";
+  number(36 + size, 4);
+  out << "WAVEfmt ";
+  number(16, 4);
+  number(1, 2);
+  number(1, 2);
+  number(editor::kSoundRate, 4);
+  number(editor::kSoundRate * 2, 4);
+  number(2, 2);
+  number(16, 2);
+  out << "data";
+  number(size, 4);
+  for (const float sample : samples) {
+    number(static_cast<std::uint16_t>(static_cast<std::int16_t>(sample * 32767)), 2);
+  }
+  return file;
+}
+
+TEST(SoundParts, AreAboutAMinuteLong) {
+  const auto starts = [](editor::Ms length, editor::Ms from = 0) {
+    const fs::path file = write_wav(noise(length, {}));
+    std::vector<editor::Ms> all;
+    editor::Ms end = from;
+    for (const auto& part : read_parts(file, from, length)) {
+      EXPECT_EQ(part.start_ms, end);  // nothing is lost or read twice
+      all.push_back(part.start_ms);
+      end += static_cast<editor::Ms>(part.samples.size()) / editor::kSamplesPerMs;
+    }
+    EXPECT_EQ(end, length);
+    fs::remove(file);
+    return all;
+  };
+  using Starts = std::vector<editor::Ms>;
+  EXPECT_EQ(starts(20'000), Starts{0});
+  EXPECT_EQ(starts(89'980), Starts{0});  // less than 30 s would be left
+  EXPECT_EQ(starts(90'000), (Starts{0, 60'000}));
+  EXPECT_EQ(starts(200'000), (Starts{0, 60'000, 120'000}));
+  EXPECT_EQ(starts(200'000, 45'000), (Starts{45'000, 105'000, 165'000}));
+}
+
+TEST(SoundParts, CanBeStopped) {
+  const editor::StopFlag stop = true;
+  EXPECT_THROW(editor::read_sound_parts(
+                   kMedia / "beeps_48.mkv", 0, 20'000, [](const auto&) { FAIL(); }, &stop),
+               editor::Stopped);
+}
+
 // --- transcript ---
 
 std::string describe(const std::vector<editor::Word>& words) {
@@ -237,28 +397,108 @@ TEST(Captions, AreCleanedUp) {
   EXPECT_EQ(editor::clean_caption(std::string(400, 'x')), std::string(300, 'x'));
 }
 
-TEST(Captions, OneFailedShotDoesNotStopTheOthers) {
+using Captions = std::vector<std::optional<std::string>>;
+
+TEST(CaptionShots, OneFailedShotDoesNotStopTheOthers) {
   FakeVision vision;
   vision.reply = [](int call) -> editor::LlmResponse {
     if (call == 0) throw editor::LlmError("busy");
     return {"A shot.", {}};
   };
   const editor::ShotsData shots = editor::build_shots({2000, 4000}, 6000);
-  const auto data = editor::caption_shots(kMedia / "footage.mkv", shots, vision);
+  const auto data = editor::caption_shots(kMedia / "footage.mkv", shots, {}, vision);
   ASSERT_EQ(data.captions.size(), 3u);
   EXPECT_EQ(std::ranges::count(data.captions, std::optional<std::string>("A shot.")), 2);
   EXPECT_EQ(vision.images, 12u);
 }
 
-TEST(Captions, OnlyTheFirst200ShotsAreCaptioned) {
+/// Shots of 8 ms at the start of the file, so that each has pictures.
+editor::ShotsData short_shots(std::size_t count) {
+  editor::ShotsData shots;
+  shots.items.assign(count, {0, 8, std::nullopt});
+  return shots;
+}
+
+TEST(CaptionShots, AreMadeInAnOrderThatSpreads) {
+  EXPECT_EQ(editor::spread_order(0), std::vector<std::size_t>{});
+  EXPECT_EQ(editor::spread_order(1), std::vector<std::size_t>{0});
+  EXPECT_EQ(editor::spread_order(7), (std::vector<std::size_t>{0, 4, 2, 6, 1, 5, 3}));
+  EXPECT_EQ(editor::spread_order(8), (std::vector<std::size_t>{0, 4, 2, 6, 1, 5, 3, 7}));
+  auto order = editor::spread_order(200);
+  // The first tenth has no hole of more than an eighth.
+  std::vector<std::size_t> first(order.begin(), order.begin() + 20);
+  std::ranges::sort(first);
+  for (std::size_t i = 1; i < first.size(); ++i) EXPECT_LE(first[i] - first[i - 1], 25U);
+  std::ranges::sort(order);
+  for (std::size_t i = 0; i < 200; ++i) EXPECT_EQ(order.at(i), i);
+}
+
+TEST(CaptionShots, GoOnWithWhatIsMissing) {
+  FakeVision vision;
+  vision.reply = [](int) { return editor::LlmResponse{"new", {}}; };
+  editor::CaptionsData known{Captions(300)};  // more than the 200 of version 1
+  known.captions[7] = "old";
+  std::size_t reports = 0;
+  const auto data =
+      editor::caption_shots(kMedia / "rotated.mp4", short_shots(300), known, vision,
+                            {.on_some = [&](const editor::CaptionsData&) { ++reports; }});
+  EXPECT_EQ(vision.calls, 299);
+  EXPECT_EQ(reports, 299U);
+  EXPECT_EQ(data.captions[7], "old");
+  EXPECT_EQ(std::ranges::count(data.captions, std::optional<std::string>("new")), 299);
+}
+
+/// "calls: error", or "calls: ready with n captions".
+std::string caption_with(const std::function<editor::LlmResponse(int)>& reply, std::size_t shots,
+                         std::size_t known = 0, const char* file = "rotated.mp4") {
+  FakeVision vision;
+  vision.reply = reply;
+  editor::CaptionsData so_far{Captions(shots)};
+  std::fill_n(so_far.captions.begin(), known, "known");
+  std::string end;
+  try {
+    const auto data = editor::caption_shots(kMedia / file, short_shots(shots), so_far, vision);
+    const auto count = std::ranges::count_if(data.captions, [](auto& c) { return c.has_value(); });
+    end = "ready with " + std::to_string(count) + " captions";
+  } catch (const std::runtime_error& error) {
+    end = error.what();
+  }
+  return std::to_string(vision.calls) + ": " + end;
+}
+
+TEST(CaptionShots, GiveUpWhenTheModelIsGone) {
+  const auto gone = [](int) -> editor::LlmResponse { throw editor::LlmError("gone"); };
+  // Few are left, and none of the requests works.
+  EXPECT_EQ(caption_with(gone, 100, 95), "5: the model stopped answering: gone");
+  EXPECT_EQ(caption_with(gone, 3), "3: no shot could be captioned: gone");
+  EXPECT_EQ(caption_with([](int) { return editor::LlmResponse{" ", {}}; }, 3),
+            "3: no shot could be captioned: the model returned no captions");
+  // A few more requests are under way at the eighth failure, and a slow answer begins the count
+  // again.
+  const auto after_ten = [&](int call) {
+    return call < 10 ? editor::LlmResponse{"A shot.", {}} : gone(call);
+  };
+  const std::string end = caption_with(after_ten, 100);
+  EXPECT_LE(std::stoi(end), 35) << end;
+  EXPECT_TRUE(end.ends_with(": the model stopped answering: gone")) << end;
+}
+
+TEST(CaptionShots, SurviveFailuresNowAndThen) {
+  const auto every_third = [](int call) -> editor::LlmResponse {
+    if (call % 3 == 0) throw editor::LlmError("busy");
+    return {"A shot.", {}};
+  };
+  EXPECT_EQ(caption_with(every_third, 60), "60: ready with 40 captions");
+}
+
+TEST(CaptionShots, MissingPicturesSayNothingAboutTheModel) {
   FakeVision vision;
   vision.reply = [](int) { return editor::LlmResponse{"A shot.", {}}; };
-  editor::ShotsData shots;
-  shots.items.assign(201, {0, 8, std::nullopt});
-  const auto data = editor::caption_shots(kMedia / "rotated.mp4", shots, vision);
-  EXPECT_EQ(vision.calls, 200);
-  EXPECT_EQ(data.captions.size(), 201u);
-  EXPECT_EQ(data.captions.back(), std::nullopt);
+  editor::ShotsData shots = short_shots(40);
+  for (std::size_t i = 1; i < shots.items.size(); ++i) shots.items[i] = {90'000, 90'008, {}};
+  const auto data = editor::caption_shots(kMedia / "rotated.mp4", shots, {}, vision);
+  EXPECT_EQ(vision.calls, 1);
+  EXPECT_EQ(data.captions[0], "A shot.");
 }
 
 // --- the whole index ---
@@ -299,24 +539,219 @@ TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {
   const auto facts = editor::probe(file);
   editor::StopFlag stop = false;
   editor::FootageLayers saved;
-  const auto stop_at_shots = [&](editor::LayerName layer, const editor::FootageLayers& so_far) {
+  const auto stop_after_silences = [&](const editor::FootageLayers& so_far) {
     saved = so_far;
-    stop = layer == editor::LayerName::shots;
+    stop = true;
   };
-  EXPECT_THROW(editor::analyze(file, facts, {.stop = &stop, .on_layer = stop_at_shots}),
+  EXPECT_THROW(editor::analyze(file, facts, {.stop = &stop, .on_change = stop_after_silences}),
                editor::Stopped);
   ASSERT_TRUE(saved.silences.ready());
   EXPECT_TRUE(editor::has_work(saved, false, false));
 
-  std::vector<editor::LayerName> made;
-  const auto note = [&](editor::LayerName layer, const editor::FootageLayers&) {
-    made.push_back(layer);
+  std::vector<std::pair<editor::LayerName, double>> steps;
+  const auto note = [&](editor::LayerName layer, double share) {
+    steps.emplace_back(layer, share);
   };
-  saved = editor::analyze(file, facts, {.on_layer = note}, saved);
-  EXPECT_EQ(made, std::vector{editor::LayerName::shots});
+  saved = editor::analyze(file, facts, {.on_progress = note}, saved);
+  for (const auto& [layer, share] : steps) EXPECT_EQ(layer, editor::LayerName::shots);
+  EXPECT_EQ(steps.front().second, 0);
+  EXPECT_EQ(steps.back().second, 1);
+  EXPECT_GT(steps.size(), 10U);
   EXPECT_FALSE(editor::has_work(saved, false, false));
   EXPECT_TRUE(editor::has_work(saved, true, false));
   EXPECT_TRUE(editor::has_work(saved, false, true));
+}
+
+/// Hears one sentence per 2 s: "<number>." Fails or stops after some of them.
+struct FakeTranscriber : editor::Transcriber {
+  FakeTranscriber() : Transcriber("", "") {}
+
+  editor::Ms fail_at = -1;
+  std::function<void(editor::Ms)> before_part;
+  std::vector<editor::TranscribeOptions> calls;
+  /// Per part from the start of the file.
+  std::vector<editor::TranscribedPart> languages;
+
+  void transcribe(const fs::path&, editor::Ms duration_ms,
+                  const std::function<void(editor::TranscribedPart)>& on_part,
+                  const editor::TranscribeOptions& options) override {
+    calls.push_back(options);
+    for (editor::Ms at = options.from_ms; at < duration_ms; at += 2000) {
+      if (before_part) before_part(at);
+      editor::throw_if_stopped(options.stop);
+      if (at == fail_at) throw std::runtime_error("no memory");
+      if (options.on_heard) options.on_heard("heard " + std::to_string(at));
+      editor::TranscribedPart part;
+      if (const auto n = static_cast<std::size_t>(at / 2000); n < languages.size()) {
+        part = languages[n];
+      }
+      part.sentences = {{at, at + 500, std::to_string(at), {{at, at + 500, std::to_string(at)}}}};
+      part.covered_ms = std::min(at + 2000, duration_ms);
+      on_part(std::move(part));
+    }
+  }
+};
+
+std::string said(const editor::Layer<editor::TranscriptData>& transcript) {
+  std::string all = rfl::enum_to_string(transcript.status);
+  if (transcript.covered_ms) all += " to " + std::to_string(*transcript.covered_ms);
+  if (transcript.data) {
+    all += " " + (transcript.data->language.empty() ? "?" : transcript.data->language) + ":";
+    for (const auto& sentence : transcript.data->sentences) all += " " + sentence.text;
+  }
+  return all;
+}
+
+class AnalyzeSpeech : public testing::Test {
+ protected:
+  void run(const editor::Analyzers& analyzers = {}) {
+    editor::Analyzers all = analyzers;
+    all.transcriber = &transcriber;
+    all.on_change = [this](const editor::FootageLayers& so_far) {
+      saved = so_far;
+      changes.push_back(said(so_far.transcript));
+    };
+    saved = editor::analyze(file, facts, all, saved);
+  }
+  const fs::path file = kMedia / "sound.m4a";
+  const editor::MediaFacts facts = editor::probe(file);
+  FakeTranscriber transcriber;
+  editor::FootageLayers saved;
+  std::vector<std::string> changes;
+};
+
+TEST_F(AnalyzeSpeech, GrowsPartByPart) {
+  ASSERT_GT(facts.duration_ms, 4000);
+  std::vector<std::string> heard;
+  std::vector<double> shares;
+  run({.on_progress =
+           [&](editor::LayerName layer, double share) {
+             if (layer == editor::LayerName::transcript) shares.push_back(share);
+           },
+       .on_heard = [&](const std::string& text) { heard.push_back(text); }});
+  EXPECT_EQ(changes.at(1), "running to 2000 ?: 0");
+  EXPECT_EQ(changes.at(2), "running to 4000 ?: 0 2000");
+  EXPECT_TRUE(said(saved.transcript).starts_with("ready en: 0 2000 4000"))
+      << said(saved.transcript);
+  EXPECT_EQ(heard.at(1), "heard 2000");
+  for (const std::string& change : changes) EXPECT_EQ(change.find("heard"), std::string::npos);
+  EXPECT_TRUE(std::ranges::is_sorted(shares));
+  EXPECT_EQ(shares.back(), 1);
+}
+
+TEST_F(AnalyzeSpeech, GoesOnWhereItWasStopped) {
+  editor::StopFlag stop = false;
+  transcriber.before_part = [&](editor::Ms at) { stop = at == 4000; };
+  EXPECT_THROW(run({.stop = &stop}), editor::Stopped);
+  EXPECT_EQ(said(saved.transcript), "running to 4000 ?: 0 2000");
+  EXPECT_TRUE(editor::has_work(saved, true, false));
+  transcriber.before_part = nullptr;
+  run();
+  EXPECT_EQ(transcriber.calls.at(1).from_ms, 4000);
+  EXPECT_TRUE(said(saved.transcript).starts_with("ready en: 0 2000 4000"))
+      << said(saved.transcript);
+  EXPECT_FALSE(saved.transcript.covered_ms);
+}
+
+TEST_F(AnalyzeSpeech, KeepsWhatItHasWhenItFails) {
+  transcriber.fail_at = 2000;
+  run();
+  EXPECT_EQ(said(saved.transcript), "failed to 2000 ?: 0");
+  EXPECT_EQ(saved.transcript.error, "no memory");
+  EXPECT_FALSE(editor::has_work(saved, true, false));
+  transcriber.fail_at = -1;
+  run();  // again, by hand
+  EXPECT_EQ(transcriber.calls.at(1).from_ms, 2000);
+  EXPECT_TRUE(saved.transcript.ready());
+  EXPECT_FALSE(saved.transcript.error);
+}
+
+TEST_F(AnalyzeSpeech, StartsAgainAfterANewVersion) {
+  transcriber.fail_at = 2000;
+  run();
+  saved.transcript.version = editor::kTranscriptVersion - 1;
+  run();
+  EXPECT_EQ(transcriber.calls.at(1).from_ms, 0);
+}
+
+TEST_F(AnalyzeSpeech, KeepsALanguageOnlyWhenItIsCertain) {
+  const auto part = [](const char* language, bool certain) {
+    return editor::TranscribedPart{.language = language, .language_is_certain = certain};
+  };
+  transcriber.languages = {part("no", false), part("de", true)};  // "Hm", then real speech
+  transcriber.fail_at = 4000;
+  run();
+  EXPECT_EQ(changes.at(1), "running to 2000 ?: 0");
+  EXPECT_EQ(changes.at(2), "running to 4000 de: 0 2000");
+  transcriber.fail_at = -1;
+  run();
+  EXPECT_EQ(transcriber.calls.at(1).language, "de");
+
+  saved = {};
+  transcriber.languages = {part("fr", false)};
+  run();
+  EXPECT_EQ(saved.transcript.data->language, "fr");  // the best guess there is
+}
+
+TEST(Analyze, BothLanesWork) {
+  FakeVision vision;
+  vision.reply = [](int) { return editor::LlmResponse{"A shot.", {}}; };
+  FakeTranscriber transcriber;
+  std::mutex mutex;  // `on_thread` runs on the new threads themselves
+  int threads = 0;
+  const fs::path file = kMedia / "footage.mkv";
+  const auto layers = editor::analyze(
+      file, editor::probe(file), {.transcriber = &transcriber, .vision = &vision, .on_thread = [&] {
+                                    const std::scoped_lock lock(mutex);
+                                    ++threads;
+                                  }});
+  EXPECT_TRUE(layers.transcript.ready());
+  EXPECT_TRUE(layers.captions.ready());
+  EXPECT_GE(threads, 2);
+}
+
+TEST(Analyze, GoesOnWithCaptionsThatWereCutOff) {
+  FakeVision vision;
+  vision.reply = [](int) { return editor::LlmResponse{"new", {}}; };
+  const fs::path file = kMedia / "rotated.mp4";
+  editor::FootageLayers layers;
+  layers.silences.status = layers.transcript.status = editor::LayerStatus::skipped;
+  layers.shots = {.status = editor::LayerStatus::ready, .data = short_shots(201), .version = 1};
+  Captions old(201, "old");
+  old.back() = std::nullopt;
+  layers.captions = {
+      .status = editor::LayerStatus::ready, .data = editor::CaptionsData{old}, .version = 1};
+  EXPECT_TRUE(editor::has_work(layers, false, true));
+  layers = editor::analyze(file, editor::probe(file), {.vision = &vision}, layers);
+  EXPECT_EQ(vision.calls, 1);
+  EXPECT_EQ(layers.captions.data->captions.back(), "new");
+  EXPECT_FALSE(editor::has_work(layers, false, true));
+  layers.captions.data->captions.back() = std::nullopt;  // tried, but without result
+  EXPECT_FALSE(editor::has_work(layers, false, true));
+}
+
+TEST(Analyze, KeepsTheCaptionsFromBeforeItWasStopped) {
+  editor::StopFlag stop = false;
+  FakeVision vision;
+  vision.reply = [&](int call) {
+    stop = call >= 5;
+    return editor::LlmResponse{"A shot.", {}};
+  };
+  editor::FootageLayers layers;
+  layers.shots = {.status = editor::LayerStatus::ready, .data = short_shots(100)};
+  editor::FootageLayers saved;
+  const fs::path file = kMedia / "rotated.mp4";
+  EXPECT_THROW(
+      editor::analyze(file, editor::probe(file),
+                      {.vision = &vision,
+                       .stop = &stop,
+                       .on_change = [&](const editor::FootageLayers& now) { saved = now; }},
+                      layers),
+      editor::Stopped);
+  ASSERT_TRUE(saved.captions.data);
+  EXPECT_EQ(saved.captions.status, editor::LayerStatus::running);
+  EXPECT_GE(
+      std::ranges::count(saved.captions.data->captions, std::optional<std::string>("A shot.")), 5);
 }
 
 }  // namespace

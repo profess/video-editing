@@ -17,7 +17,7 @@ MediaLibrary::MediaLibrary(Project* project, QObject* parent) : QObject(parent),
   connect(&importer_, &MediaImporter::busyChanged, this, &MediaLibrary::importingChanged);
 }
 
-void MediaLibrary::refresh() { media_.show(*project_, indexing_, indexing_step_); }
+void MediaLibrary::refresh() { media_.show(*project_, {indexing_, indexing_step_, heard_}); }
 
 void MediaLibrary::addFiles(const QList<QUrl>& files) {
   for (const QUrl& file : files) {
@@ -74,6 +74,12 @@ void MediaLibrary::put_footage(const std::string& asset_id, FootageLayers layers
 void MediaLibrary::show_indexing(const std::string& asset_id, const QString& step) {
   indexing_ = asset_id;
   indexing_step_ = step;
+  refresh();
+}
+
+void MediaLibrary::show_heard(const QString& text) {
+  if (heard_ == text) return;
+  heard_ = text;
   refresh();
 }
 

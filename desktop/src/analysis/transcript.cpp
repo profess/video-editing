@@ -10,18 +10,16 @@
 #include <thread>
 #include <utility>
 
+#include "analysis/sound_parts.hpp"
 #include "document/text.hpp"
-#include "media/media_file.hpp"
-
-extern "C" {
-#include <libavutil/frame.h>
-}
 
 namespace editor {
 namespace {
 
 constexpr int kMsPerCs = 10;  // whisper.cpp counts time in hundredths of a second
-constexpr int kSamplesPerMs = WHISPER_SAMPLE_RATE / 1000;
+static_assert(kSoundRate == WHISPER_SAMPLE_RATE);
+/// The language is guessed again for each part until one had this much speech.
+constexpr Ms kEnoughForLanguage = 10'000;
 
 /// Written with disfluencies so Whisper keeps fillers instead of cleaning them up.
 constexpr const char* kPrompt =
@@ -60,23 +58,25 @@ bool is_spaced(const std::string& language) {
   return std::ranges::find(unspaced, language) == unspaced.end();
 }
 
-std::vector<float> read_sound(const std::filesystem::path& media, const StopFlag* stop) {
-  std::vector<float> samples;
-  run_filters(media, MediaKind::audio,
-              "aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono",
-              [&](const AVFrame& frame) {
-                const auto* data = reinterpret_cast<const std::int16_t*>(frame.data[0]);
-                for (int i = 0; i < frame.nb_samples; ++i) {
-                  samples.push_back(static_cast<float>(data[i]) / 32768.0F);
-                }
-                return !is_stopped(stop);
-              });
-  throw_if_stopped(stop);
-  return samples;
-}
+/// What whisper.cpp's callbacks need during one part.
+struct Listening {
+  const TranscribeOptions& options;
+  int reported = 0;  // segments passed to `on_heard`
 
-/// The parts of a recording with speech, put one after the other. Whisper makes up words in long
-/// silences, so it only gets to hear these.
+  /// Passes on what was recognized since the last time.
+  void report(whisper_state* state) {
+    const int count = whisper_full_n_segments_from_state(state);
+    std::string text;
+    for (; reported < count; ++reported) {
+      text += whisper_full_get_segment_text_from_state(state, reported);
+    }
+    text = strip(encode_utf8(decode_utf8(text)));  // segments can split a character
+    if (!text.empty() && options.on_heard) options.on_heard(text);
+  }
+};
+
+/// The stretches of a recording with speech, put one after the other. Whisper makes up words in
+/// long silences, so it only gets to hear these.
 struct Speech {
   struct Part {
     Ms start;   // in the recording
@@ -200,51 +200,75 @@ Transcriber::Transcriber(std::filesystem::path model, std::filesystem::path vad_
 
 Transcriber::~Transcriber() = default;
 
-TranscriptData Transcriber::transcribe(const std::filesystem::path& media, const StopFlag* stop) {
-  const std::scoped_lock lock(mutex_);
-  if (!models_) {
-    whisper_context_params params = whisper_context_default_params();
-    // Aligns each token with the sound, as the web app's recognizer does. The simpler times
-    // whisper.cpp gives otherwise can be a second off, and edits cut at these times.
-    params.dtw_token_timestamps = true;
-    params.dtw_aheads_preset = WHISPER_AHEADS_SMALL;
-    params.flash_attn = false;  // can't be combined with the alignment
-    Models models;
-    models.whisper.reset(whisper_init_from_file_with_params(model_.c_str(), params));
-    models.vad.reset(whisper_vad_init_from_file_with_params(vad_model_.c_str(),
-                                                            whisper_vad_default_context_params()));
-    if (!models.whisper || !models.vad) {
-      throw std::runtime_error("the speech recognition model is missing or damaged");
-    }
-    models_ = std::make_unique<Models>(std::move(models));
+void Transcriber::load() {
+  if (models_) return;
+  whisper_context_params params = whisper_context_default_params();
+  // Aligns each token with the sound, as the web app's recognizer does. The simpler times
+  // whisper.cpp gives otherwise can be a second off, and edits cut at these times.
+  params.dtw_token_timestamps = true;
+  params.dtw_aheads_preset = WHISPER_AHEADS_SMALL;
+  params.flash_attn = false;  // can't be combined with the alignment
+  Models models;
+  models.whisper.reset(whisper_init_from_file_with_params(model_.c_str(), params));
+  models.vad.reset(whisper_vad_init_from_file_with_params(vad_model_.c_str(),
+                                                          whisper_vad_default_context_params()));
+  if (!models.whisper || !models.vad) {
+    throw std::runtime_error("the speech recognition model is missing or damaged");
   }
-  whisper_context* whisper = models_->whisper.get();
+  models_ = std::make_unique<Models>(std::move(models));
+}
 
-  const Speech speech = find_speech(*models_->vad, read_sound(media, stop));
-  if (speech.samples.empty()) return {"en", {}};
+void Transcriber::transcribe(const std::filesystem::path& media, Ms duration_ms,
+                             const std::function<void(TranscribedPart)>& on_part,
+                             const TranscribeOptions& options) {
+  const std::scoped_lock lock(mutex_);
+  load();
+  std::string language = options.language.value_or("auto");
+  read_sound_parts(
+      media, options.from_ms, duration_ms,
+      [&](const SoundPart& sound) {
+        TranscribedPart part = transcribe_part(sound.samples, sound.start_ms, options, language);
+        if (part.language_is_certain) language = *part.language;
+        on_part(std::move(part));
+      },
+      options.stop);
+}
+
+TranscribedPart Transcriber::transcribe_part(const std::vector<float>& sound, Ms start_ms,
+                                             const TranscribeOptions& options,
+                                             const std::string& language) {
+  whisper_context* whisper = models_->whisper.get();
+  TranscribedPart part;
+  part.covered_ms = start_ms + static_cast<Ms>(sound.size()) / kSamplesPerMs;
+  const Speech speech = find_speech(*models_->vad, sound);
+  if (speech.samples.empty()) return part;
 
   whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
   params.beam_search.beam_size = 5;
   params.n_threads = static_cast<int>(std::clamp(std::thread::hardware_concurrency(), 1U, 4U));
-  params.language = "auto";
+  params.language = language.c_str();
   params.initial_prompt = kPrompt;
   params.suppress_nst = true;
   params.token_timestamps = true;
   params.print_progress = false;
-  // Asked before each half minute of sound, and while it is computed on the processor.
-  params.encoder_begin_callback = [](whisper_context*, whisper_state*, void* flag) {
-    return !is_stopped(static_cast<const StopFlag*>(flag));
+  // Asked before each half minute of sound, and while it is computed on the processor. The half
+  // minute before is finished then. whisper.cpp 1.8.6 has a callback for new text, but it skips
+  // text when tokens are aligned.
+  Listening listening{options};
+  params.encoder_begin_callback = [](whisper_context*, whisper_state* state, void* data) {
+    auto& now = *static_cast<Listening*>(data);
+    now.report(state);
+    return !is_stopped(now.options.stop);
   };
-  params.encoder_begin_callback_user_data = const_cast<StopFlag*>(stop);
+  params.encoder_begin_callback_user_data = &listening;
   params.abort_callback = [](void* flag) { return is_stopped(static_cast<const StopFlag*>(flag)); };
-  params.abort_callback_user_data = const_cast<StopFlag*>(stop);
+  params.abort_callback_user_data = const_cast<StopFlag*>(options.stop);
   const int result =
       whisper_full(whisper, params, speech.samples.data(), static_cast<int>(speech.samples.size()));
-  throw_if_stopped(stop);
+  throw_if_stopped(options.stop);
   if (result != 0) throw std::runtime_error("speech recognition failed");
 
-  TranscriptData data;
-  data.language = whisper_lang_str(whisper_full_lang_id(whisper));
+  part.language = whisper_lang_str(whisper_full_lang_id(whisper));
   Ms before = 0;
   for (int s = 0; s < whisper_full_n_segments(whisper); ++s) {
     std::vector<SpokenToken> tokens;
@@ -255,16 +279,18 @@ TranscriptData Transcriber::transcribe(const std::filesystem::path& media, const
       tokens.push_back({whisper_full_get_token_text(whisper, s, t), end * kMsPerCs});
     }
     if (tokens.empty()) continue;
-    data.sentences.push_back(
-        {.words = words_from_tokens(tokens, before, is_spaced(data.language))});
+    part.sentences.push_back(
+        {.words = words_from_tokens(tokens, before, is_spaced(*part.language))});
     before = tokens.back().end_ms;
   }
-  shorten_after_pauses(data.sentences);
-  for (Sentence& sentence : data.sentences) {
+  shorten_after_pauses(part.sentences);
+  for (Sentence& sentence : part.sentences) {
     for (Word& word : sentence.words) {
       word.text = encode_utf8(decode_utf8(word.text));  // tokens can split a character
       sentence.text += word.text;
       speech.restore(word);
+      word.start_ms += start_ms;
+      word.end_ms += start_ms;
     }
     sentence.text = strip(sentence.text);
     std::erase_if(sentence.words, [](const Word& word) { return word.end_ms <= word.start_ms; });
@@ -272,8 +298,11 @@ TranscriptData Transcriber::transcribe(const std::filesystem::path& media, const
     sentence.start_ms = sentence.words.front().start_ms;
     sentence.end_ms = sentence.words.back().end_ms;
   }
-  std::erase_if(data.sentences, [](const Sentence& sentence) { return sentence.words.empty(); });
-  return data;
+  std::erase_if(part.sentences, [](const Sentence& sentence) { return sentence.words.empty(); });
+  part.language_is_certain =
+      !part.sentences.empty() &&
+      static_cast<Ms>(speech.samples.size()) / kSamplesPerMs >= kEnoughForLanguage;
+  return part;
 }
 
 }  // namespace editor

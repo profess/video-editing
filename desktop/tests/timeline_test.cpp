@@ -43,6 +43,9 @@ TEST(Snapping, MatchesTheWebApp) {
   for (const json& row : shared_cases("tick_step")) {
     EXPECT_EQ(editor::tick_step(row.at("px_per_second")), row.at("step_ms"));
   }
+  // Further out than the web app goes: two hours and a day in a window of 1,000 px.
+  EXPECT_EQ(editor::tick_step(0.139), 600'000);
+  EXPECT_EQ(editor::tick_step(0.0116), 3'600'000);
   for (const json& row : shared_cases("scrub_time")) {
     EXPECT_EQ(
         editor::scrub_time(row.at("raw_ms"), row.at("duration_ms"), snapping(row.at("targets"))),
@@ -201,6 +204,13 @@ TEST(Describe, WritesAndReadsTimes) {
   EXPECT_EQ(editor::parse_time("1:02.5"), 62'500);
   EXPECT_EQ(editor::parse_time(" 12.5s "), 12'500);
   EXPECT_EQ(editor::parse_time("1:75"), std::nullopt);
+  EXPECT_EQ(editor::format_time(3'599'999), "59:59.999");
+  EXPECT_EQ(editor::format_time(3'723'004), "1:02:03.004");
+  EXPECT_EQ(editor::format_short(3'600'000), "1:00:00");
+  EXPECT_EQ(editor::format_short(-7'200'500), "-2:00:00.5");
+  EXPECT_EQ(editor::parse_time("1:02:03"), 3'723'000);
+  EXPECT_EQ(editor::parse_time("90:00"), 5'400'000);
+  EXPECT_EQ(editor::parse_time("1:60:00"), std::nullopt);
   EXPECT_EQ(editor::parse_time("soon"), std::nullopt);
 }
 

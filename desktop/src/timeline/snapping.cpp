@@ -71,8 +71,9 @@ Ms scrub_time(Ms at, Ms duration, const SnapContext& context) {
 }
 
 Ms tick_step(double px_per_second) {
-  constexpr std::array<Ms, 12> kSteps = {100,    250,    500,    1'000,  2'000,   5'000,
-                                         10'000, 15'000, 30'000, 60'000, 120'000, 300'000};
+  constexpr std::array<Ms, 16> kSteps = {100,     250,       500,       1'000,    2'000,   5'000,
+                                         10'000,  15'000,    30'000,    60'000,   120'000, 300'000,
+                                         600'000, 1'200'000, 1'800'000, 3'600'000};
   for (const Ms step : kSteps) {
     if (to_px(step, px_per_second) >= kMinTickPx) return step;
   }

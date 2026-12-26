@@ -5,20 +5,13 @@
 #include <tuple>
 #include <utility>
 
+#include "footage/layer_state.hpp"
 #include "footage/tokens.hpp"
 
 namespace editor {
 namespace {
 
 using Tokens = std::vector<std::u32string>;
-
-template <class Data, class IsEmpty>
-LayerState state_of(const Layer<Data>& layer, const IsEmpty& is_empty) {
-  if (layer.is_pending()) return LayerState::not_yet;
-  if (layer.status == LayerStatus::failed) return LayerState::unknown;
-  const Data* data = layer.ready();
-  return !data || is_empty(*data) ? LayerState::none : LayerState::indexed;
-}
 
 /// "dogs" finds "dog".
 void drop_plural(Tokens& tokens) {
@@ -100,33 +93,6 @@ std::vector<FootageMatch::Shown> shown_parts(const ProjectDocument& document,
 
 }  // namespace
 
-LayerState layer_state(const Layer<TranscriptData>& speech) {
-  return state_of(speech, [](const TranscriptData& data) { return data.sentences.empty(); });
-}
-LayerState layer_state(const Layer<ShotsData>& shots) {
-  return state_of(shots, [](const ShotsData& data) { return data.items.empty(); });
-}
-LayerState layer_state(const Layer<CaptionsData>& captions) {
-  return state_of(captions, [](const CaptionsData& data) {
-    return std::ranges::none_of(data.captions,
-                                [](const auto& caption) { return !caption.value_or("").empty(); });
-  });
-}
-
-const char* describe(LayerState state) {
-  switch (state) {
-    case LayerState::indexed:
-      return "indexed";
-    case LayerState::not_yet:
-      return "not indexed yet";
-    case LayerState::none:
-      return "none";
-    case LayerState::unknown:
-      return "unknown: indexing failed";
-  }
-  return "";
-}
-
 const FootageLayers& layers_of(const FootageIndexes& indexes, const std::string& asset_id) {
   static const FootageLayers nothing;
   const auto found = indexes.find(asset_id);
@@ -159,6 +125,12 @@ FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& d
     };
     if (has(LayerState::not_yet)) result.not_indexed_yet.push_back(asset.original_filename);
     if (has(LayerState::unknown)) result.indexing_failed.push_back(asset.original_filename);
+    const auto add_partly = [&](const auto& layer, const std::string& prefix) {
+      if (layer_state(layer) != LayerState::partly) return;
+      result.partly_indexed.push_back(asset.original_filename + ": " + prefix + describe(layer));
+    };
+    if (speech) add_partly(layers.transcript, "speech ");
+    if (shots) add_partly(layers.captions, "");
     if (search.is_empty()) continue;
 
     const auto unit = [&](const char* kind, Ms start, Ms end, const std::string& text) {
@@ -170,13 +142,13 @@ FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& d
                           .text = text,
                           .on_timeline = {}};
     };
-    if (const TranscriptData* data = layers.transcript.ready(); data && speech) {
+    if (const TranscriptData* data = layers.transcript.available(); data && speech) {
       for (const Sentence& said : data->sentences) {
         search.look_at(unit("speech", said.start_ms, said.end_ms, said.text), file, 0);
       }
     }
-    const ShotsData* found = layers.shots.ready();
-    const CaptionsData* captions = layers.captions.ready();
+    const ShotsData* found = layers.shots.available();
+    const CaptionsData* captions = layers.captions.available();
     if (!shots || !found || !captions) continue;
     for (std::size_t i = 0; i < std::min(found->items.size(), captions->captions.size()); ++i) {
       if (const auto& caption = captions->captions[i]; caption && !caption->empty()) {

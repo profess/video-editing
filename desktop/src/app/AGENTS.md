@@ -4,7 +4,7 @@
 The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 and §4.2).
 
 ## Contents
-- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1).
+- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
   - `editor_session`: the open project for the window: selection, lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
@@ -18,18 +18,18 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `agent_controller`: runs the agent on a thread, saves its edits, and gives QML the rows and texts.
   - `conversation`: requests, results, and which proposal is under review. No Qt objects, no thread, and it never changes the project.
 - **`background/`**: long jobs with progress.
-  - `indexer`: makes footage indexes in the background, one file at a time.
+  - `indexer`: makes footage indexes in the background, one file at a time, saving parts as they come. Its threads have a low priority, so that playback goes first.
   - `speech_model`: downloads the speech recognizer, with checksums.
   - `export_controller`: exports on a thread.
 - **`settings/`**: settings, key, environment.
   - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
 - **`playback_test/`**: only for the playback test.
-  - `player_controller`, `measure`: its player and its measurements.
+  - `player_controller`, `measure`: its player and its measurements. `measure_project`: the same for a project with many cuts.
 - `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels. `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector, preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in
-Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp` and `measure.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
+Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measure.cpp` and `measure_project.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
 
 ## Gotchas
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
@@ -42,6 +42,8 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp` and `me
 - An agent result commits only if the project's version is still the one it started from. Otherwise it stays in the conversation as out of date.
 - The key must never reach preferences, the project file, logs or messages. Tests pass a fake `KeyStore`: `keychain()` is the user's real one.
 - `EDITOR_DEV_ENV` builds in the path of the repo's `.env`. The preset `app` has it on; `app-release` and the package must not.
+- `~Indexer` delivers the calls its thread queued last; otherwise the newest part would be lost on closing.
+- Clips outside the visible part of the timeline are `visible: false`. Without that, 1,000 clips cost 9 % of the pictures while playing.
 - Rows are kept by id. A clip that goes to another track gets a new QML item, so the mouse belongs to the whole track area and not to the clips.
 - Without a display (tests with the platform `offscreen`) the preview draws nothing.
 - For measuring playback: macOS stops drawing a covered window, so measuring keeps it on top. The frame numbers and clicks exist only in the clips of `scripts/make_playback_clips.sh`. "Drawn" is when Qt hands over the frame; the screen shows it up to two refreshes later.

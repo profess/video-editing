@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "footage/footage.hpp"
 
@@ -28,5 +29,16 @@ struct SourceLog {
 
 /// The same lines without notes, cut off after whole lines. Nothing is left out in between.
 SourceLog format_source_log(const TimelineFootage& footage, std::size_t budget = kFootageLogBudget);
+
+/// "[00:12.340 = 12340 → 00:15.900 = 15900]".
+std::string time_range(Ms start, Ms end);
+
+/// One line per file that is not indexed yet, or only in part.
+std::vector<std::string> indexing_notes(const TimelineFootage& footage);
+
+/// The text in quotation marks, cut to `most` characters with "…" at the end.
+std::string excerpt(const std::string& text, std::size_t most);
+
+std::string join(const std::vector<std::string>& parts, const char* separator);
 
 }  // namespace editor

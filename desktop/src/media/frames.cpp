@@ -47,13 +47,12 @@ std::string encode_jpeg(const AVFrame& picture) {
 std::string grab_frame(const std::filesystem::path& path, Ms source_ms) {
   std::string jpeg;
   try {
-    run_filters(
-        path, MediaKind::video, "scale=384:-2:out_range=full,format=yuv420p",
-        [&](const AVFrame& frame) {
-          jpeg = encode_jpeg(frame);
-          return false;
-        },
-        source_ms);
+    run_filters(path, MediaKind::video, "scale=384:-2:out_range=full,format=yuv420p",
+                [&](const AVFrame& frame) {
+                  jpeg = encode_jpeg(frame);
+                  return false;
+                },
+                {.start_ms = source_ms});
   } catch (const MediaError& error) {
     throw FrameUnavailable(error.what());
   }

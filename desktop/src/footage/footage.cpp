@@ -6,17 +6,32 @@
 
 #include "document/text.hpp"
 #include "document/timeline.hpp"
+#include "footage/layer_state.hpp"
 
 namespace editor {
 namespace {
 
 std::vector<std::string> pending_layers(const FootageLayers& layers) {
   std::vector<std::string> names;
-  if (layers.silences.is_pending()) names.emplace_back("silences");
-  if (layers.transcript.is_pending()) names.emplace_back("transcript");
-  if (layers.shots.is_pending()) names.emplace_back("shots");
-  if (layers.captions.is_pending()) names.emplace_back("captions");
+  const auto add = [&](const auto& layer, const char* name) {
+    if (layer_state(layer) == LayerState::not_yet) names.emplace_back(name);
+  };
+  add(layers.silences, "silences");
+  add(layers.transcript, "transcript");
+  add(layers.shots, "shots");
+  add(layers.captions, "captions");
   return names;
+}
+
+void add_partly(const std::string& file, const FootageLayers& layers,
+                std::vector<TimelineFootage::Partly>& out) {
+  if (std::ranges::find(out, file, &TimelineFootage::Partly::file) != out.end()) return;
+  if (layer_state(layers.transcript) == LayerState::partly) {
+    out.push_back({file, "transcript", "speech " + describe(layers.transcript)});
+  }
+  if (layer_state(layers.captions) == LayerState::partly) {
+    out.push_back({file, "captions", describe(layers.captions)});
+  }
 }
 
 /// Clamps a source range to the clip and moves it to timeline ms; null if outside the clip.
@@ -89,6 +104,14 @@ std::vector<std::string> TimelineFootage::waiting_for(const std::string& layer) 
   return files;
 }
 
+std::vector<std::string> TimelineFootage::partly_indexed(const std::string& layer) const {
+  std::vector<std::string> texts;
+  for (const Partly& part : partly) {
+    if (part.layer == layer) texts.push_back(part.file + ": " + part.text);
+  }
+  return texts;
+}
+
 TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexes) {
   const std::vector<Clip>* clips = clips_of(track);
   if (!clips) throw std::logic_error("footage requires a video or audio track");
@@ -100,10 +123,13 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
     if (auto missing = pending_layers(layers); !missing.empty()) {
       result.pending.emplace(filename, std::move(missing));  // the first file of a name wins
     }
-    if (const auto* data = layers.silences.ready()) add_silences(clip, *data, result.silences);
-    if (const auto* data = layers.transcript.ready()) add_sentences(clip, *data, result.sentences);
-    if (const auto* data = layers.shots.ready(); data && is_video(track)) {
-      add_shots(clip, *data, layers.captions.ready(), result.shots);
+    add_partly(filename, layers, result.partly);
+    if (const auto* data = layers.silences.available()) add_silences(clip, *data, result.silences);
+    if (const auto* data = layers.transcript.available()) {
+      add_sentences(clip, *data, result.sentences);
+    }
+    if (const auto* data = layers.shots.available(); data && is_video(track)) {
+      add_shots(clip, *data, layers.captions.available(), result.shots);
     }
   }
   return result;

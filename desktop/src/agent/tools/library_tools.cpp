@@ -5,6 +5,7 @@
 #include "agent/prompts/footage_log.hpp"
 #include "agent/tools/perception_common.hpp"
 #include "agent/tools/perception_specs.hpp"
+#include "footage/layer_state.hpp"
 #include "footage/search.hpp"
 
 namespace editor {
@@ -68,6 +69,9 @@ PerceptionResult search_footage_tool(const ProjectDocument& document, const Sear
   data["total"] = Generic(static_cast<std::int64_t>(found.total));
   data["not_indexed_yet"] = Generic(to_array(found.not_indexed_yet));
   data["indexing_failed"] = Generic(to_array(found.indexing_failed));
+  if (!found.partly_indexed.empty()) {
+    data["partly_indexed"] = Generic(to_array(found.partly_indexed));
+  }
   if (found.empty_query) {
     data["note"] = Generic("the query has no words");
   } else if (found.matches.empty()) {
@@ -75,6 +79,7 @@ PerceptionResult search_footage_tool(const ProjectDocument& document, const Sear
     if (!found.not_indexed_yet.empty() || !found.indexing_failed.empty()) {
       note += " Some files could not be searched.";
     }
+    if (!found.partly_indexed.empty()) note += " Some files could be searched only in part.";
     data["note"] = Generic(note);
   }
   return {Generic(data), {}};
@@ -112,9 +117,9 @@ PerceptionResult get_asset_footage(const ProjectDocument& /*document*/,
   data["asset_id"] = Generic(asset.id);
   data["filename"] = Generic(asset.original_filename);
   data["log"] = Generic(log.text);
-  data["speech"] = Generic(describe(layer_state(layers.transcript)));
-  data["shots"] = Generic(describe(layer_state(layers.shots)));
-  data["captions"] = Generic(describe(layer_state(layers.captions)));
+  data["speech"] = Generic(describe(layers.transcript));
+  data["shots"] = Generic(describe(layers.shots));
+  data["captions"] = Generic(describe(layers.captions));
   if (log.truncated_at_ms) data["truncated_at_ms"] = Generic(*log.truncated_at_ms);
   return {Generic(data), {}};
 }

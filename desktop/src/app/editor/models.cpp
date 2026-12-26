@@ -73,27 +73,42 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
 }
 
 /// The badge of a file whose index is not being made at the moment.
-void describe_index(const FootageLayers& layers, MediaRow& row) {
+void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) {
   QStringList details;
   bool failed = false;
   bool waiting = false;
   bool some = false;
-  const auto add = [&](const char* name, const auto& layer) {
+  const auto add = [&](const char* name, const auto& layer, const QString& how_far = {}) {
     const char* state = "waiting";
     if (layer.status == LayerStatus::ready) state = "ready";
     if (layer.status == LayerStatus::failed) state = "failed";
     if (layer.status == LayerStatus::skipped) state = "skipped";
     QString line = QStringLiteral("%1: %2").arg(QLatin1String(name), QLatin1String(state));
     if (layer.error) line += QStringLiteral(" (%1)").arg(text(*layer.error));
+    if (!layer.ready() && !how_far.isEmpty()) {
+      line += QStringLiteral(", ") + how_far;
+      some = true;
+    }
     details << line;
     failed |= layer.status == LayerStatus::failed;
     waiting |= layer.is_pending();
     some |= layer.status == LayerStatus::ready;
   };
   add("Silences", layers.silences);
-  add("Transcript", layers.transcript);
+  QString heard;
+  if (const auto& covered = layers.transcript.covered_ms) {
+    heard = QStringLiteral("up to %1 of %2")
+                .arg(text(format_short(*covered)), text(format_short(duration_ms)));
+  }
+  add("Transcript", layers.transcript, heard);
   add("Shots", layers.shots);
-  add("Captions", layers.captions);
+  QString described;
+  if (const CaptionsData* data = layers.captions.available()) {
+    const auto count = std::ranges::count_if(
+        data->captions, [](const auto& caption) { return caption.has_value(); });
+    described = QStringLiteral("%1 of %2").arg(count).arg(data->captions.size());
+  }
+  add("Captions", layers.captions, described);
   row.index_detail = details.join(u'\n');
   row.index_state = failed    ? QStringLiteral("failed")
                     : waiting ? QStringLiteral("waiting")
@@ -194,11 +209,12 @@ const std::vector<Role<MediaRow>>& MediaRow::roles() {
       {"indexState", field<&MediaRow::index_state>},
       {"indexLabel", field<&MediaRow::index_label>},
       {"indexDetail", field<&MediaRow::index_detail>},
+      {"heard", field<&MediaRow::heard>},
   };
   return all;
 }
 
-void MediaModel::show(const Project& project, const std::string& busy, const QString& layer) {
+void MediaModel::show(const Project& project, const Indexing& indexing) {
   std::vector<MediaRow> rows;
   for (const MediaEntry& entry : project.media()) {
     const AssetInfo& info = entry.info;
@@ -217,10 +233,11 @@ void MediaModel::show(const Project& project, const std::string& busy, const QSt
                  .has_video = info.has_video,
                  .silent = !info.has_audio,
                  .missing = entry.missing};
-    describe_index(project.footage(info.id), row);
-    if (info.id == busy) {
+    describe_index(project.footage(info.id), info.duration_ms, row);
+    if (info.id == indexing.asset_id) {
       row.index_state = QStringLiteral("busy");
-      row.index_label = layer;
+      row.index_label = indexing.steps;
+      row.heard = indexing.heard;
     }
     rows.push_back(std::move(row));
   }

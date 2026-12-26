@@ -116,7 +116,7 @@ void VideoSource::decode_towards(std::int64_t us) {
   const std::int64_t time = picture->us;
   store_.add(std::move(*picture), position_);
   position_ = time;
-  store_.trim(want_us_);
+  store_.trim(want_us_, ahead_us_ > 0);
 }
 
 }  // namespace editor

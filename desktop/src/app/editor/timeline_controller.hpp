@@ -22,6 +22,8 @@ class TimelineController : public QObject {
   QML_ELEMENT
   Q_PROPERTY(editor::EditorSession* session READ session WRITE set_session NOTIFY sessionChanged)
   Q_PROPERTY(double pxPerSecond READ px_per_second NOTIFY zoomChanged)
+  /// Width of the visible part. Zooming out stops where the whole project fits.
+  Q_PROPERTY(double viewWidth MEMBER view_width_ NOTIFY viewWidthChanged)
   Q_PROPERTY(bool snapping MEMBER snapping_ NOTIFY snappingChanged)
   Q_PROPERTY(double contentWidth READ content_width NOTIFY contentWidthChanged)
   /// Time between two labels of the ruler.
@@ -69,6 +71,7 @@ class TimelineController : public QObject {
  signals:
   void sessionChanged();
   void zoomChanged();
+  void viewWidthChanged();
   void snappingChanged();
   void contentWidthChanged();
   void dragChanged();
@@ -80,6 +83,7 @@ class TimelineController : public QObject {
 
   QPointer<EditorSession> session_;
   double px_per_second_ = 40;
+  double view_width_ = 0;
   bool snapping_ = true;
 
   std::optional<Hit> pressed_;

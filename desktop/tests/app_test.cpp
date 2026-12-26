@@ -1,4 +1,5 @@
 // What the window binds to, without a window: commands, lists, drags and messages.
+#include "document/generic.hpp"
 #include "editor_fixture.hpp"
 
 namespace {
@@ -87,6 +88,18 @@ TEST_F(Editor, DragsClipsAndPreviewsThem) {
   drag(340, y(1), 280, y(1));                    // the right edge
   EXPECT_EQ(places(1), (Places{{2000, 5033}}));  // on a frame
   EXPECT_EQ(session().history()->rowCount(), 4);
+}
+
+TEST_F(Editor, ZoomsOutUntilTheProjectFits) {
+  timeline.setProperty("viewWidth", 1000);
+  session().addToTimeline(footage);
+  timeline.zoom(0.001);
+  EXPECT_EQ(timeline.px_per_second(), 5);  // it fits long before
+  ASSERT_TRUE(session().edit({{"add_text", editor::object({{"text", "End"},
+                                                           {"timeline_start_ms", 7'190'000},
+                                                           {"duration_ms", 10'000}})}}));
+  timeline.zoom(0.001);
+  EXPECT_NEAR(timeline.content_width(), 1000, 1);
 }
 
 TEST_F(Editor, TellsClicksFromDrags) {

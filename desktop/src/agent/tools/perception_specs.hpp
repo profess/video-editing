@@ -12,5 +12,6 @@ PerceptionTool find_fillers_spec();
 PerceptionTool search_footage_spec();
 PerceptionTool get_asset_footage_spec();
 PerceptionTool view_frames_spec();
+PerceptionTool get_clips_spec();
 
 }  // namespace editor

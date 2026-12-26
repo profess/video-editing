@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -60,6 +61,10 @@ class Preview {
   Ms position() const;
 
   PreviewFrame current();
+  /// For measuring: gets the number of each frame that `current` returns, and whether it is exact.
+  void watch(std::function<void(std::int64_t frame, bool exact)> on_frame) {
+    on_frame_ = std::move(on_frame);
+  }
 
   /// Playing, but the pictures have not kept up for a moment.
   bool falling_behind() const;
@@ -79,6 +84,7 @@ class Preview {
   double exact_at_ = 0;  // when the last exact frame was handed out
   std::map<std::string, std::string> errors_;
   std::unique_ptr<SoundOutput> sound_;
+  std::function<void(std::int64_t, bool)> on_frame_;
   SourcePool pool_;
 };
 

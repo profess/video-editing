@@ -102,6 +102,13 @@ TEST(PictureStore, DropsTheFarthestButRemembersWhatFollowed) {
   EXPECT_EQ(store.size(), 3);
 }
 
+TEST(PictureStore, KeepsWhatComesNextWhilePlaying) {
+  PictureStore store = filled(3, {0, 100, 200, 300, 400});
+  store.trim(210, true);
+  EXPECT_EQ(store.size(), 3);
+  EXPECT_FALSE(store.first_gap(210, 400).has_value());  // 200, which is shown now, 300 and 400
+}
+
 // --- sound samples between threads ---
 
 TEST(RingBuffer, KeepsOrderBetweenThreads) {
