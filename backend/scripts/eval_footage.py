@@ -13,6 +13,7 @@ writes `plans/results/demo-eval-<date>-<model>.md`. Bar: at least ceil(0.8 x N) 
 
 With `--desktop` there are more cases (desktop plan 14 §4.8): L1 and L2 choose footage from the
 library, B1 follows a brief, R1 and R2 check the review round. `--cases L1,R1` runs only some.
+G1 to G6 (desktop plan 15 §4.9) edit an hour of footage, if `long.mp4` was made.
 
 `--desktop` evaluates the desktop app's analyzers and agent instead (desktop_agent.py), with the
 index cached in data/eval/<name>.desktop-index.json. That runs on the host, not in the container.
@@ -41,7 +42,7 @@ from pydantic import BaseModel
 
 from app.agent.llm import NRPClient
 from app.agent.loop import AgentFailed, AgentMode, run_agent
-from app.agent.perception import PerceptionContext
+from app.agent.perception import PerceptionContext, is_filler
 from app.agent.revise_context import build_revise_prompt
 from app.config import get_settings
 from app.domain.document import AssetInfo, MediaClip, ProjectDocument
@@ -282,6 +283,8 @@ class Case:
     brief: str = ""
     check_result: Callable[[DesktopResult, Truth], str | None] | None = None
     """Also checks what only the desktop's agent returns."""
+    start: list[tuple[int, int]] | None = None
+    """Source ranges that are on the timeline at the start. Default: the whole file."""
 
 
 CASES = [
@@ -432,6 +435,103 @@ def desktop_cases(talk: FootageIndex) -> list[Case]:
     ]
 
 
+# --- an hour of footage (desktop plan 15 §4.9) ---
+
+
+def spoken(lo: int, hi: int, index: FootageIndex) -> bool:
+    """Whether the index has a filler word that covers at least half of this range. Else cutting
+    what the index says can't pass `check_fillers`."""
+    assert index.transcript is not None
+    covered = sum(
+        max(0, min(word.end_ms, hi) - max(word.start_ms, lo))
+        for sentence in index.transcript.sentences
+        for word in sentence.words
+        if is_filler(word.text)
+    )
+    return 2 * covered >= hi - lo
+
+
+def indexed_fillers(t: Truth, index: FootageIndex) -> Truth:
+    """The truth without the fillers that Whisper left out: the agent can't know those."""
+    segments = [
+        seg
+        for seg in t["talk"]["segments"]
+        if seg["kind"] != "filler" or spoken(seg["start_ms"], seg["end_ms"], index)
+    ]
+    return t | {"talk": t["talk"] | {"segments": segments}}
+
+
+def fillers(t: Truth) -> int:
+    return sum(seg["kind"] == "filler" for seg in t["talk"]["segments"])
+
+
+def check_square(doc: ProjectDocument, t: Truth) -> str | None:
+    """G4: the falling square is gone, with at most 10 s of other footage."""
+    lo, hi = t["talk"]["event"]
+    if (left := remaining(doc, lo, hi)) > 300:
+        return f"{left} ms of the square are left"
+    end = t["talk"]["duration_ms"]
+    lost = end - (hi - lo) - remaining(doc, 0, lo) - remaining(doc, hi, end)
+    return f"{lost} ms of other footage are gone" if lost > 10_000 else None
+
+
+def check_topic(number: int) -> Callable[[ProjectDocument, Truth], str | None]:
+    """G5: at least 95 % of the topic is left, and at most 30 s of the others."""
+
+    def check(doc: ProjectDocument, t: Truth) -> str | None:
+        topic = t["talk"]["topics"][number]
+        lo, hi = topic["start_ms"], topic["end_ms"]
+        inside = remaining(doc, lo, hi)
+        others = remaining(doc, 0, t["talk"]["duration_ms"]) - inside
+        if inside < 0.95 * (hi - lo) or others > 30_000:
+            return f"{inside} of {hi - lo} ms of the topic are left, and {others} ms of others"
+        return None
+
+    return check
+
+
+def between_pauses(t: Truth) -> list[tuple[int, int]]:
+    """What is left once every long pause is cut: more than 300 clips."""
+    edges = [0, *(at for pause in t["talk"]["long_pauses"] for at in pause)]
+    edges.append(t["talk"]["duration_ms"])
+    return [(lo, hi) for lo, hi in zip(edges[::2], edges[1::2], strict=True) if hi > lo]
+
+
+def check_last_sentence(doc: ProjectDocument, t: Truth) -> str | None:
+    """G6: the last sentence is gone, and at most 1 s of others."""
+    last = t["talk"]["segments"][-1]
+    if (left := remaining(doc, last["start_ms"], last["end_ms"])) > 250:
+        return f"{left} ms of the last sentence are left"
+    others = sum(min(hi, last["start_ms"]) - lo for lo, hi in between_pauses(t))
+    lost = others - remaining(doc, 0, last["start_ms"])
+    return f"{lost} ms of others are gone" if lost > 1000 else None
+
+
+def long_cases(t: Truth, index: FootageIndex) -> list[Case]:
+    """`t` has the truth of `long` in the place of `talk`, as the checks expect it."""
+    phrase = next(s["text"] for s in t["talk"]["segments"] if s["kind"] == "phrase")
+    topic = t["talk"]["topics"][3]["name"]
+    return [
+        Case("G1", "long", "Cut all the silences", check_silences),
+        Case(
+            "G2",
+            "long",
+            "Remove the ums and uhs",
+            lambda doc, truth: check_fillers(doc, indexed_fillers(truth, index)),
+        ),
+        Case("G3", "long", f"Cut everything before I say '{phrase}'", check_before_phrase),
+        Case("G4", "long", "Delete the part where a white square falls", check_square),
+        Case("G5", "long", f"Keep only the part about {topic}", check_topic(3)),
+        Case(
+            "G6",
+            "long",
+            "Delete the last sentence",
+            check_last_sentence,
+            start=between_pauses(t),
+        ),
+    ]
+
+
 @dataclass
 class Outcome:
     passed: bool
@@ -481,7 +581,9 @@ async def run_once(
     if case.brief:
         agent = partial(desktop_agent.run_agent, brief=case.brief)
     fx = fixtures[case.fixture]
-    builder = project(width=1280, height=720, fps=case.fps).clip(f"{case.fixture}1", asset=fx.info)
+    builder = project(width=1280, height=720, fps=case.fps)
+    for number, (lo, hi) in enumerate(case.start or [(0, fx.info.duration_ms)], 1):
+        builder.clip(f"{case.fixture}{number}", asset=fx.info, src=(Ms(lo), Ms(hi)))
     indexes = {fx.info.id: fx.index}
     paths = {fx.info.id: fx.path}
     for name, filename in case.library.items():
@@ -555,7 +657,7 @@ async def run_once(
     return Outcome(problem is None, time.monotonic() - started, looks, note)
 
 
-NEEDS_VISION = {"F4", "F5"}
+NEEDS_VISION = {"F4", "F5", "G4"}
 """Cases that need frames or exact visual timing: reported but not gated without vision."""
 
 
@@ -577,13 +679,20 @@ async def evaluate(
         if "square" not in square.lower():
             print(f"L1 can't run: the caption of its shot names no square: {square!r}")
             cases = [case for case in cases if case.id != "L1"]
+        if (EVAL_DIR / "long.mp4").exists():
+            fixtures["long"] = await load_fixture("long", True)
+            long_truth = truth | {"talk": truth["long"]}
+            cases += long_cases(long_truth, fixtures["long"].index)
+            known = indexed_fillers(long_truth, fixtures["long"].index)
+            print(f"long.mp4: the index has {fillers(known)} of {fillers(long_truth)} fillers")
     if only:
         cases = [case for case in cases if case.id in only]
     reports = [Report(case) for case in cases]
 
     async def one(report: Report) -> None:
         async with gate:
-            outcome = await run_once(report.case, fixtures, truth, client, vision, log)
+            t = truth | {"talk": truth["long"]} if report.case.fixture == "long" else truth
+            outcome = await run_once(report.case, fixtures, t, client, vision, log)
         report.outcomes.append(outcome)
         mark = "pass" if outcome.passed else "FAIL"
         print(
