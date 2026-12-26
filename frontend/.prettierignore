@@ -1,5 +1,0 @@
-src/shared/api/schema.d.ts
-src/shared/ui/
-dist
-# Docs follow the repo-wide AGENTS.md style, not Prettier's Markdown rules.
-**/*.md

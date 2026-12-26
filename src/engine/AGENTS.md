@@ -1,0 +1,44 @@
+# src/engine/
+
+## Purpose
+Playback (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws what belongs to the moment: the whole project for the editor (`Preview`), or one file for the playback test (`Player`).
+
+## Contents
+- `preview.hpp/.cpp`: the project: shows a time or plays, and gives the layers to draw now.
+- `preview_item.hpp/.cpp`: the QML item that shows a `Preview`.
+- **`video/`**: decoding pictures.
+  - `frame_times.hpp/.cpp`: time to frame number and back, at a file's nominal rate.
+  - `picture.hpp`: one decoded picture in memory the GPU reads directly, and how its colours are stored.
+  - `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
+  - `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
+  - `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
+  - `source_pool.hpp/.cpp`: the open files of a project, one decoder per clip, opened and closed on a thread.
+- **`sound/`**: playing sound.
+  - `ring_buffer.hpp`: sound samples between two threads, without locks.
+  - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
+  - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
+- **`drawing/`**: drawing with the GPU. `shaders/`: for videos and for texts.
+  - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
+  - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the bundled font in `fonts/`.
+  - `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
+  - `colour.hpp/.cpp`: the matrix from stored values to colours.
+- **`playback_test/`**: only for the playback test (plan 13 §4.1).
+  - `player.hpp/.cpp`: one file: play, pause, seek, and the picture for now. Only for the playback test.
+  - `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring.
+
+## How it fits in
+The library `playback` has everything without Qt (`tests/playback_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/planner/`. Uses `src/media/` to open files and decode sound.
+
+## How a picture gets on the screen
+The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.
+
+## Gotchas
+- All times are µs from the start of the **file** (D-007).
+- `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
+- `SoundOutput::fill` runs on the real-time audio thread: no locks, no memory allocation, no files.
+- The clock never runs ahead of the sound handed over. If the mixer falls behind, playback waits.
+- A `VideoSource` of the playback test keeps up to 64 pictures, about 750 MB of 4K at 8 bits. The pool gives each clip a much smaller limit, because several are open at once.
+- Outside a window, draw inside an autorelease pool (`Offscreen` does), or Metal's memory grows until the thread ends.
+- Destroy no `QGuiApplication` in a static destructor: Qt crashes at exit. The tests never delete it.
+- A picture's GPU textures must outlive the frames in flight, so the last few are kept.
+- `rhi/qrhi.h` counts as private in Qt: the Qt version is pinned (D-009).
