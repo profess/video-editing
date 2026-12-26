@@ -84,7 +84,7 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
 - `.clang-format`, `.clang-tidy`, `.claude/`: C++ style, lint rules, and the hook that applies them.
 - `.github/workflows/desktop-tests.yml`: GitHub runs the tests.
 - `README.md`: for visitors, with its screenshots in `docs/images/`.
-- `plans/`: specs, critiques and results; start with [plans/README.md](plans/README.md). `DECISIONS.md`: why each decision was made. `DEMO.md`: the presenter's runbook.
+- `plans/`: specs, critiques and results; start with [plans/README.md](plans/README.md). `DECISIONS.md`: why each decision was made.
 - `build/`, `data/` (footage and saved runs of the evaluations), `.env`: not in git.
 
 Large folders of `src/` have subfolders by job (D-019): the top holds what other folders mostly use or what ties the parts together. Look for a part to split off when a folder grows past about 15 files. Includes name the whole path from `src/`. Subfolders have no `AGENTS.md`; the parent's lists their files.

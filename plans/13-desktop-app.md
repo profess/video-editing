@@ -22,7 +22,7 @@ Builds on [12-desktop-migration.md](completed/12-desktop-migration.md), whose de
 
 The desktop app has its core but no window, playback, project files or export. This plan brings everything the web app does today to one native Mac app.
 
-**Done when** every step of [DEMO.md](../DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
+**Done when** every step of [DEMO.md](https://github.com/profess/video-editing/blob/ebbc384/DEMO.md) (S1 to S7) works in the app, and every line of the checklist in §6 is ticked. New features ([10-editing-toolkit.md](../plans/10-editing-toolkit.md)) wait until then.
 
 **Not included:** Windows or Linux, importing web projects, preview copies of media (proxies), the gateway server, and notarization (D-018). The user's own API key comes after parity, in stage 8.
 
