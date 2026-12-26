@@ -1415,3 +1415,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](pl
 **Accepted downside:** A new dependency between folders needs a change to the table as well.
 
 **Revisit:** If the table changes so often that it no longer says anything.
+
+## D-022. Two agent tools that cut by rule
+
+**Date:** 2026-12-26
+
+**Decision:** `cut_silences` and `cut_fillers` work out their ranges in the app and record ordinary `remove_ranges` operations ([plan 15](desktop/plans/15-long-videos.md), 15-c). This is an exception to rule 3 of the root AGENTS.md, by which a tool call maps to one operation.
+
+**Options:** the model keeps copying the ranges into `remove_ranges`; new operations for silences and fillers.
+
+**Why:** An hour of speech has over 400 pauses. Copying them takes the model about 12,000 tokens and more time than a run has. The purpose of rule 3 is kept: the document only changes through validated, recorded operations, and history, undo and the review card needed no change. An operation of its own would need the footage index, which operations don't know.
+
+**Accepted downside:** The desktop's tools and two of its descriptions differ from the web app's. A call can lead to several operations.
+
+**Revisit:** When a third such tool is wanted: then the common part may deserve an interface of its own.
+
+## D-023. Parts of the footage index are used before it is complete
+
+**Date:** 2026-12-26
+
+**Decision:** Every layer can hold a part of its data, and whoever reads it says how far it goes (plan 15, 15-f, 15-g, 15-h). The transcript is made in parts of about a minute and next to shots and captions. All shots get a caption, spread over the file first, without a limit on their number (15-a).
+
+**Options:** keep layers whole, and wait; a row per part in the project file; at most 200 captions per file, as before.
+
+**Why:** Closing the app lost a whole layer, and nothing could be used until everything was done. Now an hour of speech is usable after about 15 s. An hour needs 360 captions, which took 14 minutes, so a limit isn't needed.
+
+**Accepted downside:** The agent can edit on incomplete knowledge. It is told so, but may forget to pass it on.
+
+**Revisit:** If captions cost money, or if an hour takes over an hour.
+
+## D-024. A large project reaches the agent as an outline
+
+**Date:** 2026-12-26
+
+**Decision:** Above 60 clips and texts, or 12,000 characters of footage log, the prompt has an outline of bounded size, made of excerpts without a language model. Details come from tools (plan 15, 15-b, 15-j).
+
+**Options:** a longer log; topics written by a model; only search.
+
+**Why:** A cut-off log hid most of an hour, and the project alone took 130,000 characters. Excerpts cost nothing and are there at once.
+
+**Accepted downside:** The outline shows only how each section begins. Finding where a topic ends takes the model several searches.
+
+**Revisit:** If keeping a topic (case G5) stays unreliable: then topics written by a model (plan 15 §4.10).

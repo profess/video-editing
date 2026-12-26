@@ -1,6 +1,6 @@
 # Critique: long videos (1 hour and up)
 
-**Status: ANSWERED by the draft of [plan 15](../15-long-videos.md) (2026-12-25), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 15 applies. Its times in §2 are estimates for the web app; [the baseline](../results/15-long-video-baseline-2026-12-22.md) has measured ones for the desktop app. It covers the current web app and the design in [12-desktop-migration.md](../completed/12-desktop-migration.md), which ports the same indexing and agent design.
+**Status: ANSWERED by [plan 15](../15-long-videos.md), built 2026-12-26 ([results](../results/15-long-videos-2026-12-26.md)), written 2026-12-20.** This is a review, not a spec: where the two differ, plan 15 applies. Its times in §2 are estimates for the web app; [the baseline](../results/15-long-video-baseline-2026-12-22.md) has measured ones for the desktop app. It covers the current web app and the design in [12-desktop-migration.md](../completed/12-desktop-migration.md), which ports the same indexing and agent design.
 
 ## 1. Conclusion
 
@@ -109,9 +109,9 @@ Items 5–7 change the agent's prompt and tool contract, so both agent evaluatio
 ## 6. What to settle in plan 12
 
 - [ ] Accept or change the targets in §5.
-- [ ] Add a real 1-hour file to the whisper.cpp spike. Measure total time, time to first result, memory use, and word timing at chunk boundaries.
-- [ ] Add a 1-hour file to the engine spike: seeking and scrubbing, playback across about 500 cuts (B1), the same playback while indexing runs (B2), and export speed (B5).
-- [ ] Decide the priority rules between indexing, playback and export (B2).
+- [x] (with a generated hour) Add a real 1-hour file to the whisper.cpp spike. Measure total time, time to first result, memory use, and word timing at chunk boundaries.
+- [x] Add a 1-hour file to the engine spike: seeking and scrubbing, playback across about 500 cuts (B1), the same playback while indexing runs (B2), and export speed (B5).
+- [x] (indexing has low priority) Decide the priority rules between indexing, playback and export (B2).
 - [ ] Check whether NRP's terms allow a public release; if not, choose a provider and estimate the cost from real token counts (§4.3).
-- [ ] Decide whether C1–C5 are fixed during the port or after parity. **Recommendation:** design chunked, resumable index storage (C1) before porting the analyzers, because it changes the stored data. The agent changes (C3–C5) can follow parity, so the port can first be compared with the Python reference.
+- [x] (after the port) Decide whether C1–C5 are fixed during the port or after parity. **Recommendation:** design chunked, resumable index storage (C1) before porting the analyzers, because it changes the stored data. The agent changes (C3–C5) can follow parity, so the port can first be compared with the Python reference.
 - [ ] Decide whether long videos are part of desktop v1. D13 defines v1 as the steps in `DEMO.md`, which do not cover them.

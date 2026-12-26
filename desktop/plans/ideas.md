@@ -39,7 +39,22 @@ The editing agent can investigate until it has enough evidence for an edit. For 
 
 Make the CLI an actual CLI app, while still being able to edit the video
 
-### I-3 Add Github Actions CI
+### I-3
 
-Done in [plan 17](completed/17-github-actions.md).
+Agent shouldnt mention anything that reveals implementation details of app
 
+### I-4: Find when something is visible
+
+**Captured:** 2026-12-26. From [plan 15](15-long-videos.md), case G4: "Delete the part where a white square falls", 0 of 5 runs.
+
+**Why it fails:** The agent only knows what a shot shows, not when in the shot it happens. Shots are up to 10 s long, and the square falls for 5 s across the border between two of them. The agent finds the right place by the descriptions, then cuts one or both shots whole: either part of the square stays, or 15 s too much is gone. It could look closer with `view_frames`, and the prompt tells it to, but it never did in these runs.
+
+**Idea:** a tool that takes a description and a time range, looks at the frames itself and returns the start and end. Related to I-001.
+
+### I-5: Topics of a long video
+
+**Captured:** 2026-12-26. From [plan 15](15-long-videos.md), case G5: "Keep only the part about cutting an interview", 2 of 5 runs.
+
+**Why it fails:** Nothing the agent sees says where a topic begins and ends. The outline shows only the first words of every 2 minutes, and a search finds the sentence that names the topic, not the minutes that follow. In the failed runs the agent took what it found for the whole part and kept 1 to 5 seconds of 10 minutes. To get it right, it has to search for where the next topic begins, which takes several steps, and it often skips them.
+
+**Idea:** a language model divides the transcript into topics once, while indexing, each with a title and its start and end. The agent then reads the range instead of guessing it (plan 15 §4.10).
