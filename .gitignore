@@ -8,4 +8,3 @@ __pycache__/
 .playwright-mcp/
 node_modules/
 /build/
-/desktop/build/
