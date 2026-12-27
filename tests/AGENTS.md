@@ -12,9 +12,9 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `agent_test.cpp`: the tools and their answers against the web app's, the prompt, whole runs and the review round with a scripted model, and what a run does when things fail. `AGENT_VIEWS` points it at another views file.
 - `chat_client_test.cpp`: the HTTP client against a small local server.
 - `analysis_test.cpp`: the analyzers on `fixtures/media/`, and the rules for words, shots and captions. No speech model needed.
-- `playback_test.cpp`: frame times, the picture store, the ring buffer, colours, and decoding. `PLAYBACK_CLIPS` adds the videos of a folder (`scripts/make_playback_clips.sh`; takes about two minutes).
+- `engine_test.cpp`: frame times, the picture store, the ring buffer, colours, and decoding. `PLAYBACK_CLIPS` adds the videos of a folder (`scripts/make_playback_clips.sh`; takes about two minutes).
 - `project_test.cpp`: the project file: reopening, undo across reopening, failed writes, a killed writer, locks, moved media, proposals.
-- `planner_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags.
+- `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags.
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
 - `drawing_test.cpp`: pictures and texts drawn by the GPU, without a window.
 - `export_test.cpp`: exported frames match the preview, sound sits right, cancelling leaves nothing.

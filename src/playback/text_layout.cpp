@@ -1,10 +1,10 @@
-#include "planner/text_layout.hpp"
+#include "playback/text_layout.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 #include "document/generic.hpp"
-#include "planner/frames.hpp"
+#include "playback/frames.hpp"
 
 namespace editor {
 

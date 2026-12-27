@@ -37,8 +37,8 @@ These keep the project maintainable as features grow. Break one only after a del
 A project is a **declarative, serializable timeline model**: tracks, clips (source media reference plus in/out points plus timeline position), text overlays, and later effects. It is plain data, defined once as C++ structs in `src/document/`.
 
 - Media files are never modified. Edits change the document; export makes a new file.
-- Preview and export are both derived from the document, through the same planner and the same drawing code.
-- **Times are integer milliseconds** in the document and the operations, never floats or seconds. Milliseconds don't land exactly on frames; the planner rounds to the nearest frame. Projects default to 60 fps.
+- Preview and export are both derived from the document, through the same playback rules (`src/playback/`) and the same drawing code.
+- **Times are integer milliseconds** in the document and the operations, never floats or seconds. Milliseconds don't land exactly on frames; `src/playback/` rounds to the nearest frame. Projects default to 60 fps.
 
 ### 2. All edits go through one set of operations
 
@@ -51,7 +51,7 @@ Each operation:
 
 **Adding a feature usually means adding an operation.**
 
-### 3. The agent is a planner over operations
+### 3. The agent edits only through operations
 
 The agent never runs FFmpeg, writes files, or edits the document directly. It gets the project and what is known about the footage, and answers with **tool calls that map one-to-one to registered operations**, plus read-only tools for looking things up.
 
@@ -61,7 +61,7 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
 
 ### 4. Folders depend on each other in one direction
 
-`tests/layers_test.cpp` says which folder of `src/` may include which. A new dependency needs a decision first (D-021). The core (document, operations, footage, planner, model, agent) is plain C++ without Qt or Apple headers.
+`tests/layers_test.cpp` says which folder of `src/` may include which. A new dependency needs a decision first (D-021). The core (document, operations, footage, playback, model, agent) is plain C++ without Qt or Apple headers.
 
 ## Repository layout
 
@@ -72,8 +72,8 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
   - `model/`: talking to a language model. `agent/`: the editing agent and its tools.
   - `media/`: reading media files with FFmpeg's libraries. `analysis/`: makes the footage index: silences, transcript, shots, captions.
   - `project/`: the open project and its file: history, media, saving.
-  - `planner/`: what is on the screen and in the sound at each moment. `timeline/`: snapping and drags.
-  - `engine/`: playback: decoding, sound, drawing. `export/`: the MP4.
+  - `playback/`: works out what is on the screen and in the sound at each moment. `timeline/`: snapping and drags.
+  - `engine/`: plays it: decoding, sound, drawing. `export/`: the MP4.
   - `app/`: the window, agent panel, indexing, settings. `cli/`: `editor-cli`, the agent and analyzers as a command.
 - `tests/`: GoogleTest. `cases/` holds the case tables, `fixtures/` what the web app produced.
 - `evals/`: judges the agent with real models; Python, run by hand.

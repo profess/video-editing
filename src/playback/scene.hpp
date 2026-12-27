@@ -7,7 +7,7 @@
 #include <variant>
 #include <vector>
 
-#include "planner/frames.hpp"
+#include "playback/frames.hpp"
 
 namespace editor {
 
@@ -22,7 +22,7 @@ struct Rect {
 /// Fits a picture into the canvas with its shape kept, centred, in whole pixels.
 Rect contain_rect(int width, int height, int canvas_width, int canvas_height);
 
-/// What the planner needs to know about a media file.
+/// What `scene_at` and `audio_plan` need to know about a media file.
 struct SourceFacts {
   Rate rate;
   std::int64_t frame_count = 0;

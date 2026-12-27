@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "planner/frames.hpp"
+#include "playback/frames.hpp"
 
 namespace editor {
 namespace {

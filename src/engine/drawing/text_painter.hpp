@@ -4,7 +4,7 @@
 #include <QImage>
 #include <QRectF>
 
-#include "planner/scene.hpp"
+#include "playback/scene.hpp"
 
 namespace editor {
 

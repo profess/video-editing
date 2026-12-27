@@ -9,7 +9,7 @@
 
 #include "engine/sound/sound_output.hpp"
 #include "media/sound_reader.hpp"
-#include "planner/audio_plan.hpp"
+#include "playback/audio_plan.hpp"
 
 namespace editor {
 

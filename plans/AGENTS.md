@@ -17,6 +17,7 @@ Follow the workflow in the root [AGENTS.md](../AGENTS.md) and the [tracking conv
 
 ## Gotchas
 - **Plans up to 17 and `DECISIONS.md` name old places.** Until plan 18 the app was in `desktop/`, so read `desktop/src/…` as `src/…`. `backend/`, `frontend/`, `compositor/` and `renderer/` were the web app, and `plans/` held its plans: see them with `git show web-final:<path>`.
+- **`planner/` is now `src/playback/`** (D-026), also in `tests/cases/`. Plans up to 18 use the old name.
 - Keep active plans at stable paths. Review outcomes are metadata, not folders.
 - Update the index with tracking changes. Mark substantive changes as needing a fresh scoped review.
 - Never infer review passes, approvals, or validation from implementation alone.

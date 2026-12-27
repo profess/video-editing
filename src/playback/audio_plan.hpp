@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "planner/scene.hpp"
+#include "playback/scene.hpp"
 
 namespace editor {
 

@@ -8,7 +8,7 @@ Writes the project as an MP4 (plan 13, stage 5).
 - `movie_writer.hpp/.cpp`: H.264 and AAC into an MP4, with macOS's encoders.
 
 ## How it fits in
-Uses the same planner, decoders, mixer and `FrameDrawer` as the preview, which is why both look the same. `ExportController` in `src/app/` runs it on a thread.
+Uses the same playback rules (`src/playback/`), decoders, mixer and `FrameDrawer` as the preview, which is why both look the same. `ExportController` in `src/app/` runs it on a thread.
 
 ## Gotchas
 - `kQuality` 70 matches the web app's x264 at CRF 18; measured in [the results](../../plans/results/13-stage5-export.md).

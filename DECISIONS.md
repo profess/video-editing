@@ -1473,3 +1473,15 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** The outline shows only how each section begins. Finding where a topic ends takes the model several searches.
 
 **Revisit:** If keeping a topic (case G5) stays unreliable: then topics written by a model (plan 15 §4.10).
+
+## D-026. `src/planner/` is called `src/playback/`
+
+**Date:** 2026-12-27
+
+**Decision:** The folder that works out what is on the screen and in the sound at each moment is `src/playback/`, with the library `playback`, `tests/playback_test.cpp` and `tests/cases/playback/`. The library of `src/engine/`, which had that name, is now `engine`, with `tests/engine_test.cpp`. No behaviour changed.
+
+**Options:** keep `planner`; `composition`; `playback_plan`; `playback`.
+
+**Why:** "Planner" sounded like a part of the agent, which our documents also called a planner. The agent never uses this folder.
+
+**Accepted downside:** `playback` also names the playhead of the window (`src/app/editor/playback`) and the playback test. The folder itself plays nothing: that is `src/engine/`. Older plans and results keep the old name.

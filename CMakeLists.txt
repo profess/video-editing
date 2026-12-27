@@ -45,14 +45,14 @@ add_library(operations STATIC
 target_link_libraries(operations PUBLIC document)
 
 # What belongs on the screen and in the sound at each frame.
-add_library(planner STATIC
-  src/planner/audio_plan.cpp src/planner/scene.cpp src/planner/text_layout.cpp)
-target_link_libraries(planner PUBLIC document)
+add_library(playback STATIC
+  src/playback/audio_plan.cpp src/playback/scene.cpp src/playback/text_layout.cpp)
+target_link_libraries(playback PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
 add_library(timeline STATIC src/timeline/drag.cpp src/timeline/layout.cpp
   src/timeline/snapping.cpp)
-target_link_libraries(timeline PUBLIC operations planner)
+target_link_libraries(timeline PUBLIC operations playback)
 
 # What is in the footage, on the timeline.
 add_library(footage STATIC
@@ -126,8 +126,8 @@ target_link_libraries(analysis PUBLIC media model whisper)
 add_executable(editor-cli src/cli/main.cpp)
 target_link_libraries(editor-cli PRIVATE agent analysis)
 
-# Which picture and sound belong to a time, decoding, and sound output. No Qt.
-add_library(playback STATIC
+# Decoding, the preview, and sound output. No Qt.
+add_library(engine STATIC
   src/engine/drawing/colour.cpp
   src/engine/video/frame_times.cpp
   src/engine/sound/mixer.cpp
@@ -138,7 +138,7 @@ add_library(playback STATIC
   src/engine/video/source_pool.cpp
   src/engine/video/video_decoder.cpp
   src/engine/video/video_source.cpp)
-target_link_libraries(playback PUBLIC media planner
+target_link_libraries(engine PUBLIC media playback
   "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreVideo")
 
 # The app's window. Off by default, so the rest builds without Qt (plan 13 §4.1).
@@ -162,7 +162,7 @@ if(EDITOR_APP)
   # Bundled, so that texts look the same on every Mac.
   qt_add_resources(drawing fonts PREFIX /engine/fonts BASE src/engine/drawing/fonts
     FILES src/engine/drawing/fonts/DejaVuSans.ttf)
-  target_link_libraries(drawing PUBLIC playback Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
+  target_link_libraries(drawing PUBLIC engine Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
 
   # The finished video as a file.
   qt_add_library(video_export STATIC src/export/export_video.cpp src/export/movie_writer.cpp)
@@ -235,12 +235,12 @@ if(BUILD_TESTING)
 
   function(add_suite name source)
     add_executable(${name} ${source})
-    target_link_libraries(${name} PRIVATE agent analysis playback project timeline GTest::gtest_main
+    target_link_libraries(${name} PRIVATE agent analysis engine project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/operations"
       TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/timeline"
-      PLANNER_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/planner"
+      PLAYBACK_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/playback"
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas"
       SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -255,9 +255,9 @@ if(BUILD_TESTING)
   add_suite(agent_tests tests/agent_test.cpp)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
   add_suite(analysis_tests tests/analysis_test.cpp)
-  add_suite(planner_tests tests/planner_test.cpp)
-  add_suite(timeline_tests tests/timeline_test.cpp)
   add_suite(playback_tests tests/playback_test.cpp)
+  add_suite(timeline_tests tests/timeline_test.cpp)
+  add_suite(engine_tests tests/engine_test.cpp)
   add_suite(preview_tests tests/preview_test.cpp)
   add_suite(project_tests tests/project_test.cpp)
   if(EDITOR_APP)

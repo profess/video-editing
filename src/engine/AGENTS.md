@@ -1,7 +1,7 @@
 # src/engine/
 
 ## Purpose
-Playback (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws what belongs to the moment: the whole project for the editor (`Preview`), or one file for the playback test (`Player`).
+The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws what belongs to the moment: the whole project for the editor (`Preview`), or one file for the playback test (`Player`).
 
 ## Contents
 - `preview.hpp/.cpp`: the project: shows a time or plays, and gives the layers to draw now.
@@ -27,7 +27,7 @@ Playback (plan 13, §2.4): decodes pictures, plays sound as the clock, and draws
   - `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring.
 
 ## How it fits in
-The library `playback` has everything without Qt (`tests/playback_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/planner/`. Uses `src/media/` to open files and decode sound.
+The library `engine` has everything without Qt (`tests/engine_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/playback/`. Uses `src/media/` to open files and decode sound.
 
 ## How a picture gets on the screen
 The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.

@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "planner/frames.hpp"
+#include "playback/frames.hpp"
 
 namespace editor {
 

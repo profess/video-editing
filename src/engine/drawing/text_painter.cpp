@@ -9,7 +9,7 @@
 #include <vector>
 
 #include "document/generic.hpp"
-#include "planner/text_layout.hpp"
+#include "playback/text_layout.hpp"
 
 namespace editor {
 namespace {

@@ -16,7 +16,7 @@
 #include "engine/sound/sound_output.hpp"
 #include "engine/video/picture.hpp"
 #include "engine/video/source_pool.hpp"
-#include "planner/scene.hpp"
+#include "playback/scene.hpp"
 
 namespace editor {
 

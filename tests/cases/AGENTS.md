@@ -6,7 +6,7 @@ Case tables: what an edit, a gesture or a moment must give. Most come from the w
 ## Contents
 - `operations/`: run by `operation_cases_test.cpp`, one file per family: `operations.json` (clips and texts, validation, the one-frame minimum), `sync_lock.json`, `make_room.json`, `remove_ranges.json`, `tracks.json`, `audio_tracks.json`.
 - `timeline/geometry.json`: snapping, ruler steps, scrubbing and drags; run by `timeline_test.cpp`.
-- `planner/`: `scene_at.json`, `audio_plan.json`, `fit_text.json`; run by `planner_test.cpp`.
+- `playback/`: `scene_at.json`, `audio_plan.json`, `fit_text.json`; run by `playback_test.cpp`.
 
 ## Format of `operations/`
 Each file is `{"description": ..., "cases": [...]}`. A case has:
