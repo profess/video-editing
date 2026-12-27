@@ -111,15 +111,15 @@ The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, D
 - ⬜ **Versions:** save "the 30 s cut" and "the full cut" from one project †
 
 ## Foundations (do these first)
-**Written for the web app**, which plan 18 removed. The Mac app has phase A: several tracks with sync-lock ripple, and one planner for preview and export. Phases B to E must be designed for it.
+**Written for the web app**, which plan 18 removed. The Mac app has phase A: several tracks with sync-lock ripple, and one set of playback rules for preview and export. [Plan 10](10-editing-toolkit.md) designs parts of phases B to E for it.
 
-Designed in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md), phases 0 → A → B → C → D → E. Phase 0 passed 2026-11-12.
+The original design is [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md), phases 0 → A → B → C → D → E.
 1. Done: **several tracks** with sync-lock ripple (phase A).
 2. Done: **one set of drawing rules** for preview and export (phase A).
-3. **Clip properties:** transform, opacity, volume, fades, speed (phase B).
-4. **Keyframes** in source time (phase C).
-5. **Effect and transition registries** (phase D).
-6. **New analysis layers:** loudness, beats, faces (phase E).
+3. **Clip properties:** transform, opacity, volume, fades, speed (phase B; plan 10, M1).
+4. **Keyframes** in source time (phase C; plan 10, M4).
+5. **Transitions and looks** (phase D; plan 10, M3, without registries).
+6. **New analysis layers:** loudness, motion and beats (phase E; plan 10, M2). Faces are not planned yet.
 7. **Open:** the † items above need schema room (linking, markers, still/graphic layers, reverse/variable speed, blend modes, solo, audio effects, general transitions, mutable settings) and a rule for **media derived from originals** (stabilized, denoised, background-removed). Decide them in the spec of the next phase.
 
 ## Open questions from the web app
@@ -130,6 +130,6 @@ Taken over by plan 18. The sources are plans of the web app.
 |---|---|---|---|---|---|
 | B2 | Undo history retention | **Keep everything** | Cap to last N groups; prune old snapshots | 01 §16 | History tables grow noticeably |
 | B3 | Forward references inside one edit group | **Not supported** (server creates ids; no referring to items created earlier in the same group) | Client-supplied temporary ids | 01 §5.3 | A frontend gesture needs "create then modify" atomically |
-| B7 | Footage index re-analysis | **Manual only** (`POST /assets/{id}/analyze` with `force`); an analyzer `VERSION` bump does not re-run old assets | Automatic re-analysis on version change; index retention limits | [03 §5](https://github.com/profess/video-editing/blob/web-final/plans/completed/03-sprint-3-footage-index.md#5-risks-and-open-points) | An analyzer improves enough that old indexes matter |
+| B7 | Footage index re-analysis | **Manual only** (`POST /assets/{id}/analyze` with `force`); an analyzer `VERSION` bump does not re-run old assets. Plan 10 (T8, proposed) lets projects get layers they don't have yet by themselves | Automatic re-analysis on version change; index retention limits | [03 §5](https://github.com/profess/video-editing/blob/web-final/plans/completed/03-sprint-3-footage-index.md#5-risks-and-open-points) | An analyzer improves enough that old indexes matter |
 | D7 | Transcript UI | **None** (status badges only) | Read-only transcript/shot panel with click-to-seek; transcript-based editing | [03 §2](https://github.com/profess/video-editing/blob/web-final/plans/completed/03-sprint-3-footage-index.md#2-technical-plan) | After sprint 3, or when debugging the index needs it |
 | D8 | Overwrite drop | **None** (every drop makes room; plan 04) | Modifier that replaces what is under the dropped clip (trims/removes overlapped clips) | [04 §6](https://github.com/profess/video-editing/blob/web-final/plans/completed/04-make-room-drag.md#6-decisions) | Users need to replace footage in place |

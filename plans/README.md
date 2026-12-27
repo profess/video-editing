@@ -4,7 +4,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 
 | Plan | Status | Goldfish | Blocker / next action |
 |---|---|---|---|
-| [10-editing-toolkit](10-editing-toolkit.md) | draft | needs-retest | Confirm O9–O31, then establish the current reviewed revision. |
+| [10-editing-toolkit](10-editing-toolkit.md) | draft | needs-retest | Rewritten for the Mac app on 2026-12-26. The user confirms the proposals T1 to T19 in section 6, then goldfish-test stage M1. |
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
 | [12-desktop-migration](completed/12-desktop-migration.md) | completed | needs-retest | None. The real-model evaluation and the gateway question continue in plan 13. |
@@ -15,7 +15,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [18-desktop-only](completed/18-desktop-only.md) | completed | needs-retest | None. [Results](results/18-desktop-only.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 
-Plan 10 records nine historical review rounds, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization.
+Nine review rounds of plan 10 were about its version for the web app, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization.
 
 ## Idea inbox
 

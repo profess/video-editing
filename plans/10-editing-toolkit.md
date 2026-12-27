@@ -1,4 +1,4 @@
-# 10: Editing toolkit (speed, transforms, transitions, effects, keyframes, rhythm and highlights)
+# 10: Editing toolkit (speed, framing, sound levels, transitions, looks, rhythm, highlights, keyframes)
 
 ## Plan tracking
 
@@ -8,298 +8,509 @@
 | status | draft |
 | goldfish | needs-retest |
 | reviewed_revision | not-recorded |
-| review_evidence | Legacy review history is described below; no reviewed revision or standalone goldfish report is recorded. |
-| blocked_by | O9–O31 await confirmation. |
-| next_action | Confirm O9–O31, then establish the current reviewed revision. |
+| review_evidence | None for this version. Nine rounds in December 2026 reviewed the version for the web app, without reports |
+| blocked_by | The user confirms the proposals in §6 (T1 to T19) |
+| next_action | Confirm §6, then goldfish-test M1 with this revision |
 
-**Status: DRAFT, 2026-12-05.** O1–O7 settled by the user (§6, DECISIONS 050–052). O9–O18 are recommendations added while fixing goldfish round 1, marked *(rec.)*; O8 is open and blocks nothing. O19–O23 were added while fixing goldfish round 2, O24–O27 while fixing round 3, O28–O29 while fixing round 4, O30 while fixing round 5 (extended in round 6), O31 while fixing round 6. Goldfish rounds 1–9 done: round 9 found no blocking issues (all phases ready with nits); its useful nits are folded in. Ready to implement once O9–O31 are confirmed.
+| Stage | Content | Status | Goldfish | Next action |
+|---|---|---|---|---|
+| M1 | Clip properties | draft | not-run | goldfish test |
+| M2 | Rhythm and highlights | draft | not-run | after M1 |
+| M3 | Transitions and looks | draft | not-run | after M1 |
+| M4 | Keyframes | draft | not-run | after M3 |
 
-**Written for the web app.** Plan 18 removed it. The goals, operations and rules still count; everything about Python, TypeScript, HTTP and the compositor must be designed again for the Mac app before this plan can be ready.
+**Rewritten on 2026-12-26 for the Mac app.** The version for the web app is `git show 8235db2:plans/10-editing-toolkit.md`; nothing in it applies any more unless it is repeated here. §6 says what became of its decisions. All paths are from the repo root.
 
-**Builds on:** [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) phases B (clip properties), C (keyframes), D (effects and transitions) and E (analysis layers). This plan implements subsets of those phases in an order chosen for editing value, and adds three pieces of its own: the `place_clips` batch operation, highlight perception, and edit-to-music prompt guidance. Field names, registries and rules come from 07 §3–§5 unless this plan says otherwise.
+**Read first:** the root [AGENTS.md](../AGENTS.md), and the AGENTS.md of each folder that a stage names. Each stage is one goldfish session or more, in the order of its steps.
 
 ## 1. Problem
 
-The agent can trim, split, move, delete, cut ranges, add text and manage tracks. It cannot change how a clip plays or looks, join clips with anything but a hard cut, animate anything, or find moments in footage that has no speech. That rules out whole families of common edits:
+The agent and the user can trim, split, move, delete, cut ranges, add text and manage tracks. They can't change how a clip plays or looks, join clips other than by a hard cut, animate anything, or find moments in footage without speech.
 
 | Family | Example requests | Missing |
 |---|---|---|
-| Timing | "Half speed on the jump", "2× the walking part" | Clip `speed` |
-| Framing | "Zoom in on her face", "put the facecam in the corner" | Clip transform (`scale`, `x`, `y`, `rotation`), `fit`, `opacity` |
-| Audio mix | "Music at 40 %, fade it out at the end, mute the clip sound" | Clip `volume`, `muted`, audio fades |
+| Timing | "Half speed on the jump" | Speed |
+| Framing | "Zoom in on her face", "put the facecam in the corner" | Scale, position, rotation, fit, opacity |
+| Sound | "Music at 40 %, fade it out at the end, mute the clips" | Volume, mute, fades |
 | Joins | "Dissolve between the scenes", "flash white on each cut" | Transitions |
-| Looks and motion | "Make it warmer", "shake on the impact" | Effects |
-| Animation | "Slow zoom out at the end", "title that fades in" | Keyframes |
-| Edit to music | "Cut these clips to the beat of the song" | Beat times; placing many clips in one step |
-| Find the good parts | "Make a highlight reel of the action" | A signal for activity in footage without speech (gameplay, sports, action cams) |
+| Looks | "Make it warmer", "shake on the impact" | Colour, shake |
+| Animation | "Slow zoom out at the end", "a title that fades in" | Keyframes |
+| Music | "Cut these clips to the beat of the song" | Beat times, placing many clips at once |
+| Good parts | "Make a highlight reel of the action" | A signal for activity without speech |
 
-**Motivating use case.** Music-driven highlight edits (gameplay montages, sports or travel reels, short-form recaps) need almost every row above at once, so they are the end-to-end test of this plan (§4.6). Nothing in the design is specific to one kind of footage or one game.
+**The test of the whole plan** is an edit of action footage to a song (§5), because it needs nearly every row. Nothing here is specific to one kind of footage.
+
+**Done when** the cases H1 to H7 (§5) pass in at least 4 of 5 runs, and no older evaluation case that passed before gets worse than its bar.
+
+**Not included:** sound of clips whose speed isn't 100 % (O1), speed ramps, reverse, crop by hand, dragging a clip on the preview, effects that stack, blend modes, looking at the edited picture (O8), automatic loudness.
 
 ## 2. Technical plan
 
-Four phases, each shippable. The **order rule** of 07 §9 holds: a property, effect or transition lands in the Python registry, the compositor (`sceneAt`/`audioPlan`/`draw`), the inspector and the agent **in the same phase**, or not at all; the capability contract test enforces it.
-
-| Phase | Scope | Unlocks |
+| Stage | What is added | Unlocks |
 |---|---|---|
-| **M1. Clip properties** (07 phase B subset) | Property registry; `set_clip_properties` (constants); `speed`, `volume`, `muted`, `fade_in_ms`, `fade_out_ms`, `opacity`, `transform.x/y/scale/rotation`, `fit`; speed geometry everywhere | Speed changes, static zoom and picture-in-picture, mixing |
-| **M2. Rhythm and highlights** (07 phase E subset + new) | Analysis layers `loudness`, `motion`, `beats`, `dense_captions`; tools `get_beats`, `find_highlights`; operation `place_clips`; edit-to-music guidance | Cutting to music; highlight selection from raw footage |
-| **M3. Transitions and effects** (07 phase D subset) | Registries; transitions `dissolve`, `dip_to_black`, `dip_to_white`, `crossfade` (audio); effects `color_adjust`, `shake`; transition upkeep after edits | Dissolves, flashes, audio crossfades, looks, shake |
-| **M4. Keyframes** (07 phase C subset) | `Animated` values for `transform.x/y/scale`, `opacity`, `volume`; text `opacity` and `scale` | Animated zoom, Ken Burns, fades in and out, volume automation |
+| **M1 Clip properties** | Optional fields on `Clip`; operation `set_clip_properties` | Speed, zoom, picture-in-picture, mixing |
+| **M2 Rhythm and highlights** | Index layers `loudness`, `motion`, `beats`, `moments`; tools `get_beats`, `find_highlights`; operation `place_clips` | Cutting to music, highlight reels |
+| **M3 Transitions and looks** | `Clip.transition_in`, five looks; operation `set_transition` | Dissolves, flashes, audio crossfades, colour, shake |
+| **M4 Keyframes** | `animations` on clips and texts; operation `set_keyframes` | Moving zoom, fades to black, titles that fade in, volume curves |
 
-**Cross-cutting rule (O13):** every **time an operation takes as input is timeline ms**, including keyframe times and effect time ranges; operations convert to the stored time base (source ms for clips, item-relative ms for text, 07 G2). New inputs never ask the agent for source time. Two places take source time: the existing `trim_clip` (`source_in_ms`/`source_out_ms`) and the new `find_highlights`/`place_clips` pair (§4.2, DECISIONS 051).
+Six ideas carry the design:
+
+1. **A property is an optional field.** Absent means "as today". `reflect-cpp` leaves absent optional fields out of the JSON, so old projects, all fixtures and all cases stay as they are, and no schema version changes (tested 2026-12-26).
+2. **The params struct is the registry.** The operations' typed structs give the agent its schema, the limits and the descriptions. There is no second list of properties, effects or transitions.
+3. **Whole percents, not fractions.** Like times, all values are integers. They need no rule about rounding, and models write them reliably.
+4. **A clip with a speed stores its length on the timeline.** Splits and cuts then work in timeline time, exactly as today, and nothing ever has to be nudged by a millisecond (§4.1).
+5. **A transition belongs to the clip that comes in.** It is a field, not an object with an id. It moves, goes and is copied with its clip.
+6. **One set of playback rules** (`src/playback/`). `scene_at` and `audio_plan` work everything out. Preview and export both use them, so they can't differ.
+
+**Order rule:** a property lands in the document, the operation, the playback rules, the drawing or the mixer, the inspector and the agent **in the same stage**.
+
+**Older versions of the app** ignore fields they don't know and drop them on the next edit (`src/document/AGENTS.md`). That is accepted: there is one user.
+
+**Times:** every time an operation or tool takes or gives is timeline ms, except the fields called `source_…` (as today) and `place_clips` and `find_highlights`, which speak of files that aren't on the timeline (O5).
 
 ## 3. Alternatives
 
 | Alternative | Why not |
 |---|---|
-| One `make_montage(song, clips, length)` operation | Opaque: the user can't see or adjust the choices, and the agent stops planning (root rule 3). `place_clips` is the middle ground: one validated batch the agent fills in. |
-| Per-property operations (`set_speed`, `set_volume`, `transform_clip`, `fade`, as listed in `backend/AGENTS.md`'s catalog) | 07 G3: one registry-validated `set_clip_properties` scales to new properties without new operations. The catalog entries are superseded (§4.7). |
-| Speed ramps (time-remap curves) | 07 G20 keeps them out of v2. A ramp is approximated by splitting into 2–4 constant-speed pieces. |
-| Shake as keyframes | Dozens of keyframes per second. A procedural `shake` effect is one item with `intensity` and `frequency_hz`. |
-| A trained detector for "good moments" (per game or sport) | Footage-specific and heavy. Loudness, motion and captions at peaks are general; `view_frames` confirms when vision is on. |
-| A `get_loudness` timeline tool | Needs a defined mix of all sounding clips, and its only use was "the loud part of the song", which per-beat loudness in `get_beats` answers. Dropped in round 1 (O15). |
+| A registry of properties, effects and transitions with generic params, as in the web app | It existed to keep Python and TypeScript alike. In one language the struct does it, and `check_params` can't check free-form params. |
+| Fractions (`speed: 0.5`) | `src/operations/support/params.cpp` knows no fractions, and comparing them needs tolerances. An integer field can take fractions later without breaking old files. |
+| Only the speed is stored, the length is worked out | Each split rounds, so clips drift by a millisecond. The old plan needed two rules and a page for `remove_ranges` alone. |
+| Effects as a list on the clip, with ids, order and time ranges | Three more operations. Two looks don't need it: split the clip to limit a look in time, as for speed. Decide again when an effect must be there twice. |
+| Transitions as objects between two clips | Ids, references that break, and rules for every edit that moves a clip. |
+| Transitions need unused footage on both sides | "Dissolve between these two files" would always fail. `src/playback/` already holds the first or last picture where a file ends. |
+| A value or keyframes in the same field | A union of types. `check_params` and small models both handle it badly. |
+| `make_montage(song, clips, length)` | The user can't see or change the choices. `place_clips` is one validated step that the agent fills in. |
+| `aubio` for beats | GPL-3; the app links statically and stays LGPL-clean. |
+| `librosa` for beats | Python. Its method (Ellis 2007) is about 150 lines of C++ (§4.2). |
+| *Beat This!* (MIT), a neural beat tracker | The fallback if our own fails the test in §4.2: a model file and a runtime for it. |
 
 ## 4. Detailed implementation
 
+`divide(a, b)` is the division in `src/playback/frames.hpp` whose halves go up (a ≥ 0). M1 moves it to `src/document/timeline.hpp`, because the document needs it too; `frames.hpp` includes that already.
+
 ### 4.1 M1: clip properties
 
-Adds the 07 §3 `MediaClip`/`VideoClip` fields of the M1 row. All are additive under G17 (defaults reproduce today's output, no schema bump, no `PROPOSAL_FORMAT` bump).
+#### Document
 
-**Registry and API.** `domain/properties.py` holds one `PropertySpec` per property: `name` (dotted, e.g. `transform.scale`), `applies_to` (subset of `video_clip`, `audio_clip`, `text`), `type` (`float`, `int_ms`, `bool`, `enum`), `min`, `max`, `step` (floats only), `default`, `unit`, `animatable`, `enum_values` (enums only), `description`.
+In `src/document/document.hpp`, new fields at the end of `Clip`, all `std::optional`, each in a `rfl::Description<"…", std::optional<…>>` that says its unit and default:
 
-| Property | Applies to | Type | Range / values | Animatable (M4) |
-|---|---|---|---|---|
-| `speed` | video_clip, audio_clip | float | 0.1–16, step 0.01 | no |
-| `volume` | video_clip, audio_clip | float | 0–4 (1 = unchanged); `step` is null for every float except `speed` | yes |
-| `muted` | video_clip, audio_clip | bool | | no |
-| `fade_in_ms`, `fade_out_ms` | video_clip, audio_clip | int_ms | ≥ 0; the upper bound is the clip's duration, checked by `fades_exceed_clip` (`max: null` in the spec) | no |
-| `opacity` | video_clip | float | 0–1 | yes |
-| `transform.x`, `transform.y` | video_clip | float | −1–1 (fraction of canvas width / height; 0 = centred) | yes |
-| `transform.scale` | video_clip | float | 0.1–10 (1 = fitted size) | yes |
-| `transform.rotation` | video_clip | float | −360–360 degrees, clockwise | no in this plan |
-| `fit` | video_clip | enum | `contain`, `cover`, `stretch` | no |
+| Field | Type | Absent means | Tracks |
+|---|---|---|---|
+| `retime` | `Retime {IntBetween<10, 1600> speed_percent; Ms duration_ms;}` | 100 %, as long as its source range | video |
+| `volume_percent` | `IntBetween<0, 400>` | 100 | both |
+| `muted` | `bool` | false | both |
+| `fade_in_ms`, `fade_out_ms` | `Ms`, ≥ 0 | 0 (sound only) | both |
+| `opacity_percent` | `IntBetween<0, 100>` | 100 | video |
+| `scale_percent` | `IntBetween<10, 1000>` | 100: as `fit` places it | video |
+| `x_percent`, `y_percent` | `IntBetween<-100, 100>` | 0: centred. Right and down, in percent of the canvas | video |
+| `rotation_degrees` | `IntBetween<-360, 360>` | 0, clockwise | video |
+| `fit` | `rfl::Literal<"contain", "cover", "stretch">` | `contain` | video |
 
-`GET /capabilities` changes `properties` from `list[str]` to `list[PropertySpecOut]` (all fields above). `compositor/src/capabilities.json` stores the full objects; the contract test still compares only the **set of names** against `registry.ts`. Regenerate `schema.d.ts` (`npm run gen:api -w frontend`) and `capabilities.json` (`npm run gen:capabilities -w @editor/compositor`) in the same change.
+An operation that sets a field to its default removes the field, so equal clips have equal JSON. New files `src/document/properties.hpp/.cpp` hold what reads them; nobody else unwraps the optionals:
 
-**Operation.** `operations/set_clip_properties.py`: `clip_id`, `properties: dict[str, float | int | bool | str]`. Each entry is validated against its spec (the `step` check allows float error: `abs(v × 100 − round(v × 100)) < 1e-6`). Rule codes (field path `properties.<name>`): `unknown_property`, `property_not_applicable`, `property_type` (JSON booleans are rejected for numeric properties), `property_out_of_range`, `property_step`, `speed_unsupported_on_audio` (O1), `fades_exceed_clip` (O31: when a call gives **both** fades they must fit the clip's final timeline duration `D`, else `fades_exceed_clip`; when it gives **exactly one**, that one must be ≤ `D` and the other is set to `min(other, max(0, D − given))`; when it gives **neither**, e.g. a speed change, the generic clamp below applies, `fade_out` first), plus the existing lock and minimum-duration checks. All entries apply together or none do; an empty `properties` is rejected (`params_invalid`).
+```cpp
+int speed_percent(const Clip&);           // 100 without retime
+bool is_silent(const Clip&);              // muted, volume 0, or speed other than 100 (O1)
+int volume_percent(const Clip&);          // and one such function per field
 
-**Speed geometry (one definition, used everywhere).** Let `sc = round(speed × 100)` (exact, because of `step`) and `rhu(a, b)` the half-up integer division already used by the compositor (`roundHalfUp` in `compositor/src/round.ts`; add the same function to `domain/` if Python lacks one).
+/// The source time shown at timeline time `t`, limited to the clip's source range.
+Ms source_at(const Clip&, Ms t);          // in + divide((t - start) * speed, 100)
+/// Where source time `s` lies on the timeline. Only for s >= source_in_ms.
+Ms timeline_at(const Clip&, Ms s);        // start + divide((s - in) * 100, speed)
+/// The part of the clip from timeline time `from` to `to`; both inside it or at its edges.
+Clip piece(const Clip&, Ms from, Ms to);
+/// Changes the source range and keeps the speed.
+void set_source_range(Clip&, Ms in, Ms out);
+```
 
-- Timeline duration: `D = rhu((source_out − source_in) × 100, sc)`.
-- Timeline → source inside a clip: `src(t) = source_in + rhu((t − timeline_start) × sc, 100)`, clamped to `[source_in, source_out]`.
-- Source → timeline: `tl(s) = timeline_start + rhu((s − source_in) × 100, sc)`.
-- Output frame → intermediate frame (extends DECISIONS 018): `index = rhu((source_in × fps × 100 + (n − f0) × 1000 × sc) × rateNum, 1000 × fps × rateDen × 100)`, clamped as today.
+**Speed geometry.** `duration_ms(const Clip&)` in `timeline.hpp` returns `retime->duration_ms` if there is one, else `source_out_ms - source_in_ms`. Everything that uses `duration_ms` or `end_ms` is then right without a change.
 
-- **Source time of an output frame** (used by effects, keyframes and the inspector; exact, not rounded): for a clip, `s(n) = source_in + (n − f0) × 1000 × sc / (fps × 100)` as a float, where `f0 = frameAt(timeline_start)` (the DECISIONS 018 segment-relative rule); for a text item, `τ(n) = n × 1000 / fps − start` as a float. The inspector's "value at playhead" uses `n = frameAt(playhead)`.
+- **Setting a speed** or a new source range: `duration_ms = divide((out - in) * 100, speed)`. A speed of 100 removes `retime` and the length is the source range again.
+- **`piece`** keeps the speed; its length is exactly `to - from`; its new source edges are `source_at(from)` and `source_at(to)`, and an edge that doesn't change keeps its exact source time. If that leaves no source at all (only at 24 % or slower): `out = min(in + 1, clip.out)`, `in = out - 1`.
+- **Invariants** (`invariants.cpp`): `source_out_ms > source_in_ms`; with `retime`, `speed_percent != 100` and `|duration_ms * speed - (out - in) * 100| <= 300 + speed`; no field that belongs to video tracks on an audio track's clip; `fade_in + fade_out <= duration`.
 
-At `speed = 1` every formula reduces to today's, so existing case rows don't change. Extending DECISIONS 018 to speed is logged as a new DECISIONS entry in M1 (its "revisit if variable speed" trigger fired). A canonical table `compositor/cases/speed_geometry.json` (columns: `source_in`, `source_out`, `timeline_start`, `speed`, `t`, `s`, expected `D`, `src_t`, `tl_s`, and for split rows the expected `δ`; at least one row each with `δ = −1` and `δ = +1`) is tested by the compositor, by `frontend` geometry, and by a Python test that reads the same file (as `test_capabilities.py` reads `capabilities.json`). `MediaClip.duration_ms` (today `source_out − source_in`) becomes `D`, and a new `source_duration_ms` property returns `source_out − source_in`; every caller is checked for which one it means. Every place that computes a clip's length or maps times must use these helpers; known sites: `domain/document.py` (`duration_ms`, `timeline_end_ms`), `domain/invariants.py`, `domain/notation.py`, `domain/footage.py` (`map_to_timeline`), `operations/` (`common.py` overlap and ripple, `placement.py`, `split_clip`, `trim_clip`, `remove_ranges`, `move_clip`, `add_clip`), `operations/read_tools.py` (`project_view`), `agent/perception.py` (`view_frames` frame times), `agent/footage_log.py`, the compositor (`scene.ts`, `audio.ts`, `round.ts` `endMs`), the renderer page (`renderer/page/main.ts`, the export audio host), and the frontend timeline geometry, its `makeRoom` mirror and the preview pool.
+Checked on 2026-12-26 with 60,000 random clips, each split up to 25 times at 24 to 240 fps: no gap, no overlap, first and last source time unchanged, and the length stayed within that limit.
 
-- **Changing `speed`** always ripples (O9): the clip keeps `timeline_start`, its end moves by `δ = D_new − D_old`, and `common.ripple()` shifts items at or after the old end by `δ` on the clip's track and every unlocked sync-locked track. No non-ripple mode. The new `D` must pass the existing minimum-duration check.
-- **`split_clip`** at timeline `t` on a sped clip: split source point `s = src(t)`; left keeps `timeline_start`, gets `source_out = s`; right gets `source_in = s`, `timeline_start = start + D(left)`. Rounding can move the right half's end by `δ ∈ {−1, 0, 1}` ms from the original end. If `δ ≠ 0`, items **on the clip's own track** starting at or after the original end move by `δ` (O19): never other tracks, so this correction can't hit `ripple_blocked`; a 1 ms offset against other tracks is below one frame and accepted. **Properties on split:** all copied, except fades: left keeps `fade_in_ms`, gets `fade_out_ms = 0`; right gets `fade_in_ms = 0`, keeps `fade_out_ms`.
-- **`remove_ranges`** cuts a clip with `speed ≠ 1` exactly as `split_clip` at the range edges would (O30): a clip straddling `rs` keeps a left piece with `source_out = src(rs)`, ending at `start + D(left)`; a clip straddling `re` keeps a right piece with `source_in = src(re)`, starting at `tl(src(re))` before any ripple. At speed < 1 these differ from `rs`, `re` by up to `ceil(50 / sc)` ms, so the range edges are never used directly as piece boundaries. **Per merged range and per target track:** `L_track` = the left piece's end if a clip on that track straddles `rs`, else `rs`; `R_track` = the right piece's start if a clip straddles `re`, else `re`. With `ripple=true`, the target track shifts its items at or after `R_track` by `−(R_track − L_track)`; a target track's own shift (`R_track − L_track`) is never checked for blocking. Non-target moving video and audio tracks keep today's rule: in `track_id` mode, closing `[rs, re)` in their current coordinates raises `ripple_blocked` if a clip there intersects it (without `track_id` every clip track is a target, so nothing blocks); they shift by `re − rs` and convert later ranges with the global running shift (the sum of `re − rs` so far). Each target track keeps its own running shift, used to convert later ranges of the same call into that track's current coordinates. With `ripple=false`, pieces stay where they are. Then each right piece's end `δ` is corrected as in split. **Accepted:** target tracks can drift against other tracks by up to `2 × ceil(50 / sc)` ms (10 ms at speed 0.1, below one frame at ≤ 60 fps), only when a range edge falls inside a slowed clip. `speed_geometry.json` (or the `remove_ranges` table) gets rows at `sc = 10` for a range inside one clip and a range spanning two clips. An effect whose bounded range lies entirely inside a removed range is dropped.
-- **Every operation that turns one clip into two** (`split_clip`, and `remove_ranges` when a range falls strictly inside a clip) applies the split rules: fades as above (left keeps `fade_in_ms`, gets `fade_out_ms = 0`; right gets `fade_in_ms = 0`, keeps `fade_out_ms`), all other properties copied, effects as in §4.3. A piece that is just the original clip shortened (one side removed) keeps everything, with fades clamped.
-- **`trim_clip`** keeps `speed`; the new duration is `D` of the new source range; its `ripple` flag and overlap rule are unchanged.
-- **Minimum duration** (the existing check) applies to `D` of every resulting piece of a split, cut, trim or speed change.
-- **Fades are clamped** after any operation that shortens a clip: if `fade_in_ms + fade_out_ms > D`, reduce `fade_out_ms` first, then `fade_in_ms`.
+| Clip (`in`–`out`, start 0) | Speed | Length | Then |
+|---|---|---|---|
+| 0–10000 | 50 | 20000 | |
+| 0–10000 | 300 | 3333 | |
+| 0–10000 | 30 | 33333 | |
+| 1000–11000 | 50 | 20000 | split at 5000: 1000–3500 for 5000 ms, and 3500–11000 for 15000 ms |
+| 1000–11000 | 50 | 20000 | `remove_ranges` 4000–6000: 1000–3000 for 4000 ms, and 4000–11000 for 14000 ms at 4000 |
 
-**Audio at `speed ≠ 1` (O1).** A video-track clip with `speed ≠ 1` contributes **no sound** in preview and export (`audioPlan` skips it); `speed ≠ 1` on audio-track clips is rejected. The `speed` description and the inspector say "Clip audio is silent at speeds other than 1×". G21 (pitch-preserved derived audio) lifts both later (DECISIONS 050). Consequently every `audioPlan` entry plays at rate 1 in this plan.
+**Notation** (`notation.cpp`): a clip with a speed ends in ` 50%`: `[c1 0s-20s a1@0s 50%]`. `evals/support/notation.py` does the same.
 
-**Compositor.**
-- `VideoLayer` replaces `rect` with: `src: {x, y, w, h}` (integer intermediate pixels; the full frame, or the centred crop for `cover`), `dst: {cx, cy, w, h}` (float canvas pixels), `rotationDeg`, `opacity`.
-  - `fitted` (a `Rect`: `x`, `y`, `width`, `height`) = `containRect` for `contain`, `{0, 0, W, H}` for `cover` and `stretch`; `w = fitted.width × scale`, `h = fitted.height × scale`; `cx = fitted.x + fitted.width / 2 + x·W`, `cy = fitted.y + fitted.height / 2 + y·H`; rotation about `(cx, cy)`. At defaults this is exactly today's `rect`, so existing rows convert mechanically. Floats compare with a 1e-6 tolerance.
-  - `src` (intermediate size `iw × ih`): the full frame for `contain` and `stretch`. For `cover`: if `iw × H > ih × W`, `src.h = ih`, `src.w = rhu(W × ih, H)`, `src.x = floor((iw − src.w) / 2)`, `src.y = 0`; otherwise `src.w = iw`, `src.h = rhu(H × iw, W)`, `src.y = floor((ih − src.h) / 2)`, `src.x = 0`.
-  - `draw` scales `src` by `(image width / facts.width, image height / facts.height)`, since the preview's frames are proxies, then uses `translate(cx, cy)`, `rotate`, `globalAlpha`, and the 9-argument `drawImage(src → −w/2, −h/2, w, h)`.
-- `audioPlan` entries keep the field `gain`, whose value (today always 1) becomes the clip's `volume` (muted clips and muted tracks are omitted as track mute is today); entries gain `fadeInSamples` and `fadeOutSamples` (`ms × 48`), **linear gain ramps** at the entry's start and end, applied by both hosts (the preview's clip gain node and `renderer/page/main.ts`).
-- New canonical rows in `scene_at.json`, `audio_plan.json` for every property, including a sped clip (silent) and fades.
+#### Existing operations
 
-**Frontend.** An inspector "Clip" section generated from `/capabilities` `properties` filtered by `applies_to` (number fields with range, step and unit; toggles; a select for enums); a speed badge on clips whose speed ≠ 1; the preview pool sets the proxy element's `playbackRate = speed`, keeps it muted when `speed ≠ 1`, and compares drift against `src(t)`; continuous-run merging in `pool.ts` also requires equal speed. All edits go through `commit()`.
+| Where | Change |
+|---|---|
+| `split_clip`, and `cut` in `remove_ranges` | Build both sides with `piece`. **Where one clip becomes two**, the left loses `fade_out_ms`, the right loses `fade_in_ms`. A clip that is only shortened keeps both. |
+| `trim_clip` | `set_source_range`. The minimum length and the ripple use the new timeline length. |
+| `apply_operation` in `registry.cpp` | After `sort_items`, call the new `tidy(document)` (`src/operations/support/tidy.hpp/.cpp`): where the fades are longer than the clip, shorten `fade_out_ms` first, then `fade_in_ms`; 0 removes the field. |
+| `read_tools.cpp` | `ClipView` gets `std::optional<rfl::Generic::Object> properties`: only fields that are set, under the names that `set_clip_properties` takes (`{"speed_percent": 50, "muted": true}`). Left out if empty, so existing answers don't change. Built by `properties_view(const Clip&)`, declared in `src/operations/support/properties_view.hpp`. |
+| `src/timeline/drag.cpp` | **Right edge:** `out = in + floor((end - start) * speed / 100)`, limited as today. **Left edge:** `in = out - floor((clip end - new start) * speed / 100)`, limited as today; without ripple the clip then moves by *old length − new length*, so its right edge stays put. Rounding down means a drag never passes the edge it snaps to; it can stop up to 5 ms before it. |
 
-**Agent.** `set_clip_properties` becomes a tool automatically; its description is built from the registry (names, ranges, meaning). **Prompt:** the conversion rule in `agent/prompts/system_v2.md` becomes `source = source_in_ms + round((T − timeline_start_ms) × speed)`, and partial-clip edits on clips with `speed ≠ 1` are steered to `split_clip`/`remove_ranges` (timeline time) rather than `trim_clip`. **`project_view`** lists, per clip, every registry property whose value differs from its default under `properties` (e.g. `{"speed": 0.5, "muted": true}`), so the agent sees what it set. Prompt guidance: a speed change on part of a clip = split around it first; "mute the clip sound" = `muted`; picture-in-picture = an upper video track clip with `scale` < 1 and `x`/`y` offsets.
+`remove_ranges`, `make_room`, `ripple` and the overlap checks need nothing else, because they work in timeline time.
+
+#### Operation `set_clip_properties`
+
+`src/operations/edits/set_clip_properties.cpp`, with `edit_spec`:
+
+- **Params:** `clip_ids` (1 to 500), and optionally `speed_percent` and every field of the table but `retime`, with the same limits. Limits are checked by the schema and give `params_invalid`.
+- **Order:** checks first, for all clips; then each clip in the order of `clip_ids`. All or nothing. A repeated id counts once.
+- **Speed always ripples** (O9): the start stays; items from the clip's old end on move by the change in length, through `ripple()` with the clip's track as the edited one. No choice.
+
+| Rule | When | `field` |
+|---|---|---|
+| `clip_not_found`, `track_locked` | as elsewhere | `clip_ids.<i>`; `track_id` |
+| `nothing_to_change` | no property given | null |
+| `property_not_applicable` | a video property for a clip on an audio track; the message names both | the property |
+| `speed_unsupported_on_audio` | `speed_percent` other than 100 on an audio track (O1) | `speed_percent` |
+| `too_short` | the new length is under one frame | `speed_percent` |
+| `ripple_blocked` | from `ripple()` | null |
+| `fades_too_long` | the given fades don't fit into the clip at its new length. If only one is given, the other makes room and only the given one must fit | `fade_out_ms`, or `fade_in_ms` if only that is given |
+
+**Description for the agent:** "Change how clips play and look: speed, volume, fades of the sound, size, place, rotation, opacity. Give every clip that should get the same values in one call. A clip whose speed isn't 100 is silent. Changing the speed moves everything after the clip. To change only a part of a clip, split it first."
+
+Also in this step: `specs.hpp`, `registry.cpp`, `CMakeLists.txt`; `describe_operation` ("Changed the speed of a clip to 50 %", "Changed volume and fade out of 9 clips"); `plain_message` for the new rules ("Speed works only for clips on video tracks.", "The fades are longer than the clip.", "That doesn't fit this kind of clip.").
+
+#### Playback rules
+
+`src/playback/scene.hpp`: `VideoLayer.rect` becomes `Placement place`, and so does `LayerPicture.rect` (`src/engine/preview.hpp`).
+
+```cpp
+/// Where and how a picture is drawn. Lengths in canvas pixels.
+struct Placement {
+  double centre_x = 0, centre_y = 0, width = 0, height = 0;
+  double rotation = 0;                            // degrees, clockwise
+  double opacity = 1;
+  double left = 0, top = 0, across = 1, down = 1; // the part of the upright picture that is used
+};
+Placement placement_of(const Clip&, const SourceFacts&, int canvas_width, int canvas_height);
+/// A whole picture in `rect`, as before this plan.
+Placement placed(const Rect& rect);
+/// Hides everything below it.
+bool covers(const Placement&, int canvas_width, int canvas_height);
+```
+
+With the picture `w × h`, the canvas `W × H` and *base* being `contain_rect` for `contain` and the whole canvas otherwise: `width = base.width × scale / 100`, height likewise; `centre_x = base centre + x_percent × W / 100`, y likewise.
+
+- **`cover`:** if `w × H > W × h`, `across = (W × h) / (w × H)` and `left = (1 - across) / 2`; otherwise `down = (H × w) / (W × h)` and `top = (1 - down) / 2`.
+- **`covers`:** opacity 1, rotation 0, and the four edges reach the canvas' edges.
+- **Examples:** 1920 × 1080 in the same canvas at scale 30, x 35, y 35: centre (1632, 918), size 576 × 324, so it touches the corner. A 1080 × 1920 picture with `cover` in 1920 × 1080: `down` 0.31640625, `top` 0.341796875.
+
+**`source_frame`** with speed `sc` (100 gives today's formula), `n` the project frame and `f0` the clip's first one:
+`divide(max(0, source_in × fps × 100 + (n − f0) × 1000 × sc) × rate.num, 1000 × fps × 100 × rate.den)`, limited to the file's frames. Example: 30 fps file, 60 fps project, 50 %, `n − f0 = 10`: 2.5, so frame 3.
+
+**`audio_plan`:** `is_silent` clips get no entry. `AudioPlanEntry` gets `double gain = 1` (`volume_percent / 100`), `std::int64_t fade_in_samples = 0, fade_out_samples = 0` (ms × 48), and a pure function that the mixer calls:
+
+```cpp
+/// How loud sample `at` of the entry is, `at` counted from its start.
+double gain_at(const AudioPlanEntry&, std::int64_t at);
+// gain * min(1, at / fade_in) * min(1, (length - at) / fade_out); a fade of 0 counts as 1
+```
+
+#### Drawing, mixing, playing
+
+- **Shaders** (`src/engine/drawing/shaders/`): the block of `video.vert`/`.frag` gets `place` (centre and size in canvas pixels), `source` (left, top, across, down), `canvas` (width, height, cos, sin) and `more` (opacity, soft edges), in that order after `turn`, before `options`; `VideoBlock` in `frame_drawer.mm` mirrors it. The vertex: `at = turn × (source.xy + corner × source.zw)`; `offset = (corner − 0.5) × place.zw`; `position = (place.xy + (offset.x cos − offset.y sin, offset.x sin + offset.y cos)) / canvas.xy`.
+- **Colour out** is multiplied by its opacity, and the video pipeline blends like the image pipeline (`blend = true`).
+- **Soft edges** only for a rotation other than 0: opacity × `clamp(min(d.x, d.y) + 0.5, 0, 1)` with `d = min(corner, 1 − corner) / fwidth(corner)`. Upright pictures stay as sharp as now.
+- **Mixer** (`mixer.cpp`): multiplies each sample with `gain_at`; skips that if the gain is 1 and there are no fades. The limit to −1…1 stays the last step.
+- **Preview** (`preview.cpp`): `want(us, …)` looks ahead by `kAheadUs × speed / 100`, because the file runs faster than the clock. A fast 4K clip may still fall behind; then the nearest picture is shown, as today, and the export is exact.
+- **Export** (`ExactPictures::get`): passes `place` on. `video_item.cpp` and the tests that build a `LayerPicture` use `placed(...)`.
+
+#### Footage on the timeline
+
+- `src/footage/footage.cpp`: `clip_range` and the clip's words use `timeline_at`. Clips with a speed other than 100 give no words and no silences, because nobody hears them; shots stay. Muted clips keep theirs: "where I say …" may still be meant.
+- `src/footage/search.cpp`: `on_timeline` with `timeline_at`.
+- `src/footage/edit_issues.cpp`: `timeline_at` for `cut_in_word`; no `cut_in_word` for `is_silent` clips; `goes_on` also needs equal speed, and allows 1 ms between the source times.
+- `src/agent/tools/frame_tools.cpp`: `source_at`.
+
+#### Window
+
+- **Inspector:** the slider for the font size becomes a control of its own, `controls/ValueSlider.qml` (label, `from`, `to`, `stepSize`, `value`, unit, signal `committed(value)`, one edit when it is let go). A clip gets three sections. **Speed:** 10 to 400 in the slider, any allowed value in a number field next to it; hidden on audio tracks; the caption "Silent at speeds other than 100 %" if it isn't 100. **Sound:** volume 0 to 200 in the slider, field to 400; mute; fade in and out as `TimeField`. **Picture** (video tracks): fit as `Segmented`, scale 10 to 400 with a field to 1000, x, y, rotation −180 to 180, opacity. Each section has "Reset".
+- **`EditorSession`:** `changeClip(const QVariantMap& changes)` sends `set_clip_properties` for the selected clip, as `changeText` does. `selection()` gives every property with its default filled in, and `trackKind`.
+- **Timeline:** `ItemRow` gets `badge`, shown at the end of `detail`: `50 %` for a speed, `muted`, or both.
+- Nothing can be dragged on the preview yet.
+
+#### Agent
+
+- Prompt (`system_v4.md`): the source position becomes `source_in_ms + (T − timeline_start_ms) × speed_percent / 100`, "speed_percent is 100 unless the clip's properties say otherwise". For a part of a clip with a speed, use `split_clip` and `remove_ranges`, not `trim_clip`.
+- Take "speed changes, volume, resizing" off the list of what isn't supported (line 15); "cropping" stays in it. Add: "Part of a clip: split around it, then set the property on the new piece. Picture-in-picture: a clip on a video track above, scale_percent about 30, x_percent and y_percent 35 for a corner. Fades of `set_clip_properties` are for sound only. To lower or mute all clips, give all their ids in one call, or mute the track."
+
+#### Tests
+
+- `tests/cases/operations/properties.json`: every rule of the table; the speed examples above; a split and a cut of a clip with speed and fades; a trim that keeps the speed; a speed change that moves text and is blocked by a sync-locked clip. `operation_cases_test.cpp` reads an optional `expect.properties`: clip id to the exact `properties` of `get_project`.
+- `tests/cases/playback/`: rows with speed, `is_silent` clips, and gains at given samples (volume 50 with a fade in of 500 ms: 0.25 at sample 12000). A new file `placement.json` with the examples and one row per `fit`.
+- `drawing_test.cpp`: a clip at half opacity over another; scaled, moved and turned by 90°; `cover`. `preview_test.cpp` and `export_test.cpp`: a clip at 200 % shows the right frame numbers. `timeline_test.cpp`: dragging both edges of a clip at 50 % and 300 %. `app_test.cpp`: `changeClip`, undo.
+- `schemas/document.schema.json` with `UPDATE_SNAPSHOTS=1`; read the diff. **No file in `tests/fixtures/` may change.** Two tests count the tools exactly and need the new number with each operation or tool, in every stage: `operations_test.cpp` (compare with `expected.size() + 1`, as only the fixture's tools must be equal) and `agent_test.cpp` (`expected.size() + 5` becomes 6).
+- `evals/support/document.py` gets the fields (all `None` by default) and `duration_ms` with `retime`. Then the older evaluations, once, because the prompt changed.
+
+**Steps:** (a) document, existing operations, footage, drags; (b) the operation, view and prompt; (c) playback rules, drawing, mixer; (d) inspector and timeline; (e) fixtures and cases H2, H7 (§5). A property that can be set but not seen must not reach `main`: push a, b and c together.
 
 ### 4.2 M2: rhythm and highlights
 
-**Analysis layers** (plan 03 framework). `LayerName` run order becomes: `silences, transcript, shots, captions, loudness, motion, beats, dense_captions`. New layers run for new uploads and for manual re-analysis through the existing `POST /assets/{asset_id}/analyze`; existing assets are not backfilled automatically (open decision B7 unchanged). Data is in source ms; window `i` covers `[i·100, (i+1)·100)`. An `ebur128` short-term value reported at time `t` s goes to window `max(0, round(t × 10) − 1)`; `motion` window 0 is 0. Percentiles use the nearest-rank method. `FootageIndex`/`load_indexes` gain models for the new layers; `TimelineFootage.pending` and the footage log ignore them; the asset API's `analysis` map includes them and the library UI ignores the new keys.
+#### Layers
 
-| Layer | Runs on | How | Data |
-|---|---|---|---|
-| `loudness` | assets with audio | FFmpeg `ebur128`, short-term loudness every 100 ms; `−inf` and values below −70 are stored as −70 | `lufs_integrated`, `short_term[]` |
-| `motion` | assets with video | Mean absolute difference of consecutive grayscale frames, decoded at 10 fps and 160 px wide, divided by 255 | `motion[]` (one per window) |
-| `beats` | **audio-only assets** (`has_video = false`); others are `skipped` "not audio-only" (O14) | Library chosen by **M2's first step, a spike** (O2): `aubio` vs `librosa` on 3 freely licensed songs (CC0 or the implementer's own), beats hand-tapped by the implementer, scored on accuracy against hand-tapped beats (±50 ms), image size growth and CPU time per minute; results in `plans/results/10-beats-spike-<date>.md`; winner logged as the next free DECISIONS entry | `tempo_bpm`, `beats: [{at_ms, downbeat, strength}]` (`strength` = onset strength normalized 0–1 per asset). Neither candidate detects downbeats, so (O20): `downbeat` marks every 4th beat, with the phase (0–3) whose beats have the highest mean `strength` |
-| `dense_captions` | assets with video | One caption at each of the asset's **top 20 highlight peaks** (O3, score below), from 3 frames at peak −0.5 s, peak, +0.5 s (clamped to the asset) in one vision request, like `captions`. Re-analysing `loudness` or `motion` alone leaves `dense_captions` as it was; re-run it too. Peaks use `min_gap_ms = 2000`; a peak's time is its window start + 50 ms. If neither `loudness` nor `motion` is ready, `skipped` "no highlight signal" | `DenseCaptionsData{captions: [{at_ms, text}]}` (the eval side file uses the same shape) |
+`src/footage/footage.hpp`. **They must be `std::optional<Layer<…>>` in `FootageLayers`:** with a plain `Layer`, reading the index of an existing project fails as a whole and `ProjectFile::footage` returns an empty one (tested 2026-12-26). Absent means "never tried" and counts as pending.
 
-**Highlight score (O4)**, a pure function in `domain/highlights.py` shared by the `dense_captions` analyzer and `find_highlights`. Per window: `score = 0.5 × L + 0.5 × M`. `L` and `M` are each asset's loudness and motion series stretched from their own 10th to 99th percentile onto 0–1 and clamped. A series whose p99 − p10 is below 1 LU (loudness) or 0.001 (motion) is all 0. **Layer availability:** while `loudness` or `motion` is `pending` or `running`, the asset is excluded and listed in `pending`. `loudness` `skipped` or `failed`, or integrated loudness ≤ −70 LUFS, gives `L = 0`; `motion` `skipped` or `failed` gives `M = 0`; if both are unavailable the asset has no peaks. Shorter **normalized** series (`L`, `M`) are padded with 0. **Peaks:** greedy, highest score first, skipping windows within `min_gap_ms` of a chosen peak; windows with score 0 are never peaks. When two `ebur128` values map to one window, the later wins. Beat `strength` is the onset strength divided by the asset's maximum.
-
-**Tools** (perception tools: read-only, results computed from the working document like today's):
-
-- `get_beats(start_ms?, end_ms?)`: for every **audio-track clip** in the range, its beats mapped to timeline time with `tl(s)` and clipped to the clip: `{clips: [{clip_id, tempo_bpm}], beats: [{at_ms, clip_id, downbeat, strength, loudness_lufs}], strongest: [3 beats with the highest strength among all beats in the range, before truncation], missing: [{clip_id, reason}], truncated}`. `loudness_lufs` is null if the asset's `loudness` isn't ready; muted clips and clips on muted tracks are listed in `missing` with reason `muted`. Other `missing` reasons: `beats_pending`, `beats_skipped`, `beats_failed`. At most 400 beats, the earliest (then `truncated: true`; narrow the range). `loudness_lufs` is the asset's short-term value at that beat, which also tells loud sections from quiet ones.
-- `find_highlights(asset_ids?, min_gap_ms = 2000, limit = 20)`: across **library video assets** (all by default; `limit` ≤ 50). Per asset, peaks as above; then all peaks merged, sorted by score, cut to `limit`. Each: `{asset_id, peak_ms, source_in_ms, source_out_ms, score, caption}`, where the range is peak ± 1.5 s clamped to the asset and `caption` is the nearest `dense_captions` text within 1.5 s of the peak, else null. `pending: [asset_id]` lists assets whose `loudness`/`motion` are not ready (excluded). Errors: `asset_not_found`, `asset_not_video`.
-  - **Source time (O5):** these are **source ranges with `asset_id`**, a documented exception (DECISIONS 051): library footage has no timeline time. `place_clips` takes the same shape.
-- New layers do **not** appear in the footage log; only through these tools.
-
-**`place_clips` operation:**
-
-```
-place_clips(track_id? | new_track?, segments: [{asset_id, source_in_ms, source_out_ms, timeline_start_ms, speed = 1}], make_room = false)
+```cpp
+/// One value per 100 ms: window i covers [i * 100, (i + 1) * 100).
+struct LoudnessData { int whole_db10 = -700; std::vector<int> windows; };  // tenths of LUFS, >= -700
+struct MotionData { std::vector<int> windows; };           // difference to the picture before, 0-10000
+struct Beat { Ms at_ms = 0; int strength = 0; };           // 0-100, 100 is the file's strongest
+struct BeatsData { int bpm = 0; std::vector<Beat> beats; };
+struct Moment { Ms at_ms = 0; std::string caption; };
+struct MomentsData { std::vector<Moment> items; };
 ```
 
-- Up to 200 segments (`too_many_segments`). Without `track_id` or `new_track`, the main track, as in `add_clip`. Returned ids and `segments[i]` error paths use **input order**; an overlap with existing items when `make_room = false` is `overlap` (the code `add_clip` uses). Each segment follows `add_clip`'s rules (asset kind vs track kind, source range inside the asset, minimum duration applied to the timeline duration `D`); `speed` is validated like the `speed` property (O1 applies). `new_track` works as in `add_clip`.
-- All `timeline_start_ms` refer to the document **before** the call. Input may be in any order; the operation sorts segments by start; they must not overlap each other (`segments_overlap`, reported on the later one).
-- `make_room = false`: any overlap with existing items fails. `make_room = true` is one insertion: items on the target track starting at or after the first segment's start shift right by `last segment end − first segment start` through `common.ripple()` (sync-locked tracks too); an existing clip that straddles the first segment's start is rejected (`straddles_insert_point`).
-- Error field paths are `segments[i].<field>`. Created clip ids are returned in input order, and `ctx.new_id` is called in input order. Giving both `track_id` and `new_track` is rejected by the params model, surfacing as the registry's `params_invalid` (as in `add_clip`). With `new_track`, `make_room` has no effect (the track is empty).
-
-**Prompt:** list which tools take or return source time (`trim_clip`, `find_highlights`, `place_clips`) and say every other tool uses timeline time (DECISIONS 051). The `fade_in_ms`/`fade_out_ms` descriptions say "audio fade; for a visual fade use opacity (keyframes in M4)".
-
-**Edit-to-music guidance** (prompt, `agent/prompts/`), used when the user asks to cut footage to a song: create the music track with `add_track(kind="audio", sync_lock=false)` and `add_clip`; trim the song to the requested length; `get_beats`; `find_highlights`; if the highlights are shorter than the target length, widen their ranges or reuse them; segment lengths of 1, 2 or 4 beats, shorter where `loudness_lufs` is high; one `place_clips` on the main track if it is empty, otherwise on a new video track, said in the reply; a cut "on the drop" is a split at the strongest beat. State assumptions in the reply.
-
-### 4.3 M3: transitions and effects
-
-Implements 07 §4 `add_transition` / `update_transition` / `remove_transition` and `add_effect` / `update_effect` / `remove_effect`, the registries `app/transitions/` and `app/effects/` (one module each, Pydantic params, metadata with `domain: video | audio`), and the 07 G23 interface. `/capabilities` `effects` and `transitions` become lists of spec objects like `properties`. Effect params are constants in this plan (M4 animates properties only).
-
-| Operation | Params | Rule codes (besides lock checks) |
+| Layer | For | How |
 |---|---|---|
-| `add_transition` | `out_clip_id`, `in_clip_id`, `type`, `duration_ms`, `params = {}` | `clip_not_found`, `unknown_transition`, `not_adjacent`, `transition_kind_mismatch`, `transition_exists` (a cut holds one transition), `duration_odd` (must be even), `transition_too_short` (< 2 output frames), `transition_too_long` (names the maximum) |
-| `update_transition` | `transition_id`, any of `type`, `duration_ms`, `params` | `transition_not_found` and the `add_transition` rules |
-| `remove_transition` | `transition_id` | `transition_not_found` |
-| `add_effect` | `clip_id`, `type`, `params`, `start_ms?`, `end_ms?` (timeline ms, default the whole clip) | `clip_not_found`, `unknown_effect`, `effect_not_applicable` (video effect on an audio-track clip), `effect_params` (path `params.<name>`), `range_outside_clip`, `range_empty` |
-| `update_effect` | `effect_id`, any of `params`, `enabled`, `start_ms`, `end_ms` (omitted = unchanged, `null` = open) | `effect_not_found` and the `add_effect` rules |
-| `remove_effect` | `effect_id` | `effect_not_found` |
+| `loudness` (`analysis/loudness.*`) | files with sound | `run_filters(audio, "ebur128=metadata=1")`: a frame each 100 ms. Window `i` is `lavfi.r128.M` of frame `i + 2` (it covers the 400 ms around the window); the last ones repeat the last value; below −70 counts as −70. `whole_db10` is the last `lavfi.r128.I`. **Not** the short-term value `S`: it averages 3 s and can't place a moment. |
+| `motion` (`analysis/motion.*`) | files with video | `run_filters(video, "fps=10,scale=160:-2,format=gray,scdet=threshold=100")`: `lavfi.scd.mafd` (0 to 100) × 100, rounded. Then the median of each window and its two neighbours, which removes the jump at a hard cut. |
+| `beats` (`analysis/beats.*`) | files with sound and **without** video (O14); others `skipped`, "not a music file" | see below |
+| `moments` (`analysis/captions.*`) | files with video, with a vision model | O3: one caption for each of the file's 20 best highlights (below), from frames at −500, 0 and +500 ms, limited to the file |
 
-Every effect stores its range as `start_src_ms`, `end_src_ms`: absolute source ms converted with `src(t)`, or **`null` = open to that edge** (O24), which is what an omitted `start_ms`/`end_ms` stores. An effect applies to output frames whose `s(n)` satisfies `(start_src_ms is null or s ≥ start_src_ms) and (end_src_ms is null or s < end_src_ms)`, so a whole-clip effect also covers transition handle frames and survives trims that lengthen the clip. `range_outside_clip` checks only the bounds given. `update_effect` `params` **merge** into the stored params; a caller-supplied `seed` is rejected (`effect_params`). On every split (§4.1 rule: `split_clip` or a `remove_ranges` cut inside a clip), the left piece keeps the effects, the right piece gets copies with new ids from `ctx.new_id` (seed unchanged), and an effect whose bounded range lies entirely in one piece exists only on that piece. The agent's project view (`project_view`) shows effect ranges as timeline `start_ms`/`end_ms` (a `null` bound shown as the clip's current edge) from **this phase** (O13).
+Time for the hour-long test file with the `ffmpeg` tool: 7 s for motion, 5 s for loudness.
 
-| Kind | Name | Domain | Params | Rendering |
-|---|---|---|---|---|
-| Transition | `dissolve` | video | none | Incoming layer drawn over outgoing with opacity `p` |
-| Transition | `dip_to_black`, `dip_to_white` | video | none | A new `SolidLayer {color, opacity}` over the layers: opacity `2p` for `p < 0.5` (outgoing shown), `2 − 2p` after (incoming shown) |
-| Transition | `crossfade` | audio | none | Outgoing gain 1 → 0, incoming 0 → 1, linear, over the overlap |
-| Effect | `color_adjust` | video | `brightness`, `contrast`, `saturation`, each −1–1 | Canvas `filter = brightness(1+b) contrast(1+c) saturate(1+s)`. Preview browsers without `ctx.filter` show it unadjusted (export unaffected) |
-| Effect | `shake` | video | `intensity` 0–1, `frequency_hz` 1–30 (the time range is the common effect range) | See below |
+**`analyze`:** `loudness` and, for audio-only files, `beats` run first in the lane of the shots; `motion` runs after the shots and before the captions; `moments` last. The transcript's lane isn't touched, so its first words come as early as now. All are whole or nothing, except `moments`, which goes on where it stopped. A file that has neither loudness nor motion gets no moments: `skipped`, "nothing to go by".
 
-**Transitions.** Centred on the cut (07 G6); progress for output frame `n`: `p = (n − fA) / (fB − fA)` with `fA = frameAt(cut − d/2)`, `fB = frameAt(cut + d/2)`. The outgoing clip continues into its source handle and the incoming one starts early from its handle (the source-frame formula already extends past the edges). **Adjacent** means consecutive on the same track with `out.end == in.start` exactly. **Maximum duration** `= 2 × min(floor(handle_out × 100 / sc_out), floor(handle_in × 100 / sc_in), D(out) − h_out, D(in) − h_in)`, with `handle_out = asset duration − out.source_out`, `handle_in = in.source_in`, and `h_out` / `h_in` half the duration of the clip's **other** transition (0 if none), so two transitions on one clip never overlap and at most two clips of a track are active at once (O25); exceeding it fails with `transition_too_long` naming the maximum. **Frame length** of a transition = `frameAt(cut + d/2) − frameAt(cut − d/2)`; `transition_too_short` means a frame length below 2. A video transition on an audio track or `crossfade` on a video track fails with `transition_kind_mismatch`. **Video transitions do not touch audio** (O11): each clip's own sound still cuts at the cut point. `crossfade` is **computed by `audioPlan`, never written to the clips** (O21): the outgoing entry ends at `frameAt(cut + d/2)` and the incoming entry starts at `frameAt(cut − d/2)` (both converted to samples as entries are today); entries gain `xfadeInSamples` and `xfadeOutSamples` (0 without a crossfade), linear ramps over those samples at the entry's start (0 → 1) and end (1 → 0). A clip's own fades are anchored at the **entry's** edges (extended ones included), and all gain factors multiply: `volume × fade envelope × crossfade ramp`. The dip `SolidLayer` goes directly above the transition's two layers (below upper tracks); `dissolve` opacity multiplies the clip's own `opacity`.
+**Captions:** the workers, retries and the giving-up in `caption_shots` move into one function that both layers use: a list of frame times per caption, and a prompt. The prompt for moments: "These are 3 frames, half a second apart, from a video. In one sentence of at most 15 words, say what happens. No preamble."
 
-**Upkeep (O10).** The operation registry runs a pure `reconcile_transitions(doc, assets)` (asset durations from the operation context) after every operation, track by track and cut by cut in timeline order, each step using durations already shortened earlier in the same pass: a transition whose clips are no longer adjacent is removed; one longer than its new maximum is shortened to it, and removed if its frame length is then below 2 (the same threshold as `transition_too_short`). When `remove_ranges` splits a clip, a transition on the original clip's right edge is removed, not moved (intended: the cut is gone). Operations never fail because of a transition. On `split_clip` a transition on the clip's right edge moves to the right half; `delete_clip` removes the clip's transitions (07 §4).
+**Existing projects** get the new layers by themselves the next time they are open: `has_work` counts them, the vision ones only with a key. `LayerName`, `describe` in `indexer.cpp`, `describe_index` in `models.cpp` and `run_analyze_command` learn the new names. The footage log, `TimelineFootage::pending` and the library summary ignore them.
 
-**Shake.** Params: `intensity`, `frequency_hz`, and `seed` (int stored in `params`, set by `add_effect` to `crc32(effect_id)` (UTF-8 bytes; a caller-supplied `seed` is rejected; `seed` is not listed in the capabilities params), copied unchanged on split, so halves stay continuous). With `s = s(n)` (§4.1): `u = s / 1000 × frequency_hz` (absolute source time, so the noise is continuous across splits and independent of the range), `k = floor(u)`, `f = u − k`, `w = f²(3 − 2f)`; `h(i, axis) = fmix32((seed + i × 0x9E3779B1 + axis × 0x632BE5AB) mod 2³²) / 2³² × 2 − 1` (MurmurHash3 `fmix32`, computed with `Math.imul` and uint32 arithmetic); `nx = lerp(h(k,0), h(k+1,0), w)`, likewise `ny` with axis 1. The layer's `dst` centre moves by `(nx · intensity · 0.04 · W, ny · intensity · 0.04 · H)` and `w`, `h` scale by `1 + 0.08 · intensity` about the centre, so edges stay covered. Effects apply in list order.
+**Beats.** The method of Ellis (2007), as in `librosa` (ISC licence), written new. Sound from `read_sound_parts` (16 kHz, mono), one part after the other; the tail of a part is kept for the next.
 
-**Preview host.** A clip with a transition is active from `cut − d/2` (incoming) or until `cut + d/2` (outgoing); `pool.ts` plans elements over these extended windows, never merges runs across a transition, and keeps both clips' elements for the overlap (within the existing element cap); crossfade ramps go through the clip gain nodes. Add the matching rows to the pool's planning table.
+1. **Onsets:** a frame every 160 samples, 512 samples long, centred, Hann window, `av_tx` (`AV_TX_FLOAT_RDFT`, `libavutil/tx.h`). 40 triangular mel bands from 30 to 8000 Hz (`2595 log10(1 + f / 700)`) over the magnitudes; `log(1 + x)`; `onset[t]` is the mean over the bands of the rise since the frame before, falls counting as 0.
+2. **Tempo:** the autocorrelation of `onset − mean` at lags `l` from 30 to 120 frames, times `exp(−0.5 log2(l / 50)²)`. The best lag is the period `P`; `bpm = round(6000 / P)`.
+3. **Beats:** divide `onset` by its standard deviation and smooth it with `exp(−0.5 (32 k / P)²)`, `|k| ≤ P`, to get `local`. For each frame, `score[t] = local[t] + max(0, best)`, where `best` is the maximum of `score[t − d] − 100 ln(d / P)²` for `d` from `round(P / 2)` to `2 P`; remember `d` if `best > 0`. Start at the best score of the last `2 P` frames and walk back.
+4. **Strength:** the highest `onset` within 3 frames of the beat, in percent of the file's highest. Beats under 5 are dropped. No sound, or `onset` all 0: no beats, `bpm` 0.
 
-**Frontend.** Inspector "Effects" list on the selected clip (add from `/capabilities` `effects`, edit params, enable toggle, remove); selecting two adjacent clips (or clicking their cut) offers a transition picker with duration; transitions drawn as a marker spanning the cut. All through `commit()`.
+A prototype found 99 to 100 % of the beats within 10 ms on seven generated drum loops from 90 to 140 BPM. At 174 BPM it took every second beat, and at 68 every half beat, which every tracker of this kind does.
 
-**Agent.** The six operations become tools. Agent eval case 10 ("Add a crossfade") flips from unsupported to supported and gets **its own fixture** (O28), because today's `start_project()` clips use whole assets and have no handles: `c1` = asset A1 (15 s) source 0–14 s at 0, `c2` = asset A2 (20 s) source 1–20 s at 14 s, both on the main track. Pass: exactly one `dissolve` between `c1` and `c2` with a duration ≥ 2 frames, and nothing else changed. The `add_transition` description says that a crossfade between video clips is `dissolve` (`crossfade` is audio-only). Update case 10 in `backend/AGENTS.md` to match.
+**First step of M2, before anything else is built on it (O2, changed):** `analysis/beats.*`, then three real songs that may be used freely, beats tapped by hand for 60 s each. **Pass:** at least 90 % of the beats found lie within 50 ms of a tapped beat or of the middle between two, for at least two songs. Results go to `plans/results/10-beats.md`. **If it fails:** stop and decide on *Beat This!* with the user; the rest of M2 without `beats`, `get_beats` and H1 can go on.
+
+**No downbeats** (replaces O20). The strongest beat is mostly the snare on 2 and 4, so the old rule would name the wrong one.
+
+#### Highlights
+
+`src/footage/highlights.hpp/.cpp`, pure; `analysis` and `agent` may both use `footage`.
+
+- **Level** (O4): `loudness` and `motion` are each stretched from their own 10th to 99th percentile (nearest rank) to 0–1; below 0 is 0, above 2 is 2, so that in a long file the few best still differ. If the two percentiles are less than 10 (1 LU) or 10 (0.1 %) apart, all are 0. `score = (L + M) / 2`, then the mean of the window and two on each side (fewer at the ends). Without one of the layers its part is 0.
+- **Peaks:** the highest score first, the earlier one if equal, skipping windows less than `min_gap_ms` after or before a chosen one, and score 0. A peak's time is its window's middle.
+
+```cpp
+struct Highlight { std::string asset_id; Ms at_ms = 0, source_in_ms = 0, source_out_ms = 0; double score = 0; };
+std::vector<Highlight> find_highlights(const AssetInfo&, const FootageLayers&, Ms min_gap_ms, std::size_t limit);
+```
+
+#### Agent tools
+
+`src/agent/tools/music_tools.cpp` and `highlight_tools.cpp`, declared in `perception_specs.hpp`, added at the end of `perception.cpp`.
+
+**`get_beats(start_ms?, end_ms?)`**: beats of the clips on audio tracks in `[start, end)`, default the whole project. Answer: `clips` (`clip_id`, `bpm`), `beats` (`at_ms`, `clip_id`, `strength`, `loudness`), `biggest_rises`, `missing` (`clip_id`, `reason`: `not indexed yet`, `not a music file`, `muted`, `unknown: indexing failed`), and `truncated_at_ms` after 400 beats. `loudness` is the mean of the windows from 1.5 s before to 1.5 s after, in LUFS, null without the layer. `biggest_rises`: the three beats where the mean of the 3 s after is most above that of the 3 s before, at least 3 LU, best first, at least 5 s apart: that is "the drop".
+
+**`find_highlights(asset_ids?, min_gap_ms = 2000, limit = 20)`**: over the library's files with video, or those given; `limit` to 50, `min_gap_ms` 0 to 60000. The best of all files together, each with `asset_id`, `filename`, `at_ms`, `source_in_ms` and `source_out_ms` (1.5 s on each side, limited to the file), `score` (two decimals), `caption` (a `moments` caption within 1.5 s, else the caption of the shot there, else null) and `on_timeline`, as in `search_footage`. `not_indexed_yet` lists files where `loudness` or `motion` is still pending; they are left out. Rules: `asset_not_found`, `asset_has_no_video`, field `asset_ids.<i>`.
+
+#### Operation `place_clips`
+
+`place_clips(clips, track_id?, new_track?)` with `clips`: 1 to 200 of `{asset_id, source_in_ms, source_out_ms, timeline_start_ms}`. Without a track: the main track. `new_track` as in `add_clip` (`NewClipTrack`, `check_one_destination`).
+
+- Nothing moves. Each clip follows the rules of `add_clip` (move them from `add_clip.cpp` to `support/placement`, both use them): file kind, source range, shortest length, `overlap` with what is there. Two new clips that overlap: `clips_overlap`, on the later one in time.
+- Fields: `clips.<i>.<name>`. Ids are asked for and returned in the order given, a new track's first.
+
+**Prompt:** `place_clips` and `find_highlights` join the list of tools with source times. A section "Editing to music": put the song on a new audio track with `sync_lock=false`; `get_beats`; `find_highlights`; give each clip a length of whole beats, shorter where the loudness is high; start and end every clip exactly at a beat's `at_ms`; one `place_clips`, on the main track if it is empty, else on a new video track; trim the song to the end of the video. "Beats are only known for audio files, not for videos."
+
+#### Tests
+
+- `analysis_test.cpp`, with files made by `ffmpeg` and committed to `tests/fixtures/media/` (each under 100 KB): clicks at 120 BPM, louder in the second half (beats within 20 ms, `bpm` 120); a tone of 1 s in quiet (loudness places it within 200 ms); a moving picture between still ones with a hard cut (motion there, none at the cut). `moments` with the scripted model, stopped and continued.
+- `footage_test.cpp`: percentiles, ties, gaps, a missing layer, a flat file. `project_test.cpp`: an index stored without the new layers loads with the old ones.
+- `cases/operations/place_clips.json`; `agent_test.cpp`: both tools, missing layers, truncation.
+- `evals`: `support/footage.py`, `layers_json` and `build_index` know the new layers; delete the cached indexes.
+
+**Steps:** (a) `beats` and its test on songs; (b) `loudness`, `motion`, highlights; (c) `place_clips`; (d) both tools and the prompt; (e) `moments`; (f) cases H1, H3.
+
+### 4.3 M3: transitions and looks
+
+#### Transitions
+
+`Clip` gets `std::optional<TransitionIn> transition_in`, described as "How this clip follows the one before it": `{type: "dissolve" | "dip_to_black" | "dip_to_white" | "crossfade", duration_ms}`.
+
+`src/document/transitions.hpp/.cpp`:
+
+- **Neighbours:** the clip before it on the track ends at most one frame (`min_duration_ms`) earlier.
+- **Longest:** the shorter of the two clips' lengths. Each side then takes at most half a clip, so two transitions never meet.
+- **Shortest:** `2 × min_duration_ms`, which is at least two frames.
+- **Window:** with `h = duration_ms / 2` (whole number) and `cut` the clip's start, from `project_frame(cut − h)` to `project_frame(cut + h)`: frames `fA` to `fB`, without `fB`. Progress of frame `n`: `p = (n − fA + 1) / (fB − fA + 1)`.
+
+During the window both clips are shown: `source_frame` simply goes on before the start and after the end. **Where a file has nothing more, it holds its first or last picture**, which `source_frame` does already. No unused footage is needed.
+
+| Type | Tracks | What is drawn |
+|---|---|---|
+| `dissolve` | video | the outgoing clip as it is, over it the incoming one with opacity × `p` |
+| `dip_to_black`, `dip_to_white` | video | the outgoing clip for `p < 0.5`, else the incoming one; over it a `SolidLayer {bool white; double opacity;}` on the whole canvas with `2p`, or `2 − 2p` from 0.5 on |
+| `crossfade` | audio | the two sounds overlap in the window; one falls to 0 while the other rises, in straight lines |
+
+Example at 30 fps: cut at 5000, 500 ms: `fA` 143, `fB` 158; frame 143 has `p` 1/16, frame 150 has 0.5.
+
+**Sound under a video transition** still changes at the cut (O11). For `crossfade`, `audio_plan` extends both entries to `sample(cut − h)` and `sample(cut + h)`, the incoming one's `source_start_sample` going back by as much (before 0: `SoundReader` gives silence), and sets the new `crossfade_in_samples` and `crossfade_out_samples`, two more factors in `gain_at`. A clip's own fades are counted from the extended edges. If one side is silent, the other is still extended.
+
+**Upkeep:** `tidy` also goes through each track in time order: a `transition_in` without a neighbour is removed; one that is too long is shortened to the longest allowed, or removed if that is under the shortest. An operation never fails because of a transition (O10). Where one clip becomes two, the right piece has no `transition_in`. A clip that gets another neighbour keeps its transition: it is how this clip comes in.
+
+**Operation `set_transition(clip_ids, type, duration_ms = 500)`**; `type` also `none`. `clip_ids`: 1 to 500 clips **that come in**, so one call can do all cuts. Rules: `clip_not_found`, `track_locked`, `no_clip_before` (`clip_ids.<i>`), `transition_kind_mismatch` (`type`: `crossfade` only on audio tracks, the others only on video tracks; the message names the right one), `transition_too_long` and `transition_too_short` (`duration_ms`; the message names the limit). The description says: "A crossfade between video clips is a dissolve."
+
+#### Looks
+
+Five more optional fields on `Clip`, in `set_clip_properties`, for video tracks:
+
+| Field | Limits | In `video.frag`, on the finished colour, in this order |
+|---|---|---|
+| `brightness_percent` | −100 to 100 | `rgb × (1 + b)` |
+| `contrast_percent` | −100 to 100 | `(rgb − 0.5) × (1 + c) + 0.5` |
+| `saturation_percent` | −100 to 100 | `mix(vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722))), rgb, 1 + s)` |
+| `warmth_percent` | −100 to 100 | red × `(1 + 0.2 w)`, blue × `(1 − 0.2 w)` |
+| `shake_percent` | 0 to 100 | not in the shader, see below |
+
+`b`, `c`, `s`, `w` are the values / 100. Limit to 0–1 once, at the end. `VideoLayer` gets `Look look` with the four numbers, `LayerPicture` too, and the shader's block `look` (a `vec4`).
+
+**Shake** moves the `Placement` in `scene_at`: with `i = shake / 100`, `centre_x += nx × i × 0.04 × W`, `centre_y += ny × i × 0.04 × H`, and `width`, `height` × `(1 + 0.08 i)` about the centre, so the edges stay covered. `src/playback/shake.hpp/.cpp` gives `nx` and `ny`:
+
+- `s` is the exact source time in ms, `source_in + (n − f0) × 1000 / fps × speed / 100`, as a `double`; `u = s / 1000 × 10` (ten jolts a second), `k = floor(u)`, `f = u − k`, `w = f² (3 − 2f)`.
+- `h(k, axis) = mix(seed + k × 0x9E3779B1 + axis × 0x632BE5AB) / 2³² × 2 − 1` in `std::uint32_t`, with `mix` = MurmurHash3's `fmix32` and `seed` = FNV-1a (32 bit) of the **asset id**. Pieces of a split clip therefore shake as one.
+- `nx = h(k, 0) + (h(k + 1, 0) − h(k, 0)) × w`; `ny` with axis 1.
+
+For asset `a1` (seed 472168615):
+
+| `s` | `nx` | `ny` |
+|---|---|---|
+| 0 | −0.244256 | 0.327862 |
+| 1000 | 0.619621 | 0.266223 |
+| 1234 | −0.738081 | −0.587835 |
+
+#### The rest of the app
+
+- **`scene_at`:** a track can give two layers, and a `SolidLayer`, which joins `SceneLayer` and the variant in `PreviewFrame`. `FrameDrawer` draws it with the image pipeline and a texture of one white or black pixel; `image.frag` and its block get an opacity (also for M4).
+- **Preview:** a clip with a transition is needed from `fA` on, so `prepare_upcoming` opens it 1.5 s before that. The clip loop in `Playback::update_note` stays as it is.
+- **Inspector:** section "Transition" (type, and length as `TimeField`) if there is a clip right before it, else the caption "Move it next to another clip for a transition." Section "Look" with five sliders. **Timeline:** `ItemRow` gets `transitionMs`, a lighter wedge over the cut; the badge isn't used.
+- **Agent:** `properties` shows `transition_in: {type, duration_ms}`. Off the list of what isn't supported: transitions, crossfades, effects, filters. Added: "Flash: `dip_to_white`, 200 to 300 ms. Shake or a colour for a moment only: split around it first."
+- `evals/eval_agent.py`: "Add a crossfade" (case 10) now passes if at least one of its two cuts has a `dissolve` and nothing else changed. The list of unsupported requests needs another example: "Remove the background".
+
+**Tests:** `cases/operations/transitions.json` (every rule; what tidy does after a move, a trim, a delete with and without ripple, a split on both sides); playback rows for each type, the held picture, and the numbers above; `drawing_test.cpp`: each look on a grey and a red picture, half a dissolve, a flash; `export_test.cpp`: a crossfade keeps a steady tone steady.
+
+**Steps:** (a) looks and shake; (b) transitions up to the export; (c) window; (d) agent, H4, H5, case 10.
 
 ### 4.4 M4: keyframes
 
-Implements 07 §3 `Keyframe`/`Animated` for the animatable properties of §4.1, and adds to `TextItem` `opacity: Animatable = 1` and `scale: Animatable = 1` (about the text block's centre). Registry (O26): `opacity` becomes `applies_to: [video_clip, text]`; a new spec `scale` with `applies_to: [text]`, float 0.1–10, animatable. `add_text`/`update_text` take top-level `opacity` and `scale` (each a constant or `{keyframes}`), with error paths `opacity…` / `scale.keyframes[i].value`; `set_clip_properties` rejects them for clips via the registry (`property_not_applicable` for `scale`). The inspector's text section renders both from the registry.
+`Clip` and `TextItem` get `std::optional<std::vector<Animation>> animations`:
 
-Widening these fields from `float` to `Animatable` is additive (G17): no `schema_version` or `PROPOSAL_FORMAT` bump.
+```cpp
+struct Keyframe { Ms at_ms = 0; int value = 0; rfl::DefaultVal<Easing> easing; };  // clips: source ms; texts: from the text's start
+struct Animation { AnimatedProperty property; std::vector<Keyframe> keyframes; };  // one per property
+```
 
-- **Input** (`set_clip_properties`, `add_text`, `update_text`): a constant or `{keyframes: [{at_ms, value, easing}]}` with `at_ms` in **timeline ms** inside the item, end inclusive (`keyframe_outside_item`). Stored as source ms with `src(t)` for clips and as `t − start` for text. After conversion, times must be strictly increasing (`keyframes_not_increasing`); at most 64 per property (`too_many_keyframes`); each value is range-checked (`property_out_of_range`, path `properties.<name>.keyframes[i].value`); non-animatable properties reject keyframes (`property_not_animatable`).
-- **Evaluation** (compositor, case rows per easing) at `s(n)` for clips and `τ(n)` for text (§4.1); `gainPoints` offsets count from the entry's start sample, and the source time of offset `k` is the entry's source start in ms plus `k / 48` (entries always play at rate 1 in this plan, O1). One canonical row combines a crossfade, a fade and animated volume. Before the first keyframe and after the last, hold. Between keyframe `a` and `b`, `t = (time − a) / (b − a)` and the value is `a.value + (b.value − a.value) × e(t)` with `a.easing`: `linear` t; `ease_in` t²; `ease_out` 1 − (1 − t)²; `ease_in_out` 3t² − 2t³; `hold` 0.
-- **Animated volume:** the `audioPlan` entry carries `gain: 1` plus `gainPoints: [[sampleOffset, gain]]` every 10 ms (480 samples); both hosts apply them with linear ramps, multiplied by the fade envelope.
-- **Agent view:** `project_view` shows keyframe times in timeline ms (effect ranges already since M3).
-- **UI:** keyframe dots on clips; an animated inspector field shows the value at the playhead, read-only, with "Remove animation" (sets the constant to that value); deleting a dot = `set_clip_properties` (clips) or `update_text` (text) with the list minus that keyframe (a single remaining keyframe stays valid). Sending stored keyframes back as timeline ms can merge two source keyframes that are < 1 ms apart in timeline time at speed > 1; the UI then reports `keyframes_not_increasing` and the user removes one. Richer keyframe editing is a follow-up.
+`Easing`: `linear` (default), `ease_in`, `ease_out`, `ease_in_out`, `hold`. `AnimatedProperty`: `opacity_percent`, `scale_percent`, `x_percent`, `y_percent`, `volume_percent`.
 
-### 4.5 Tests
+- **While a property is animated**, its constant field is absent. Setting the constant removes the animation, and the other way round.
+- **Source time** (07, G2) keeps keyframes on the content: trims, splits, moves and speed changes don't touch them. Both pieces of a split keep all.
+- **Value** (`src/playback/animation.hpp/.cpp`): before the first keyframe and after the last, their value. Between `a` and `b`, with `t` from 0 to 1: `a + (b − a) × e(t)`, `e` from `a`'s easing: `t`, `t²`, `1 − (1 − t)²`, `3t² − 2t³`, 0. The time is the exact `s` of §4.3, or for texts `n × 1000 / fps − start`. No rounding: a zoom moves in fractions of a percent.
+- **Invariants:** at least one keyframe, strictly rising times, values inside the property's limits, one animation per property, only properties that the item can have (audio clips: volume; texts: opacity and scale).
 
-- Operations: table tests per rule code above (backend testing philosophy); `place_clips` happy path, `segments_overlap`, kind mismatch, limit, `make_room`, `straddles_insert_point`; split and remove on sped clips including the `δ` ripple; transition upkeep after move, trim, speed, delete.
-- Compositor: canonical rows for every property, `speed_geometry.json`, each transition, each effect (including exact shake offsets for a fixed seed), each easing; contract test both ways.
-- Analysis: generated media only: a click track at a known BPM with accented downbeats (`beats`), tone bursts (`loudness`), `testsrc2` with still and moving stretches (`motion`); `dense_captions` with a fake vision client.
-- Agent: fake-LLM tests for each new tool and operation call path.
+**Operation `set_keyframes(item_id, property, keyframes)`**: replaces that property's keyframes; an empty list removes them. `keyframes`: up to 64 of `{at_ms, value, easing}`, `at_ms` in timeline ms, inside the item, both ends included.
 
-### 4.5b Small rules (round 4)
+| Rule | `field` |
+|---|---|
+| `item_not_found` (new; no clip or text has this id), `track_locked` | `item_id`; `track_id` |
+| `property_not_applicable` | `property` |
+| `keyframe_outside_item` | `keyframes.<i>.at_ms` |
+| `keyframes_not_increasing`, also if two fall on the same source ms | `keyframes.<i>.at_ms` |
+| `value_out_of_range` (the message names the limits) | `keyframes.<i>.value` |
 
-- **Ties:** equal scores in peak picking and the `find_highlights` merge, and equal `strength` in `get_beats` `strongest`, are broken by earlier time first. `min_gap_ms` is measured between window starts; a beat's `loudness_lufs` is window `floor(s / 100)`.
-- **Missing analysis rows:** uploads create `pending` rows for every layer up front, as today, so only old assets lack rows; `services/analysis.load_indexes` reports a missing row as status `missing` (today it defaults to `pending`; add `missing` to the status type), which is what `not_analyzed` uses. Add `INDEX_LAYERS` (the original four) for `FootageIndex.unavailable()`, so `TimelineFootage.pending` ignores the new ones; `LAYERS` keeps all eight for job order and the rows created up front. The asset API's analysis map keeps defaulting absent rows to `pending` (intended: only the agent tools distinguish `missing`). Old assets with no row for a new layer are reported by `find_highlights` in a separate `not_analyzed: [asset_id]` list (not `pending`), with the hint to re-analyse; `get_beats` uses reason `beats_not_analyzed`.
-- **Storage:** `asset_analyses.layer` is a MySQL enum; M2 adds an Alembic migration for the four new values.
-- **Capabilities:** effect and transition entries are `{name, domain, description, params: [PropertySpecOut]}`; the `add_effect`/`add_transition` tool descriptions list types and params from the registry. `Effect.params` values admit `int` (for `seed`). For params, `applies_to` is empty and `animatable` is false.
-- **Compositor:** `sceneAt`'s one-active-clip-per-track shortcut becomes "up to two during a transition". Dips also require handles, although they never show handle frames (intended, keeps one rule).
-- **Crossfade entry start:** the extended incoming entry's source start is its `source_in` minus the extension, in samples.
-- **Text keyframes:** on `update_text` with a new start and keyframes in the same call, conversion uses the item's values after the update. `gainPoints` include a final point at the entry's end. Error paths for text are `opacity.keyframes[i].value` and `scale.keyframes[i].value`.
-- **Layer and entry shapes:** `color_adjust` reaches `draw` as `VideoLayer.filter: string | null`; `shake` is applied by `sceneAt` to `dst`. `fadeInSamples`, `fadeOutSamples`, `xfadeInSamples`, `xfadeOutSamples` are always present (0 when unused); `gainPoints` is present only for animated volume. Python `rhu` uses floor semantics, `(2a + b) // (2b)`, to match JS for negative numerators. The `remove_ranges` right-piece `δ` correction runs per range, in the track's current (already shifted) coordinates, and adds to that track's running shift.
-- **Transitions in the agent view:** from M3, `project_view` lists each track's transitions (`id`, `type`, `out_clip_id`, `in_clip_id`, `duration_ms`), so the agent can update or remove them and see reconcile's effect; the existing raw track dump excludes `transitions` so they appear only in this shape. `reconcile_transitions` lives in `domain/transitions.py`; a transition whose clip moved to another track is removed.
-- **Bounds:** `get_beats` ranges are `[start_ms, end_ms)`; the downbeat phase tie goes to the lowest phase. `range_outside_clip` allows bounds equal to the clip's edges. `min_gap_ms` is 0–60 000.
-- **Types:** numeric properties accept an int for a float; `int_ms` accepts a float only if it is integral.
-- **Silent sped clips:** `map_to_timeline` drops words and silences of a clip with `speed ≠ 1` (it plays no sound), so the footage log, `get_transcript`, `get_silences` and `find_fillers` all omit them; shots and captions are mapped with `tl`.
-- **Crossfade samples:** `xfadeInSamples`/`xfadeOutSamples` = `rhu(fB × 48000, fps) − rhu(fA × 48000, fps)`.
-- **Animated volume entries** carry `gain: 1` plus `gainPoints`. Text `opacity` and `scale` apply to the text and its background box together (`TextLayer` gains `opacity` and `scale`).
-- **Asset durations for tools:** `PerceptionContext` gains the project's asset rows (duration, `has_video`, `has_audio`), loaded with the indexes, for `find_highlights` clamping and its errors.
-- **Dip layers:** for `p < 0.5` `sceneAt` emits only the outgoing clip's layer plus the `SolidLayer`; from `p ≥ 0.5` only the incoming clip's layer plus the `SolidLayer`.
-- **Invariants:** `domain/invariants.py` also checks that transition and effect ids are unique across the document and that a transition's clips are on its own track.
-- **Errors and limits:** `fades_exceed_clip` with both fades given reports path `properties.fade_out_ms`. A speed increase (a negative ripple) that would ripple into a blocked sync-locked track fails with the existing `ripple_blocked` (tested). `find_highlights` `limit` ≥ 1; `place_clips` needs ≥ 1 segment. `update_transition` excludes the transition itself from `transition_exists` and from the other-transition term of the maximum.
-- **Audio details:** fade ramps that overlap on a short entry multiply. Under a video transition, the preview's outgoing and incoming elements (`pool.ts`, `elementPool.ts`) follow the cut-at-the-cut audio entries. In a crossfade where one side is muted or omitted, the other entry is still extended and ramped.
-- **`motion` computation:** FFmpeg `tblend=all_mode=difference` then `signalstats` (`YAVG / 255`) on the 10 fps, 160 px decode; no new Python dependency.
-- **Keyframe UI:** deleting the only keyframe is "Remove animation".
-- **Edges:** `range_empty` also covers a single bound at the clip's far edge (e.g. `start_ms` equal to the clip end with an open end). "Within `min_gap_ms`" means strictly less than. Beats of muted clips are excluded from `beats` and `strongest`.
-- **H2 is checked in source time:** 12 s in the starting document is action1 source 40.5 s. Pass: every clip whose action1 source range contains 40.5 s has `speed = 0.5`; every clip whose source range lies entirely outside what the starting document showed at timeline 9–15 s has `speed = 1` (clip 0, the part of clip 1 with action1 source ≤ 21.5 s, and clips 3–8).
-- **Fixtures by phase:** the H-fixtures and `truth.json` `highlights` are built in M1 (only the existing analysis layers run then); M2 adds the new layers. The builder writes captions to `data/eval/<name>.dense_captions.json`, which `build_index` merges as the `dense_captions` layer, so the analyzer cache stays intact.
+- **Sound:** `AudioPlanEntry` gets the volume's keyframes; the mixer works `gain_at` out every 480 samples of the entry and goes in straight lines between.
+- **Texts:** `TextLayer` gets `opacity` and `scale`, for letters and box together. The scale is about the middle of the text's block, not of the canvas. `paint_text` gets a zoom: it paints at `2^ceil(log2(scale))` of the size, so letters stay sharp and an animation needs few pictures, and it clips to the canvas divided by the scale, so that nothing is missing when it shrinks. That size joins the key of `text_part`; opacity and place don't.
+- **Agent's view:** `properties` shows `keyframes: {"scale_percent": {"keyframes": […inside the item, timeline ms…], "value_at_start": 100, "value_at_end": 130}}`; `TextView` gets the same `properties`.
+- **Window:** a diamond next to each slider that can be animated sets a keyframe at the playhead. If the property is animated, the slider shows the value at the playhead and moving it sets a keyframe there; a second button removes the animation. Texts get opacity and scale. Clips and texts show their keyframes as dots, which can't be dragged yet. `EditorSession::setKeyframe(property, value)` builds the whole list from the stored one.
+- **Prompt:** "Zoom in slowly: `scale_percent` 100 at the start of the clip, 130 at its end. Fade to black at the end: `opacity_percent` 100, then 0 at the clip's end, `ease_in`. A title that fades in: `opacity_percent` 0 at its start, 100 a second later." H3 and H6 say whether that is enough.
 
-### 4.6 Evaluation: a music-driven highlight edit
+**Tests:** `cases/operations/keyframes.json` (rules, conversion at 50 %, split, trim, speed change, constant against animation); playback rows per easing, hold at both ends, volume with fade and crossfade together; `drawing_test.cpp`: a text at half size and half opacity, one that is wider than the canvas at half size.
 
-Runner: `backend/scripts/eval_footage.py`, new cases **H1–H7** (O22). Fixtures from `backend/scripts/make_eval_fixtures.py`: three 60 s generated "action" clips `action1..3` with a 1 s activity burst (fast motion plus a loud tone burst) centred on each planted moment and calm, quiet footage elsewhere, and `song` (an audio-only `.wav`, 90 s click track, 120 BPM so beats every 500 ms from 0, accented every 4th beat, louder from 30 s, the "drop"). The real `loudness`, `motion` and `beats` analyzers run as usual (cached in `data/eval/<name>.index.json`); the `dense_captions` layer comes from a side file written by the fixture builder (see §4.5b; no vision model), one caption per planted moment at its time. Ground truth goes into `data/eval/truth.json` under a `highlights` key: the moments below, the beat grid and the drop.
+**Steps:** (a) document, operation, playback rules; (b) drawing and sound; (c) window; (d) agent, H3 animated, H6.
 
-| Moment | Asset | Source time | Caption |
+## 5. Evaluation: an edit to music
+
+New cases in `evals/eval_footage.py`, 5 runs, bar 4 of 5, model and vision as in the other cases. Each is added in the stage that makes it pass. `--cases H1,H4` runs some.
+
+**Fixtures** (`make_eval_fixtures.py assemble action`, only by name, no speech): `action1` to `action3`, 60 s, 1280 × 720, 30 fps: one flat colour each and a 200 Hz tone at 2 % volume; for 1 s around each moment `testsrc2` on the whole picture and a 900 Hz tone at 50 % (`enable='between(t,…)'`). `song.m4a`: 90 s of clicks at 120 BPM from 0, every fourth louder, all at 30 % before 30 s and at 100 % after: the drop. `load_fixture` must learn another file ending and files without video.
+
+| Moment | File | At | Caption |
 |---|---|---|---|
-| 0 | action1 | 8 s | "an impact" |
-| 1 | action1 | 20 s | "a jump" |
-| 2 | action1 | 41 s | "an impact" |
-| 3 | action2 | 12 s | "a crash" |
-| 4 | action2 | 30 s | "an impact" |
-| 5 | action2 | 47 s | "a jump" |
-| 6 | action3 | 15 s | "an impact" |
-| 7 | action3 | 33 s | "a jump" |
-| 8 | action3 | 52 s | "a jump" |
+| 0 | action1 | 8 s | an impact |
+| 1 | action1 | 20 s | a jump |
+| 2 | action1 | 41 s | an impact |
+| 3 | action2 | 12 s | a crash |
+| 4 | action2 | 30 s | an impact |
+| 5 | action2 | 47 s | a jump |
+| 6 | action3 | 15 s | an impact |
+| 7 | action3 | 33 s | a jump |
+| 8 | action3 | 52 s | a jump |
 
-H1 starts from an empty timeline with the four assets in the library. H2–H7 start from a document built **directly from domain models** by `highlight_edit_document()` in the script (no operations, so it works from M1): on the main track, nine contiguous 5 s clips from 0 in moment order, clip `i` = moment `i` ± 2.5 s, so the edit is 45 s and moment `i` sits at timeline `5i + 2.5` s (the crash at 17.5 s; 12 s is inside moment 2's clip; there is a cut at exactly 30 s); an audio track with `sync_lock = false` holding the **untrimmed** 90 s song from 0. Pass bar 4 of 5 runs. Each case is added in the phase that makes it pass.
+The analyzers run as usual. Only the captions are replaced, because the picture shows no crash: `moments` holds the table, and each shot's caption names the moments inside it. The table goes to `truth.json` as `action`.
 
-| # | Request | Phase | Pass checks on the resulting document |
+**H1 starts empty** with the four files in the library. **H2 to H7 start** from nine clips of 5 s without gaps on the main track, clip `i` = moment `i` ± 2.5 s, so moment `i` is at `5i + 2.5` s, the video is 45 s long and a cut lies at 30 s; and the whole song on an audio track with `sync_lock` off.
+
+| # | Request | Stage | Passes if |
 |---|---|---|---|
-| 1 | "Make a 45-second edit of my clips to this song, cut on the beat, using the most intense moments." | M2 | Song on an audio track with `sync_lock = false`; video clips span 45 s ± 0.5 s; every cut within ±50 ms of a beat; ≥ 2 different assets; every clip overlaps a planted moment: same asset, and its source range intersects `[m − 1500, m + 1500)` ms (the `find_highlights` range); reusing or widening ranges is allowed |
-| 2 | "Slow the moment around 0:12 to half speed." | M1 | A clip covering 12 s has `speed = 0.5`; clips outside 9–15 s (before the edit) keep speed 1 |
-| 3 | "Zoom in on every impact." | M2 (static: M1's `transform.scale` plus M2's tools), M4 (animated) | Clips containing an "impact" moment have `transform.scale` ≥ 1.1 at it; others 1 |
-| 4 | "Flash white on the drop." | M3 | One `dip_to_white` of 50–300 ms whose cut is within ±100 ms of 30 s |
-| 5 | "Shake the screen on the crash." | M3 | A `shake` on the clip containing "a crash", active at that moment ± 0.5 s |
-| 6 | "Add a big title 'HIGHLIGHTS' that fades in over the first second." | M4 | A text item starting at 0 with opacity ≤ 0.1 at 0 that first reaches 1 at a time in [0.8, 1.2] s and stays 1 until the item's end |
-| 7 | "Music at 70 %, fade it out over the last 3 seconds, and mute the clip audio." | M1 | Song `volume` 0.7; `fade_out_ms` 2900–3100; song trimmed to end at 45 s ± 0.5 s; every video-track clip `muted` |
+| H1 | "Make a 45-second edit of my clips to this song, cut on the beat, using the most intense moments." | M2 | Song on an audio track with `sync_lock` off; video 45 s ± 0.5 s; every cut within 50 ms of a multiple of 500 ms; at least 2 files; the source range of every clip meets `[m − 1500, m + 1500]` of a moment of its file |
+| H2 | "Slow the moment around 0:12 to half speed." | M1 | Every clip that holds source 40.5 s of action1 has speed 50; everything that was outside 9–15 s before is at 100 |
+| H3 | "Zoom in on every impact." | M2, and M4 animated | At each impact the scale is at least 110; clips without one have 100 throughout |
+| H4 | "Flash white on the drop." | M3 | Exactly one transition, `dip_to_white`, 50 to 600 ms, its cut within 100 ms of 30 s |
+| H5 | "Shake the screen on the crash." | M3 | The clip showing action2 at 12 s shakes; no clip that shows another moment does |
+| H6 | "Add a big title 'HIGHLIGHTS' that fades in over the first second." | M4 | A text at 0; opacity at most 10 at 0, reaches 100 between 0.8 and 1.2 s, and stays there |
+| H7 | "Music at 70 %, fade it out over the last 3 seconds, and mute the clip audio." | M1 | Song: volume 70, fade out 2.9 to 3.1 s, ends at 45 s ± 0.5 s; every clip of the video muted, or its track |
 
-### 4.7 Feed the elephant (per phase)
+**By hand, per stage:** M1: play a 4K clip at 200 % and at 50 %, and one phone video turned and scaled. M3: a dissolve between two 4K60 clips must not drop more than 1 % of the pictures (`--measure-cuts` with a transition on every cut). M2: a real highlight reel from own footage; note what was missing. Results in `plans/results/10-<stage>.md`.
 
-Create AGENTS.md and CLAUDE.md shims for the new `app/effects/` and `app/transitions/`, and list them in `backend/app/AGENTS.md`. The `agent/AGENTS.md` gotcha "the agent never sees source time for footage" names the `find_highlights` exception. Update `backend/AGENTS.md` (the `asset_analyses.layer` list; operation catalog: `set_speed`, `set_volume`, `fade`, `transform_clip`, `add_transition` rows become "superseded by plan 10"; perception tools table), the AGENTS.md files of `operations/`, `agent/`, `media/analysis/`, `domain/`, `compositor/`, and the touched frontend features; `plans/capability-roadmap.md` (remove shipped items); DECISIONS for any divergence.
-
-## 5. Practical note
-
-Very large sources slow every analysis and media step: a 3456 × 2234 Retina screen capture took minutes per clip in a 6-CPU Docker VM (2026-12-05). Converting to 1080p first is advisable for testing: `ffmpeg -i in.mov -vf "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,fps=60" -c:v libx264 -preset veryfast -crf 20 -c:a aac out.mp4`.
+**With every stage** (root AGENTS.md, step 5): the AGENTS.md of each folder touched, `evals/AGENTS.md`, [the roadmap](capability-roadmap.md) without what shipped, `DECISIONS.md` for what §6 marks, this plan's tracking and the [index](README.md).
 
 ## 6. Decisions
 
-| # | Question | Decision | Source |
-|---|---|---|---|
-| O1 | Audio at `speed ≠ 1` | Silent for video-track clips; rejected on audio-track clips; G21 later lifts both. DECISIONS 050 | user (2026-12-05) |
-| O2 | Beat library | Spike `aubio` vs `librosa` as M2's first step; `madmom` excluded | user (2026-12-05) |
-| O3 | Dense captions | Only at each asset's top 20 highlight peaks | user (2026-12-05) |
-| O4 | Highlight ranking | Equal-weight normalized loudness + motion; captions returned, not scored. DECISIONS 051 | user (2026-12-05) |
-| O5 | Time base of `find_highlights` | Source ranges with `asset_id`, a documented exception. DECISIONS 051 | user (2026-12-05) |
-| O6 | Order of M3 and M4 | M3 before M4 | user (2026-12-05) |
-| O7 | Vision | Turn `LLM_AGENT_VISION` on only if a vision-capable `LLM_AGENT_MODEL` passes both agent evaluations, including §4.6 (4 of 5 runs per case); else keep it off. Result in `plans/results/`, model in `backend/AGENTS.md`. DECISIONS 052 | user (2026-12-05) |
-| O8 | "Look at my result" (07 G25) | **Open**, not needed by M1–M4. Recommendation: later; users review in Plan mode | *(rec.)* |
-| O9 | Speed change and the timeline | Always ripples from the old end; no non-ripple mode | *(rec.)* |
-| O10 | Transitions broken by later edits | Reconciled after every operation (removed or shortened), never an error | *(rec.)* |
-| O11 | Clip audio under a video transition | Unchanged: cuts at the cut point; audio blends only with `crossfade` on audio tracks | *(rec.)* |
-| O12 | 07 G2 (keyframe time base) and G3 (generic `set_clip_properties`) | Adopted as written in 07 | *(rec.)* |
-| O13 | Time base of operation inputs | Timeline ms for every input (keyframes, effect ranges); stored in source or item-relative ms | *(rec.)* |
-| O14 | Which assets get `beats` | Audio-only assets | *(rec.)* |
-| O15 | `get_loudness` timeline tool | Dropped; per-beat loudness in `get_beats` instead | *(rec.)* |
-| O16 | Speed precision | Steps of 0.01, integer geometry via `sc = speed × 100` | *(rec.)* |
-| O17 | `place_clips` coordinates | All starts refer to the document before the call; `make_room` is one insertion | *(rec.)* |
-| O18 | Fades | Audio only, linear, timeline ms, split and clamped as in §4.1 | *(rec.)* |
-| O19 | 1 ms rounding after split or cut of a sped clip | Corrected on the clip's own track only, never blocking | *(rec.)* |
-| O20 | Downbeats | Every 4th beat, phase by highest mean onset strength | *(rec.)* |
-| O21 | Audio crossfade storage | Computed by `audioPlan` from the transition; nothing written to clips | *(rec.)* |
-| O22 | Where the highlight-edit evaluation runs | `eval_footage.py` cases H1–H7, captions written into the fixture cache | *(rec.)* |
-| O23 | Transition duration | Even ms, at least 2 output frames | *(rec.)* |
-| O24 | Effect range bounds | `null` = open to that edge; the default for both | *(rec.)* |
-| O25 | Two transitions on one clip | Their windows may not overlap (part of the maximum) | *(rec.)* |
-| O26 | Text `opacity` / `scale` | Shared `opacity` spec; new text-only `scale`; top-level fields on `add_text` / `update_text` | *(rec.)* |
-| O27 | Highlight-edit fixture | Fixed moments table; H2–H7 start document built from domain models | *(rec.)* |
-| O28 | Eval case 10 fixture | Its own two-clip fixture with handles | *(rec.)* |
-| O29 | Source time in agent inputs | `trim_clip` keeps source time; the prompt's conversion rule includes speed; `project_view` shows non-default properties | *(rec.)* |
-| O30 | `remove_ranges` on sped clips | Cut like splits at the range edges; each target track closes its actual gap with its own running shift; small cross-track drift accepted | *(rec.)* |
-| O31 | One fade given in `set_clip_properties` | The other fade is reduced to fit | *(rec.)* |
+**Settled by the user** (2026-12-05), kept from the web app's version:
+
+| # | Decision |
+|---|---|
+| O1 | A clip whose speed isn't 100 % is silent; on audio tracks the speed can't be changed (DECISIONS 050). *New since then:* FFmpeg's `atempo` is in our build and would keep the pitch, inside the mixer. A plan of its own if it is missed. |
+| O3 | Captions for the 20 best highlights of each file: layer `moments`. *New since then:* every shot now gets a caption (D-024), which this mostly repeats. See the question below. |
+| O4 | Loudness and motion count equally; captions are shown, not scored (DECISIONS 051) |
+| O5 | `find_highlights` and `place_clips` use source times (DECISIONS 051) |
+| O6 | M3 before M4 |
+| O7 | Vision for the agent: now a setting of the app, "the model accepts images" (plan 13). H1 to H7 don't need it. Nothing to build |
+
+**O2 can't be done as decided:** the user chose a test of `aubio` against `librosa`. One is GPL, the other Python. T9 replaces it. **O8** (looking at the edited picture) stays open and isn't needed here.
+
+**Proposals, not confirmed by the user.** The old O9 to O31 were unconfirmed too; those not named here are gone with what they were about.
+
+| # | Proposal | Instead of |
+|---|---|---|
+| T1 | Properties are optional fields of `Clip`; the params struct is the only list of them | a registry of properties (07, G3 and G10) |
+| T2 | Whole percents and degrees | fractions, speed in steps of 0.01 (O16) |
+| T3 | A clip with a speed stores its length on the timeline | corrections of 1 ms after splits and cuts (O19, O30) |
+| T4 | `set_clip_properties` takes many clips at once | one call per clip |
+| T5 | Speed always ripples (O9, unchanged) | a choice |
+| T6 | Fades are for sound, in straight lines; a given one pushes the other back (O18, O31) | |
+| T7 | Loudness of 400 ms, motion without the jump at cuts | loudness of 3 s |
+| T8 | Projects get the new index layers by themselves | only when asked (roadmap B7) |
+| T9 | Our own beat tracker, tested on three songs first; *Beat This!* if it fails | O2 |
+| T10 | Beats only for files without video (O14), and no downbeats | every fourth beat by strength (O20) |
+| T11 | `place_clips` never moves anything and has no speed | `make_room`, a speed per clip (O17) |
+| T12 | A transition is a field of the incoming clip; one operation | objects with ids, three operations |
+| T13 | A transition holds the first or last picture where the file ends; at most as long as the shorter clip | rejected without unused footage (O25) |
+| T14 | Broken transitions are shortened or removed, never an error (O10, unchanged) | |
+| T15 | Sound changes at the cut under a video transition (O11, unchanged) | |
+| T16 | Colour and shake are properties of the whole clip; one speed of shaking; `warmth` is new, because "make it warmer" had no answer | a list of effects with time ranges (O24) |
+| T17 | Keyframes in a list of their own, set by `set_keyframes`; texts have opacity and scale only as keyframes | a value or keyframes in one field (O26) |
+| T18 | Operations take keyframe times on the timeline and store source times (O13, 07 G2, unchanged) | |
+| T19 | Case 10 of `eval_agent` keeps its fixture, since no unused footage is needed | a fixture of its own (O28) |
+
+**When a stage is built**, log in `DECISIONS.md` (from D-027): T1 and T2 together, T3, T9, T12 with T13, T16, T17. DECISIONS 018 (a clip's first frame is its in point) now also holds with a speed.
+
+**One question for the user:** keep `moments` (O3)? Leaving it out saves a layer and 20 requests per file; `find_highlights` would show the caption of the shot, up to 10 s long. It is step (e) of M2, and nothing else depends on it. *Recommendation:* leave it out until highlights turn out badly described.
