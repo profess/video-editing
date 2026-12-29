@@ -146,12 +146,15 @@ LlmResponse ChatClient::complete(const std::vector<Message>& messages,
   rfl::Generic::Object request;
   request["model"] = rfl::Generic(endpoint_.model);
   request["messages"] = rfl::Generic(messages);
-  request["temperature"] = rfl::Generic(std::int64_t{0});
   if (!tools.empty()) {
     request["tools"] = rfl::Generic(tools);
     request["tool_choice"] = rfl::Generic("auto");
   }
-  const std::string body = rfl::json::write(request);
+  const auto body = [&] {
+    rfl::Generic::Object full = request;
+    if (takes_temperature_) full["temperature"] = rfl::Generic(std::int64_t{0});
+    return rfl::json::write(full);
+  };
 
   Reply reply{0, "out of time"};
   for (int attempt = 0; attempt <= kMaxRetries; ++attempt) {
@@ -161,7 +164,12 @@ LlmResponse ChatClient::complete(const std::vector<Message>& messages,
     }
     const auto left = duration_cast<milliseconds>(deadline - steady_clock::now());
     if (left <= milliseconds(0) || is_stopped(stop_)) break;
-    reply = post(endpoint_, body, std::min(left, endpoint_.timeout), stop_);
+    reply = post(endpoint_, body(), std::min(left, endpoint_.timeout), stop_);
+    if (reply.status == 400 && reply.body.find("temperature") != std::string::npos &&
+        takes_temperature_.exchange(false)) {
+      --attempt;  // asked again at once, without it
+      continue;
+    }
     if (is_success(reply)) return parse(reply.body);
     if (!is_temporary(reply)) break;
   }

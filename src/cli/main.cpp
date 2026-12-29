@@ -84,7 +84,7 @@ std::string setting(const char* name, const std::string& fallback) {
 }
 
 ChatClient chat_client(const char* model_setting, const char* default_model) {
-  return ChatClient({.base_url = setting("NRP_BASE_URL", "https://ellm.nrp-nautilus.io/v1"),
+  return ChatClient({.base_url = setting("NRP_BASE_URL", "https://api.anthropic.com/v1"),
                      .token = setting("NRP_API_KEY", ""),
                      .model = setting(model_setting, default_model)});
 }
@@ -119,7 +119,7 @@ std::string run_agent_command(const std::string& input) {
     perception.frames = &*frames;
   }
 
-  ChatClient llm = chat_client("LLM_AGENT_MODEL", "qwen3-small");
+  ChatClient llm = chat_client("LLM_AGENT_MODEL", "claude-sonnet-5-6");
   const std::string prompt = request.revise ? build_revise_prompt(*request.revise) : request.prompt;
   AgentAnswer result;
   try {
@@ -144,7 +144,7 @@ std::string run_analyze_command(const std::filesystem::path& path) {
   const std::string vad_model = setting("WHISPER_CPP_VAD_MODEL", "");
   std::optional<Transcriber> transcriber;
   if (!model.empty() && !vad_model.empty()) transcriber.emplace(model, vad_model);
-  ChatClient vision = chat_client("LLM_VISION_MODEL", "gemma4-12b");
+  ChatClient vision = chat_client("LLM_VISION_MODEL", "claude-haiku-5-5");
   const bool online = !setting("NRP_API_KEY", "").empty();
 
   AnalyzeAnswer result{.facts = probe(path)};

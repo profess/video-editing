@@ -376,7 +376,7 @@ TEST(ModelSettings, KeepsTheKeyOutOfThePreferences) {
   EXPECT_EQ(store.stored, "secret");
   EXPECT_EQ(settings.server(), "https://example.com/v1");
   EXPECT_EQ(settings.agent_model(), "big-model");
-  EXPECT_EQ(settings.vision_model(), "gemma4-12b");  // the default
+  EXPECT_EQ(settings.vision_model(), "claude-haiku-5-5");  // the default
   EXPECT_TRUE(settings.agent_sees_images());
   for (const QString& name : QSettings().allKeys()) {
     EXPECT_FALSE(QSettings().value(name).toString().contains("secret")) << name.toStdString();

@@ -1601,3 +1601,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** One more step to a clip's properties: ⌘1, or a click on Inspector.
 
 **Revisit:** If users look for a clip's properties in vain.
+
+## D-036. Claude is the app's default model
+
+**Date:** 2026-12-29
+
+**Decision:** Without other settings the app asks `https://api.anthropic.com/v1`, with `claude-sonnet-5-6` for the agent and `claude-haiku-5-5` for captions. The user asked for it. Each user enters a key of their own. `.env` still points development builds and the evaluations to NRP.
+
+**Options:** stay with NRP and `qwen3-small`; a client for Anthropic's own API.
+
+**Why:** Claude answered in under a second in a first test, and Anthropic accepts the OpenAI format that `ChatClient` speaks. These models refuse `temperature`, so the client leaves it out when a server says so, without knowing any model's name.
+
+**Accepted downside:** It costs money per request, and every step of a run sends the whole conversation again. The evaluations judge another model than the one people use.
+
+**Revisit:** If costs matter: then Anthropic's own API, which can cache the conversation.

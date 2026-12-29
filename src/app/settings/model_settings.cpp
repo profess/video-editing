@@ -22,10 +22,10 @@ QString from_environment(const char* name, const char* fallback) {
 }
 
 QString default_server() {
-  return from_environment("NRP_BASE_URL", "https://ellm.nrp-nautilus.io/v1");
+  return from_environment("NRP_BASE_URL", "https://api.anthropic.com/v1");
 }
-QString default_agent_model() { return from_environment("LLM_AGENT_MODEL", "qwen3-small"); }
-QString default_vision_model() { return from_environment("LLM_VISION_MODEL", "gemma4-12b"); }
+QString default_agent_model() { return from_environment("LLM_AGENT_MODEL", "claude-sonnet-5-6"); }
+QString default_vision_model() { return from_environment("LLM_VISION_MODEL", "claude-haiku-5-5"); }
 bool default_sees_images() { return environment("LLM_AGENT_VISION") == QStringLiteral("true"); }
 
 /// Remembers only what differs, so that the defaults can change.

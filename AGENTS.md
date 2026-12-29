@@ -23,7 +23,7 @@ Both paths edit the same project. The user can always see, adjust, and undo what
 | Media | **FFmpeg's libraries** (LGPL parts only) with VideoToolbox; drawing with Metal through Qt |
 | Speech | **whisper.cpp**, on the user's Mac |
 | Project file | One **SQLite** file per project; it points to the media and never holds it |
-| LLM | Any OpenAI-compatible server; we use NRP (`NRP_BASE_URL`, `NRP_API_KEY` in `.env`) |
+| LLM | Any OpenAI-compatible server. The app's default is Anthropic (Claude); development builds and the evaluations use what `.env` says, now NRP (`NRP_BASE_URL`, `NRP_API_KEY`) |
 | Evaluations | A little **Python** in `evals/`. It doesn't ship |
 
 Don't add frameworks, services, or infrastructure beyond this without a reason recorded in a plan.

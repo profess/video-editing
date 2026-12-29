@@ -149,6 +149,18 @@ TEST(ChatClient, RetriesABusyOrFailingServer) {
   EXPECT_EQ(server.requests.size(), 3u);
 }
 
+TEST(ChatClient, LeavesTheTemperatureOutIfTheModelRefusesIt) {
+  Server server({response(400, "`temperature` is deprecated for this model."),
+                 response(200, kHello), response(200, kHello)});
+  editor::ChatClient client(server.endpoint());
+  EXPECT_EQ(client.complete(kMessages, {}, kNever).content, "Hello");
+  EXPECT_EQ(client.complete(kMessages, {}, kNever).content, "Hello");
+  ASSERT_EQ(server.requests.size(), 3u);
+  EXPECT_NE(server.requests[0].find("temperature"), std::string::npos);
+  EXPECT_EQ(server.requests[1].find("temperature"), std::string::npos);
+  EXPECT_EQ(server.requests[2].find("temperature"), std::string::npos);  // it remembers
+}
+
 TEST(ChatClient, GivesUpAfterTwoRetries) {
   Server server({response(500, "a"), response(500, "b"), response(500, "c")});
   editor::ChatClient client(server.endpoint());

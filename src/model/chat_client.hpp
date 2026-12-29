@@ -2,6 +2,7 @@
 // the model provider itself; released apps talk to the gateway, which holds the key (plans/12 D4).
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@ class ChatClient : public LlmClient {
   /// `stop` ends a request early, with an LlmError.
   explicit ChatClient(ChatEndpoint endpoint, const StopFlag* stop = nullptr);
 
+  /// Asks for the steadiest answers (temperature 0), unless the model refuses that setting.
   /// Retries twice when the server is busy, failing or can't be reached.
   LlmResponse complete(const std::vector<Message>& messages, const std::vector<rfl::Generic>& tools,
                        Deadline deadline) override;
@@ -35,6 +37,8 @@ class ChatClient : public LlmClient {
  private:
   ChatEndpoint endpoint_;
   const StopFlag* stop_;
+  /// Captions are asked for from several threads.
+  std::atomic<bool> takes_temperature_ = true;
 };
 
 }  // namespace editor
