@@ -7,6 +7,9 @@ recordings replace them. On a Mac with FFmpeg (`brew install ffmpeg`), from the 
 Outputs in data/eval/: talk.mp4, event.mp4, plain.mp4, retakes.mp4, truth.json (times in source ms),
 and broll.mp4, a copy of event.mp4 that the demo chain uses as "the B-roll". Standard library only.
 
+action1.mp4 to action3.mp4 and song.m4a (plan 10 §5) need no speech and are only made when they
+are named: `assemble action`.
+
 `assemble plain retakes` makes only the named ones and leaves the others, and their truth, alone.
 
 long.mp4 (plan 15) is an hour of speech and only made when it is named, in both steps:
@@ -15,6 +18,7 @@ long.mp4 (plan 15) is an hour of speech and only made when it is named, in both 
 
 import array
 import json
+import math
 import os
 import random
 import shutil
@@ -110,6 +114,22 @@ LONG_SEED = 15
 # In the last topic, a white square falls for 5 s.
 LONG_EVENT = (52 * 60_000 + 10_000, 52 * 60_000 + 15_000)
 RATE = 48_000
+
+# action1.mp4 to action3.mp4: what happens in which file, and when.
+ACTION_MS = 60_000
+ACTION: list[tuple[str, int, str]] = [
+    ("action1", 8_000, "an impact"),
+    ("action1", 20_000, "a jump"),
+    ("action1", 41_000, "an impact"),
+    ("action2", 12_000, "a crash"),
+    ("action2", 30_000, "an impact"),
+    ("action2", 47_000, "a jump"),
+    ("action3", 15_000, "an impact"),
+    ("action3", 33_000, "a jump"),
+    ("action3", 52_000, "a jump"),
+]
+# song.m4a: clicks, every fourth one louder; quiet before the drop.
+SONG_MS, BEAT_MS, DROP_MS = 90_000, 500, 30_000
 
 
 def long_lines(topic: int) -> list[str]:
@@ -357,20 +377,62 @@ def assemble_event() -> dict[str, object]:
     }
 
 
+def assemble_action(tmp: Path) -> dict[str, object]:
+    """Files of one colour. For 1 s around each moment there is a moving picture and a loud tone."""
+    colors = {"action1": "0x334455", "action2": "0x553333", "action3": "0x335533"}
+    seconds = ACTION_MS / 1000
+    for name, color in colors.items():
+        moments = [at / 1000 for file, at, _ in ACTION if file == name]
+        when = "+".join(f"between(t,{at - 0.5},{at + 0.5})" for at in moments)
+        ffmpeg(
+            "-f", "lavfi", "-i", f"color=c={color}:s=1280x720:r=30:d={seconds}",
+            "-f", "lavfi", "-i", f"testsrc2=s=1280x720:r=30:d={seconds}",
+            "-f", "lavfi", "-i", f"sine=f=200:r={RATE}:d={seconds}",
+            "-f", "lavfi", "-i", f"sine=f=900:r={RATE}:d={seconds}",
+            "-filter_complex",
+            f"[0:v][1:v]overlay=enable='{when}'[v];"
+            # lavfi's sine has an amplitude of 1/8
+            f"[2:a]volume=0.16[low];[3:a]volume='4*({when})':eval=frame[high];"
+            "[low][high]amix=inputs=2:normalize=0[a]",
+            "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast",
+            "-pix_fmt", "yuv420p", "-c:a", "aac", str(EVAL_DIR / f"{name}.mp4"),
+        )  # fmt: skip
+    sound = array.array("h", bytes(SONG_MS * RATE // 1000 * 2))
+    length = RATE // 20
+    for beat in range(SONG_MS // BEAT_MS):
+        at_ms = beat * BEAT_MS
+        loud = 32_000 * (1 if at_ms >= DROP_MS else 0.3) * (1 if beat % 4 == 0 else 0.6)
+        first = at_ms * RATE // 1000
+        for i in range(length):
+            fall = math.exp(-i / (RATE * 0.01))
+            sound[first + i] = round(loud * fall * math.sin(2 * math.pi * 1000 * i / RATE))
+    wav = tmp / "song.wav"
+    with wave.open(str(wav), "wb") as out:
+        out.setparams((1, 2, RATE, 0, "NONE", ""))
+        out.writeframes(sound.tobytes())
+    ffmpeg("-i", str(wav), "-c:a", "aac", "-b:a", "128k", str(EVAL_DIR / "song.m4a"))
+    return {
+        "moments": [{"file": f, "at_ms": at, "caption": text} for f, at, text in ACTION],
+        "beat_ms": BEAT_MS,
+        "drop_ms": DROP_MS,
+    }
+
+
 def assemble(names: list[str]) -> None:
-    """The named fixtures; without names all but `long`."""
+    """The named fixtures; without names all but `long` and `action`."""
     makers = {
         "talk": lambda tmp: assemble_talk(tmp),
         "event": lambda tmp: assemble_event(),
         "plain": lambda tmp: assemble_plain(),
         "retakes": lambda tmp: assemble_retakes(tmp),
         "long": lambda tmp: assemble_long(tmp),
+        "action": lambda tmp: assemble_action(tmp),
     }
     if unknown := set(names) - set(makers):
         sys.exit(f"unknown fixtures: {', '.join(sorted(unknown))}")
     truth_file = EVAL_DIR / "truth.json"
     truth = json.loads(truth_file.read_text()) if names else {}
-    names = names or [name for name in makers if name != "long"]
+    names = names or [name for name in makers if name not in ("long", "action")]
     for name in names:
         with tempfile.TemporaryDirectory() as tmp:
             try:

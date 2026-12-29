@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "footage/edit_issues.hpp"
+#include "footage/highlights.hpp"
 #include "footage/layer_state.hpp"
 #include "footage/retakes.hpp"
 #include "footage/search.hpp"
@@ -291,6 +292,93 @@ TEST(TimelineFootage, HasWhatThereIsOfEachLayer) {
             Lines{"a.mp4: 1 of 2 shots described, the rest not yet"});
 }
 
+TEST(TimelineFootage, MovesShotsWithTheSpeedAndLeavesOutSpeech) {
+  FootageLayers layers = filmed({"A dog", "A cat"});
+  layers.transcript = ready(editor::TranscriptData{"en", {speech(1000, "Hello there")}});
+  layers.silences = ready(editor::SilencesData{{{2000, 3000}}});
+  const FootageIndexes indexes = {{"a", {"a.mp4", layers}}};
+  Clip slow = clip("c", "a", 1000, 2000, 6000);
+  slow.retime = editor::Retime{editor::SpeedPercent(50), 8000};
+  auto footage = editor::map_to_timeline(video("main", {slow}), indexes);
+  EXPECT_TRUE(footage.sentences.empty());
+  EXPECT_TRUE(footage.silences.empty());
+  ASSERT_EQ(footage.shots.size(), 2U);
+  EXPECT_EQ(footage.shots[0].start_ms, 1000);
+  EXPECT_EQ(footage.shots[0].end_ms, 5000);
+  EXPECT_EQ(footage.shots[1].end_ms, 9000);
+
+  // What a muted clip says may still be what the user means.
+  Clip muted = clip("c", "a", 0, 0, 8000);
+  muted.muted = editor::ClipMuted(true);
+  footage = editor::map_to_timeline(video("main", {muted}), indexes);
+  EXPECT_EQ(footage.sentences.size(), 1U);
+  EXPECT_EQ(footage.silences.size(), 1U);
+}
+
+// --- highlights ---
+
+FootageLayers measured(std::vector<int> loudness, std::vector<int> motion) {
+  FootageLayers layers;
+  layers.loudness = ready(editor::LoudnessData{-200, std::move(loudness)});
+  layers.motion = ready(editor::MotionData{std::move(motion)});
+  return layers;
+}
+
+/// `count` windows of `base`, with `value` in five windows from each place on.
+std::vector<int> bumps(std::size_t count, int base, int value, const std::vector<int>& places) {
+  std::vector<int> windows(count, base);
+  for (const int place : places) {
+    std::fill_n(windows.begin() + place, 5, value);
+  }
+  return windows;
+}
+
+Places highlights(const FootageLayers& layers, Ms gap = 2000, std::size_t limit = 20) {
+  Places found;  // time and score in percent
+  for (const auto& highlight : editor::find_highlights(asset("a", 20'000), layers, gap, limit)) {
+    found.emplace_back(highlight.at_ms, std::lround(100 * highlight.score));
+  }
+  return found;
+}
+
+TEST(Highlights, AreWhereItIsLoudAndMuchMoves) {
+  // 5 s: loud and moving. 10 s: only loud. 15 s: only moving. Equal ones by time.
+  const auto layers = measured(bumps(200, -400, -100, {50, 100}), bumps(200, 0, 3000, {50, 150}));
+  EXPECT_EQ(highlights(layers), (Places{{5250, 100}, {10'250, 50}, {15'250, 50}}));
+  EXPECT_EQ(highlights(layers, 2000, 1), (Places{{5250, 100}}));
+  EXPECT_EQ(highlights(layers, 6000), (Places{{5250, 100}, {15'250, 50}}));
+}
+
+TEST(Highlights, HaveTheirSurroundingsWithinTheFile) {
+  const auto found = editor::find_highlights(
+      asset("a", 20'000), measured(bumps(200, -400, -100, {3, 195}), {}), 2000, 20);
+  ASSERT_EQ(found.size(), 2U);
+  EXPECT_EQ(found[0].source_in_ms, 0);
+  EXPECT_EQ(found[0].source_out_ms, 2050);
+  EXPECT_EQ(found[1].source_in_ms, 18'250);
+  EXPECT_EQ(found[1].source_out_ms, 20'000);
+}
+
+TEST(Highlights, NeedADifference) {
+  EXPECT_EQ(highlights({}), Places{});
+  // Nearly even: under 1 LU and under 0.1 % of the picture.
+  EXPECT_EQ(highlights(measured(bumps(200, -400, -391, {50}), bumps(200, 0, 9, {50}))), Places{});
+  EXPECT_EQ(highlights(measured(bumps(200, -400, -390, {50}), {})), (Places{{5250, 50}}));
+}
+
+TEST(Highlights, TheBestOfALongFileStillDiffer) {
+  // The 99th percentile is 100, as 20 windows have at least that. 150 counts 1.5, 900 only 2.
+  std::vector<int> motion = bumps(1000, 0, 100, {100, 200});
+  std::fill_n(motion.begin() + 300, 5, 150);
+  std::fill_n(motion.begin() + 400, 5, 900);
+  const auto found = editor::find_highlights(asset("a", 100'000), measured({}, motion), 2000, 20);
+  ASSERT_EQ(found.size(), 4U);
+  EXPECT_EQ(found[0].at_ms, 40'250);
+  EXPECT_DOUBLE_EQ(found[0].score, 1);
+  EXPECT_DOUBLE_EQ(found[1].score, 0.75);
+  EXPECT_DOUBLE_EQ(found[2].score, 0.5);
+}
+
 // --- issues ---
 
 class Issues : public testing::Test {
@@ -349,6 +437,13 @@ TEST_F(Issues, AllowsCutsThatHurtNoWord) {
   muted.muted = editor::MutedVideo(true);
   EXPECT_EQ(issues({muted}), Lines{});
   EXPECT_EQ(issues({audio("sound", {clip("c", "a", 0, 5200, 6000)})}).size(), 1U);
+  // Nobody hears a clip that is muted, or played at another speed.
+  Clip quiet = clip("c", "a", 0, 5200, 6000);
+  quiet.muted = editor::ClipMuted(true);
+  EXPECT_EQ(main({quiet}), Lines{});
+  Clip fast = clip("c", "a", 0, 5200, 6000);
+  fast.retime = editor::Retime{editor::SpeedPercent(200), 400};
+  EXPECT_EQ(main({fast}), Lines{});
   assets[0].duration_ms = 5300;  // the file itself ends in the word
   EXPECT_EQ(main({clip("c", "a", 0, 4000, 5300)}), Lines{});
 }
@@ -377,6 +472,20 @@ TEST_F(Issues, FindsTextAfterThePicture) {
   const Track main = video("main", {clip("c", "silent", 0, 0, 3000)});
   EXPECT_EQ(issues({main, texts({{2000, 1000}, {2500, 1000}, {4000, 500}})}),
             (Lines{"text_past_video t2 3000-3500", "text_past_video t3 4000-4500"}));
+}
+
+TEST_F(Issues, FindsMusicThatFadesOutAfterThePicture) {
+  const Track main = video("main", {clip("c", "silent", 0, 0, 3000)});
+  Clip music = clip("m", "silent", 0, 0, 8000);
+  EXPECT_EQ(issues({main, audio("music", {music})}), Lines{});  // it may just go on
+  music.fade_out_ms = editor::FadeOut(rfl::Validator<Ms, rfl::Minimum<0>>(1000));
+  EXPECT_EQ(issues({main, audio("music", {music})}), Lines{"fade_past_video m 3000-8000"});
+  EXPECT_EQ(fresh({main, audio("music", {music})}, {main, audio("music", {music})}), Lines{});
+  editor::AudioTrack muted = audio("music", {music});
+  muted.muted = decltype(muted.muted)(true);
+  EXPECT_EQ(issues({main, muted}), Lines{});
+  music.source_out_ms = 3000;
+  EXPECT_EQ(issues({main, audio("music", {music})}), Lines{});
 }
 
 TEST_F(Issues, OldOnesAreNotNew) {

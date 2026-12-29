@@ -170,6 +170,58 @@ TEST_F(Editor, EditsClipsWithTheInspector) {
   EXPECT_EQ(session().parseTime("soon"), -1);
 }
 
+TEST_F(Editor, AnimatesAtThePlayhead) {
+  session().addToTimeline(footage);
+  EXPECT_EQ(session().selection()["animated"], QStringList());
+  session().setKeyframe("scale_percent", 100);
+  session().playback()->seek(4000);
+  session().setKeyframe("scale_percent", 200);
+  EXPECT_EQ(session().selection()["animated"], QStringList("scale_percent"));
+  EXPECT_EQ(session().selection()["scalePercent"], 200.0);
+  EXPECT_EQ(rows()[1].items->rows()[0].keyframes, (QVariantList{qint64{0}, qint64{4000}}));
+  // The inspector follows the playhead.
+  int changed = 0;
+  QObject::connect(&session(), &editor::EditorSession::selectionChanged, [&] { ++changed; });
+  session().playback()->seek(1000);
+  EXPECT_EQ(changed, 1);
+  EXPECT_EQ(session().selection()["scalePercent"], 125.0);
+  session().removeAnimation("scale_percent");
+  EXPECT_EQ(session().selection()["scalePercent"], 100);
+  EXPECT_EQ(session().selection()["animated"], QStringList());
+}
+
+TEST_F(Editor, AddsATransition) {
+  session().addToTimeline(footage);
+  session().addToTimeline(footage);
+  EXPECT_EQ(session().selection()["longestTransitionMs"], 0);  // it became the first
+  session().select(rows()[1].items->rows()[1].id);
+  EXPECT_EQ(session().selection()["longestTransitionMs"], kLength);
+  EXPECT_EQ(session().selection()["transition"], "none");
+  session().changeTransition("dissolve", 600);
+  EXPECT_EQ(session().selection()["transition"], "dissolve");
+  EXPECT_EQ(session().selection()["transitionMs"], 600);
+  EXPECT_EQ(rows()[1].items->rows()[0].transition_ms, 0);
+  EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
+  session().changeTransition("none", 600);
+  EXPECT_EQ(session().selection()["transition"], "none");
+}
+
+TEST_F(Editor, ChangesHowAClipPlaysAndLooks) {
+  session().addToTimeline(footage);
+  EXPECT_EQ(session().selection()["trackKind"], "video");
+  EXPECT_EQ(session().selection()["onMainTrack"], true);
+  EXPECT_EQ(session().selection()["scalePercent"], 100);
+  session().changeClip({{"speed_percent", 50.0}, {"ripple", true}, {"scale_percent", 30.0}});
+  EXPECT_EQ(places(1), (Places{{0, 2 * kLength}}));
+  EXPECT_EQ(session().selection()["speedPercent"], 50);
+  EXPECT_EQ(session().selection()["scalePercent"], 30);
+  EXPECT_TRUE(rows()[1].items->rows()[0].detail.startsWith("50 % · "));
+  session().undo();
+  EXPECT_EQ(places(1), (Places{{0, kLength}}));
+  EXPECT_EQ(session().selection()["speedPercent"], 100);
+  EXPECT_FALSE(rows()[1].items->rows()[0].detail.contains("%"));
+}
+
 TEST_F(Editor, ManagesTracks) {
   session().addTrack("video");
   ASSERT_EQ(rows().size(), 3);

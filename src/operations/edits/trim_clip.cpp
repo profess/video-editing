@@ -1,3 +1,4 @@
+#include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -35,12 +36,13 @@ CreatedIds trim_clip(ProjectDocument& document, const TrimClipParams& p,
         "source range must satisfy 0 <= in < out <= " + std::to_string(asset->duration_ms) + " ms",
         p.source_in_ms.value() ? "source_in_ms" : "source_out_ms");
   }
-  check_min_duration(document, op, new_out - new_in, "source_out_ms");
+  Clip trimmed = clip;
+  set_source_range(trimmed, new_in, new_out);
+  check_min_duration(document, op, duration_ms(trimmed), "source_out_ms");
   if (raw(p.ripple)) {
-    ripple(document, op, {track_id(track)}, end_ms(clip), new_out - new_in - duration_ms(clip));
+    ripple(document, op, {track_id(track)}, end_ms(clip), duration_ms(trimmed) - duration_ms(clip));
   }
-  clip.source_in_ms = new_in;
-  clip.source_out_ms = new_out;
+  clip = std::move(trimmed);
   if (!raw(p.ripple)) check_overlap(op, track, clip, "source_out_ms");
   return {};
 }

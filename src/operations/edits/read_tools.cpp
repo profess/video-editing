@@ -4,6 +4,7 @@
 #include "document/notation.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/properties_view.hpp"
 
 namespace editor {
 namespace {
@@ -39,6 +40,8 @@ struct ClipView {
   Ms timeline_end_ms;
   Ms source_in_ms;
   Ms source_out_ms;
+  /// Only what is set.
+  std::optional<rfl::Generic::Object> properties;
 };
 
 struct TextView {
@@ -48,6 +51,8 @@ struct TextView {
   Ms timeline_start_ms;
   Ms timeline_end_ms;
   TextStyle style;
+  /// Only what is set.
+  std::optional<rfl::Generic::Object> properties;
 };
 
 struct ProjectView {
@@ -83,17 +88,20 @@ rfl::Generic get_project(const ProjectDocument& document, const GetProjectParams
                    .duration_ms = duration_ms(document),
                    .timeline = format_timeline(document)};
   const Track* main = &main_track(document);
+  const Ms min_ms = min_duration_ms(document);
   for (const Track& track : document.tracks) {
     view.tracks.push_back(track_view(track, &track == main));
     if (const auto* clips = clips_of(track)) {
-      for (const Clip& clip : *clips) {
+      for (std::size_t i = 0; i < clips->size(); ++i) {
+        const Clip& clip = (*clips)[i];
         view.clips.push_back({clip.id, track_id(track), clip.asset_id, clip.timeline_start_ms,
-                              end_ms(clip), clip.source_in_ms, clip.source_out_ms});
+                              end_ms(clip), clip.source_in_ms, clip.source_out_ms,
+                              properties_view(clip, active_transition(*clips, i, min_ms))});
       }
     } else {
       for (const TextItem& item : *items_of(track)) {
         view.texts.push_back({item.id, track_id(track), item.text, item.timeline_start_ms,
-                              end_ms(item), item.style.value()});
+                              end_ms(item), item.style.value(), properties_view(item)});
       }
     }
   }

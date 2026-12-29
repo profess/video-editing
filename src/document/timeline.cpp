@@ -28,6 +28,13 @@ bool is_locked(const Track& track) {
   return track.visit([](const auto& t) { return t.locked.value().value(); });
 }
 
+bool is_muted(const Track& track) {
+  return track.visit([](const auto& t) {
+    if constexpr (requires { t.muted; }) return t.muted.value().value();
+    return false;
+  });
+}
+
 bool is_sync_locked(const Track& track) {
   return track.visit([](const auto& t) { return t.sync_lock.value().value(); });
 }

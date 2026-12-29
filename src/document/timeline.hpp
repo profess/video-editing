@@ -24,7 +24,14 @@ struct AssetInfo {
 
 const AssetInfo* find_asset(const std::vector<AssetInfo>& assets, std::string_view id);
 
-inline Ms duration_ms(const Clip& clip) { return clip.source_out_ms - clip.source_in_ms; }
+/// a / b for a >= 0 and b > 0; halves go up.
+constexpr std::int64_t divide(std::int64_t a, std::int64_t b) { return (2 * a + b) / (2 * b); }
+
+/// How long the clip is on the timeline. Not its source range, if it has a speed.
+inline Ms duration_ms(const Clip& clip) {
+  const std::optional<Retime>& retime = clip.retime.value();
+  return retime ? retime->duration_ms : clip.source_out_ms - clip.source_in_ms;
+}
 inline Ms end_ms(const Clip& clip) { return clip.timeline_start_ms + duration_ms(clip); }
 inline Ms end_ms(const TextItem& item) { return item.timeline_start_ms + item.duration_ms; }
 
@@ -34,6 +41,8 @@ const std::string& track_name(const Track& track);
 std::string track_kind(const Track& track);
 bool is_locked(const Track& track);
 bool is_sync_locked(const Track& track);
+/// False for an overlay track.
+bool is_muted(const Track& track);
 
 /// The clips of a video or audio track; null for an overlay track.
 std::vector<Clip>* clips_of(Track& track);

@@ -4,9 +4,9 @@
 Case tables: what an edit, a gesture or a moment must give. Most come from the web app, which had to pass the same files. Plans 01 to 09 that a `description` names are at the tag `web-final`.
 
 ## Contents
-- `operations/`: run by `operation_cases_test.cpp`, one file per family: `operations.json` (clips and texts, validation, the one-frame minimum), `sync_lock.json`, `make_room.json`, `remove_ranges.json`, `tracks.json`, `audio_tracks.json`.
+- `operations/`: run by `operation_cases_test.cpp`, one file per family: `operations.json` (clips and texts, validation, the one-frame minimum), `sync_lock.json`, `make_room.json`, `remove_ranges.json`, `tracks.json`, `audio_tracks.json`, `properties.json`, `place_clips.json`, `transitions.json`, `keyframes.json`.
 - `timeline/geometry.json`: snapping, ruler steps, scrubbing and drags; run by `timeline_test.cpp`.
-- `playback/`: `scene_at.json`, `audio_plan.json`, `fit_text.json`; run by `playback_test.cpp`.
+- `playback/`: `scene_at.json`, `audio_plan.json`, `fit_text.json`, `placement.json`, `transitions.json`; run by `playback_test.cpp`.
 
 ## Format of `operations/`
 Each file is `{"description": ..., "cases": [...]}`. A case has:
@@ -15,7 +15,7 @@ Each file is `{"description": ..., "cases": [...]}`. A case has:
 - `assets`: by asset id, what an operation knows about a file.
 - `operations`: `[{"name": ..., "params": {...}}]`, applied in order.
 - Either `expect` or `reject`:
-  - `expect`: `tracks` (notation per track, such as `[c1 0s-10s a1@0s] [gap 10s-15s]`; tracks not named aren't checked), optionally `layout` (`id:kind:name` of every track, bottom to top), and `created_ids` (all new ids, in order).
+  - `expect`: `tracks` (notation per track, such as `[c1 0s-10s a1@0s] [gap 10s-15s]`; tracks not named aren't checked), optionally `properties` (by clip or text id, those that aren't at their default, as the agent sees them), `layout` (`id:kind:name` of every track, bottom to top), and `created_ids` (all new ids, in order).
   - `reject`: `op_index`, `rule`, and `field` (a dotted path such as `ranges.0.start_ms`, or `null`).
 
 ## How it fits in

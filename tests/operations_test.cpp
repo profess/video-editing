@@ -164,7 +164,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     ASSERT_TRUE(actual.contains(name)) << name;
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
-  EXPECT_EQ(actual.size(), expected.size());
+  EXPECT_EQ(actual.size(),
+            expected.size() + 4);  // plan 10: set_clip_properties, the operations it added
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {

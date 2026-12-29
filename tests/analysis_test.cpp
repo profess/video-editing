@@ -10,11 +10,15 @@
 #include <functional>
 #include <mutex>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "analysis/analyze.hpp"
+#include "analysis/beats.hpp"
 #include "analysis/captions.hpp"
+#include "analysis/loudness.hpp"
+#include "analysis/motion.hpp"
 #include "analysis/shots.hpp"
 #include "analysis/silences.hpp"
 #include "analysis/sound_parts.hpp"
@@ -501,6 +505,82 @@ TEST(CaptionShots, MissingPicturesSayNothingAboutTheModel) {
   EXPECT_EQ(data.captions[0], "A shot.");
 }
 
+// --- loudness, motion and beats (plan 10 §4.2) ---
+
+TEST(Beats, OfASongWithAFixedTempo) {
+  // Clicks at 120 BPM from 0 on, louder from 10 s on.
+  const editor::BeatsData found = editor::detect_beats(kMedia / "clicks.m4a", 20'000);
+  EXPECT_EQ(found.bpm, 120);
+  ASSERT_EQ(found.beats.size(), 40U);
+  for (std::size_t i = 0; i < found.beats.size(); ++i) {
+    EXPECT_NEAR(static_cast<double>(found.beats[i].at_ms), 500.0 * static_cast<double>(i), 20);
+  }
+  EXPECT_LT(found.beats[10].strength, found.beats[30].strength);
+}
+
+TEST(Beats, FollowTheBassAndNotALouderOffBeat) {
+  // A bass drum every 50 frames, and between them something louder without bass.
+  editor::Onsets onsets{std::vector<double>(3000), std::vector<double>(3000)};
+  for (std::size_t t = 0; t < 3000; t += 50) {
+    onsets.all[t] = 0.5;
+    onsets.bass[t] = 1;
+    onsets.all[t + 25] = 0.8;
+  }
+  const editor::BeatsData found = editor::track_beats(onsets);
+  EXPECT_EQ(found.bpm, 120);
+  ASSERT_GT(found.beats.size(), 55U);
+  for (const editor::Beat& beat : found.beats) EXPECT_EQ(beat.at_ms % 500, 0) << beat.at_ms;
+}
+
+TEST(Beats, NeedSound) {
+  EXPECT_TRUE(editor::track_beats({}).beats.empty());
+  const editor::Onsets silence{std::vector<double>(3000), std::vector<double>(3000)};
+  EXPECT_TRUE(editor::track_beats(silence).beats.empty());
+  EXPECT_EQ(editor::track_beats(silence).bpm, 0);
+  EXPECT_NO_THROW(editor::track_beats({{1}, {1}}));  // 10 ms
+}
+
+TEST(Loudness, ReachesTheEndOfAFileOfAnyLength) {
+  // The same tone for 2.25 s. The summary of FFmpeg's tool says -9.7 LUFS.
+  const editor::LoudnessData loudness = editor::measure_loudness(kMedia / "steady.m4a");
+  ASSERT_EQ(loudness.windows.size(), 23U);
+  EXPECT_NEAR(loudness.windows.back(), loudness.windows[10], 10);
+  EXPECT_NEAR(loudness.windows[21], loudness.windows[10], 10);
+  EXPECT_NEAR(loudness.whole_db10, -97, 3);
+}
+
+TEST(Loudness, SaysWhereItIsLoud) {
+  // A tone from 5 to 6 s, 48 dB louder than the rest.
+  const editor::LoudnessData loudness = editor::measure_loudness(kMedia / "tone.m4a");
+  ASSERT_NEAR(static_cast<double>(loudness.windows.size()), 100, 1);
+  const auto loud = [&](std::size_t window) { return loudness.windows.at(window) > -200; };
+  for (std::size_t i = 0; i < 98; ++i) {
+    if (i >= 50 && i < 60) EXPECT_TRUE(loud(i)) << i;
+    if (i < 48 || i >= 62) EXPECT_FALSE(loud(i)) << i;
+  }
+}
+
+TEST(Loudness, KeepsItsPlaceAfterAHoleInTheSound) {
+  // A beep each second for 20 s, without any sound from about 4.3 to 7.6 s.
+  const auto windows = editor::measure_loudness(kMedia / "beeps_48.mkv").windows;
+  ASSERT_NEAR(static_cast<double>(windows.size()), 200, 1);
+  for (const std::size_t second : {2, 9, 15, 18}) {
+    EXPECT_GT(windows[second * 10], windows[second * 10 + 5] + 100) << second;
+  }
+  EXPECT_EQ(windows[60], -700);
+}
+
+TEST(Motion, IsWhereThePictureMovesAndNotAtCuts) {
+  // Still until 4 s with a cut at 2 s, moving until 6 s, then still.
+  const auto windows = editor::measure_motion(kMedia / "moving.mp4").windows;
+  ASSERT_NEAR(static_cast<double>(windows.size()), 80, 1);
+  for (std::size_t i = 0; i < 79; ++i) {
+    if (i < 39 || i > 61) EXPECT_LT(windows[i], 20) << i;
+    if (i > 41 && i < 59) EXPECT_GT(windows[i], 50) << i;
+  }
+  EXPECT_EQ(editor::without_cuts({0, 900, 0, 5, 9, 7}), (std::vector{0, 0, 5, 5, 7, 7}));
+}
+
 // --- the whole index ---
 
 TEST(Analyze, ALayerThatFailsFailsAlone) {
@@ -528,10 +608,14 @@ TEST(Analyze, SkipsWhatTheFileLacksAndWaitsForMissingModels) {
     add(layers.transcript);
     add(layers.shots);
     add(layers.captions);
+    add(layers.loudness.value());
+    add(layers.motion.value());
+    add(layers.beats.value());
     return all;
   };
-  EXPECT_EQ(status("sound.m4a"), "ready pending skipped skipped ");
-  EXPECT_EQ(status("rotated.mp4"), "skipped skipped ready pending ");
+  EXPECT_EQ(status("sound.m4a"), "ready pending skipped skipped ready skipped ready ");
+  EXPECT_EQ(status("rotated.mp4"), "skipped skipped ready pending skipped ready skipped ");
+  EXPECT_EQ(status("footage.mkv"), "ready pending ready pending ready ready skipped ");
 }
 
 TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {
@@ -553,7 +637,10 @@ TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {
     steps.emplace_back(layer, share);
   };
   saved = editor::analyze(file, facts, {.on_progress = note}, saved);
-  for (const auto& [layer, share] : steps) EXPECT_EQ(layer, editor::LayerName::shots);
+  std::set<editor::LayerName> made;
+  for (const auto& [layer, share] : steps) made.insert(layer);
+  EXPECT_EQ(made, (std::set{editor::LayerName::loudness, editor::LayerName::shots,
+                            editor::LayerName::motion}));
   EXPECT_EQ(steps.front().second, 0);
   EXPECT_EQ(steps.back().second, 1);
   EXPECT_GT(steps.size(), 10U);

@@ -19,7 +19,7 @@ ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
                        const StopFlag* stop = nullptr);
 
 /// A picture that can be decoded without the ones before it.
-struct Keyframe {
+struct KeyPicture {
   Ms at_ms = 0;
   /// How much it differs from the keyframe before it, 0 to 100.
   double difference = 0;
@@ -36,7 +36,7 @@ struct Stretch {
 };
 
 /// Where to look at every picture: between keyframes that differ or are far apart.
-std::vector<Stretch> choose_stretches(const std::vector<Keyframe>& keyframes, Ms duration_ms);
+std::vector<Stretch> choose_stretches(const std::vector<KeyPicture>& keyframes, Ms duration_ms);
 
 /// Contiguous shots over [0, duration): a shot under 1 s joins the previous one (the next one if
 /// it is the first), then a shot over 10 s is split evenly.

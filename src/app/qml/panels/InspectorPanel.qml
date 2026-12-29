@@ -149,6 +149,11 @@ Flickable {
             Caption {
                 text: qsTr("On the timeline: %1 – %2").arg(inspector.session.formatShort(inspector.item.startMs ?? 0)).arg(inspector.session.formatShort(inspector.item.endMs ?? 0))
             }
+
+            ClipProperties {
+                Layout.fillWidth: true
+                session: inspector.session
+            }
         }
 
         // --- a text ---
@@ -240,40 +245,43 @@ Flickable {
                 }
             }
 
-            ColumnLayout {
-                spacing: 5
+            ValueSlider {
+                Layout.fillWidth: true
+                label: qsTr("Font size")
+                unit: "px"
+                from: 8
+                to: 400
+                stepSize: 2
+                value: inspector.item.fontSize ?? 64
+                readOnly: inspector.readOnly
+                onCommitted: value => inspector.session.changeText({
+                        style: {
+                            font_size: value
+                        }
+                    })
+            }
 
-                Caption {
-                    text: qsTr("Font size · %1 px").arg(Math.round(size.value))
-                }
+            ValueSlider {
+                Layout.fillWidth: true
+                label: qsTr("Opacity")
+                session: inspector.session
+                animates: "opacity_percent"
+                onlyKeyframes: true
+                value: inspector.item.opacityPercent ?? 100
+                readOnly: inspector.readOnly
+            }
 
-                Slider {
-                    id: size
-
-                    Layout.fillWidth: true
-                    from: 8
-                    to: 400
-                    stepSize: 2
-                    snapMode: Slider.SnapAlways
-                    enabled: !inspector.readOnly
-                    focusPolicy: Qt.NoFocus
-                    palette.dark: Theme.primary
-                    palette.midlight: Theme.input
-                    Accessible.name: qsTr("Font size")
-                    onPressedChanged: {
-                        if (!pressed && value !== inspector.item.fontSize)
-                            inspector.session.changeText({
-                                style: {
-                                    font_size: value
-                                }
-                            });
-                    }
-
-                    Binding on value {
-                        value: inspector.item.fontSize ?? 64
-                        when: !size.pressed
-                    }
-                }
+            ValueSlider {
+                Layout.fillWidth: true
+                label: qsTr("Scale")
+                session: inspector.session
+                animates: "scale_percent"
+                onlyKeyframes: true
+                from: 10
+                to: 400
+                highest: 1000
+                value: inspector.item.scalePercent ?? 100
+                readOnly: inspector.readOnly
             }
 
             ColumnLayout {

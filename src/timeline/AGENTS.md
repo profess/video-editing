@@ -13,4 +13,5 @@ Plain C++. `TimelineController` in `src/app/` passes the mouse on to this. Its c
 
 ## Gotchas
 - The preview comes from the real operations, so unlike in the web app there is no second version of the make-room rule.
+- A trim at a speed is calculated in the file's time. An edge that comes back to where it was gives no operation, or rounding would shift the clip.
 - Items that only the preview has carry ids that start with `kPreviewId`. The lists use that to show them as outlines.

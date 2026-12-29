@@ -33,6 +33,8 @@ struct ProjectReport {
   std::string file;
   int clips = 0;
   bool while_indexing = false;
+  int speed_percent = 100;
+  bool dissolve = false;
   /// From asking for the project until the window shows it.
   double open_ms = 0;
   int cuts_played = 0;
@@ -58,7 +60,6 @@ struct ExportReport {
 
 namespace {
 
-constexpr double kPlaySeconds = 120;
 constexpr double kMoveSeconds = 8;
 
 struct NoKeys : KeyStore {
@@ -142,7 +143,26 @@ bool cut_up(EditorSession& session, const QString& asset, int clips) {
   return session.edit(requests).has_value();
 }
 
-void measure_playing(EditorSession& session, ProjectReport& report) {
+/// Gives all clips the speed, and dissolves between them.
+bool change(EditorSession& session, const ProjectMeasurement& what) {
+  rfl::Generic::Array all;
+  for (const Clip& clip : *clips_of(main_track(session.document()))) all.emplace_back(clip.id);
+  std::vector<OperationRequest> requests;
+  if (what.speed_percent != 100) {
+    requests.push_back({"set_clip_properties",
+                        object({{"clip_ids", all}, {"speed_percent", what.speed_percent}})});
+  }
+  if (what.dissolve) {
+    all.erase(all.begin());  // nothing comes before the first one
+    requests.push_back(
+        {"set_transition", object({{"clip_ids", all},
+                                   {"type", "dissolve"},
+                                   {"duration_ms", 500 * 100 / what.speed_percent}})});
+  }
+  return requests.empty() || session.edit(requests).has_value();
+}
+
+void measure_playing(EditorSession& session, int play_seconds, ProjectReport& report) {
   struct Shown {
     std::int64_t frame = 0;
     bool exact = false;
@@ -153,7 +173,7 @@ void measure_playing(EditorSession& session, ProjectReport& report) {
   wait(1);
   playback.watch([&](std::int64_t frame, bool exact) { shown.push_back({frame, exact}); });
   playback.togglePlaying();
-  wait(kPlaySeconds);
+  wait(play_seconds);
   playback.pause();
   playback.watch(nullptr);
 
@@ -229,6 +249,7 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
   const auto rows = [&] { return app->session()->library()->media()->rows(); };
   if (!wait(30, [&] { return !rows().empty(); })) return fail("can't read the video");
   if (!cut_up(*app->session(), rows().front().id, what.clips)) return fail("can't cut it");
+  if (!change(*app->session(), what)) return fail("can't change the clips");
   if (!what.while_indexing) {
     std::cerr << "waiting for the index\n";
     wait(1);
@@ -251,8 +272,11 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
     QCoreApplication::exit(0);
     return;
   }
-  ProjectReport report{
-      .file = what.video.toStdString(), .clips = what.clips, .while_indexing = what.while_indexing};
+  ProjectReport report{.file = what.video.toStdString(),
+                       .clips = what.clips,
+                       .while_indexing = what.while_indexing,
+                       .speed_percent = what.speed_percent,
+                       .dissolve = what.dissolve};
 
   std::cerr << "opening\n";
   app->closeProject();
@@ -275,7 +299,7 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
   wait(2);
 
   std::cerr << "playing\n";
-  measure_playing(*app->session(), report);
+  measure_playing(*app->session(), what.play_seconds, report);
 
   // Those of the project that was closed before are still there: this runs inside of an event.
   const auto controllers = window->findChildren<TimelineController*>();

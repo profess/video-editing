@@ -147,6 +147,42 @@ TEST(Mixer, AddsClipsAtTheirPlaces) {
   EXPECT_LT(largest_difference(mixed, expected.data()), 0.01);
 }
 
+TEST(Mixer, FollowsAnAnimatedVolume) {
+  // From full volume to none in a quarter of a second: 12,000 samples.
+  editor::AudioPlanEntry entry{"c1", "a", 0, 48'000, 20'000};
+  SoundReader reader(kSound);
+  const auto source = read_sound(reader, 48'000, 20'000);
+  entry.volume = {{.at_ms = 1000, .value = 100, .easing = {}},
+                  {.at_ms = 1250, .value = 0, .easing = {}}};
+  editor::Mixer mixer({.entries = {entry}, .total_samples = 20'000}, {{"a", kSound}});
+  std::vector<float> mixed(40'000);
+  for (std::int64_t at = 0; at < 20'000; at += 500) mixer.render(at, &mixed[at * 2], 500);
+  for (const auto& [at, gain] : std::vector<std::pair<std::size_t, double>>{
+           {0, 1}, {3'000, 0.75}, {6'100, 0.4917}, {9'000, 0.25}, {15'000, 0}}) {
+    for (std::size_t i = at * 2; i < at * 2 + 20; ++i) {
+      EXPECT_NEAR(mixed[i], source[i] * gain, 0.003) << i;
+    }
+  }
+}
+
+TEST(Mixer, AppliesVolumeAndFades) {
+  editor::AudioPlanEntry entry{"c1", "a", 0, 48'000, 20'000};
+  SoundReader reader(kSound);
+  const auto source = read_sound(reader, 48'000, 20'000);
+  entry.gain = 0.5;
+  entry.fade_in_samples = 4'000;
+  entry.fade_out_samples = 8'000;
+  editor::Mixer mixer({.entries = {entry}, .total_samples = 20'000}, {{"a", kSound}});
+  std::vector<float> mixed(40'000);
+  for (std::int64_t at = 0; at < 20'000; at += 500) mixer.render(at, &mixed[at * 2], 500);
+  for (const auto& [at, gain] : std::vector<std::pair<std::size_t, double>>{
+           {0, 0}, {1'000, 0.125}, {2'000, 0.25}, {8'000, 0.5}, {16'000, 0.25}, {19'000, 0.0625}}) {
+    for (std::size_t i = at * 2; i < at * 2 + 40; ++i) {
+      EXPECT_NEAR(mixed[i], source[i] * gain, 0.003) << i;
+    }
+  }
+}
+
 TEST(Mixer, IsSilentWithoutAFile) {
   editor::Mixer mixer(
       {.entries = {{"c1", "a", 0, 0, 100}, {"c2", "b", 0, 0, 100}}, .total_samples = 100},
@@ -227,6 +263,18 @@ TEST(Preview, ShowsTheRightFramesAcrossACut) {
                       assets(), kFiles);
   for (const auto& [at, frame] : std::vector<std::pair<int, int>>{
            {0, 0}, {967, 29}, {1000, 150}, {1033, 151}, {500, 15}, {2000, 179}}) {
+    preview.show(at);
+    EXPECT_EQ(picture_us(wait_for_exact(preview)), footage_us(frame)) << at;
+  }
+}
+
+TEST(Preview, ShowsTheRightFramesOfAFastClip) {
+  Preview preview([] {});
+  json fast = clip("c1", "footage.mkv", 0, 1000, 5000);
+  fast["retime"] = {{"speed_percent", 200}, {"duration_ms", 2000}};
+  preview.set_project(document({{fast}}), assets(), kFiles);
+  for (const auto& [at, frame] :
+       std::vector<std::pair<int, int>>{{0, 30}, {500, 60}, {1967, 148}}) {
     preview.show(at);
     EXPECT_EQ(picture_us(wait_for_exact(preview)), footage_us(frame)) << at;
   }

@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "document/text.hpp"
 #include "document/timeline.hpp"
 #include "footage/layer_state.hpp"
@@ -34,13 +35,14 @@ void add_partly(const std::string& file, const FootageLayers& layers,
   }
 }
 
-/// Clamps a source range to the clip and moves it to timeline ms; null if outside the clip.
+/// Clamps a source range to the clip and turns it into timeline ms; null if outside the clip.
 std::optional<std::pair<Ms, Ms>> clip_range(const Clip& clip, Ms start, Ms end) {
   const Ms from = std::max(start, clip.source_in_ms);
   const Ms to = std::min(end, clip.source_out_ms);
   if (to <= from) return std::nullopt;
-  const Ms offset = clip.timeline_start_ms - clip.source_in_ms;
-  return std::pair(from + offset, to + offset);
+  const std::pair range(timeline_at(clip, from), timeline_at(clip, to));
+  if (range.first == range.second) return std::nullopt;  // too short to be seen at a high speed
+  return range;
 }
 
 void add_silences(const Clip& clip, const SilencesData& data, std::vector<Silence>& out) {
@@ -124,8 +126,11 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
       result.pending.emplace(filename, std::move(missing));  // the first file of a name wins
     }
     add_partly(filename, layers, result.partly);
-    if (const auto* data = layers.silences.available()) add_silences(clip, *data, result.silences);
-    if (const auto* data = layers.transcript.available()) {
+    // Nobody hears the sound of a clip with a speed. A muted clip's words may still be meant.
+    const bool heard = speed_percent(clip) == 100;
+    if (const auto* data = layers.silences.available(); data && heard)
+      add_silences(clip, *data, result.silences);
+    if (const auto* data = layers.transcript.available(); data && heard) {
       add_sentences(clip, *data, result.sentences);
     }
     if (const auto* data = layers.shots.available(); data && is_video(track)) {

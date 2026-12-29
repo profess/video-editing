@@ -5,6 +5,8 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "document/notation.hpp"
+#include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "support.hpp"
 #include "timeline/drag.hpp"
@@ -89,6 +91,111 @@ TEST(ClipDrag, MatchesTheWebApp) {
     EXPECT_EQ(
         editor::write_document(*result.preview),
         editor::write_document(editor::apply_group(document, result.operations, context).document));
+  }
+}
+
+/// A clip that shows a whole file of 10 s, at 6000 ms.
+editor::ProjectDocument with_speed(int percent, int length) {
+  return parse({{"settings", json::object()},
+                {"tracks",
+                 {{{"kind", "video"},
+                   {"id", "main"},
+                   {"name", "Main"},
+                   {"clips",
+                    {{{"id", "c1"},
+                      {"asset_id", "a"},
+                      {"timeline_start_ms", 6000},
+                      {"source_in_ms", 0},
+                      {"source_out_ms", 10'000},
+                      {"retime", {{"speed_percent", percent}, {"duration_ms", length}}}}}}}}}});
+}
+
+/// The clip after a drag, as notation, or "" if the drag does nothing.
+std::string dragged(const editor::ProjectDocument& document, DragKind kind, editor::Ms delta,
+                    bool ripple = false) {
+  const auto context = make_context(json{{"a",
+                                          {{"duration_ms", 10'000},
+                                           {"width", 1920},
+                                           {"height", 1080},
+                                           {"fps_num", 30},
+                                           {"fps_den", 1},
+                                           {"has_audio", true}}}});
+  const DragResult result =
+      editor::clip_drag(document, context, "c1", kind, delta, ripple, OnTrack{"main"}, snapping());
+  EXPECT_FALSE(result.rejection) << *result.rejection;
+  return result.operations.empty() ? "" : editor::format_track(result.preview->tracks[0]);
+}
+
+TEST(ClipDrag, KeepsTheSpeed) {
+  const auto slow = with_speed(50, 20'000);
+  EXPECT_EQ(dragged(slow, DragKind::trim_end, -4000), "[gap 0s-6s] [c1 6s-22s a@0s 50%]");
+  EXPECT_EQ(dragged(slow, DragKind::trim_start, 4000), "[gap 0s-10s] [c1 10s-26s a@2s 50%]");
+  EXPECT_EQ(dragged(slow, DragKind::trim_start, 4000, true), "[gap 0s-6s] [c1 6s-22s a@2s 50%]");
+  const auto fast = with_speed(300, 3333);
+  EXPECT_EQ(dragged(fast, DragKind::trim_end, -1333), "[gap 0s-6s] [c1 6s-8s a@0s 300%]");
+}
+
+TEST(ClipDrag, StopsAtTheShortestLengthAndTheFile) {
+  // One frame at 60 fps is 17 ms: at least 9 ms of the file at half speed, 51 at triple speed.
+  const auto slow = with_speed(50, 20'000);
+  EXPECT_EQ(dragged(slow, DragKind::trim_end, -90'000), "[gap 0s-6s] [c1 6s-6.018s a@0s 50%]");
+  EXPECT_EQ(dragged(slow, DragKind::trim_start, 90'000),
+            "[gap 0s-25.982s] [c1 25.982s-26s a@9.991s 50%]");
+  EXPECT_EQ(dragged(slow, DragKind::trim_end, 5000), "");
+  EXPECT_EQ(dragged(slow, DragKind::trim_start, -5000), "");
+  EXPECT_EQ(dragged(with_speed(300, 3333), DragKind::trim_end, -90'000),
+            "[gap 0s-6s] [c1 6s-6.017s a@0s 300%]");
+}
+
+TEST(ClipDrag, KeepsTheTransitionsOnBothSides) {
+  const auto clip = [](const char* id, int start) -> json {
+    return {{"id", id},
+            {"asset_id", "a"},
+            {"timeline_start_ms", start},
+            {"source_in_ms", 2000},
+            {"source_out_ms", 6000},
+            {"transition_in", {{"type", "dissolve"}, {"duration_ms", 400}}}};
+  };
+  json first = clip("c0", 0);
+  first.erase("transition_in");
+  const auto document = parse({{"settings", json::object()},
+                               {"tracks",
+                                {{{"kind", "video"},
+                                  {"id", "main"},
+                                  {"name", "Main"},
+                                  {"clips", {first, clip("c1", 4000), clip("c2", 8000)}}}}}});
+  const auto context = make_context(json{{"a",
+                                          {{"duration_ms", 10'000},
+                                           {"width", 1920},
+                                           {"height", 1080},
+                                           {"fps_num", 30},
+                                           {"fps_den", 1},
+                                           {"has_audio", true}}}});
+  // Away from the clip before it, and back.
+  const auto away = editor::clip_drag(document, context, "c1", DragKind::trim_start, 1000, false,
+                                      OnTrack{"main"}, snapping());
+  ASSERT_TRUE(away.preview);
+  EXPECT_EQ(editor::format_track(away.preview->tracks[0]),
+            "[c0 0s-4s a@2s] [gap 4s-5s] [c1 5s-8s a@3s] [c2 8s-12s a@2s]");
+  const auto back = editor::clip_drag(*away.preview, context, "c1", DragKind::trim_start, -1000,
+                                      false, OnTrack{"main"}, snapping());
+  ASSERT_TRUE(back.preview);
+  const auto active = [](const editor::ProjectDocument& shown, std::size_t i) {
+    return editor::active_transition(*editor::clips_of(shown.tracks[0]), i, 17).has_value();
+  };
+  EXPECT_FALSE(active(*away.preview, 1));
+  EXPECT_TRUE(active(*away.preview, 2));
+  EXPECT_TRUE(active(*back.preview, 1));
+  EXPECT_TRUE(active(*back.preview, 2));
+}
+
+TEST(ClipDrag, ChangesNothingWhereTheEdgeWas) {
+  // 3333 ms at 300 % would be 9999 ms of the file, one less than there is.
+  for (const auto& document : {with_speed(300, 3333), with_speed(50, 20'000)}) {
+    for (const DragKind kind : {DragKind::trim_start, DragKind::trim_end}) {
+      EXPECT_EQ(dragged(document, kind, 0), "");
+      EXPECT_EQ(dragged(document, kind, 0, true), "");
+    }
   }
 }
 
@@ -225,6 +332,21 @@ TEST(Describe, SaysWhatAnOperationDid) {
   EXPECT_EQ(describe("trim_clip", {{"source_in_ms", 5000}, {"ripple", true}}),
             "Trimmed a clip (in 0:05), ripple");
   EXPECT_EQ(describe("remove_ranges", {{"ranges", {json::object()}}}), "Cut out 1 range");
+  EXPECT_EQ(describe("set_clip_properties",
+                     {{"clip_ids", {"a"}}, {"speed_percent", 50}, {"ripple", true}}),
+            "Changed the speed of a clip to 50 %");
+  EXPECT_EQ(
+      describe("set_clip_properties",
+               {{"clip_ids", {"a", "b", "c"}}, {"volume_percent", 70}, {"fade_out_ms", 3000}}),
+      "Changed volume and fade out of 3 clips");
+  EXPECT_EQ(describe("set_transition", {{"clip_ids", {"a", "b", "c"}}, {"type", "dissolve"}}),
+            "Added a dissolve to 3 cuts");
+  EXPECT_EQ(describe("set_transition", {{"clip_ids", {"a"}}, {"type", "none"}}),
+            "Removed the transition of a clip");
+  EXPECT_EQ(describe("set_keyframes", {{"property", "scale_percent"},
+                                       {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
+            "Animated the scale of a clip or text");
+  EXPECT_EQ(describe("set_keyframes", {{"keyframes", json::array()}}), "Removed an animation");
 }
 
 }  // namespace

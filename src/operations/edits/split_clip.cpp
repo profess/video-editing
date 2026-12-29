@@ -1,3 +1,4 @@
+#include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -25,15 +26,13 @@ CreatedIds split_clip(ProjectDocument& document, const SplitClipParams& p,
                              std::to_string(end_ms(clip)) + " ms)",
                          "at_ms");
   }
-  const Ms offset = at - clip.timeline_start_ms;
-  check_min_duration(document, op, offset, "at_ms");
+  check_min_duration(document, op, at - clip.timeline_start_ms, "at_ms");
   check_min_duration(document, op, end_ms(clip) - at, "at_ms");
 
-  Clip right = clip;
+  Clip right = piece(clip, at, end_ms(clip));
   right.id = context.new_id();
-  right.timeline_start_ms = at;
-  right.source_in_ms += offset;
-  clip.source_out_ms = clip.source_in_ms + offset;
+  clip = piece(clip, clip.timeline_start_ms, at);
+  mark_split(clip, right);
   CreatedIds created = {right.id};
   clips_of(track)->push_back(std::move(right));
   return created;

@@ -5,6 +5,7 @@
 
 #include "agent/tools/perception_common.hpp"
 #include "agent/tools/perception_specs.hpp"
+#include "document/properties.hpp"
 
 namespace editor {
 namespace {
@@ -95,7 +96,7 @@ PerceptionResult view_frames(const ProjectDocument& document, const ViewFramesPa
     const Clip* clip = clip_at(track, at, project_end);
     std::optional<std::string> jpeg;
     if (clip) {
-      const Ms source = clip->source_in_ms + (at - clip->timeline_start_ms);
+      const Ms source = source_at(*clip, at);
       jpeg = grab(*context.frames, *clip, std::min(source, clip->source_out_ms - 1));
     }
     frames.push_back(object({{"at_ms", at},

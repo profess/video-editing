@@ -2,13 +2,13 @@
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Literal, get_args
+from dataclasses import dataclass, field
+from typing import Any, Literal, get_args
 
 from evals.support.types import AssetId, Ms
 from pydantic import BaseModel
 
-LayerName = Literal["silences", "transcript", "shots", "captions"]
+LayerName = Literal["silences", "transcript", "shots", "captions", "loudness", "motion", "beats"]
 LayerStatus = Literal["pending", "running", "ready", "failed", "skipped"]
 LAYERS: tuple[LayerName, ...] = get_args(LayerName)
 """Every layer, in the order the analyze job runs them."""
@@ -80,3 +80,5 @@ class FootageIndex:
     shots: list[Shot] | None
     """Shots with captions merged in (caption None if captions are not ready)."""
     status: Mapping[LayerName, LayerStatus]
+    measured: Mapping[LayerName, dict[str, Any]] = field(default_factory=dict)
+    """Loudness, motion and beats, as the app stores them."""

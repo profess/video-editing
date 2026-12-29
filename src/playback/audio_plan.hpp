@@ -19,7 +19,20 @@ struct AudioPlanEntry {
   /// In the file.
   std::int64_t source_start_sample = 0;
   std::int64_t length_samples = 0;
+  double gain = 1;
+  std::int64_t fade_in_samples = 0;
+  std::int64_t fade_out_samples = 0;
+  /// Where it overlaps the clip before it, and the one after it.
+  std::int64_t crossfade_in_samples = 0;
+  std::int64_t crossfade_out_samples = 0;
+  /// Of the animated volume, in percent at times of the file. `gain` is 1 then.
+  std::vector<Keyframe> volume = {};
 };
+
+/// How loud sample `at` of the entry is, `at` counted from its start.
+double gain_at(const AudioPlanEntry& entry, std::int64_t at);
+/// Whether it plays just as in the file.
+bool is_unchanged(const AudioPlanEntry& entry);
 
 struct AudioPlan {
   std::vector<AudioPlanEntry> entries;

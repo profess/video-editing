@@ -5,19 +5,21 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | implementing |
 | goldfish | needs-retest (M2 only) |
-| reviewed_revision | Round 3: this file as git blob `909cece`, not committed in that state. Its 6 findings were worked in afterwards and not reviewed again |
-| review_evidence | [Round 1 for the Mac app](critiques/10-editing-toolkit-goldfish-round-1.md), 2026-12-27: 7 blocking and 11 minor findings, all worked in. [Round 2](critiques/10-editing-toolkit-goldfish-round-2.md), same day: M1, M3 and M4 ready, 1 blocking finding in M2 and 7 minor ones, all worked in. [Round 3](critiques/10-editing-toolkit-goldfish-round-3.md), same day, on M2 and the passages changed after round 2: M1, M3 and M4 ready, 1 blocking finding in M2 (a wrong frame number, fixed and checked by calculation) and 5 minor ones, all worked in. Nine rounds in December 2026 reviewed the version for the web app, without reports |
-| blocked_by | The user confirms the proposals in §6 (T1 to T19); for `get_beats` and H1 in M2, the user taps the beats of the two songs (§4.2); for step (e) of M2, the user decides on `moments` (§6) |
-| next_action | The user confirms §6, then implement M1 |
+| reviewed_revision | Round 3: this file as git blob `909cece`, not committed in that state. Its 6 findings were worked in afterwards and not reviewed again; the user asked for the implementation without another round |
+| review_evidence | [Round 1 for the Mac app](critiques/10-editing-toolkit-goldfish-round-1.md), [round 2](critiques/10-editing-toolkit-goldfish-round-2.md), [round 3](critiques/10-editing-toolkit-goldfish-round-3.md), all on 2026-12-27; all findings worked in. Nine rounds in December 2026 reviewed the version for the web app, without reports |
+| blocked_by | Footage of the user's own, for the highlight reel that is to be made by hand (§5, M2) |
+| next_action | The user makes an edit of their own footage to a song and notes what is missing; then this plan moves to `completed/` |
 
-| Stage | Content | Status | Goldfish | Next action |
-|---|---|---|---|---|
-| M1 | Clip properties | draft | passed | confirm §6, then implement |
-| M2 | Rhythm and highlights | draft | needs-retest | after M1; `get_beats` after the test on songs. Round 3's fixes to `get_beats` and the song test weren't reviewed again |
-| M3 | Transitions and looks | draft | passed | after M1; its case H4 also needs M2 |
-| M4 | Keyframes | draft | passed | after M3 |
+| Stage | Content | Status | Results |
+|---|---|---|---|
+| M1 | Clip properties | built 2026-12-29 | [10-m1](results/10-m1.md) |
+| M2 | Rhythm and highlights | built 2026-12-29, without `moments`; the check by hand is open | [10-m2](results/10-m2.md), [10-beats](results/10-beats.md) |
+| M3 | Transitions and looks | built 2026-12-29 | [10-m3](results/10-m3.md) |
+| M4 | Keyframes | built 2026-12-29 | [10-m4](results/10-m4.md) |
+
+**Built differently from the first version of this text,** which is corrected below: the beat tracker (§4.2); `parts` and `starts_there` in `get_beats` and `length_ms` in `find_highlights`, because the model could not calculate the cuts itself (D-034); a new likely mistake, `fade_past_video` (plan 14 §4.3), because the prompt's rule about it made the model trim music that should stay whole; a transition is drawn as a gradient on the timeline, and the badge stands in front. **Left out:** the layer `moments` (O3, step (e) of M2); where the text below names it, it doesn't exist.
 
 **Rewritten on 2026-12-26 for the Mac app.** The version for the web app is `git show 8235db2:plans/10-editing-toolkit.md`; nothing in it applies any more unless it is repeated here. §6 says what became of its decisions. All paths are from the repo root.
 
@@ -246,7 +248,7 @@ double gain_at(const AudioPlanEntry&, std::int64_t at);
 
 - **Inspector:** the slider for the font size becomes a control of its own, `controls/ValueSlider.qml` (label, `from`, `to`, `stepSize`, `value`, unit, signal `committed(value)`, one edit when it is let go). A clip gets three sections. **Speed:** 10 to 400 in the slider, any allowed value in a number field next to it; hidden on audio tracks; the caption "Silent at speeds other than 100 %" if it isn't 100; a switch "Move what comes after", which sets `ripple` and is on for clips of the main track (`main_track`) and off for others whenever another clip is selected. **Sound:** volume 0 to 200 in the slider, field to 400; mute; fade in and out as `TimeField`. **Picture** (video tracks): fit as `Segmented`, scale 10 to 400 with a field to 1000, x, y, rotation −180 to 180, opacity. Each section has "Reset".
 - **`EditorSession`:** `changeClip(const QVariantMap& changes)` sends `set_clip_properties` for the selected clip, as `changeText` does. `selection()` gives every property with its default filled in, the fades from `fades_of`, `trackKind`, and `onMainTrack`.
-- **Timeline:** `ItemRow` gets `badge`, shown at the end of `detail`: `50 %` for a speed, `muted`, or both.
+- **Timeline:** `ItemRow` gets `badge`, shown in front of `detail` (at the end it was cut off on short clips): `50 %` for a speed, `muted`, or both.
 - Nothing can be dragged on the preview yet.
 
 #### Agent
@@ -297,14 +299,36 @@ Time for the hour-long test file with the `ffmpeg` tool: 7 s for motion, 5 s for
 
 **Beats.** The method of Ellis (2007), as in `librosa` (ISC licence), written new. Sound from `read_sound_parts` (16 kHz, mono), one part after the other; the tail of a part is kept for the next.
 
-1. **Onsets:** a frame every 160 samples, 512 samples long, centred, Hann window, `av_tx` (`AV_TX_FLOAT_RDFT`, `libavutil/tx.h`). 40 triangular mel bands from 30 to 8000 Hz (`2595 log10(1 + f / 700)`) over the magnitudes; `log(1 + x)`; `onset[t]` is the mean over the bands of the rise since the frame before, falls counting as 0. Before the first frame there is silence (all bands 0), so that a beat at 0 counts.
-2. **Tempo:** the autocorrelation of `onset − mean` at lags `l` from 30 to 120 frames, times `exp(−0.5 log2(l / 50)²)`. The best lag is the period `P`; `bpm = round(6000 / P)`.
-3. **Beats:** divide `onset` by its standard deviation and smooth it with `exp(−0.5 (32 k / P)²)`, `|k| ≤ P`, to get `local`. For each frame, `score[t] = local[t] + max(0, best)`, where `best` is the maximum of `score[t − d] − 100 ln(d / P)²` for `d` from `round(P / 2)` to `2 P`; remember `d` if `best > 0`. Start at the best score of the last `2 P` frames and walk back.
+1. **Onsets of all bands:** a frame every 160 samples, 512 samples long, centred, Hann window, `av_tx` (`AV_TX_FLOAT_RDFT`, `libavutil/tx.h`). 40 triangular mel bands from 30 to 8000 Hz (`2595 log10(1 + f / 700)`) over the magnitudes; `log(1 + x)`; `onset[t]` is the mean over the bands of the rise since the frame before, falls counting as 0. Before the first frame there is silence (all bands 0), so that a beat at 0 counts. **Onsets of the bass:** the same rise of `log(1 + mean magnitude)` over the bins from 31 to 125 Hz. `onset = all + bass · std(all) / std(bass)`, so that both count the same.
+2. **Tempo:** `a(l)` is the autocorrelation of `onset − mean`. For each period `p` from 30 to 120 frames, the sum over `k` = 1 to 4 beats of the highest `a` within `k / 2` frames of `k · p`, times `exp(−0.5 log2(p / 50)²)`. The best one is the period `P`; `bpm = round(6000 / P)`. Over one beat alone, 1.5 beats can look as good.
+3. **Beats:** divide `onset` by its standard deviation and smooth it with `exp(−0.5 (32 k / P)²)`, `|k| ≤ P`, to get `local`. For each frame, `score[t] = local[t] + max(0, best)`, where `best` is the maximum of `score[t − d] − 300 ln(d / P)²` for `d` from `round(P / 2)` to `2 P`; remember `d` if `best > 0`. Start at the best score of the last `2 P` frames and walk back.
 4. **Strength:** the highest `onset` within 3 frames of the beat, in percent of the file's highest. Beats under 5 are dropped. No sound, or `onset` all 0: no beats, `bpm` 0.
 
-A prototype found 99 to 100 % of the beats within 10 ms on seven generated drum loops from 90 to 140 BPM. At 174 BPM it took every second beat, and at 68 every half beat, which every tracker of this kind does. On the song of §5 it found all 180 beats, the first at 0.
+The first prototype, without bass, with one beat of autocorrelation and 100 instead of 300, found 99 to 100 % of the beats within 10 ms on seven generated drum loops from 90 to 140 BPM. At 174 BPM it took every second beat, and at 68 every half beat, which every tracker of this kind does. On the song of §5 it found all 180 beats, the first at 0.
 
-**First step of M2, before anything else is built on it (O2, changed):** `analysis/beats.*`, then real songs, three planned and two for now (the user's choice, 2026-12-29), only for private tests and never in git, beats tapped by hand for 60 s each. **The user supplies the songs and taps along;** a coding session can't. Files: `data/eval/beats/<name>.mp3` (or `.m4a`) and `<name>.txt`, one time in ms per line. Until they are there, everything in M2 but `get_beats`, its prompt section and H1 can be built. The times count from the start of the file; tap in Audacity (a label track) or similar, with wired headphones or the Mac's speakers, because Bluetooth is late. `evals/compare_beats.py` compares the taps with the `beats` of `editor-cli analyze`. Only beats between the first and the last tap count. People tap a little early or late, so the script first takes the median distance from the taps (and the middles between two) to the beats found off all taps, if it is at most 80 ms; if it is more, the song fails. It prints that distance. **Pass:** at least 90 % of those beats then lie within 50 ms of a tap or of the middle between two, for at least two songs, so with two songs both must pass. **The layer `beats` isn't merged to `main` before the test has passed:** `has_work` doesn't look at a layer's version, so projects would keep the beats of an older tracker. Results go to `plans/results/10-beats.md`. **If it fails:** stop and decide on *Beat This!* with the user; the rest of M2 without `beats`, `get_beats` and H1 can go on. If beats are given up for good, H1 and H4 are too.
+**First step of M2, before anything else is built on it (O2, changed):** `analysis/beats.*`, then a test on two real songs with known beats. The user supplied the songs and chose this test (2026-12-29) instead of beats tapped by hand. The files lie in `data/eval/beats/` on the user's Mac: `<name>.mp3` and `<name>.txt`, one beat in ms per line, from the start of the file. They are for private tests only and never go into git.
+
+| Song | Tempo | First beat | Last sound | Where the answer comes from |
+|---|---|---|---|---|
+| `ahh-yea` | 140.00 BPM | 268 ms | 118831 ms | Published as 140 (or 70, counted at half speed); a fixed grid fits the file at 140.00 from beginning to end |
+| `still-love-you` | 111.00 BPM | 45 ms | 151091 ms | The audio only, nothing published: the bass drum is the beat, the hi-hat the off-beat. Not confirmed by ear |
+
+Beat `k` is at `first + k · 60000 / tempo`, rounded, up to the last sound; that makes the `.txt` files again if they are lost.
+
+- **Comparison:** `evals/compare_beats.py` compares them with the `beats` of `editor-cli analyze`, without beats after the last sound. It prints for each song the share of the tracker's beats on the beat (within 50 ms), on the off-beat (within 50 ms of the middle between two) and elsewhere, and the share of the known beats found.
+- **Pass, for both songs:** at least 90 % of the tracker's beats lie on the beat; **the off-beat doesn't count**, because a cut there is half a beat late. And at least 45 % of the known beats are found, so that every second beat is enough, but a few safe ones aren't.
+- **Passed on 2026-12-29** with the method above: `ahh-yea` 100 % on the beat and 96 % found, `still-love-you` 99 % and 96 %, nothing on the off-beat ([results](results/10-beats.md)). **The first prototype didn't pass:**
+
+| Song | On the beat | Off-beat | Elsewhere | Known beats found |
+|---|---|---|---|---|
+| `ahh-yea` | 100 % | 0 % | 0 % | 98 % |
+| `still-love-you` | 33 % | 60 % | 8 % | 32 % |
+
+  In `still-love-you` it keeps the tempo but changes between bass drum and hi-hat. What helped: the bass counting as much as all bands together, four beats of autocorrelation, and more steadiness.
+- **The layer `beats` isn't merged to `main` before the test has passed:** `has_work` doesn't look at a layer's version, so projects would keep the beats of an older tracker.
+- **If it still fails:** stop and decide on *Beat This!* with the user; the rest of M2 without `beats`, `get_beats` and H1 can go on. If beats are given up for good, H1 and H4 are too.
+
+Two songs are a small test: passing it doesn't show that every kind of music works. Results go to `plans/results/10-beats.md`.
 
 **No downbeats** (replaces O20). The strongest beat is mostly the snare on 2 and 4, so the old rule would name the wrong one.
 
@@ -324,9 +348,9 @@ std::vector<Highlight> find_highlights(const AssetInfo&, const FootageLayers&, M
 
 `src/agent/tools/music_tools.cpp` and `highlight_tools.cpp`, declared in `perception_specs.hpp`, added at the end of `perception.cpp`.
 
-**`get_beats(start_ms?, end_ms?)`**: beats of the clips on audio tracks in `[start, end)`, default the whole project. Answer: `clips` (`clip_id`, `bpm`), `beats` (`at_ms`, `clip_id`, `strength`, `loudness`), `biggest_rises`, `missing` (`clip_id`, `reason`: `not indexed yet`, `not a music file`, `muted`, `unknown: indexing failed`), and `truncated_at_ms` after 400 beats. `loudness` is the mean of the windows from 1.5 s before to 1.5 s after, in LUFS, null without the layer. `biggest_rises`: the three beats where the mean of the 3 s after is most above that of the 3 s before, at least 3 LU, best first, at least 5 s apart: that is "the drop". Each has `at_ms`, `clip_id` and `rise` (LU, one decimal). Beats without 3 s of the file's sound on both sides don't count. A beat's window is `at / 100`, rounded down, with `at` in source ms; "after" is that window and the 29 behind it, "before" the 30 in front of it. The mean for `loudness` is the 15 windows before that window and the 15 from it on.
+**`get_beats(start_ms?, end_ms?, parts?)`**: beats of the clips on audio tracks in `[start, end)`, default the whole project. Answer: `clips` (`clip_id`, `bpm`), `beats` (`at_ms`, `strength`, `loudness`), `biggest_rises`, `missing` (`clip_id`, `reason`: `not indexed yet`, `not a music file`, `muted`, `unknown: indexing failed`), and `truncated_at_ms` after 400 beats. `loudness` is the mean of the windows from 1.5 s before to 1.5 s after, in LUFS, null without the layer. `biggest_rises`: the three beats where the mean of the 3 s after is most above that of the 3 s before, at least 3 LU, best first, at least 5 s apart: that is "the drop". Each has `at_ms`, `rise` (LU, one decimal) and `starts_there`, the id of the main track's clip that starts within 100 ms of it, or null. With `parts` (1 to 200), which needs `end_ms`, the answer has `parts` instead of `beats`: `start_ms`, `end_ms` and `length_ms` of that many pieces without gaps, each cut on a beat (D-034). Beats without 3 s of the file's sound on both sides don't count. A beat's window is `at / 100`, rounded down, with `at` in source ms; "after" is that window and the 29 behind it, "before" the 30 in front of it. The mean for `loudness` is the 15 windows before that window and the 15 from it on.
 
-**`find_highlights(asset_ids?, min_gap_ms = 2000, limit = 20)`**: over the library's files with video, or those given; `limit` to 50, `min_gap_ms` 0 to 60000. The best of all files together, each with `asset_id`, `filename`, `at_ms`, `source_in_ms` and `source_out_ms` (1.5 s on each side, limited to the file), `score` (two decimals), `caption` (a `moments` caption within 1.5 s, else the caption of the shot there, else null) and `on_timeline`, from `shown_parts`, which moves from `search.cpp` into `search.hpp`, so that both tools use it. `not_indexed_yet` lists files where `loudness` or `motion` is still pending; they are left out. Rules: `asset_not_found`, `asset_has_no_video`, field `asset_ids.<i>`.
+**`find_highlights(asset_ids?, min_gap_ms = 2000, limit = 20, length_ms?)`**: over the library's files with video, or those given; `limit` to 50, `min_gap_ms` 0 to 60000. The best of all files together, each with `asset_id`, `filename`, `at_ms`, `source_in_ms` and `source_out_ms` (1.5 s on each side, limited to the file; with `length_ms` a range of that length around the moment, moved to lie inside the file; at most 20 s), `score` (two decimals), `caption` (a `moments` caption within 1.5 s, else the caption of the shot there, else null) and `on_timeline`, from `shown_parts`, which moves from `search.cpp` into `search.hpp`, so that both tools use it. `not_indexed_yet` lists files where `loudness` or `motion` is still pending; they are left out. Rules: `asset_not_found`, `asset_has_no_video`, field `asset_ids.<i>`.
 
 #### Operation `place_clips`
 
@@ -336,7 +360,7 @@ std::vector<Highlight> find_highlights(const AssetInfo&, const FootageLayers&, M
 - Fields: `clips.<i>.<name>`. Ids are asked for and returned in the order given, a new track's first.
 - `describe_operation`: "Added 9 clips", plus " on a new video track". `plain_message` for `clips_overlap`: "Two of the new clips overlap."
 
-**Prompt:** `place_clips` and `find_highlights` join the list of tools with source times. A section "Editing to music": put the song on a new audio track with `sync_lock=false`; `get_beats`; `find_highlights`; give each clip a length of whole beats, shorter where the loudness is high; the first clip starts at 0, and every cut lies exactly at a beat's `at_ms`; a highlight's range may be made longer on both sides, as far as its file goes, and if there are too few highlights, make the clips longer instead of repeating them; one `place_clips`, on the main track if it is empty, else on a new video track; trim the song to the end of the video. "Beats are only known for audio files, not for videos."
+**Prompt:** `place_clips` and `find_highlights` join the list of tools with source times. A section "Editing to music": put the song on a new audio track with `sync_lock=false`; `find_highlights` with the length of a clip; `get_beats` with the number of clips as `parts`; the model only pairs them, and doesn't calculate; one `place_clips`, on the main track if it is empty, else on a new video track; trim the song to the end of the video. "Beats are only known for audio files, not for videos."
 
 #### Tests
 
@@ -416,7 +440,7 @@ For asset `a1` (seed 472168615):
 
 - **`scene_at`:** a track can give two layers, and a `SolidLayer`, which joins `SceneLayer` and the variant in `PreviewFrame`. `FrameDrawer` draws it with the image pipeline and a texture of one white or black pixel; `image.frag` and its block get an opacity (also for M4).
 - **Preview:** a clip with a transition is needed from `fA` on, so `prepare_upcoming` counts its 1.5 s to the first frame that shows the clip (`fA`; for the dips the first with `p ≥ 0.5`), and asks for the picture of **that** frame, not of the clip's start. The clip loop in `Playback::update_note` stays as it is.
-- **Inspector:** section "Transition" (type, and length as `TimeField`) if there is a clip right before it (ends at most a frame earlier), else the caption "Move it next to another clip for a transition." Section "Look" with five sliders. **Timeline:** `ItemRow` gets `transitionMs` (the active one, else 0), a lighter wedge over the cut; the badge isn't used.
+- **Inspector:** section "Transition" (type, and length as `TimeField`) if there is a clip right before it (ends at most a frame earlier), else the caption "Move it next to another clip for a transition." Section "Look" with five sliders. **Timeline:** `ItemRow` gets `transitionMs` (the active one, else 0), a light gradient over the cut; the badge isn't used.
 - **Agent:** `properties` shows `transition_in: {type, duration_ms}`, only while active and with the active duration. `properties_view` gets a second parameter, `const std::optional<ActiveTransition>&`, which `get_project` works out from the track's clips. Off the list of what isn't supported: transitions, crossfades, effects, filters. Added: "Flash: `dip_to_white`, 200 to 300 ms. Shake or a colour for a moment only: split around it first."
 - `evals/eval_agent.py`: "Add a crossfade" (case 10) now passes if at least one of its two cuts has a `dissolve` and nothing else changed. The list of unsupported requests needs another example: "Remove the background".
 
@@ -522,7 +546,7 @@ The analyzers run as usual. Only the captions are replaced, because the picture 
 
 **O2 can't be done as decided:** the user chose a test of `aubio` against `librosa`. One is GPL, the other Python. T9 replaces it. **O8** (looking at the edited picture) stays open and isn't needed here.
 
-**Proposals, not confirmed by the user.** The old O9 to O31 were unconfirmed too; those not named here are gone with what they were about.
+**Proposals, accepted on 2026-12-29** when the user asked for the implementation. The old O9 to O31 were unconfirmed too; those not named here are gone with what they were about.
 
 | # | Proposal | Instead of |
 |---|---|---|
@@ -534,7 +558,7 @@ The analyzers run as usual. Only the captions are replaced, because the picture 
 | T6 | Fades are for sound, in straight lines; a given one pushes the other back (O18, O31). A trim never changes them; what doesn't fit isn't heard | shortening them for good |
 | T7 | Loudness of 400 ms, motion without the jump at cuts | loudness of 3 s |
 | T8 | Projects get the new index layers by themselves | only when asked (roadmap B7) |
-| T9 | Our own beat tracker, tested on three songs first; *Beat This!* if it fails | O2 |
+| T9 | Our own beat tracker, tested on two songs with known beats first; *Beat This!* if it fails | O2 |
 | T10 | Beats only for files without video (O14), and no downbeats | every fourth beat by strength (O20) |
 | T11 | `place_clips` never moves anything and has no speed | `make_room`, a speed per clip (O17) |
 | T12 | A transition is a field of the incoming clip; one operation | objects with ids, three operations |
@@ -548,4 +572,4 @@ The analyzers run as usual. Only the captions are replaced, because the picture 
 
 **When a stage is built**, log in `DECISIONS.md` (from D-027): T1 and T2 together, T3, T5, T9, T12 with T13 and T14, T16, T17. DECISIONS 018 (a clip's first frame is its in point) now also holds with a speed.
 
-**One question for the user:** keep `moments` (O3)? Leaving it out saves a layer and 20 requests per file; `find_highlights` would show the caption of the shot, up to 10 s long. It is step (e) of M2, and nothing else depends on it. *Recommendation:* leave it out until highlights turn out badly described.
+**`moments` (O3) is left out**, as recommended: it would cost a layer and 20 requests per file, and `find_highlights` shows the caption of the shot. To build it when highlights turn out badly described.

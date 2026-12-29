@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "document/document_json.hpp"
+#include "document/properties.hpp"
 #include "operations/describe.hpp"
 
 namespace editor {
@@ -77,34 +78,35 @@ DragResult clip_drag(const ProjectDocument& document, const EditContext& context
   if (kind == DragKind::move) {
     return move(document, context, *clip, *track, delta, destination, snap);
   }
-  const Ms shortest = min_duration_ms(document);
+  const int speed = speed_percent(*clip);
+  const Ms least = (min_duration_ms(document) * speed + 99) / 100;
+  // How much of the file fills this time. Rounded down, so the edge never passes where it snaps to.
+  const auto span = [&](Ms length) { return std::max(least, length * speed / 100); };
   if (kind == DragKind::trim_end) {
     const AssetInfo* asset = find_asset(context.assets, clip->asset_id);
     const Ms longest = asset ? asset->duration_ms : clip->source_out_ms;
     const Ms end = snap_edge(end_ms(*clip) + delta, snap);
-    const Ms out = std::min(
-        std::max(clip->source_in_ms + end - clip->timeline_start_ms, clip->source_in_ms + shortest),
-        longest);
+    // Checked first: `span` of an unchanged length can differ by a few ms.
+    if (end == end_ms(*clip)) return {.preview = document};
+    const Ms out = std::min(clip->source_in_ms + span(end - clip->timeline_start_ms), longest);
     if (out == clip->source_out_ms) return {.preview = document};
     return preview(document, context,
                    {request("trim_clip",
                             {{"clip_id", clip->id}, {"source_out_ms", out}, {"ripple", ripple}})});
   }
 
-  // The left edge: moving it by some time moves the in point by the same.
-  Ms lowest = -clip->source_in_ms;
-  if (!ripple) lowest = std::max(lowest, -clip->timeline_start_ms);
-  const Ms start = snap_edge(clip->timeline_start_ms + delta, snap);
-  const Ms moved =
-      std::min(std::max(start - clip->timeline_start_ms, lowest), duration_ms(*clip) - shortest);
-  if (moved == 0) return {.preview = document};
-  const Ms in = clip->source_in_ms + moved;
+  Ms start = snap_edge(clip->timeline_start_ms + delta, snap);
+  if (!ripple) start = std::max<Ms>(start, 0);
+  if (start == clip->timeline_start_ms) return {.preview = document};
+  const Ms in = std::max<Ms>(0, clip->source_out_ms - span(end_ms(*clip) - start));
+  if (in == clip->source_in_ms) return {.preview = document};
   if (ripple) {
     return preview(
         document, context,
         {request("trim_clip", {{"clip_id", clip->id}, {"source_in_ms", in}, {"ripple", true}})});
   }
   // The right edge stays. In this order no step in between overlaps the neighbours.
+  const Ms moved = duration_ms(*clip) - timeline_length(clip->source_out_ms - in, speed);
   OperationRequest trim = request("trim_clip", {{"clip_id", clip->id}, {"source_in_ms", in}});
   OperationRequest shift = request(
       "move_clip", {{"clip_id", clip->id}, {"timeline_start_ms", clip->timeline_start_ms + moved}});

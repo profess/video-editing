@@ -55,6 +55,54 @@ class TrackBase(DocumentModel):
     )
 
 
+class Retime(DocumentModel):
+    """The speed of a clip, and its length on the timeline."""
+
+    speed_percent: int = Field(ge=10, le=1600)
+    duration_ms: Ms
+
+
+class Keyframe(DocumentModel):
+    """Clips: source time. Texts: from the text's start."""
+
+    at_ms: Ms
+    value: int
+    easing: Literal["linear", "ease_in", "ease_out", "ease_in_out", "hold"] = "linear"
+
+
+class Animation(DocumentModel):
+    property: str
+    keyframes: list[Keyframe]
+
+    def value_at(self, at_ms: float) -> float:
+        after = next((k for k in self.keyframes if k.at_ms > at_ms), None)
+        if after is None:
+            return self.keyframes[-1].value
+        if after is self.keyframes[0]:
+            return after.value
+        before = self.keyframes[self.keyframes.index(after) - 1]
+        t = (at_ms - before.at_ms) / (after.at_ms - before.at_ms)
+        eased = {
+            "linear": t,
+            "ease_in": t * t,
+            "ease_out": 1 - (1 - t) ** 2,
+            "ease_in_out": 3 * t * t - 2 * t**3,
+            "hold": 0.0,
+        }[before.easing]
+        return before.value + (after.value - before.value) * eased
+
+
+def animated(item: "MediaClip | TextItem", name: str) -> Animation | None:
+    return next((a for a in item.animations or [] if a.property == name), None)
+
+
+class TransitionIn(DocumentModel):
+    """What was asked for; the app plays it only right behind another clip."""
+
+    type: Literal["dissolve", "dip_to_black", "dip_to_white", "crossfade"]
+    duration_ms: Ms
+
+
 class MediaClip(DocumentModel):
     """A range of a source asset placed on a video or audio track (07 §3)."""
 
@@ -63,9 +111,33 @@ class MediaClip(DocumentModel):
     timeline_start_ms: Ms
     source_in_ms: Ms
     source_out_ms: Ms
+    retime: Retime | None = None
+    volume_percent: int | None = None
+    muted: bool | None = None
+    fade_in_ms: Ms | None = None
+    fade_out_ms: Ms | None = None
+    opacity_percent: int | None = None
+    scale_percent: int | None = None
+    x_percent: int | None = None
+    y_percent: int | None = None
+    rotation_degrees: int | None = None
+    fit: Literal["contain", "cover", "stretch"] | None = None
+    brightness_percent: int | None = None
+    contrast_percent: int | None = None
+    saturation_percent: int | None = None
+    warmth_percent: int | None = None
+    shake_percent: int | None = None
+    transition_in: TransitionIn | None = None
+    animations: list[Animation] | None = None
+
+    @property
+    def speed_percent(self) -> int:
+        return self.retime.speed_percent if self.retime else 100
 
     @property
     def duration_ms(self) -> Ms:
+        if self.retime:
+            return self.retime.duration_ms
         return Ms(self.source_out_ms - self.source_in_ms)
 
     @property
@@ -112,6 +184,7 @@ class TextItem(DocumentModel):
     timeline_start_ms: Ms
     duration_ms: Ms
     style: TextStyle = Field(default_factory=TextStyle)
+    animations: list[Animation] | None = None
 
     @property
     def timeline_end_ms(self) -> Ms:

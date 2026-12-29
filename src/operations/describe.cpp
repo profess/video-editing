@@ -42,6 +42,71 @@ struct Params {
   }
 };
 
+/// "a clip", "9 clips".
+std::string counted(const Params& p, const char* list, const std::string& one) {
+  const auto values = p.get(list);
+  const std::size_t count = values ? values->to_array().value_or(Generic::Array()).size() : 0;
+  return count == 1 ? "a " + one : std::to_string(count) + " " + one + "s";
+}
+
+const std::vector<std::pair<std::string, std::string>>& property_names() {
+  static const std::vector<std::pair<std::string, std::string>> names = {
+      {"speed_percent", "speed"},
+      {"volume_percent", "volume"},
+      {"muted", "mute"},
+      {"fade_in_ms", "fade in"},
+      {"fade_out_ms", "fade out"},
+      {"opacity_percent", "opacity"},
+      {"scale_percent", "scale"},
+      {"x_percent", "horizontal position"},
+      {"y_percent", "vertical position"},
+      {"rotation_degrees", "rotation"},
+      {"fit", "fit"},
+      {"brightness_percent", "brightness"},
+      {"contrast_percent", "contrast"},
+      {"saturation_percent", "saturation"},
+      {"warmth_percent", "warmth"},
+      {"shake_percent", "shake"}};
+  return names;
+}
+
+std::string property_name(const std::string& field) {
+  for (const auto& [name, words] : property_names()) {
+    if (name == field) return words;
+  }
+  return field;
+}
+
+std::string describe_properties(const Params& p) {
+  std::vector<std::string> given;
+  for (const auto& [field, name] : property_names()) {
+    if (p.get(field)) given.emplace_back(name);
+  }
+  const std::string clips = counted(p, "clip_ids", "clip");
+  if (given == std::vector<std::string>{"speed"}) {
+    const std::int64_t speed = p.get("speed_percent")->to_int64().value_or(100);
+    return "Changed the speed of " + clips + " to " + std::to_string(speed) + " %";
+  }
+  if (given.size() > 3) {
+    return "Changed " + std::to_string(given.size()) + " properties of " + clips;
+  }
+  std::string text;
+  for (std::size_t i = 0; i < given.size(); ++i) {
+    text += (i == 0 ? "" : i + 1 == given.size() ? " and " : ", ") + given[i];
+  }
+  return "Changed " + text + " of " + clips;
+}
+
+std::string describe_transition(const Params& p) {
+  static const std::map<std::string, std::string> names = {{"dissolve", "dissolve"},
+                                                           {"dip_to_black", "dip to black"},
+                                                           {"dip_to_white", "dip to white"},
+                                                           {"crossfade", "crossfade"}};
+  const auto name = names.find(p.text("type"));
+  if (name == names.end()) return "Removed the transition of " + counted(p, "clip_ids", "clip");
+  return "Added a " + name->second + " to " + counted(p, "clip_ids", "cut");
+}
+
 }  // namespace
 
 std::string describe_operation(const std::string& op, const Generic& params) {
@@ -57,6 +122,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
         p.get("timeline_start_ms") ? "at " + p.time("timeline_start_ms") : "at the end";
     return "Added a clip " + at + p.on_new_track();
   }
+  if (op == "place_clips") return "Added " + counted(p, "clips", "clip") + p.on_new_track();
   if (op == "delete_clip") {
     return p.flag("ripple") ? "Deleted a clip and closed the gap" : "Deleted a clip";
   }
@@ -70,6 +136,14 @@ std::string describe_operation(const std::string& op, const Generic& params) {
       parts += (parts.empty() ? "out " : ", out ") + p.time("source_out_ms");
     }
     return "Trimmed a clip (" + parts + ")" + (p.flag("ripple") ? ", ripple" : "");
+  }
+  if (op == "set_clip_properties") return describe_properties(p);
+  if (op == "set_transition") return describe_transition(p);
+  if (op == "set_keyframes") {
+    const auto keyframes = p.get("keyframes");
+    const bool none = !keyframes || keyframes->to_array().value_or(Generic::Array()).empty();
+    if (none) return "Removed an animation";
+    return "Animated the " + property_name(p.text("property")) + " of a clip or text";
   }
   if (op == "split_clip") return "Split a clip at " + p.time("at_ms");
   if (op == "remove_ranges") {
@@ -92,6 +166,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
 std::string plain_message(const OperationError& error) {
   static const std::map<std::string, std::string> messages = {
       {"overlap", "There is another clip in the way."},
+      {"clips_overlap", "Two of the new clips overlap."},
       {"track_locked", "This track is locked."},
       {"ripple_blocked", "Clips on another track are in the way. Turn off its Sync, or move them."},
       {"too_short", "A clip or text can’t be shorter than one frame."},
@@ -110,6 +185,21 @@ std::string plain_message(const OperationError& error) {
       {"asset_has_no_video", "Audio-only files can’t go on a video track."},
       {"nothing_to_change", "Nothing would change."},
       {"track_kind_mismatch", "That doesn’t fit this kind of track."},
+      {"speed_unsupported_on_audio", "Speed works only for clips on video tracks."},
+      {"fades_too_long", "The fades are longer than the clip."},
+      {"stacked_clips",
+       "These clips lie over each other. Change them one at a time, without moving what comes "
+       "after."},
+      {"no_clip_before", "There is no clip right before this one."},
+      {"transition_kind_mismatch", "That transition doesn’t fit this kind of track."},
+      {"transition_too_long", "The transition is longer than one of its clips."},
+      {"transition_too_short", "The transition is too short to be seen."},
+      {"item_not_found", "The clip or text is gone."},
+      {"keyframe_outside_item", "The keyframe lies outside the clip or text."},
+      {"keyframes_not_increasing", "Two keyframes are at the same time."},
+      {"value_out_of_range", "This value isn’t possible here."},
+      {"too_many_keyframes", "An animation can have at most 64 keyframes."},
+      {"property_not_applicable", "That doesn’t fit this kind of clip."},
   };
   const auto found = messages.find(error.rule);
   return found == messages.end() ? "This edit isn’t possible: " + std::string(error.what()) + "."

@@ -8,6 +8,18 @@
 
 namespace editor {
 
+/// The part of a file to place. Its end is the file's end if it isn't given.
+struct SourceRange {
+  const std::string& asset_id;
+  Ms in_ms = 0;
+  std::optional<Ms> out_ms;
+};
+
+/// A clip for `track`, still without an id and at time 0. Rejects unknown files, files of the
+/// wrong kind, and impossible or too short ranges. `path` goes in front of the fields' names.
+Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
+              const SourceRange& range, const EditContext& context, const std::string& path = "");
+
 /// Makes room on `track` for a clip dropped at `drop` and returns where the clip starts. The
 /// caller adds the clip.
 ///

@@ -110,5 +110,7 @@
     ],
     "facts": {},
     "frames": { "0": [] }
-  }
+  },
+  {"id": "half speed (plan 10)", "fps": 60, "tracks": [{"kind": "video", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 10000, "retime": {"speed_percent": 50, "duration_ms": 20000}}]}], "facts": {"a1": {}}, "frames": {"0": [{"kind": "video", "clipId": "c1", "sourceFrame": 0}], "1": [{"kind": "video", "clipId": "c1", "sourceFrame": 0}], "2": [{"kind": "video", "clipId": "c1", "sourceFrame": 1}], "10": [{"kind": "video", "clipId": "c1", "sourceFrame": 3}], "1199": [{"kind": "video", "clipId": "c1", "sourceFrame": 299}], "1200": []}},
+  {"id": "double speed from the in point on (plan 10)", "fps": 30, "tracks": [{"kind": "video", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 1000, "source_in_ms": 1000, "source_out_ms": 3000, "retime": {"speed_percent": 200, "duration_ms": 1000}}]}], "facts": {"a1": {}}, "frames": {"29": [], "30": [{"kind": "video", "clipId": "c1", "sourceFrame": 30}], "31": [{"kind": "video", "clipId": "c1", "sourceFrame": 32}], "59": [{"kind": "video", "clipId": "c1", "sourceFrame": 88}], "60": []}}
 ]

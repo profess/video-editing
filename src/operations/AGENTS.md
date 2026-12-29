@@ -13,14 +13,18 @@ Every edit as a pure function over the project document, registered by name with
 - `compare.hpp/.cpp`: what differs between two documents, for reviewing a proposal (the web app's `diffDocuments.ts`).
 - **`edits/`**: one module per operation, and the read tools.
   - `add_clip`, `move_clip`, `trim_clip`, `split_clip`, `delete_clip`, `remove_ranges`: the clip operations, one file each.
+  - `set_clip_properties`: speed, volume, mute, fades, picture; for many clips at once.
+  - `place_clips`: many clips at once, for an edit to music. It never moves anything.
+  - `set_transition`, `set_keyframes`: how clips come in, and values that change over time.
   - `add_text`, `update_text`, `delete_text`: the text operations.
   - `tracks.hpp/.cpp`: the track operations, and creating a track while placing a clip.
   - `read_tools.cpp`: the read-only tools the agent calls.
 - **`support/`**: what several operations share.
   - `params.hpp/.cpp`: flattens the schema generated from a params struct, and checks and converts params against it and fills in defaults.
   - `make_spec.hpp`: builds an `OperationSpec` from a params struct and a function. Only operation modules include it (slow to compile).
-  - `common.hpp/.cpp`: lookups, lock, overlap and duration checks, and the sync-lock `ripple`.
-  - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap.
+  - `common.hpp/.cpp`: lookups (`find_clips` for operations on many clips), lock, overlap and duration checks, and the sync-lock `ripple`.
+  - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap, and what `add_clip` and `place_clips` check about a new clip.
+  - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `text_common.hpp/.cpp`: the style patch of the text operations.
 
 ## How it fits in
@@ -34,5 +38,6 @@ Write one module in `edits/` with a params struct, a function and `<name>_spec()
 - Ask `context.new_id()` for ids in the order that the cases expect.
 - Rules that span fields go in the params struct: static `check_item(op, path, item)` for a list item, `check(op)` for the whole. This keeps errors in the web app's order, so both name the same `field` (D-003).
 - References from `find_clip`, `require_track` and similar die when tracks or items are added or removed.
+- To cut or trim a clip use `piece` and `set_source_range` (`src/document/properties.hpp`): they keep the speed, the lengths and the fades right.
 - An `InvariantViolation` means a bug in an operation. The edit is refused and the document stays as it was.
 - `remove_ranges` snaps range edges to clip edges and merges ranges less than one frame apart, so it never leaves a piece shorter than a frame (DECISIONS 065).

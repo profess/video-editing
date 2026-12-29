@@ -54,7 +54,7 @@ class Export : public testing::Test {
     folder = fs::temp_directory_path() / ("export-test-" + std::to_string(getpid()));
     fs::remove_all(folder);
     fs::create_directories(folder);
-    for (const char* name : {"footage.mkv", "rotated.mp4", "sound.m4a"}) {
+    for (const char* name : {"footage.mkv", "rotated.mp4", "sound.m4a", "tone.m4a"}) {
       request.assets.push_back(info(name));
       request.files[name] = kMedia / name;
     }
@@ -123,10 +123,10 @@ TEST_F(Export, MatchesThePreview) {
       shown = preview.current();
     }
     const QByteArray expected = screen.draw(shown);
-    const QByteArray written =
-        screen.draw({.width = kWidth,
-                     .height = kHeight,
-                     .layers = {editor::LayerPicture{{0, 0, kWidth, kHeight}, 0, *picture}}});
+    const QByteArray written = screen.draw(
+        {.width = kWidth,
+         .height = kHeight,
+         .layers = {editor::LayerPicture{editor::placed({0, 0, kWidth, kHeight}), 0, *picture}}});
     EXPECT_LT(difference(expected, written), 5) << "frame " << number;
   }
 
@@ -148,6 +148,54 @@ TEST_F(Export, MatchesThePreview) {
   std::vector<float> before(static_cast<std::size_t>(kStart));
   written.read(0, before.data(), kStart / 2);
   EXPECT_TRUE(std::ranges::all_of(before, [](float s) { return std::abs(s) < 0.001F; }));
+}
+
+TEST_F(Export, FollowsSpeedVolumeAndMute) {
+  // Frame n of the film is frame 30 + 2n of the footage, and the sound has half its volume.
+  request.document = parse(json::parse(R"({
+    "settings": {"width": 320, "height": 180, "fps": 30},
+    "tracks": [
+      {"kind": "video", "id": "main", "name": "Main", "clips": [
+        {"id": "c1", "asset_id": "footage.mkv", "timeline_start_ms": 0, "source_in_ms": 1000,
+         "source_out_ms": 3000, "retime": {"speed_percent": 200, "duration_ms": 1000}}]},
+      {"kind": "audio", "id": "audio", "name": "Audio", "clips": [
+        {"id": "c2", "asset_id": "sound.m4a", "timeline_start_ms": 0,
+         "source_in_ms": 0, "source_out_ms": 1000, "volume_percent": 50}]}]})"));
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+
+  editor::Offscreen screen(kWidth, kHeight);
+  const auto drawn = [&](const editor::Picture& picture) {
+    return screen.draw(
+        {.width = kWidth,
+         .height = kHeight,
+         .layers = {editor::LayerPicture{editor::placed({0, 0, kWidth, kHeight}), 0, picture}}});
+  };
+  editor::VideoDecoder film(request.output);
+  editor::VideoDecoder footage(kMedia / "footage.mkv");
+  for (int skipped = 0; skipped < 30; ++skipped) ASSERT_TRUE(footage.next());
+  for (int number = 0; number < 30; ++number) {
+    const auto written = film.next();
+    const auto expected = footage.next();
+    ASSERT_TRUE(footage.next());
+    ASSERT_TRUE(written && expected);
+    EXPECT_LT(difference(drawn(*expected), drawn(*written)), 5) << "frame " << number;
+  }
+  EXPECT_FALSE(film.next());
+
+  editor::SoundReader written(request.output);
+  editor::SoundReader source(kMedia / "sound.m4a");
+  std::vector<float> heard(40'000);
+  std::vector<float> expected(40'000);
+  written.read(10'000, heard.data(), 20'000);
+  source.read(10'000, expected.data(), 20'000);
+  double error = 0;
+  double loudness = 0;
+  for (std::size_t i = 0; i < heard.size(); ++i) {
+    error += std::pow(heard[i] - expected[i] / 2, 2);
+    loudness += std::pow(expected[i] / 2, 2);
+  }
+  EXPECT_GT(loudness, 0);
+  EXPECT_LT(error, loudness * 0.02);
 }
 
 TEST_F(Export, StopsWhenToldAndLeavesTheOldFile) {
@@ -172,6 +220,37 @@ TEST_F(Export, NamesTheFileThatCannotBeRead) {
 TEST_F(Export, SaysWhenItCannotWriteThere) {
   request.output = folder / "nowhere" / "film.mp4";
   EXPECT_THROW(editor::export_video(request, [](double) { return true; }), std::runtime_error);
+}
+
+TEST_F(Export, KeepsASteadyToneSteadyInACrossfade) {
+  // The second clip goes on where the first one ends, so both play the same while they overlap.
+  request.document = parse(json::parse(R"({
+    "settings": {"width": 320, "height": 180, "fps": 30},
+    "tracks": [
+      {"kind": "video", "id": "main", "name": "Main", "clips": []},
+      {"kind": "audio", "id": "audio", "name": "Audio", "clips": [
+        {"id": "c1", "asset_id": "tone.m4a", "timeline_start_ms": 0,
+         "source_in_ms": 2000, "source_out_ms": 3000},
+        {"id": "c2", "asset_id": "tone.m4a", "timeline_start_ms": 1000,
+         "source_in_ms": 3000, "source_out_ms": 4000,
+         "transition_in": {"type": "crossfade", "duration_ms": 600}}]}]})"));
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::SoundReader written(request.output);
+  editor::SoundReader source(kMedia / "tone.m4a");
+  constexpr std::int64_t kFrom = 24'000;  // half a second before the cut to half a second after
+  constexpr std::int64_t kCount = 48'000;
+  std::vector<float> heard(kCount * 2);
+  std::vector<float> expected(kCount * 2);
+  written.read(kFrom, heard.data(), kCount);
+  source.read(96'000 + kFrom, expected.data(), kCount);
+  double error = 0;
+  double loudness = 0;
+  for (std::size_t i = 0; i < heard.size(); ++i) {
+    error += std::pow(heard[i] - expected[i], 2);
+    loudness += std::pow(expected[i], 2);
+  }
+  EXPECT_GT(loudness, 0);
+  EXPECT_LT(error, loudness * 0.02);
 }
 
 }  // namespace

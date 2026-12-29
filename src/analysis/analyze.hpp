@@ -1,4 +1,5 @@
-// Builds an asset's footage index: silences first, then the transcript next to shots and captions.
+// Builds an asset's footage index: silences first, then the transcript next to what is measured,
+// shots and captions.
 #pragma once
 
 #include <filesystem>
@@ -13,7 +14,7 @@
 
 namespace editor {
 
-enum class LayerName { silences, transcript, shots, captions };
+enum class LayerName { silences, transcript, loudness, beats, shots, motion, captions };
 
 struct Analyzers {
   /// Null without a speech model: the transcript stays pending.

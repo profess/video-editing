@@ -44,5 +44,8 @@
     "facts": {},
     "entries": [],
     "totalSamples": 96000
-  }
+  },
+  {"id": "volume and fades (plan 10)", "fps": 30, "tracks": [{"kind": "audio", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 10000, "volume_percent": 50, "fade_in_ms": 500, "fade_out_ms": 1000}]}], "facts": {"a1": {}}, "entries": [{"clipId": "c1", "startSample": 0, "sourceStartSample": 0, "lengthSamples": 480000}], "totalSamples": 480000, "gains": {"0": 0, "12000": 0.25, "24000": 0.5, "240000": 0.5, "432000": 0.5, "456000": 0.25, "468000": 0.125}},
+  {"id": "louder than the file (plan 10)", "fps": 30, "tracks": [{"kind": "audio", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 10000, "volume_percent": 250}]}], "facts": {"a1": {}}, "entries": [{"clipId": "c1", "startSample": 0, "sourceStartSample": 0, "lengthSamples": 480000}], "totalSamples": 480000, "gains": {"0": 2.5, "479999": 2.5}},
+  {"id": "silent clips keep their length (plan 10)", "fps": 30, "tracks": [{"kind": "video", "clips": [{"id": "c1", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 0, "source_out_ms": 10000, "muted": true}, {"id": "c2", "asset_id": "a1", "timeline_start_ms": 10000, "source_in_ms": 0, "source_out_ms": 10000, "volume_percent": 0}, {"id": "c3", "asset_id": "a1", "timeline_start_ms": 20000, "source_in_ms": 0, "source_out_ms": 10000, "retime": {"speed_percent": 50, "duration_ms": 20000}}]}], "facts": {"a1": {}}, "entries": [], "totalSamples": 1920000}
 ]

@@ -2,6 +2,31 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$ref": "#/$defs/editor__ProjectDocument",
     "$defs": {
+        "editor__Animation": {
+            "type": "object",
+            "properties": {
+                "property": {
+                    "type": "string",
+                    "enum": [
+                        "opacity_percent",
+                        "scale_percent",
+                        "x_percent",
+                        "y_percent",
+                        "volume_percent"
+                    ]
+                },
+                "keyframes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/editor__Keyframe"
+                    }
+                }
+            },
+            "required": [
+                "property",
+                "keyframes"
+            ]
+        },
         "editor__AudioTrack": {
             "type": "object",
             "properties": {
@@ -72,6 +97,313 @@
                 },
                 "source_out_ms": {
                     "type": "integer"
+                },
+                "retime": {
+                    "description": "Absent at the usual speed. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__Retime"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "volume_percent": {
+                    "description": "Volume in percent; default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 400,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "muted": {
+                    "description": "Silence this clip; default false.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "fade_in_ms": {
+                    "description": "The sound rises over this time (ms) at the clip's start.",
+                    "anyOf": [
+                        {
+                            "minimum": 0,
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "fade_out_ms": {
+                    "description": "The sound falls over this time (ms) at the clip's end.",
+                    "anyOf": [
+                        {
+                            "minimum": 0,
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "opacity_percent": {
+                    "description": "Opacity of the picture in percent; default 100. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "scale_percent": {
+                    "description": "Size in percent of the size that `fit` gives; default 100. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 10,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 1000,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "x_percent": {
+                    "description": "How far right of the centre, in percent of the video's width; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "y_percent": {
+                    "description": "How far below the centre, in percent of the video's height; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "rotation_degrees": {
+                    "description": "Degrees clockwise; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -360,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "fit": {
+                    "description": "contain: the whole picture (default). cover: fills the video, cutting off edges. stretch: fills it without keeping the shape. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "contain",
+                                "cover",
+                                "stretch"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "brightness_percent": {
+                    "description": "Brighter above 0, darker below; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "contrast_percent": {
+                    "description": "More contrast above 0, less below; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "saturation_percent": {
+                    "description": "Stronger colours above 0, weaker below, -100 is black and white; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "warmth_percent": {
+                    "description": "Warmer (more orange) above 0, cooler (more blue) below; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "shake_percent": {
+                    "description": "Shakes the picture like a camera in an earthquake, 100 the most; default 0. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "transition_in": {
+                    "description": "How this clip follows the one before it. Absent for a hard cut.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__TransitionIn"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "animations": {
+                    "description": "Values that change while it plays. Absent if there are none.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Animation"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -80,6 +412,32 @@
                 "timeline_start_ms",
                 "source_in_ms",
                 "source_out_ms"
+            ]
+        },
+        "editor__Keyframe": {
+            "type": "object",
+            "properties": {
+                "at_ms": {
+                    "type": "integer"
+                },
+                "value": {
+                    "type": "integer"
+                },
+                "easing": {
+                    "type": "string",
+                    "default": "linear",
+                    "enum": [
+                        "linear",
+                        "ease_in",
+                        "ease_out",
+                        "ease_in_out",
+                        "hold"
+                    ]
+                }
+            },
+            "required": [
+                "at_ms",
+                "value"
             ]
         },
         "editor__OverlayTrack": {
@@ -221,6 +579,30 @@
             },
             "required": []
         },
+        "editor__Retime": {
+            "type": "object",
+            "properties": {
+                "speed_percent": {
+                    "allOf": [
+                        {
+                            "minimum": 10,
+                            "type": "integer"
+                        },
+                        {
+                            "maximum": 1600,
+                            "type": "integer"
+                        }
+                    ]
+                },
+                "duration_ms": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "speed_percent",
+                "duration_ms"
+            ]
+        },
         "editor__TextItem": {
             "type": "object",
             "properties": {
@@ -251,6 +633,20 @@
                         "position": "bottom",
                         "background": false
                     }
+                },
+                "animations": {
+                    "description": "Values that change while it plays. Absent if there are none.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Animation"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -299,6 +695,28 @@
                 }
             },
             "required": []
+        },
+        "editor__TransitionIn": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "dissolve",
+                        "dip_to_black",
+                        "dip_to_white",
+                        "crossfade"
+                    ]
+                },
+                "duration_ms": {
+                    "minimum": 1,
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "type",
+                "duration_ms"
+            ]
         },
         "editor__VideoTrack": {
             "type": "object",

@@ -62,6 +62,13 @@ class EditorSession : public QObject {
   Q_INVOKABLE void moveClip(qint64 start_ms);
   /// Trims the selected clip: `source_in_ms` or `source_out_ms`.
   Q_INVOKABLE void trimClip(const QString& edge, qint64 ms, bool ripple);
+  /// Changes the selected clip. `changes` has params of `set_clip_properties`.
+  Q_INVOKABLE void changeClip(const QVariantMap& changes);
+  /// How the selected clip comes in; `type` as in `set_transition`.
+  Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
+  /// Gives a property of the selected clip or text a keyframe at the playhead.
+  Q_INVOKABLE void setKeyframe(const QString& property, int value);
+  Q_INVOKABLE void removeAnimation(const QString& property);
   /// Changes the selected text. `changes` has params of `update_text`.
   Q_INVOKABLE void changeText(const QVariantMap& changes);
 

@@ -4,7 +4,7 @@
 The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 and §4.2).
 
 ## Contents
-- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8).
+- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--dissolve` and `--seconds <n>` (plan 10).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
   - `editor_session`: the open project for the window: selection, lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
@@ -25,13 +25,14 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
 - **`playback_test/`**: only for the playback test.
   - `player_controller`, `measure`: its player and its measurements. `measure_project`: the same for a project with many cuts.
-- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector, preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
+- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector (`ClipProperties` has a clip's sound, picture, look and transition), preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in
 Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measure.cpp` and `measure_project.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
 
 ## Gotchas
+- `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
 - `EditorSession` declares `library_` and `playback_` after `project_`, because `library_` points to it.
 - Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.

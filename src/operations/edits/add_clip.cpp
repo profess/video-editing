@@ -42,31 +42,8 @@ CreatedIds add_clip(ProjectDocument& document, const AddClipParams& p, const Edi
   Track& track = clip_track_for(document, op, destination);
   check_unlocked(op, track);
 
-  const AssetInfo* asset = find_asset(context.assets, p.asset_id.value());
-  if (!asset) {
-    throw OperationError(op, "asset_not_found", "no asset with id " + p.asset_id.value(),
-                         "asset_id");
-  }
-  if (is_audio(track) && !asset->has_audio) {
-    throw OperationError(op, "asset_has_no_audio", "this asset has no audio for an audio track",
-                         "asset_id");
-  }
-  if (is_video(track) && !asset->has_video) {
-    throw OperationError(op, "asset_has_no_video",
-                         "this asset is audio only; place it on an audio track", "asset_id");
-  }
-
-  Clip clip{.asset_id = asset->id,
-            .source_in_ms = raw(p.source_in_ms),
-            .source_out_ms = p.source_out_ms.value().value_or(asset->duration_ms)};
-  if (clip.source_in_ms < 0 || clip.source_out_ms > asset->duration_ms ||
-      clip.source_in_ms >= clip.source_out_ms) {
-    throw OperationError(
-        op, "source_range_invalid",
-        "source range must satisfy 0 <= in < out <= " + std::to_string(asset->duration_ms) + " ms",
-        "source_in_ms");
-  }
-  check_min_duration(document, op, duration_ms(clip), "source_out_ms");
+  Clip clip = new_clip(document, op, track,
+                       {p.asset_id.value(), raw(p.source_in_ms), p.source_out_ms.value()}, context);
 
   auto& clips = *clips_of(track);
   const auto& start = p.timeline_start_ms.value();

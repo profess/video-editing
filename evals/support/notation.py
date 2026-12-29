@@ -27,9 +27,10 @@ def _format_clips(track: ClipTrack) -> str:
     for clip in track.clips:
         if clip.timeline_start_ms > cursor:
             parts.append(f"[gap {format_time(cursor)}-{format_time(clip.timeline_start_ms)}]")
+        speed = f" {clip.speed_percent}%" if clip.speed_percent != 100 else ""
         parts.append(
             f"[{clip.id} {format_time(clip.timeline_start_ms)}-{format_time(clip.timeline_end_ms)}"
-            f" {clip.asset_id}@{format_time(clip.source_in_ms)}]"
+            f" {clip.asset_id}@{format_time(clip.source_in_ms)}{speed}]"
         )
         cursor = clip.timeline_end_ms
     return " ".join(parts)

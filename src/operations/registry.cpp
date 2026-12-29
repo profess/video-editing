@@ -23,10 +23,26 @@ const OperationSpec& find_spec(std::string_view name) {
 
 const std::vector<OperationSpec>& operations() {
   static const std::vector<OperationSpec> all = {
-      add_clip_spec(),      add_text_spec(),     delete_clip_spec(),    delete_text_spec(),
-      add_track_spec(),     delete_track_spec(), update_track_spec(),   move_track_spec(),
-      move_clip_spec(),     get_project_spec(),  get_media_info_spec(), list_assets_spec(),
-      remove_ranges_spec(), split_clip_spec(),   trim_clip_spec(),      update_text_spec(),
+      add_clip_spec(),
+      add_text_spec(),
+      delete_clip_spec(),
+      delete_text_spec(),
+      add_track_spec(),
+      delete_track_spec(),
+      update_track_spec(),
+      move_track_spec(),
+      move_clip_spec(),
+      get_project_spec(),
+      get_media_info_spec(),
+      list_assets_spec(),
+      remove_ranges_spec(),
+      split_clip_spec(),
+      trim_clip_spec(),
+      update_text_spec(),
+      set_clip_properties_spec(),
+      place_clips_spec(),
+      set_transition_spec(),
+      set_keyframes_spec(),
   };
   return all;
 }

@@ -19,6 +19,12 @@ QString describe(LayerName layer) {
       return Indexer::tr("Silences");
     case LayerName::transcript:
       return Indexer::tr("Speech");
+    case LayerName::loudness:
+      return Indexer::tr("Loudness");
+    case LayerName::beats:
+      return Indexer::tr("Beats");
+    case LayerName::motion:
+      return Indexer::tr("Motion");
     case LayerName::shots:
       return Indexer::tr("Shots");
     case LayerName::captions:

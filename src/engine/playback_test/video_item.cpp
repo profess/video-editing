@@ -53,7 +53,7 @@ class VideoRenderer : public QQuickRhiItemRenderer {
   void render(QRhiCommandBuffer* commands) override {
     QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
     PreviewFrame frame{.width = 1, .height = 1};  // the picture fills the item
-    if (picture_.pixels) frame.layers = {LayerPicture{{0, 0, 1, 1}, turn_, picture_}};
+    if (picture_.pixels) frame.layers = {LayerPicture{placed({0, 0, 1, 1}), turn_, picture_}};
     drawer_->prepare(frame, renderTarget(), updates);
     commands->beginPass(renderTarget(), Qt::black, {1.0F, 0}, updates);
     drawer_->draw(commands);

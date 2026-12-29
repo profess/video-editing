@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 #include "app/editor/attempt.hpp"
+#include "document/animation.hpp"
 #include "document/generic.hpp"
+#include "document/properties.hpp"
+#include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
 #include "timeline/layout.hpp"
@@ -37,6 +41,61 @@ rfl::Generic with_id(const char* name, const std::string& id, const QVariantMap&
   auto params = generic(QVariant(changes)).to_object().value();
   params[name] = rfl::Generic(id);
   return rfl::Generic(std::move(params));
+}
+
+/// Every property of a clip, also those that are as usual.
+QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
+  const auto holds = [&](const Track& track) {
+    const std::vector<Clip>* clips = clips_of(track);
+    return clips && std::ranges::find(*clips, clip.id, &Clip::id) != clips->end();
+  };
+  const Track& track = *std::ranges::find_if(document.tracks, holds);
+  const Fades fades = fades_of(clip);
+  const std::vector<Clip>& clips = *clips_of(track);
+  const auto i =
+      static_cast<std::size_t>(std::ranges::find(clips, clip.id, &Clip::id) - clips.begin());
+  const Ms min_ms = min_duration_ms(document);
+  const Clip* before = clip_before(clips, i, min_ms);
+  const auto transition = active_transition(clips, i, min_ms);
+  return {
+      {"trackKind", text(track_kind(track))},
+      {"onMainTrack", &track == &main_track(document)},
+      {"speedPercent", speed_percent(clip)},
+      {"volumePercent", volume_percent(clip)},
+      {"muted", is_muted(clip)},
+      {"fadeInMs", static_cast<qint64>(fades.in)},
+      {"fadeOutMs", static_cast<qint64>(fades.out)},
+      {"fit", text(fit_of(clip))},
+      {"scalePercent", scale_percent(clip)},
+      {"xPercent", x_percent(clip)},
+      {"yPercent", y_percent(clip)},
+      {"rotationDegrees", rotation_degrees(clip)},
+      {"opacityPercent", opacity_percent(clip)},
+      {"brightnessPercent", brightness_percent(clip)},
+      {"contrastPercent", contrast_percent(clip)},
+      {"saturationPercent", saturation_percent(clip)},
+      {"warmthPercent", warmth_percent(clip)},
+      {"shakePercent", shake_percent(clip)},
+      {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
+      {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
+      // 0 if there is no clip to come from.
+      {"longestTransitionMs", static_cast<qint64>(before ? longest_transition(*before, clip) : 0)}};
+}
+
+/// For animated properties, their value now instead of a constant one, and their names.
+void add_animations(const std::optional<Animations>& animations, Ms at, QVariantMap& result) {
+  static const std::map<std::string, const char*> names = {{"opacity_percent", "opacityPercent"},
+                                                           {"scale_percent", "scalePercent"},
+                                                           {"x_percent", "xPercent"},
+                                                           {"y_percent", "yPercent"},
+                                                           {"volume_percent", "volumePercent"}};
+  QStringList animated;
+  for (const Animation& animation : animations.value_or(Animations())) {
+    const std::string property = animation.property.name();
+    animated.append(text(property));
+    result[names.at(property)] = value_at(animation.keyframes, static_cast<double>(at));
+  }
+  result["animated"] = animated;
 }
 
 /// The topmost clip at a time: of the video tracks from the top, then of the audio tracks.
@@ -76,6 +135,14 @@ const TextItem* find_text_in(const ProjectDocument& document, const std::string&
 EditorSession::EditorSession(Project project, QObject* parent)
     : QObject(parent), project_(std::move(project)), library_(&project_) {
   connect(&playback_, &Playback::message, this, &EditorSession::message);
+  connect(&playback_, &Playback::playheadChanged, this, [this] {
+    const Clip* clip = selected_clip();
+    const TextItem* item = selected_text();
+    // The values of an animated item are other ones at another time.
+    if ((clip && clip->animations.value()) || (item && item->animations.value())) {
+      emit selectionChanged();
+    }
+  });
   connect(&library_, &MediaLibrary::message, this, &EditorSession::message);
   connect(&library_, &MediaLibrary::changed, this, &EditorSession::refresh);
   refresh();
@@ -145,6 +212,8 @@ QVariantMap EditorSession::selection() const {
                        {"inMs", clip->source_in_ms},
                        {"outMs", clip->source_out_ms},
                        {"endMs", end_ms(*clip)}};
+    result.insert(properties_of(document(), *clip));
+    add_animations(clip->animations.value(), source_at(*clip, playback_.playhead_ms()), result);
     const auto& rows = library_.media()->rows();
     const auto row = std::ranges::find(rows, text(clip->asset_id), &MediaRow::id);
     if (row != rows.end()) {
@@ -155,15 +224,21 @@ QVariantMap EditorSession::selection() const {
   }
   if (const TextItem* item = selected_text()) {
     const TextStyle& style = item->style.value();
-    return {{"kind", "text"},
-            {"id", text(item->id)},
-            {"startMs", item->timeline_start_ms},
-            {"durationMs", item->duration_ms},
-            {"text", text(item->text)},
-            {"fontSize", static_cast<int>(raw(style.font_size))},
-            {"color", text(raw(style.color))},
-            {"position", text(style.position.value().name())},
-            {"background", raw(style.background)}};
+    QVariantMap result{{"kind", "text"},
+                       {"id", text(item->id)},
+                       {"startMs", item->timeline_start_ms},
+                       {"durationMs", item->duration_ms},
+                       {"endMs", end_ms(*item)},
+                       {"opacityPercent", 100},
+                       {"scalePercent", 100},
+                       {"text", text(item->text)},
+                       {"fontSize", static_cast<int>(raw(style.font_size))},
+                       {"color", text(raw(style.color))},
+                       {"position", text(style.position.value().name())},
+                       {"background", raw(style.background)}};
+    add_animations(item->animations.value(), playback_.playhead_ms() - item->timeline_start_ms,
+                   result);
+    return result;
   }
   return {};
 }
@@ -292,6 +367,47 @@ void EditorSession::moveClip(qint64 start_ms) {
 void EditorSession::trimClip(const QString& edge, qint64 ms, bool ripple) {
   edit({request("trim_clip",
                 {{"clip_id", selected_}, {edge.toStdString(), Ms{ms}}, {"ripple", ripple}})});
+}
+
+void EditorSession::changeClip(const QVariantMap& changes) {
+  auto params = generic(QVariant(changes)).to_object().value();
+  params["clip_ids"] = rfl::Generic(rfl::Generic::Array{rfl::Generic(selected_)});
+  edit({{"set_clip_properties", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::changeTransition(const QString& type, qint64 ms) {
+  edit({{"set_transition", object({{"clip_ids", rfl::Generic::Array{rfl::Generic(selected_)}},
+                                   {"type", type.toStdString()},
+                                   {"duration_ms", ms}})}});
+}
+
+void EditorSession::setKeyframe(const QString& property, int value) {
+  const std::string name = property.toStdString();
+  const Clip* clip = selected_clip();
+  const TextItem* item = selected_text();
+  if (!clip && !item) return;
+  const Ms start = clip ? clip->timeline_start_ms : item->timeline_start_ms;
+  const Ms end = clip ? end_ms(*clip) : end_ms(*item);
+  const Ms at = std::clamp<Ms>(snap_to_frame(playback_.playhead_ms(), fps()), start, end);
+  // One that is there already keeps its easing.
+  std::string easing = "linear";
+  const Ms stored = clip ? source_at(*clip, at) : at - start;
+  if (const auto* keyframes = clip ? keyframes_of(*clip, name) : keyframes_of(*item, name)) {
+    const auto same = std::ranges::find(*keyframes, stored, &Keyframe::at_ms);
+    if (same != keyframes->end()) easing = same->easing.value().name();
+  }
+  edit({{"set_keyframes",
+         object({{"item_id", selected_},
+                 {"property", name},
+                 {"keyframes", rfl::Generic::Array{object(
+                                   {{"at_ms", at}, {"value", value}, {"easing", easing}})}},
+                 {"mode", "add"}})}});
+}
+
+void EditorSession::removeAnimation(const QString& property) {
+  edit({{"set_keyframes", object({{"item_id", selected_},
+                                  {"property", property.toStdString()},
+                                  {"keyframes", rfl::Generic::Array()}})}});
 }
 
 void EditorSession::changeText(const QVariantMap& changes) {

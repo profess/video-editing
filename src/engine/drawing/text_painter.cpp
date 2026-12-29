@@ -27,7 +27,23 @@ QFont font_of(int size) {
   return font;
 }
 
+/// `area` with its distances from `middle` multiplied.
+QRectF spread(const QRectF& area, const QPointF& middle, double factor) {
+  return {middle + (area.topLeft() - middle) * factor, area.size() * factor};
+}
+
+/// The part of the text, at scale 1, that any scale from half the zoom to the zoom can show.
+QRectF visible_area(const QRectF& canvas, const QPointF& middle, double zoom) {
+  const QRectF widest = spread(canvas, middle, 2 / zoom);
+  // Around a middle outside the canvas, the areas of the other scales don't lie inside each other.
+  return canvas.contains(middle) ? widest : widest | spread(canvas, middle, 1 / zoom);
+}
+
 }  // namespace
+
+double text_zoom(const TextLayer& layer) {
+  return layer.scale ? std::exp2(std::ceil(std::log2(*layer.scale))) : 1;
+}
 
 TextImage paint_text(const TextLayer& layer, int canvas_width, int canvas_height, double scale) {
   const QFont font = font_of(static_cast<int>(raw(layer.style.font_size)));
@@ -49,15 +65,21 @@ TextImage paint_text(const TextLayer& layer, int canvas_width, int canvas_height
     ink |= metrics.tightBoundingRect(QString::fromStdString(box.lines[i].text))
                .translated(box.lines[i].x, box.lines[i].baseline);
   }
-  ink &= QRectF(0, 0, canvas_width, canvas_height);
+  const QPointF middle =
+      (box.box ? QRectF(box.box->x, box.box->y, box.box->width, box.box->height) : ink).center();
+  const QRectF canvas(0, 0, canvas_width, canvas_height);
+  const double zoom = text_zoom(layer);
+  ink &= layer.scale ? visible_area(canvas, middle, zoom) : canvas;
   if (ink.isEmpty()) return {};
 
+  scale *= zoom;
   // Whole pixels, with one to spare for soft edges.
   const QRect pixels =
       QRectF(ink.topLeft() * scale, ink.size() * scale).toAlignedRect().adjusted(-1, -1, 1, 1);
   TextImage result{
       .image = QImage(pixels.size(), QImage::Format_RGBA8888_Premultiplied),
-      .place = QRectF(QPointF(pixels.topLeft()) / scale, QSizeF(pixels.size()) / scale)};
+      .place = QRectF(QPointF(pixels.topLeft()) / scale, QSizeF(pixels.size()) / scale),
+      .middle = middle};
   result.image.fill(Qt::transparent);
   QPainter painter(&result.image);
   painter.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);

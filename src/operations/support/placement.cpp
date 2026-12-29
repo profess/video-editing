@@ -4,6 +4,35 @@
 
 namespace editor {
 
+Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
+              const SourceRange& range, const EditContext& context, const std::string& path) {
+  const AssetInfo* asset = find_asset(context.assets, range.asset_id);
+  if (!asset) {
+    throw OperationError(op, "asset_not_found", "no asset with id " + range.asset_id,
+                         path + "asset_id");
+  }
+  if (is_audio(track) && !asset->has_audio) {
+    throw OperationError(op, "asset_has_no_audio", "this asset has no audio for an audio track",
+                         path + "asset_id");
+  }
+  if (is_video(track) && !asset->has_video) {
+    throw OperationError(op, "asset_has_no_video",
+                         "this asset is audio only; place it on an audio track", path + "asset_id");
+  }
+  Clip clip{.asset_id = asset->id,
+            .source_in_ms = range.in_ms,
+            .source_out_ms = range.out_ms.value_or(asset->duration_ms)};
+  if (clip.source_in_ms < 0 || clip.source_out_ms > asset->duration_ms ||
+      clip.source_in_ms >= clip.source_out_ms) {
+    throw OperationError(
+        op, "source_range_invalid",
+        "source range must satisfy 0 <= in < out <= " + std::to_string(asset->duration_ms) + " ms",
+        path + "source_in_ms");
+  }
+  check_min_duration(document, op, duration_ms(clip), path + "source_out_ms");
+  return clip;
+}
+
 Ms make_room(ProjectDocument& document, const std::string& op, const Track& track, Ms drop,
              Ms duration, const Clip* lifted, const std::optional<std::string>& excluded_track) {
   check_not_negative(op, drop, "timeline_start_ms");

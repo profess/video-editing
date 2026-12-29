@@ -10,7 +10,7 @@ import datetime
 import json
 import os
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -116,6 +116,7 @@ def layers_json(index: FootageIndex) -> dict[str, Any]:
         else {"items": [shot.model_dump(exclude={"caption"}) for shot in shots]},
         "captions": None if shots is None else {"captions": [shot.caption for shot in shots]},
     }
+    data |= {name: index.measured.get(name) for name in ("loudness", "motion", "beats")}  # type: ignore[call-overload]
     return {name: {"status": index.status[name], "data": data[name]} for name in data}  # type: ignore[index]
 
 
@@ -189,10 +190,13 @@ async def run_agent(
     )
 
 
-async def build_layers(path: Path) -> dict[str, Any]:
-    """The file's index by the app's analyzers: layer name to its data, or None."""
-    answer = await _run_cli(["analyze", str(path)])
-    for name, layer in answer["layers"].items():
+async def build_layers(path: Path, without: Collection[str] = ()) -> dict[str, Any]:
+    """The file's index by the app's analyzers: layer name to its data, or None. Layers in `without`
+    are left out, for example if there is no model for them."""
+    without_key = {"NRP_API_KEY": ""} if "captions" in without else {}
+    answer = await _run_cli(["analyze", str(path)], **without_key)
+    layers = {name: layer for name, layer in answer["layers"].items() if name not in without}
+    for name, layer in layers.items():
         if layer["status"] not in ("ready", "skipped"):
             raise RuntimeError(f"{path.name}: {name} is {layer['status']}: {layer.get('error')}")
-    return {name: layer.get("data") for name, layer in answer["layers"].items()}
+    return {name: layer.get("data") for name, layer in layers.items()}

@@ -26,6 +26,10 @@ struct ItemRow {
   bool missing = false;
   /// Would be new if the drag ended here.
   bool ghost = false;
+  /// How long the transition from the clip before it plays, or 0.
+  qint64 transition_ms = 0;
+  /// Where it has keyframes, in ms from its start.
+  QVariantList keyframes;
   static const std::vector<Role<ItemRow>>& roles();
   bool operator==(const ItemRow&) const = default;
 };

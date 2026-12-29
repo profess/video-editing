@@ -122,6 +122,8 @@ TEST_F(ProjectTest, KeepsEverythingWhenReopened) {
   EXPECT_TRUE(speech.is_pending());  // begun: goes on from here
   EXPECT_TRUE(speech.available());
   EXPECT_EQ(speech.covered_ms, 60'000);
+  // Stored without the layers of plan 10, as in older projects.
+  EXPECT_FALSE(project.footage(project.media().front().info.id).loudness);
   ASSERT_EQ(project.history().size(), 2);
   EXPECT_EQ(project.history()[0].operations[0].op, "add_clip");
   ASSERT_TRUE(project.can_redo());

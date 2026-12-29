@@ -8,7 +8,10 @@
 #include <mutex>
 #include <utility>
 
+#include "analysis/beats.hpp"
 #include "analysis/captions.hpp"
+#include "analysis/loudness.hpp"
+#include "analysis/motion.hpp"
 #include "analysis/shots.hpp"
 #include "analysis/silences.hpp"
 
@@ -37,6 +40,8 @@ class Analysis {
     } else {
       layers_.silences = skipped<SilencesData>(kSilencesVersion, "no audio");
       layers_.transcript = skipped<TranscriptData>(kTranscriptVersion, "no audio");
+      layers_.loudness = skipped<LoudnessData>(kLoudnessVersion, "no audio");
+      layers_.beats = skipped<BeatsData>(kBeatsVersion, "no audio");
     }
     // The transcript needs the graphics chip, shots the processor and captions the network.
     std::future<void> speech;  // waits for its thread when it is destroyed
@@ -46,12 +51,30 @@ class Analysis {
         make_transcript();
       });
     }
+    if (facts_.has_audio) {
+      measure(LayerName::loudness, layers_.loudness, kLoudnessVersion,
+              [&](const auto& on_position) {
+                return measure_loudness(path_, on_position, analyzers_.stop);
+              });
+    }
     if (facts_.has_video) {
-      make_shots_and_captions();
+      {
+        const std::scoped_lock lock(mutex_);
+        layers_.beats = skipped<BeatsData>(kBeatsVersion, "not a music file");
+      }
+      make_shots();
+      measure(LayerName::motion, layers_.motion, kMotionVersion, [&](const auto& on_position) {
+        return measure_motion(path_, on_position, analyzers_.stop);
+      });
+      make_captions();
     } else {
+      measure(LayerName::beats, layers_.beats, kBeatsVersion, [&](const auto& on_position) {
+        return detect_beats(path_, facts_.duration_ms, on_position, analyzers_.stop);
+      });
       const std::scoped_lock lock(mutex_);
       layers_.shots = skipped<ShotsData>(kShotsVersion, "no video");
       layers_.captions = skipped<CaptionsData>(kCaptionsVersion, "no video");
+      layers_.motion = skipped<MotionData>(kMotionVersion, "no video");
     }
     if (speech.valid()) speech.get();
     return std::move(layers_);
@@ -138,17 +161,36 @@ class Analysis {
     });
   }
 
-  void make_shots_and_captions() {
-    if (!layers_.shots.ready()) {
-      make(LayerName::shots, layers_.shots, kShotsVersion, [&] {
-        ShotsData shots = detect_shots(
-            path_, facts_.duration_ms, [&](double share) { progress(LayerName::shots, share); },
-            analyzers_.stop);
-        const std::scoped_lock lock(mutex_);
-        layers_.shots.data = std::move(shots);
-        layers_.captions = {};  // they belong to the shots
-      });
+  /// A layer that is made in one go. `work` gets a function to report the time it has read.
+  template <class Data, class Work>
+  void measure(LayerName name, std::optional<Layer<Data>>& layer, int version, const Work& work) {
+    if (ready(layer)) return;
+    {
+      const std::scoped_lock lock(mutex_);
+      layer.emplace();
     }
+    make(name, *layer, version, [&] {
+      Data data = work([&](Ms at) {
+        progress(name, static_cast<double>(at) / static_cast<double>(facts_.duration_ms));
+      });
+      const std::scoped_lock lock(mutex_);
+      layer->data = std::move(data);
+    });
+  }
+
+  void make_shots() {
+    if (layers_.shots.ready()) return;
+    make(LayerName::shots, layers_.shots, kShotsVersion, [&] {
+      ShotsData shots = detect_shots(
+          path_, facts_.duration_ms, [&](double share) { progress(LayerName::shots, share); },
+          analyzers_.stop);
+      const std::scoped_lock lock(mutex_);
+      layers_.shots.data = std::move(shots);
+      layers_.captions = {};  // they belong to the shots
+    });
+  }
+
+  void make_captions() {
     const ShotsData* shots = layers_.shots.ready();
     if (!shots) {
       change(layers_.captions,
@@ -206,7 +248,8 @@ FootageLayers analyze(const std::filesystem::path& path, const MediaFacts& facts
 }
 
 bool has_work(const FootageLayers& layers, bool with_transcriber, bool with_vision) {
-  return layers.silences.is_pending() || layers.shots.is_pending() ||
+  return layers.silences.is_pending() || layers.shots.is_pending() || is_pending(layers.loudness) ||
+         is_pending(layers.motion) || is_pending(layers.beats) ||
          (with_transcriber && layers.transcript.is_pending()) ||
          (with_vision && (layers.captions.is_pending() || was_cut_off(layers.captions)));
 }

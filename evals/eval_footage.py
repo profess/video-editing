@@ -12,7 +12,8 @@ from the library, B1 follows a brief, R1 and R2 check the review round (plan 14 
 title, each on the previous step's result, at 1920x1080@60 with vision off. Bar: at least
 ceil(0.8 x N) full chains.
 
-G1 to G6 (plan 15 §4.9) edit an hour of footage, if `long.mp4` was made.
+G1 to G6 (plan 15 §4.9) edit an hour of footage, if `long.mp4` was made. H1 to H7 (plan 10 §5)
+make or change an edit to music, if `action` was made.
 
 From the repo root, after building editor-cli (preset `debug`) and making the fixtures
 (make_eval_fixtures.py):
@@ -29,6 +30,7 @@ import statistics
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -41,14 +43,15 @@ from evals.desktop_agent import (
     build_layers,
     run_agent,
 )
-from evals.support.document import AssetInfo, MediaClip, ProjectDocument
-from evals.support.dsl import project
+from evals.support.document import AssetInfo, MediaClip, ProjectDocument, animated
+from evals.support.dsl import ProjectBuilder, project
 from evals.support.footage import (
     LAYERS,
     CaptionsData,
     FootageIndex,
     LayerName,
     LayerStatus,
+    Shot,
     ShotsData,
     SilencesData,
     TranscriptData,
@@ -69,16 +72,23 @@ Truth = dict[str, Any]
 # --- the index, built by the app's analyzers ---
 
 
-async def build_index(name: str, info: AssetInfo, path: Path) -> FootageIndex:
+MEASURED: tuple[LayerName, ...] = ("loudness", "motion", "beats")
+
+
+async def build_index(name: str, info: AssetInfo, path: Path, captions: bool) -> FootageIndex:
     cache = EVAL_DIR / f"{name}.desktop-index.json"  # delete it to build it again
     if not cache.exists():
-        cache.write_text(json.dumps({"layers": await build_layers(path)}, indent=1))
+        cache.write_text(
+            json.dumps(
+                {"layers": await build_layers(path, () if captions else {"captions"})}, indent=1
+            )
+        )
     layers = json.loads(cache.read_text())["layers"]
 
     def data(layer: str, model: type[BaseModel]) -> Any:
         return model.model_validate(layers[layer]) if layers.get(layer) else None
 
-    shot_data: ShotsData = data("shots", ShotsData)
+    shot_data: ShotsData = data("shots", ShotsData) or ShotsData(items=[])  # none in a song
     caption_data: CaptionsData | None = data("captions", CaptionsData)
     texts = caption_data.captions if caption_data else [None] * len(shot_data.items)
     status: dict[LayerName, LayerStatus] = {
@@ -86,13 +96,14 @@ async def build_index(name: str, info: AssetInfo, path: Path) -> FootageIndex:
     }
     return FootageIndex(
         asset_id=info.id,
-        filename=f"{name}.mp4",
+        filename=info.original_filename,
         silences=data("silences", SilencesData),
         transcript=data("transcript", TranscriptData),
         shots=[
             s.model_copy(update={"caption": c}) for s, c in zip(shot_data.items, texts, strict=True)
         ],
         status=status,
+        measured={name: layers[name] for name in MEASURED if layers.get(name)},
     )
 
 
@@ -218,6 +229,8 @@ class Case:
     brief: str = ""
     check_result: Callable[[AgentResult, Truth], str | None] | None = None
     """Also checks the review round (plan 14 §4.3)."""
+    build: Callable[[dict[str, "Fixture"], Truth], ProjectBuilder] | None = None
+    """Makes the project, in place of `fixture`, `library`, `fps` and `start`."""
     start: list[tuple[int, int]] | None = None
     """Source ranges that are on the timeline at the start. Default: the whole file."""
 
@@ -467,6 +480,221 @@ def long_cases(t: Truth, index: FootageIndex) -> list[Case]:
     ]
 
 
+# --- an edit to music (plan 10 §5) ---
+
+ACTION_CLIP_MS = 5000
+
+
+def action_captions(fixture: "Fixture", moments: list[dict[str, Any]]) -> "Fixture":
+    """The analyzers' index with captions that name the moments in each shot: the picture shows no
+    crash, only a test pattern."""
+
+    def caption(shot: Shot) -> str:
+        inside = [
+            m["caption"]
+            for m in moments
+            if m["file"] == fixture.info.id and shot.start_ms <= m["at_ms"] < shot.end_ms
+        ]
+        return f"{', then '.join(inside).capitalize()}." if inside else "Nothing happens."
+
+    shots = [s.model_copy(update={"caption": caption(s)}) for s in fixture.index.shots or []]
+    status: dict[LayerName, LayerStatus] = {**fixture.index.status, "captions": "ready"}
+    return replace(fixture, index=replace(fixture.index, shots=shots, status=status))
+
+
+def nine_moments(fixtures: dict[str, "Fixture"], t: Truth) -> ProjectBuilder:
+    """Moment `i` is at `5i + 2.5` s of a video of 45 s; the whole song is under it."""
+    builder = project(width=1280, height=720, fps=30)
+    for i, moment in enumerate(t["action"]["moments"]):
+        at, half = moment["at_ms"], ACTION_CLIP_MS // 2
+        info = fixtures[moment["file"]].info
+        builder.clip(f"clip{i}", asset=info, src=(Ms(at - half), Ms(at + half)))
+    builder.audio_track("music", name="Music", sync_lock=False)
+    return builder.clip("song1", asset=fixtures["song"].info)
+
+
+def empty_with_song(fixtures: dict[str, "Fixture"], t: Truth) -> ProjectBuilder:
+    builder = project(width=1280, height=720, fps=30)
+    for name in ("action1", "action2", "action3", "song"):
+        builder.asset(fixtures[name].info)
+    return builder
+
+
+def check_music_edit(doc: ProjectDocument, t: Truth) -> str | None:
+    """H1: 45 s of the most intense moments, with every cut on a beat of the song."""
+    songs = [(x, c) for x in doc.audio_tracks for c in x.clips if c.asset_id == "song"]
+    if not songs:
+        return "the song is not on an audio track"
+    if songs[0][0].sync_lock:
+        return "the song's track has sync_lock on"
+    clips = sorted(
+        (c for x in doc.video_tracks for c in x.clips), key=lambda c: c.timeline_start_ms
+    )
+    if not clips:
+        return "there are no clips"
+    end = max(clip.timeline_end_ms for clip in clips)
+    if abs(end - 45_000) > 500:
+        return f"the video is {end} ms long"
+    offset = songs[0][1].timeline_start_ms - songs[0][1].source_in_ms
+    beat = t["action"]["beat_ms"]
+    for clip in clips:
+        away = (clip.timeline_start_ms - offset + beat // 2) % beat - beat // 2
+        if abs(away) > 50:
+            return f"the cut at {clip.timeline_start_ms} is {away} ms from a beat"
+    if len({clip.asset_id for clip in clips}) < 2:
+        return "only one file is used"
+    for clip in clips:
+        if not any(
+            m["file"] == clip.asset_id
+            and clip.source_in_ms <= m["at_ms"] + 1500
+            and clip.source_out_ms >= m["at_ms"] - 1500
+            for m in t["action"]["moments"]
+        ):
+            return f"{clip.asset_id} {clip.source_in_ms}-{clip.source_out_ms} shows no moment"
+    return None
+
+
+def check_zoomed(doc: ProjectDocument, t: Truth) -> str | None:
+    """H3: the scale is at least 110 at every impact. Clips that lie away from one stay at 100."""
+    impacts = [m for m in t["action"]["moments"] if m["caption"] == "an impact"]
+    for clip in (c for x in doc.video_tracks for c in x.clips):
+        zoom = animated(clip, "scale_percent")
+        near = [
+            m
+            for m in impacts
+            if clip.asset_id == m["file"]
+            and m["at_ms"] - ACTION_CLIP_MS <= clip.source_in_ms <= m["at_ms"] + ACTION_CLIP_MS
+        ]
+        for m in near:
+            if clip.source_in_ms <= m["at_ms"] < clip.source_out_ms:
+                scale = zoom.value_at(m["at_ms"]) if zoom else clip.scale_percent or 100
+                if scale < 110:
+                    return f"{clip.id} shows an impact at a scale of {scale}"
+        if not near and (zoom or (clip.scale_percent or 100) != 100):
+            return f"{clip.id} shows no impact and is zoomed"
+    return None
+
+
+def check_fading_title(doc: ProjectDocument, t: Truth) -> str | None:
+    """H6: a title that fades in over the first second and stays."""
+    titles = [i for x in doc.overlay_tracks for i in x.items if "highlights" in i.text.lower()]
+    if len(titles) != 1:
+        return f"{len(titles)} titles"
+    title = titles[0]
+    fade = animated(title, "opacity_percent")
+    if title.timeline_start_ms != 0:
+        return f"starts at {title.timeline_start_ms}"
+    if not fade:
+        return "it doesn't fade in"
+    if fade.value_at(0) > 10 or fade.value_at(799) >= 100:
+        return f"opacity {fade.value_at(0)} at the start, {fade.value_at(799)} after 0.8 s"
+    late = [at for at in range(1200, title.duration_ms, 100) if fade.value_at(at) < 100]
+    return f"opacity {fade.value_at(late[0])} at {late[0]} ms" if late else None
+
+
+def check_slow_moment(doc: ProjectDocument, t: Truth) -> str | None:
+    """H2: 0:12 of the video is 40.5 s of action1. Only what was within 9 to 15 s is slowed."""
+    moments = t["action"]["moments"]
+    found = False
+    for clip in doc.main_track.clips:
+        lo, hi = clip.source_in_ms, clip.source_out_ms
+        if clip.asset_id == "action1" and lo <= 40_500 < hi:
+            found = True
+            if clip.speed_percent != 50:
+                return f"{clip.id} holds the moment and has speed {clip.speed_percent}"
+        if clip.speed_percent == 100:
+            continue
+        for i, moment in enumerate(moments):  # where this was on the timeline before
+            start = moment["at_ms"] - ACTION_CLIP_MS // 2
+            if clip.asset_id != moment["file"] or not start <= lo < start + ACTION_CLIP_MS:
+                continue
+            was = i * ACTION_CLIP_MS + lo - start
+            if was < 9000 or was + hi - lo > 15_000:
+                return f"{clip.id}, before at {was}-{was + hi - lo}, was slowed too"
+    return None if found else "the moment is gone"
+
+
+def check_flash(doc: ProjectDocument, t: Truth) -> str | None:
+    """H4: one flash of white, on the song's drop."""
+    playing = [
+        (clip.timeline_start_ms, clip.transition_in)
+        for clips in [track.clips for track in doc.video_tracks]
+        for before, clip in pairwise(clips)
+        if clip.transition_in
+        and clip.timeline_start_ms - before.timeline_end_ms <= doc.min_duration_ms
+    ]
+    if len(playing) != 1:
+        return f"{len(playing)} transitions"
+    at, transition = playing[0]
+    if transition.type != "dip_to_white" or not 50 <= transition.duration_ms <= 600:
+        return f"{transition.type} of {transition.duration_ms} ms"
+    away = at - t["action"]["drop_ms"]
+    return None if abs(away) <= 100 else f"the flash is {away} ms from the drop"
+
+
+def check_shaken(doc: ProjectDocument, t: Truth) -> str | None:
+    """H5: the crash shakes, and no other moment."""
+    found = False
+    for clip in (c for x in doc.video_tracks for c in x.clips):
+        for m in t["action"]["moments"]:
+            if (
+                clip.asset_id != m["file"]
+                or not clip.source_in_ms <= m["at_ms"] < clip.source_out_ms
+            ):
+                continue
+            crash = m["caption"] == "a crash"
+            found = found or crash
+            if crash != bool(clip.shake_percent):
+                return f"{clip.id} shows {m['caption']} and shakes by {clip.shake_percent or 0}"
+    return None if found else "the crash is gone"
+
+
+def check_music(doc: ProjectDocument, t: Truth) -> str | None:
+    """H7: the song at 70 %, faded out at the end of the video, and no other sound."""
+    songs = [c for track in doc.audio_tracks for c in track.clips if c.asset_id == "song"]
+    if not songs:
+        return "the song is gone"
+    if any(clip.volume_percent != 70 for clip in songs):
+        return f"volumes {[clip.volume_percent for clip in songs]}"
+    last = max(songs, key=lambda clip: clip.timeline_end_ms)
+    if not 2900 <= (last.fade_out_ms or 0) <= 3100:
+        return f"fades out over {last.fade_out_ms} ms"
+    if abs(last.timeline_end_ms - 45_000) > 500:
+        return f"the song ends at {last.timeline_end_ms}"
+    loud = [c.id for x in doc.video_tracks if not x.muted for c in x.clips if not c.muted]
+    return f"not muted: {loud}" if loud else None
+
+
+def action_cases() -> list[Case]:
+    def case(name: str, prompt: str, check: Callable[[ProjectDocument, Truth], str | None]) -> Case:
+        return Case(name, "action", prompt, check, build=nine_moments)
+
+    return [
+        Case(
+            "H1",
+            "action",
+            "Make a 45-second edit of my clips to this song, cut on the beat, using the most "
+            "intense moments.",
+            check_music_edit,
+            build=empty_with_song,
+        ),
+        case("H3", "Zoom in on every impact.", check_zoomed),
+        case("H4", "Flash white on the drop.", check_flash),
+        case("H5", "Shake the screen on the crash.", check_shaken),
+        case(
+            "H6",
+            "Add a big title 'HIGHLIGHTS' that fades in over the first second.",
+            check_fading_title,
+        ),
+        case("H2", "Slow the moment around 0:12 to half speed.", check_slow_moment),
+        case(
+            "H7",
+            "Music at 70 %, fade it out over the last 3 seconds, and mute the clip audio.",
+            check_music,
+        ),
+    ]
+
+
 @dataclass
 class Outcome:
     passed: bool
@@ -488,8 +716,9 @@ class Fixture:
     index: FootageIndex
 
 
-async def load_fixture(name: str) -> Fixture:
-    path = EVAL_DIR / f"{name}.mp4"
+async def load_fixture(filename: str, captions: bool = True) -> Fixture:
+    path = EVAL_DIR / filename
+    name = path.stem
     facts = await probe(path)
     info = AssetInfo(
         id=AssetId(name),
@@ -499,9 +728,10 @@ async def load_fixture(name: str) -> Fixture:
         fps_num=facts.fps_num,
         fps_den=facts.fps_den,
         has_audio=facts.has_audio,
-        original_filename=f"{name}.mp4",
+        original_filename=filename,
+        has_video=facts.has_video,
     )
-    return Fixture(info, path, await build_index(name, info, path))
+    return Fixture(info, path, await build_index(name, info, path, captions))
 
 
 async def run_once(
@@ -512,18 +742,21 @@ async def run_once(
     vision: bool,
     log: RunLog,
 ) -> Outcome:
-    fx = fixtures[case.fixture]
-    builder = project(width=1280, height=720, fps=case.fps)
-    for number, (lo, hi) in enumerate(case.start or [(0, fx.info.duration_ms)], 1):
-        builder.clip(f"{case.fixture}{number}", asset=fx.info, src=(Ms(lo), Ms(hi)))
-    indexes = {fx.info.id: fx.index}
-    paths = {fx.info.id: fx.path}
-    for name, filename in case.library.items():
-        other = fixtures[name]
-        builder.asset(replace(other.info, original_filename=filename))
-        indexes[other.info.id] = replace(other.index, filename=filename)
-        paths[other.info.id] = other.path
+    if case.build:
+        builder = case.build(fixtures, truth)
+    else:
+        fx = fixtures[case.fixture]
+        builder = project(width=1280, height=720, fps=case.fps)
+        for number, (lo, hi) in enumerate(case.start or [(0, fx.info.duration_ms)], 1):
+            builder.clip(f"{case.fixture}{number}", asset=fx.info, src=(Ms(lo), Ms(hi)))
+        for name, filename in case.library.items():
+            builder.asset(replace(fixtures[name].info, original_filename=filename))
     doc, assets = builder.build()
+    indexes = {
+        key: replace(fixtures[key].index, filename=asset.original_filename)
+        for key, asset in assets.items()
+    }
+    paths = {key: fixtures[key].path for key in assets}
     footage = Footage(
         indexes=indexes,
         media=paths if vision else None,
@@ -594,7 +827,7 @@ async def evaluate(
     model: str, runs: int, parallel: int, vision: bool, log: RunLog, only: set[str]
 ) -> list[Report]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
-    fixtures = {name: await load_fixture(name) for name in ("talk", "event", "plain")}
+    fixtures = {name: await load_fixture(f"{name}.mp4") for name in ("talk", "event", "plain")}
     gate = asyncio.Semaphore(parallel)
     cases = CASES + more_cases(fixtures["talk"].index)
     square = (fixtures["event"].index.shots or [])[truth["event"]["event_shot"]].caption or ""
@@ -602,11 +835,17 @@ async def evaluate(
         print(f"L1 can't run: the caption of its shot names no square: {square!r}")
         cases = [case for case in cases if case.id != "L1"]
     if (EVAL_DIR / "long.mp4").exists():
-        fixtures["long"] = await load_fixture("long")
+        fixtures["long"] = await load_fixture("long.mp4")
         long_truth = truth | {"talk": truth["long"]}
         cases += long_cases(long_truth, fixtures["long"].index)
         known = indexed_fillers(long_truth, fixtures["long"].index)
         print(f"long.mp4: the index has {fillers(known)} of {fillers(long_truth)} fillers")
+    if "action" in truth:
+        for name in ("action1", "action2", "action3"):
+            loaded = await load_fixture(f"{name}.mp4", captions=False)
+            fixtures[name] = action_captions(loaded, truth["action"]["moments"])
+        fixtures["song"] = await load_fixture("song.m4a")
+        cases += action_cases()
     if only:
         cases = [case for case in cases if case.id in only]
     reports = [Report(case) for case in cases]
@@ -688,7 +927,7 @@ BROLL = AssetId("broll")
 async def load_broll() -> Fixture:
     """`broll.mp4` is a byte copy of `event.mp4` (made by `make_eval_fixtures assemble`), so it
     reuses event's cached index under the B-roll's own id and filename."""
-    event = await load_fixture("event")
+    event = await load_fixture("event.mp4")
     info = replace(event.info, id=BROLL, original_filename="broll.mp4")
     index = replace(event.index, asset_id=BROLL, filename="broll.mp4")
     return Fixture(info, EVAL_DIR / "broll.mp4", index)
@@ -857,7 +1096,7 @@ async def run_chain(
 
 async def evaluate_demo(model: str, runs: int, parallel: int, log: RunLog) -> list[ChainRun]:
     truth: Truth = json.loads((EVAL_DIR / "truth.json").read_text())
-    talk, broll = await load_fixture("talk"), await load_broll()
+    talk, broll = await load_fixture("talk.mp4"), await load_broll()
     gate = asyncio.Semaphore(parallel)
     results: list[ChainRun] = []
 

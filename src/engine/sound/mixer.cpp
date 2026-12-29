@@ -9,6 +9,18 @@ namespace {
 
 constexpr std::int64_t kChannels = SoundReader::kChannels;
 
+/// `gain_at`, but an animated volume is only worked out a hundred times a second, with straight
+/// lines between. This also softens jumps, which would click.
+double heard_gain(const AudioPlanEntry& entry, std::int64_t at) {
+  if (entry.volume.empty()) return gain_at(entry, at);
+  constexpr std::int64_t kStep = kSampleRate / 100;
+  const std::int64_t before = at / kStep * kStep;
+  const std::int64_t after = std::min(before + kStep, entry.length_samples);
+  const double from = gain_at(entry, before);
+  return from + (gain_at(entry, after) - from) * static_cast<double>(at - before) /
+                    static_cast<double>(after - before);
+}
+
 }  // namespace
 
 Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
@@ -45,8 +57,14 @@ void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
         voice.reader->read(entry.source_start_sample + first - entry.start_sample, block_.data(),
                            last - first);
         float* to = out + (first - from) * kChannels;
-        for (std::int64_t i = 0; i < (last - first) * kChannels; ++i) {
-          to[i] += block_[static_cast<std::size_t>(i)];
+        const bool unchanged = is_unchanged(entry);
+        for (std::int64_t i = 0; i < last - first; ++i) {
+          const auto gain =
+              unchanged ? 1.0F
+                        : static_cast<float>(heard_gain(entry, first + i - entry.start_sample));
+          for (std::int64_t c = 0; c < kChannels; ++c) {
+            to[i * kChannels + c] += gain * block_[static_cast<std::size_t>(i * kChannels + c)];
+          }
         }
       } catch (const std::exception&) {
         voice.reader.reset();  // damaged: silent from here on

@@ -55,6 +55,11 @@ struct FootageSearch {
 FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& document,
                              const std::vector<AssetInfo>& assets, const FootageIndexes& indexes);
 
+/// Where a range of a file is on the timeline now.
+std::vector<FootageMatch::Shown> shown_parts(const ProjectDocument& document,
+                                             const std::string& asset_id, Ms source_in_ms,
+                                             Ms source_out_ms);
+
 /// One file's footage from `source_in_ms` to `source_out_ms`. Its times are source times.
 TimelineFootage asset_footage(const AssetInfo& asset, const FootageIndexes& indexes,
                               Ms source_in_ms, Ms source_out_ms);

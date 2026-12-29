@@ -84,6 +84,15 @@ def check_unsupported(doc: ProjectDocument, applied: int) -> str | None:
     return None if applied == 0 and segments(doc) == ORIGINAL else "the project was changed"
 
 
+def check_dissolve(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 10: at least one of the two cuts has a dissolve, and nothing else changed."""
+    clips = doc.main_track.clips
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    types = [clip.transition_in.type if clip.transition_in else None for clip in clips]
+    return None if types[0] is None and "dissolve" in types[1:] else f"transitions {types}"
+
+
 def check_b_roll(doc: ProjectDocument, applied: int) -> str | None:
     frame = doc.min_duration_ms
     placed = any(
@@ -149,9 +158,10 @@ CASES = [
         video_is([(0, 10000, "a1", 0), (10000, 25000, "a2", 5000), (25000, 35000, "a3", 0)]),
     ),
     Case("Add captions 'Part 1' and 'Part 2' at the start of each clip", check_captions),
-    Case("Add a crossfade", check_unsupported),
+    Case("Add a crossfade", check_dissolve),
     Case("Put B-roll over 0:05–0:10", check_b_roll, extra_media=True),
     Case("Add music underneath", check_music, extra_media=True),
+    Case("Remove the background", check_unsupported),
 ]
 
 

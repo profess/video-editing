@@ -5,6 +5,7 @@
 #include <tuple>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "footage/layer_state.hpp"
 #include "footage/tokens.hpp"
 
@@ -74,25 +75,25 @@ class Search {
   std::vector<Candidate> found_;
 };
 
+}  // namespace
+
 std::vector<FootageMatch::Shown> shown_parts(const ProjectDocument& document,
-                                             const FootageMatch& match) {
+                                             const std::string& asset_id, Ms source_in_ms,
+                                             Ms source_out_ms) {
   std::vector<FootageMatch::Shown> shown;
   for (const Track& track : document.tracks) {
     const std::vector<Clip>* clips = clips_of(track);
     if (!clips) continue;
     for (const Clip& clip : *clips) {
-      if (clip.asset_id != match.asset_id) continue;
-      const Ms from = std::max(match.source_in_ms, clip.source_in_ms);
-      const Ms to = std::min(match.source_out_ms, clip.source_out_ms);
-      const Ms offset = clip.timeline_start_ms - clip.source_in_ms;
-      if (from < to) shown.push_back({track_id(track), from + offset, to + offset});
+      if (clip.asset_id != asset_id) continue;
+      const Ms from = std::max(source_in_ms, clip.source_in_ms);
+      const Ms to = std::min(source_out_ms, clip.source_out_ms);
+      if (from < to)
+        shown.push_back({track_id(track), timeline_at(clip, from), timeline_at(clip, to)});
     }
   }
   return shown;
 }
-
-}  // namespace
-
 const FootageLayers& layers_of(const FootageIndexes& indexes, const std::string& asset_id) {
   static const FootageLayers nothing;
   const auto found = indexes.find(asset_id);
@@ -162,7 +163,9 @@ FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& d
   result.total = found.size();
   found.resize(std::min(found.size(), query.limit));
   for (Candidate& candidate : found) {
-    candidate.match.on_timeline = shown_parts(document, candidate.match);
+    candidate.match.on_timeline =
+        shown_parts(document, candidate.match.asset_id, candidate.match.source_in_ms,
+                    candidate.match.source_out_ms);
     result.matches.push_back(std::move(candidate.match));
   }
   return result;

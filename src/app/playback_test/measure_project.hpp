@@ -15,6 +15,11 @@ struct ProjectMeasurement {
   bool while_indexing = false;
   /// Only exports it and says how long that took.
   bool only_export = false;
+  /// Of every clip.
+  int speed_percent = 100;
+  /// Half a second on every cut.
+  bool dissolve = false;
+  int play_seconds = 120;
 };
 
 /// Cuts the video into pieces of 0.5 to 8 s in a new project, opens that in the app's window,

@@ -15,8 +15,10 @@ add_library(document STATIC
   src/document/generic.cpp
   src/document/invariants.cpp
   src/document/notation.cpp
+  src/document/properties.cpp
   src/document/text.cpp
-  src/document/timeline.cpp)
+  src/document/timeline.cpp src/document/transitions.cpp
+  src/document/animation.cpp)
 target_include_directories(document PUBLIC src)
 target_link_libraries(document PUBLIC reflectcpp::reflectcpp)
 
@@ -34,9 +36,13 @@ add_library(operations STATIC
   src/operations/edits/move_clip.cpp
   src/operations/support/params.cpp
   src/operations/support/placement.cpp
+  src/operations/support/properties_view.cpp
   src/operations/edits/read_tools.cpp
   src/operations/registry.cpp
+  src/operations/edits/place_clips.cpp
   src/operations/edits/remove_ranges.cpp
+  src/operations/edits/set_clip_properties.cpp src/operations/edits/set_transition.cpp
+  src/operations/edits/set_keyframes.cpp
   src/operations/edits/split_clip.cpp
   src/operations/support/text_common.cpp
   src/operations/edits/tracks.cpp
@@ -46,7 +52,8 @@ target_link_libraries(operations PUBLIC document)
 
 # What belongs on the screen and in the sound at each frame.
 add_library(playback STATIC
-  src/playback/audio_plan.cpp src/playback/scene.cpp src/playback/text_layout.cpp)
+  src/playback/audio_plan.cpp src/playback/placement.cpp src/playback/scene.cpp src/playback/shake.cpp
+  src/playback/text_layout.cpp)
 target_link_libraries(playback PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
@@ -58,7 +65,9 @@ target_link_libraries(timeline PUBLIC operations playback)
 add_library(footage STATIC
   src/footage/edit_issues.cpp
   src/footage/footage.cpp
+  src/footage/highlights.cpp
   src/footage/layer_state.cpp
+  src/footage/music.cpp
   src/footage/retakes.cpp
   src/footage/search.cpp
   src/footage/tokens.cpp)
@@ -88,7 +97,9 @@ add_library(agent STATIC
   src/agent/tools/frame_tools.cpp
   src/agent/json_text.cpp
   src/agent/prompts/library_summary.cpp
+  src/agent/tools/highlight_tools.cpp
   src/agent/tools/library_tools.cpp
+  src/agent/tools/music_tools.cpp
   src/agent/tools/perception.cpp
   src/agent/tools/project_tools.cpp
   src/agent/prompts/revise_prompt.cpp
@@ -116,7 +127,10 @@ target_link_libraries(project PUBLIC media operations PUBLIC sqlite3)
 find_package(whisper CONFIG REQUIRED)
 add_library(analysis STATIC
   src/analysis/analyze.cpp
+  src/analysis/beats.cpp
   src/analysis/captions.cpp
+  src/analysis/loudness.cpp
+  src/analysis/motion.cpp
   src/analysis/shots.cpp
   src/analysis/silences.cpp
   src/analysis/sound_parts.cpp

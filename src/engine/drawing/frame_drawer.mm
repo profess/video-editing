@@ -8,8 +8,10 @@
 #include <QMatrix4x4>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <deque>
 #include <list>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -27,13 +29,18 @@ struct VideoBlock {
   std::array<float, 16> to_rgb;
   std::array<float, 16> turn;
   std::array<float, 4> place;
+  std::array<float, 4> source;
+  std::array<float, 4> canvas;
+  std::array<float, 4> more;
+  std::array<float, 4> look;
   std::array<std::int32_t, 4> options;
 };
 
-/// Layout of `Block` in image.vert.
+/// Layout of `Block` in image.vert and image.frag.
 struct ImageBlock {
   std::array<float, 16> correction;
   std::array<float, 4> place;
+  std::array<float, 4> more;
 };
 
 /// Texts that are kept although they are not in the frame, for when they come back.
@@ -49,6 +56,11 @@ std::array<float, 16> values(const QMatrix4x4& matrix) {
   std::array<float, 16> result{};
   std::copy_n(matrix.constData(), result.size(), result.begin());
   return result;
+}
+
+std::array<float, 4> floats(double a, double b, double c, double d) {
+  return {static_cast<float>(a), static_cast<float>(b), static_cast<float>(c),
+          static_cast<float>(d)};
 }
 
 /// Maps a position in the shown picture to the one in the stored picture.
@@ -96,8 +108,22 @@ struct TextPart {
   TextStyle style;
   QSizeF canvas;
   double scale = 0;
+  std::optional<double> zoom;  // if its scale is animated
   QRectF place;
+  QPointF middle;
   std::unique_ptr<QRhiTexture> texture;  // null if there is nothing to see
+};
+
+/// One pixel, drawn over the whole canvas.
+struct SolidPart {
+  std::unique_ptr<QRhiTexture> texture;
+};
+
+/// One place of a frame at which an image is drawn: the same image can be there several times, at
+/// other opacities.
+struct ImageDraw {
+  std::shared_ptr<void> owner;  // of the texture
+  QRhiTexture* texture = nullptr;
   std::unique_ptr<QRhiBuffer> block;
   std::unique_ptr<QRhiShaderResourceBindings> bindings;
 };
@@ -120,7 +146,9 @@ struct FrameDrawer::State {
   int samples = 0;
 
   std::vector<std::shared_ptr<VideoPart>> videos;
-  std::list<std::shared_ptr<TextPart>> texts;  // most recently used first
+  std::list<std::shared_ptr<TextPart>> texts;        // most recently used first
+  std::array<std::shared_ptr<SolidPart>, 2> solids;  // black, white
+  std::vector<std::shared_ptr<ImageDraw>> images;    // in the order they are drawn
   /// Everything used by the last frames, until the GPU is certainly done with them.
   std::deque<std::vector<std::shared_ptr<void>>> in_use;
 
@@ -144,6 +172,8 @@ struct FrameDrawer::State {
     draws.clear();
     videos.clear();
     texts.clear();
+    images.clear();
+    solids = {};
     in_use.clear();
     if (cache) CFRelease(cache);
   }
@@ -202,9 +232,10 @@ struct FrameDrawer::State {
   std::shared_ptr<TextPart> text_part(const TextLayer& layer, const PreviewFrame& frame,
                                       double scale, QRhiResourceUpdateBatch* updates) {
     const QSizeF canvas(frame.width, frame.height);
+    const auto zoom = layer.scale ? std::optional(text_zoom(layer)) : std::nullopt;
     const auto same = std::ranges::find_if(texts, [&](const auto& part) {
-      return part->text == layer.text && part->scale == scale && part->canvas == canvas &&
-             same_style(part->style, layer.style);
+      return part->text == layer.text && part->scale == scale && part->zoom == zoom &&
+             part->canvas == canvas && same_style(part->style, layer.style);
     });
     if (same != texts.end()) {
       texts.splice(texts.begin(), texts, same);
@@ -216,25 +247,50 @@ struct FrameDrawer::State {
     part->style = layer.style;
     part->canvas = canvas;
     part->scale = scale;
+    part->zoom = zoom;
     part->place = painted.place;
+    part->middle = painted.middle;
     if (!painted.image.isNull()) {
       part->texture.reset(rhi->newTexture(QRhiTexture::RGBA8, painted.image.size()));
       part->texture->create();
       updates->uploadTexture(part->texture.get(), painted.image);
-      part->block = new_block(sizeof(ImageBlock));
-      part->bindings.reset(rhi->newShaderResourceBindings());
-      part->bindings->setBindings(
-          {Binding::uniformBuffer(0, kBothStages, part->block.get()),
-           Binding::sampledTexture(1, Binding::FragmentStage, part->texture.get(), sampler.get())});
-      part->bindings->create();
     }
     texts.push_front(part);
     return part;
   }
 
+  std::shared_ptr<SolidPart> solid_part(bool white, QRhiResourceUpdateBatch* updates) {
+    std::shared_ptr<SolidPart>& part = solids[white ? 1 : 0];
+    if (part) return part;
+    part = std::make_shared<SolidPart>();
+    part->texture.reset(rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
+    part->texture->create();
+    QImage pixel(1, 1, QImage::Format_RGBA8888_Premultiplied);
+    pixel.fill(white ? Qt::white : Qt::black);
+    updates->uploadTexture(part->texture.get(), pixel);
+    return part;
+  }
+
+  /// The frame's image number `index`, with the texture of `part`.
+  std::shared_ptr<ImageDraw> image_draw(std::size_t index, const auto& part) {
+    if (index >= images.size()) images.resize(index + 1);
+    std::shared_ptr<ImageDraw>& image = images[index];
+    if (image && image->texture == part->texture.get()) return image;
+    image = std::make_shared<ImageDraw>();
+    image->owner = part;
+    image->texture = part->texture.get();
+    image->block = new_block(sizeof(ImageBlock));
+    image->bindings.reset(rhi->newShaderResourceBindings());
+    image->bindings->setBindings(
+        {Binding::uniformBuffer(0, kBothStages, image->block.get()),
+         Binding::sampledTexture(1, Binding::FragmentStage, image->texture, sampler.get())});
+    image->bindings->create();
+    return image;
+  }
+
   /// Pipelines depend on the target's format, and on the shape of the bindings, which is always the
   /// same.
-  std::unique_ptr<QRhiGraphicsPipeline> new_pipeline(const QString& shader, bool blend,
+  std::unique_ptr<QRhiGraphicsPipeline> new_pipeline(const QString& shader,
                                                      QRhiShaderResourceBindings* bindings,
                                                      QRhiRenderTarget* target) const {
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(rhi->newGraphicsPipeline());
@@ -242,11 +298,9 @@ struct FrameDrawer::State {
     pipeline->setShaderStages(
         {{QRhiShaderStage::Vertex, load_shader(shader + QStringLiteral(".vert.qsb"))},
          {QRhiShaderStage::Fragment, load_shader(shader + QStringLiteral(".frag.qsb"))}});
-    if (blend) {
-      QRhiGraphicsPipeline::TargetBlend over;  // the defaults are for multiplied colours
-      over.enable = true;
-      pipeline->setTargetBlends({over});
-    }
+    QRhiGraphicsPipeline::TargetBlend over;  // the defaults are for multiplied colours
+    over.enable = true;
+    pipeline->setTargetBlends({over});
     pipeline->setVertexInputLayout({});
     pipeline->setSampleCount(target->sampleCount());
     pipeline->setShaderResourceBindings(bindings);
@@ -280,41 +334,57 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   };
   std::vector<std::shared_ptr<VideoPart>> videos;
   std::vector<std::shared_ptr<void>> used;
+  std::size_t images = 0;
+  const auto draw_image = [&](const auto& part, const std::array<float, 4>& place, double opacity) {
+    const auto image = s.image_draw(images++, part);
+    const ImageBlock block{
+        .correction = correction, .place = place, .more = floats(opacity, 0, 0, 0)};
+    updates->updateDynamicBuffer(image->block.get(), 0, sizeof block, &block);
+    if (!s.image_pipeline) {
+      s.image_pipeline = s.new_pipeline(QStringLiteral("image"), image->bindings.get(), target);
+    }
+    s.draws.push_back({s.image_pipeline.get(), image->bindings.get()});
+    used.push_back(image);
+  };
   for (const auto& layer : frame.layers) {
     if (const auto* shown = std::get_if<LayerPicture>(&layer)) {
       const auto part = s.video_part(shown->picture, s.videos);
       if (!part) continue;
-      const Rect& rect = shown->rect;
-      const VideoBlock block{.correction = correction,
-                             .to_rgb = yuv_to_rgb(part->picture.colour, part->bits),
-                             .turn = values(turn_back(shown->rotation)),
-                             .place = part_of_canvas(rect.x, rect.y, rect.width, rect.height),
-                             .options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0}};
+      const Placement& at = shown->place;
+      const double angle = at.rotation * std::numbers::pi / 180;
+      const VideoBlock block{
+          .correction = correction,
+          .to_rgb = yuv_to_rgb(part->picture.colour, part->bits),
+          .turn = values(turn_back(shown->rotation)),
+          .place = floats(at.centre_x, at.centre_y, at.width, at.height),
+          .source = floats(at.left, at.top, at.across, at.down),
+          .canvas = floats(frame.width, frame.height, std::cos(angle), std::sin(angle)),
+          .more = floats(at.opacity, at.rotation == 0 ? 0 : 1, 0, 0),
+          .look = floats(shown->look.brightness, shown->look.contrast, shown->look.saturation,
+                         shown->look.warmth),
+          .options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0}};
       updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
       if (!s.video_pipeline) {
-        s.video_pipeline =
-            s.new_pipeline(QStringLiteral("video"), false, part->bindings.get(), target);
+        s.video_pipeline = s.new_pipeline(QStringLiteral("video"), part->bindings.get(), target);
       }
       s.draws.push_back({s.video_pipeline.get(), part->bindings.get()});
       videos.push_back(part);
       used.push_back(part);
+    } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
+      draw_image(s.solid_part(solid->white, updates), {0, 0, 1, 1}, solid->opacity);
     } else {
-      const auto part = s.text_part(std::get<TextLayer>(layer), frame,
-                                    static_cast<double>(s.size.width()) / frame.width, updates);
+      const auto& text = std::get<TextLayer>(layer);
+      const auto part =
+          s.text_part(text, frame, static_cast<double>(s.size.width()) / frame.width, updates);
       if (!part->texture) continue;
-      const QRectF& place = part->place;
-      const ImageBlock block{
-          .correction = correction,
-          .place = part_of_canvas(place.x(), place.y(), place.width(), place.height())};
-      updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
-      if (!s.image_pipeline) {
-        s.image_pipeline =
-            s.new_pipeline(QStringLiteral("image"), true, part->bindings.get(), target);
-      }
-      s.draws.push_back({s.image_pipeline.get(), part->bindings.get()});
-      used.push_back(part);
+      const double scale = text.scale.value_or(1);
+      const QPointF corner = part->middle + (part->place.topLeft() - part->middle) * scale;
+      const QSizeF size = part->place.size() * scale;
+      draw_image(part, part_of_canvas(corner.x(), corner.y(), size.width(), size.height()),
+                 text.opacity);
     }
   }
+  s.images.resize(images);
   s.videos = std::move(videos);
   while (s.texts.size() > kSpareTexts) s.texts.pop_back();
   s.in_use.push_back(std::move(used));

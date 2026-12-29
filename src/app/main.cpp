@@ -3,7 +3,8 @@
 //   editor [project]                   opens the window
 //   editor --playback-test [video]     the window of the playback test (plan 13 §4.1)
 //   editor --measure <video>           measures playback, prints JSON and quits
-//   editor --measure-cuts <n> [--while-indexing] [--export] <video>
+//   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--dissolve]
+//          [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -89,7 +90,10 @@ int main(int count, char** arguments) {
   const QCommandLineOption cuts("measure-cuts", "Measure a project with this many cuts.", "n");
   const QCommandLineOption indexing("while-indexing", "Measure while the video is indexed.");
   const QCommandLineOption exporting("export", "Measure only how long the export takes.");
-  parser.addOptions({testing, measuring, cuts, indexing, exporting});
+  const QCommandLineOption speed("speed", "Give all clips this speed.", "percent", "100");
+  const QCommandLineOption dissolve("dissolve", "Dissolve at every cut.");
+  const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
+  parser.addOptions({testing, measuring, cuts, indexing, exporting, speed, dissolve, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
@@ -101,7 +105,10 @@ int main(int count, char** arguments) {
     return run_project_measurement({.video = files.first(),
                                     .clips = parser.value(cuts).toInt() + 1,
                                     .while_indexing = parser.isSet(indexing),
-                                    .only_export = parser.isSet(exporting)});
+                                    .only_export = parser.isSet(exporting),
+                                    .speed_percent = parser.value(speed).toInt(),
+                                    .dissolve = parser.isSet(dissolve),
+                                    .play_seconds = parser.value(seconds).toInt()});
   }
   return run_editor(files);
 }

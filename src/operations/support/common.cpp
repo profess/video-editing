@@ -28,6 +28,24 @@ FoundClip find_clip(ProjectDocument& document, const std::string& op, const std:
   throw OperationError(op, "clip_not_found", "no clip with id " + clip_id, "clip_id");
 }
 
+std::vector<Target> find_clips(ProjectDocument& document, const std::string& op,
+                               const std::vector<std::string>& clip_ids) {
+  std::vector<Target> targets;
+  for (std::size_t i = 0; i < clip_ids.size(); ++i) {
+    const std::string& id = clip_ids[i];
+    if (std::ranges::any_of(targets, [&](const Target& t) { return t.clip->id == id; })) continue;
+    const std::string field = "clip_ids." + std::to_string(i);
+    try {
+      const auto [track, clip] = find_clip(document, op, id);
+      targets.push_back({&track, &clip, field});
+    } catch (const OperationError& error) {
+      throw OperationError(op, error.rule, error.what(), field);
+    }
+    check_unlocked(op, *targets.back().track);
+  }
+  return targets;
+}
+
 FoundText find_text(ProjectDocument& document, const std::string& op, const std::string& text_id) {
   for (Track& track : document.tracks) {
     if (auto* items = items_of(track)) {
@@ -116,7 +134,7 @@ void check_min_duration(const ProjectDocument& document, const std::string& op, 
 
 void ripple(ProjectDocument& document, const std::string& op,
             const std::vector<std::string>& edited, Ms at, Ms delta,
-            const std::optional<std::string>& excluded_track) {
+            const std::optional<std::string>& excluded_track, const std::string& advice) {
   if (delta == 0) return;
   std::vector<Track*> moving;
   for (Track& track : document.tracks) {
@@ -129,13 +147,11 @@ void ripple(ProjectDocument& document, const std::string& op,
       if (is_overlay(*track) || contains(edited, track_id(*track))) continue;
       for (const Clip& clip : *clips_of(*track)) {
         if (clip.timeline_start_ms >= at || end_ms(clip) <= closed_start) continue;
-        throw OperationError(
-            op, "ripple_blocked",
-            "closing the gap " + span(closed_start, at) + " would move clips on sync-locked " +
-                label(*track) + " (" + track_id(*track) + ") into clip " + clip.id + " (" +
-                span(clip.timeline_start_ms, end_ms(clip)) +
-                "). Use remove_ranges to cut this time from every sync-locked track, or turn off "
-                "sync_lock on that track with update_track.");
+        throw OperationError(op, "ripple_blocked",
+                             "closing the gap " + span(closed_start, at) +
+                                 " would move clips on sync-locked " + label(*track) + " (" +
+                                 track_id(*track) + ") into clip " + clip.id + " (" +
+                                 span(clip.timeline_start_ms, end_ms(clip)) + "). " + advice);
       }
     }
   }

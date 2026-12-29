@@ -1,12 +1,17 @@
 #version 440
 // Stored luma and chroma to colours for an SDR (BT.709) picture.
 layout(location = 0) in vec2 at;
+layout(location = 1) in vec2 corner;
 layout(location = 0) out vec4 colour;
 layout(std140, binding = 0) uniform Block {
   mat4 correction;
   mat4 to_rgb;
   mat4 turn;
   vec4 place;
+  vec4 source;
+  vec4 canvas;
+  vec4 more;  // opacity, soft edges
+  vec4 look;  // brightness, contrast, saturation, warmth
   ivec4 options;
 };
 layout(binding = 1) uniform sampler2D luma;
@@ -84,5 +89,14 @@ void main() {
     light = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * light;
     rgb = pow(clamp(light, 0.0, 1.0), vec3(1.0 / 2.4));
   }
-  colour = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+  rgb *= 1.0 + look.x;
+  rgb = (rgb - 0.5) * (1.0 + look.y) + 0.5;
+  rgb = mix(vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722))), rgb, 1.0 + look.z);
+  rgb *= vec3(1.0 + 0.2 * look.w, 1.0, 1.0 - 0.2 * look.w);
+  float opacity = more.x;
+  if (more.y != 0.0) {
+    vec2 inside = min(corner, 1.0 - corner) / fwidth(corner);  // pixels to the nearest edge
+    opacity *= clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0);
+  }
+  colour = vec4(clamp(rgb, 0.0, 1.0) * opacity, opacity);
 }

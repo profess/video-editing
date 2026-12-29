@@ -33,6 +33,10 @@ The library `engine` has everything without Qt (`tests/engine_test.cpp`, `previe
 The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.
 
 ## Gotchas
+- A frame can show one file twice, at two times, during a transition. The drawer keeps data per drawn picture, not per file.
+- A text that grows is painted larger (`text_zoom`), so that it stays sharp.
+- A clip with a speed needs pictures faster than real time: `ahead(speed)` in `preview.cpp` asks for them further ahead.
+- Pictures may be turned and half transparent, so both pipelines blend. A picture that only covers is drawn the same way.
 - All times are µs from the start of the **file** (D-007).
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
 - 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.

@@ -52,7 +52,7 @@ namespace {
 constexpr const char* kCompare = "scale=320:-2,scdet=threshold=10";
 
 /// Whether two neighbouring keyframes leave room for a cut between them.
-bool may_have_cut(const Keyframe& before, const Keyframe& now) {
+bool may_have_cut(const KeyPicture& before, const KeyPicture& now) {
   constexpr double kSameScene = 8;
   constexpr Ms kFarApart = 2'500;
   return now.difference >= kSameScene || now.at_ms - before.at_ms > kFarApart;
@@ -63,7 +63,7 @@ bool may_have_cut(const Keyframe& before, const Keyframe& now) {
 std::vector<Stretch> find_stretches(const std::filesystem::path& path, Ms duration_ms,
                                     const std::function<void(Ms)>& on_position,
                                     const StopFlag* stop) {
-  std::vector<Keyframe> keyframes;
+  std::vector<KeyPicture> keyframes;
   Ms at = 0;
   Ms unclear = 0;
   run_filters(path, MediaKind::video, kCompare,
@@ -71,7 +71,7 @@ std::vector<Stretch> find_stretches(const std::filesystem::path& path, Ms durati
                 const char* difference = frame_metadata(frame, "lavfi.scd.mafd");
                 keyframes.push_back({at, difference ? std::strtod(difference, nullptr) : 100});
                 if (keyframes.size() > 1) {
-                  const Keyframe& before = keyframes[keyframes.size() - 2];
+                  const KeyPicture& before = keyframes[keyframes.size() - 2];
                   if (may_have_cut(before, keyframes.back())) unclear += at - before.at_ms;
                 }
                 return !is_stopped(stop) && unclear <= duration_ms / 2;
@@ -88,7 +88,7 @@ std::vector<Stretch> find_stretches(const std::filesystem::path& path, Ms durati
 
 }  // namespace
 
-std::vector<Stretch> choose_stretches(const std::vector<Keyframe>& keyframes, Ms duration_ms) {
+std::vector<Stretch> choose_stretches(const std::vector<KeyPicture>& keyframes, Ms duration_ms) {
   if (keyframes.empty()) return {{0, 0, duration_ms}};
   std::vector<Stretch> stretches;
   const auto add = [&](Ms read_from, Ms start, Ms end) {

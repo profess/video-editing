@@ -13,5 +13,7 @@ PerceptionTool search_footage_spec();
 PerceptionTool get_asset_footage_spec();
 PerceptionTool view_frames_spec();
 PerceptionTool get_clips_spec();
+PerceptionTool get_beats_spec();
+PerceptionTool find_highlights_spec();
 
 }  // namespace editor

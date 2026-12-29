@@ -54,9 +54,10 @@ class ExactPictures {
       std::unique_lock lock(mutex_);
       VideoSource::Shown shown = source->picture_at(us);
       if (shown.exact && shown.picture) {
-        return {.rect = layer.rect,
+        return {.place = layer.place,
                 .rotation = source->rotation(),
-                .picture = std::move(*shown.picture)};
+                .picture = std::move(*shown.picture),
+                .look = layer.look};
       }
       const std::string error = source->error();
       if (!error.empty()) fail(layer.asset_id, error);
@@ -122,6 +123,8 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
         clips.insert(video->clip_id);
         frame.layers.emplace_back(pictures.get(*video));
+      } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
+        frame.layers.emplace_back(*solid);
       } else {
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }

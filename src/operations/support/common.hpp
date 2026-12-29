@@ -21,6 +21,16 @@ struct FoundText {
 };
 
 FoundClip find_clip(ProjectDocument& document, const std::string& op, const std::string& clip_id);
+/// A clip to change, and where in `clip_ids` it was given.
+struct Target {
+  Track* track;
+  Clip* clip;
+  std::string field;
+};
+/// For operations on many clips: each once, in the order given, and none on a locked track.
+std::vector<Target> find_clips(ProjectDocument& document, const std::string& op,
+                               const std::vector<std::string>& clip_ids);
+
 FoundText find_text(ProjectDocument& document, const std::string& op, const std::string& text_id);
 Track& require_track(ProjectDocument& document, const std::string& op, const std::string& id);
 
@@ -59,9 +69,12 @@ void check_min_duration(const ProjectDocument& document, const std::string& op, 
 ///
 /// A negative ripple closes `[at + delta, at)`. If a clip on another moving video or audio track
 /// is in that range, items would slide into it, so the edit is rejected with `ripple_blocked`.
-/// Overlay items may overlap and never block.
+/// Overlay items may overlap and never block. `advice` ends the message for the agent.
 void ripple(ProjectDocument& document, const std::string& op,
             const std::vector<std::string>& edited, Ms at, Ms delta,
-            const std::optional<std::string>& excluded_track = std::nullopt);
+            const std::optional<std::string>& excluded_track = std::nullopt,
+            const std::string& advice =
+                "Use remove_ranges to cut this time from every sync-locked track, or turn off "
+                "sync_lock on that track with update_track.");
 
 }  // namespace editor

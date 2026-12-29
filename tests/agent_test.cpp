@@ -198,7 +198,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 5);
+  EXPECT_EQ(actual.size(), expected.size() + 11);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -664,6 +664,156 @@ TEST_F(LibraryTools, ReadsOneFile) {
   EXPECT_EQ(refusal("get_asset_footage",
                     {{"asset_id", "id"}, {"source_in_ms", 500}, {"source_out_ms", 500}}),
             "params_invalid source_out_ms");
+}
+
+// --- music and highlights (plan 10 §4.2) ---
+
+/// Windows of 100 ms, all `value`.
+editor::Layer<editor::LoudnessData> even_loudness(int windows, int value) {
+  return {.status = editor::LayerStatus::ready,
+          .data = editor::LoudnessData{value,
+                                       std::vector<int>(static_cast<std::size_t>(windows), value)}};
+}
+
+/// A song of 60 s at 120 BPM on an audio track, from its 1st second on, 2 s into the project.
+/// At 30 s of the file it gets 10 LU louder. The beat there is given 10 ms early.
+class MusicTools : public LibraryTools {
+ protected:
+  void SetUp() override {
+    editor::AudioTrack track;
+    track.id = "music";
+    track.clips = std::vector<editor::Clip>{{.id = "m1",
+                                             .asset_id = "song",
+                                             .timeline_start_ms = 2000,
+                                             .source_in_ms = 1000,
+                                             .source_out_ms = 60'000}};
+    document.tracks.emplace_back(track);
+    context.assets.push_back({.id = "song",
+                              .duration_ms = 60'000,
+                              .has_audio = true,
+                              .original_filename = "song.mp3",
+                              .has_video = false});
+    layers().loudness = even_loudness(600, -200);
+    std::fill(layers().loudness->data->windows.begin() + 300,
+              layers().loudness->data->windows.end(), -100);
+    editor::BeatsData beats{.bpm = 120};
+    for (editor::Ms at = 0; at < 60'000; at += 500) {
+      beats.beats.push_back({at == 30'000 ? at - 10 : at, at % 2000 == 0 ? 100 : 60});
+    }
+    layers().beats =
+        editor::Layer<editor::BeatsData>{.status = editor::LayerStatus::ready, .data = beats};
+  }
+  editor::FootageLayers& layers() { return context.footage["song"].layers; }
+  std::vector<editor::Clip>& music() { return *editor::clips_of(document.tracks.back()); }
+};
+
+TEST_F(MusicTools, BeatsHaveTimelineTimes) {
+  const json all = use("get_beats", json::object());
+  EXPECT_EQ(all.at("clips"), json::parse(R"([{"clip_id": "m1", "bpm": 120}])"));
+  EXPECT_EQ(all.at("beats").size(), 118U);  // 1 s to 59.5 s of the file
+  EXPECT_EQ(all.at("beats")[0], json::parse(R"({"at_ms": 2000, "strength": 60,
+                                                "loudness": -20.0})"));
+  EXPECT_EQ(all.at("biggest_rises")[0].at("at_ms"), 30'990);
+  EXPECT_EQ(all.at("missing"), json::array());
+  EXPECT_FALSE(all.contains("truncated_at_ms"));
+
+  const json some = use("get_beats", {{"start_ms", 4000}, {"end_ms", 5000}});
+  EXPECT_EQ(some.at("beats").size(), 2U);
+  EXPECT_EQ(some.at("biggest_rises"), json::array());
+  EXPECT_EQ(refusal("get_beats", {{"start_ms", 5000}, {"end_ms", 5000}}), "params_invalid end_ms");
+}
+
+TEST_F(MusicTools, ARiseIsNamedAtItsBeat) {
+  // One window early, so 2.9 of the 3 s after it are 10 LU louder.
+  const json rises = use("get_beats", json::object()).at("biggest_rises");
+  ASSERT_EQ(rises.size(), 1U);  // the beats around it are less than 5 s away
+  EXPECT_EQ(rises[0], json::parse(R"({"at_ms": 30990, "rise": 9.7, "starts_there": null})"));
+
+  // A cut counts if it is at most 100 ms away. The clip at 2 s is not at the drop.
+  auto& clips = *editor::clips_of(editor::main_track(document));
+  clips = {{.id = "v1", .asset_id = "id", .timeline_start_ms = 2000, .source_out_ms = 1000},
+           {.id = "v2", .asset_id = "id", .timeline_start_ms = 31'000, .source_out_ms = 1000}};
+  const auto starts_there = [&] {
+    return use("get_beats", json::object()).at("biggest_rises").at(0).at("starts_there");
+  };
+  EXPECT_EQ(starts_there(), "v2");
+  clips[1].timeline_start_ms = 31'100;
+  EXPECT_EQ(starts_there(), nullptr);
+}
+
+TEST_F(MusicTools, DivideTheTimeOnBeats) {
+  // Beats every 500 ms; the project is 61 s long.
+  const json got = use("get_beats", {{"start_ms", 2000}, {"end_ms", 12'000}, {"parts", 4}});
+  EXPECT_EQ(got.at("parts"), json::parse(R"([
+      {"start_ms": 2000, "end_ms": 4500, "length_ms": 2500},
+      {"start_ms": 4500, "end_ms": 7000, "length_ms": 2500},
+      {"start_ms": 7000, "end_ms": 9500, "length_ms": 2500},
+      {"start_ms": 9500, "end_ms": 12000, "length_ms": 2500}])"));
+  EXPECT_FALSE(got.contains("beats"));
+  EXPECT_EQ(refusal("get_beats", {{"parts", 4}}), "params_invalid end_ms");
+  // Not a multiple of beats: the nearest ones. Never more parts than beats.
+  EXPECT_EQ(use("get_beats", {{"start_ms", 2000}, {"end_ms", 4000}, {"parts", 3}}).at("parts"),
+            json::parse(R"([{"start_ms": 2000, "end_ms": 2500, "length_ms": 500},
+                            {"start_ms": 2500, "end_ms": 3500, "length_ms": 1000},
+                            {"start_ms": 3500, "end_ms": 4000, "length_ms": 500}])"));
+  EXPECT_EQ(
+      use("get_beats", {{"start_ms", 2000}, {"end_ms", 3000}, {"parts", 9}}).at("parts").size(),
+      2U);
+}
+
+TEST_F(MusicTools, SayWhyThereAreNoBeats) {
+  const auto reason = [&] {
+    const json got = use("get_beats", json::object());
+    EXPECT_EQ(got.at("beats"), json::array());
+    return got.at("missing").at(0).at("reason").get<std::string>();
+  };
+  const auto beats = layers().beats;
+  layers().beats = std::nullopt;
+  EXPECT_EQ(reason(), "not indexed yet");
+  layers().beats = editor::Layer<editor::BeatsData>{.status = editor::LayerStatus::skipped};
+  EXPECT_EQ(reason(), "not a music file");
+  layers().beats = editor::Layer<editor::BeatsData>{.status = editor::LayerStatus::failed};
+  EXPECT_EQ(reason(), "unknown: indexing failed");
+  layers().beats = beats;
+  music()[0].muted = editor::ClipMuted(true);
+  EXPECT_EQ(reason(), "muted");
+  music()[0].muted = editor::ClipMuted();
+  layers().loudness = std::nullopt;
+  EXPECT_TRUE(use("get_beats", json::object()).at("beats")[0].at("loudness").is_null());
+}
+
+TEST_F(MusicTools, LongSongsAreCutOff) {
+  editor::BeatsData beats{.bpm = 200};
+  for (editor::Ms at = 0; at < 60'000; at += 100) beats.beats.push_back({at, 50});
+  layers().beats->data = beats;
+  const json got = use("get_beats", json::object());
+  EXPECT_EQ(got.at("beats").size(), 400U);
+  EXPECT_EQ(got.at("truncated_at_ms"), 2000 + 400 * 100);
+}
+
+TEST_F(MusicTools, HighlightsHaveSourceTimesAndCaptions) {
+  editor::FootageLayers& video = context.footage["id"].layers;
+  EXPECT_EQ(use("find_highlights", json::object()).at("not_indexed_yet"), json::array({"a.mp4"}));
+  video.loudness = editor::Layer<editor::LoudnessData>{.status = editor::LayerStatus::skipped};
+  std::vector<int> windows(35, 0);
+  std::fill(windows.begin() + 18, windows.begin() + 23, 500);  // 1.8 to 2.3 s
+  video.motion = editor::Layer<editor::MotionData>{.status = editor::LayerStatus::ready,
+                                                   .data = editor::MotionData{windows}};
+  EXPECT_EQ(use("find_highlights", json::object()), json::parse(R"({"highlights": [
+      {"asset_id": "id", "filename": "a.mp4", "at_ms": 2050, "source_in_ms": 550,
+       "source_out_ms": 3500, "score": 0.5, "caption": "shot 2", "on_timeline": []}],
+      "not_indexed_yet": []})"));
+  const auto range = [&](int length) {
+    const json got = use("find_highlights", {{"length_ms", length}}).at("highlights").at(0);
+    return std::pair(got.at("source_in_ms").get<int>(), got.at("source_out_ms").get<int>());
+  };
+  EXPECT_EQ(range(1000), std::pair(1550, 2550));
+  EXPECT_EQ(range(3000), std::pair(500, 3500));  // the file ends there
+  EXPECT_EQ(range(9000), std::pair(0, 3500));
+  EXPECT_EQ(refusal("find_highlights", {{"length_ms", 20'001}}), "params_invalid length_ms");
+  EXPECT_EQ(refusal("find_highlights", {{"asset_ids", {"id", "song"}}}),
+            "asset_has_no_video asset_ids.1");
+  EXPECT_EQ(refusal("find_highlights", {{"asset_ids", {"no"}}}), "asset_not_found asset_ids.0");
 }
 
 TEST_F(LibraryTools, CutsLongLogsAfterWholeLines) {

@@ -7,6 +7,7 @@
 #include <tuple>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "document/text.hpp"
 
 namespace editor {
@@ -21,13 +22,6 @@ std::string number(Ms ms) { return std::to_string(ms); }
 bool is_hidden(const Track& track) {
   return track.visit([](const auto& t) {
     if constexpr (requires { t.hidden; }) return t.hidden.value().value();
-    return false;
-  });
-}
-
-bool is_muted(const Track& track) {
-  return track.visit([](const auto& t) {
-    if constexpr (requires { t.muted; }) return t.muted.value().value();
     return false;
   });
 }
@@ -54,13 +48,14 @@ const Word* cut_word(const FootageLayers& layers, Ms edge) {
 /// Whether `b` goes on where `a` ends, on the timeline and in the file.
 bool goes_on(const Clip& a, const Clip& b) {
   return end_ms(a) == b.timeline_start_ms && a.asset_id == b.asset_id &&
-         a.source_out_ms == b.source_in_ms;
+         a.source_out_ms == b.source_in_ms && speed_percent(a) == speed_percent(b);
 }
 
 void find_cut_words(const std::vector<Clip>& clips, const FootageIndexes& indexes,
                     const std::vector<AssetInfo>& assets, std::vector<EditIssue>& issues) {
   for (std::size_t i = 0; i < clips.size(); ++i) {
     const Clip& clip = clips[i];
+    if (is_silent(clip)) continue;
     const auto index = indexes.find(clip.asset_id);
     if (index == indexes.end()) continue;
     const AssetInfo* asset = find_asset(assets, clip.asset_id);
@@ -153,6 +148,20 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
     }
     const Ms last = std::ranges::max(shown, {}, &std::pair<Ms, Ms>::second).second;
     for (const Track& track : document.tracks) {
+      if (is_audio(track) && !is_muted(track)) {
+        for (const Clip& clip : *clips_of(track)) {
+          const Ms end = end_ms(clip);
+          if (end <= last || is_silent(clip) || fades_of(clip).out == 0) continue;
+          issues.push_back({.rule = "fade_past_video",
+                            .item_id = clip.id,
+                            .start_ms = std::max(clip.timeline_start_ms, last),
+                            .end_ms = end,
+                            .message = "The sound of clip " + clip.id + " fades out at " +
+                                       number(end) + " ms, but the last picture is at " +
+                                       number(last) + " ms. End the clip there with trim_clip.",
+                            .key = clip.id});
+        }
+      }
       const std::vector<TextItem>* items = items_of(track);
       if (!items || is_hidden(track)) continue;
       for (const TextItem& item : *items) {
@@ -199,7 +208,7 @@ std::vector<EditIssue> new_issues(const std::vector<EditIssue>& before,
           lengths.erase(same);
         }
       }
-    } else if (rule == "text_past_video") {
+    } else if (rule == "text_past_video" || rule == "fade_past_video") {
       const EditIssue* issue = found.front();  // an id is there once
       if (known.empty() || length(*issue) - length(*known.front()) >= one_frame) {
         fresh.insert(issue);

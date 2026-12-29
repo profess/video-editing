@@ -24,6 +24,8 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `bulk_cuts.hpp/.cpp`: `cut_silences` and `cut_fillers`. `cut_ranges.hpp/.cpp`: what they share with `get_silences` and `find_fillers`.
   - `library_tools.cpp`: `search_footage` and `get_asset_footage`, for files that are not on the timeline.
   - `frame_tools.cpp`: `view_frames`.
+  - `music_tools.cpp`: `get_beats`. Asked for `parts`, it divides a stretch of the timeline into that many parts on beats.
+  - `highlight_tools.cpp`: `find_highlights`. Asked for `length_ms`, it gives source ranges of that length.
   - `perception_specs.hpp`: declares one `<tool>_spec()` per tool, for the list. `perception_common.hpp`: what these files share. Only they include it (slow to compile).
 
 ## How it fits in
@@ -32,11 +34,12 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 ## Gotchas
 - `run_agent` blocks. Call it off the UI thread, with a copy of the document.
 - The prompt and tools are no longer the web app's. The web app's own tools and their answers must still match it, down to the JSON text (`json_text`); `tests/agent_test.cpp` checks that.
-- Times are timeline ms everywhere except in `search_footage`, `get_asset_footage` and the library summary, whose fields are called `source_…`.
+- Times are timeline ms everywhere except in `search_footage`, `get_asset_footage`, `find_highlights` and the library summary, whose fields are called `source_…`.
 - Projects with more than 60 clips and texts are never sent whole: `get_project` gives an outline, and edits answer with `changes` instead of `project`.
 - `cut_silences` and `cut_fillers` are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the ranges, and the document gets ordinary `remove_ranges` operations (D-023).
 - `get_silences` and `find_fillers` differ from the web app's: at most 100 ranges, and always a `total`.
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.
+- Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.
 - No code or prompt may depend on which model is used.
 - One deliberate difference: placeholders in the prompt are replaced in one pass. Python replaces them one after another, so a project that contains the text `{footage}` gets the log inserted there too.
 - The app must not ship a model key (plan 12, D4). The key comes from the user's Settings (`src/app/settings/model_settings`).

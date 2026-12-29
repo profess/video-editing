@@ -1486,6 +1486,108 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Accepted downside:** `playback` also names the playhead of the window (`src/app/editor/playback`) and the playback test. The folder itself plays nothing: that is `src/engine/`. Older plans and results keep the old name.
 
+## D-027. A clip's properties are optional fields with whole numbers
+
+**Date:** 2026-12-29
+
+**Decision:** Speed, sound, picture, look, transition and keyframes are optional fields of `Clip`. Absent means the default. All values are whole percents, degrees or ms. The params struct of `set_clip_properties` is the only list of them ([plan 10](plans/10-editing-toolkit.md), T1 and T2).
+
+**Options:** a registry of properties, effects and transitions with free parameters, as planned for the web app; fractions such as 0.5.
+
+**Why:** The registry existed to keep Python and TypeScript alike. With one language, the struct gives the schema, the limits, the checks and the agent's descriptions. Old projects and all cases stay as they are, without a new schema version. Whole numbers need no rule about rounding, and models write them reliably.
+
+**Accepted downside:** `Clip` has many fields. Older versions of the app drop those they don't know. 33.3 % can't be said.
+
+**Revisit:** When effects are wanted that one clip can have several of.
+
+## D-028. A clip with a speed stores its length
+
+**Date:** 2026-12-29
+
+**Decision:** `retime` holds the speed and the length on the timeline. Positions inside the clip are measured from its middle (T3).
+
+**Options:** calculate the length from source range and speed, and correct neighbours by 1 ms after splits and cuts.
+
+**Why:** Splits and cuts work in timeline time as before, so pieces always fit together exactly.
+
+**Accepted downside:** The length and the source range can disagree with the speed by a rounding, which `validate_document` allows within limits. Nobody may use `source_out_ms - source_in_ms` as a length.
+
+## D-029. A new speed moves what follows
+
+**Date:** 2026-12-29
+
+**Decision:** A change of speed ripples like a trim. `ripple=false` leaves the rest where it is, for clips above the main video (T5).
+
+**Options:** always ripple; never.
+
+**Why:** Slowing a clip of the main video must not overlap the next one. Slowing B-roll must not tear a gap into the video below.
+
+**Accepted downside:** Clips over each other only change together if they end together; otherwise the edit is refused.
+
+## D-030. Our own beat tracker
+
+**Date:** 2026-12-29
+
+**Decision:** `src/analysis/beats.*` finds beats with the method of Ellis (2007), written new, with the sound's bass counted as much as the whole. It only runs on files without video, and gives no downbeats (T9, T10). It had to pass a test on two real songs first ([results](plans/results/10-beats.md)).
+
+**Options:** `aubio` (GPL), `librosa` (Python), *Beat This!* (a neural network that would have to be shipped and converted).
+
+**Why:** The first two can't go into the app. The method is about 200 lines and uses FFmpeg's Fourier transform, which we ship anyway.
+
+**Accepted downside:** One tempo per file. Very fast and very slow songs are counted at half or double speed. Two songs are a small test.
+
+**Revisit:** If it fails on songs that people use: then *Beat This!*.
+
+## D-031. A transition is a field of the clip that comes in
+
+**Date:** 2026-12-29
+
+**Decision:** `transition_in` says type and length. The clips stay where they are; the picture beyond a cut comes from the file, or is its first or last picture held. A transition that doesn't fit is kept and has no effect (T12 to T14).
+
+**Options:** transitions as objects with ids and three operations; refusing them without unused footage; shortening or removing them when the clips change.
+
+**Why:** A field moves, goes and is copied with its clip, and no edit has to repair it. Removing it for good would have lost the next clip's transition on every drag of an edge.
+
+**Accepted downside:** A held picture can be seen standing still. The user can have a transition that isn't seen; the window says so.
+
+## D-032. Looks are values of the whole clip
+
+**Date:** 2026-12-29
+
+**Decision:** Brightness, contrast, saturation, warmth and shake are five numbers of a clip. For a moment only, split around it (T16).
+
+**Options:** a list of effects with time ranges.
+
+**Why:** It needs no new kind of object, editor or tool, and answers the usual requests ("warmer", "black and white", "shake on the impact").
+
+**Accepted downside:** No order, no stacking, one speed of shaking. LUTs and blurs need something else.
+
+## D-033. Keyframes are a list of their own
+
+**Date:** 2026-12-29
+
+**Decision:** `animations` on clips and texts, set by `set_keyframes`. They take timeline times and store source times on clips. A clip's property has a value or keyframes, never both (T17, T18).
+
+**Options:** a field that holds a value or keyframes.
+
+**Why:** The plain fields stay simple for everyone who reads them. In source time, keyframes stay on what they were made for when the clip is trimmed, split or moved.
+
+**Accepted downside:** Opacity and size of texts exist only as keyframes; a constant one is a single keyframe.
+
+## D-034. The tools work out cuts on beats
+
+**Date:** 2026-12-29
+
+**Decision:** `get_beats` divides a stretch of the timeline into a wanted number of parts, each cut on a beat, and `find_highlights` gives source ranges of a wanted length. The model only pairs them.
+
+**Options:** as in plan 10: the model gets all beats and chooses.
+
+**Why:** With the beats alone, the model calculated for minutes and ran out of time in all of 5 runs. The same lesson as D-023: models are bad at arithmetic over many numbers.
+
+**The same for rules:** what can be checked goes into a check of the tool or of the finished edit (`fade_past_video`), not into the prompt, where it changed answers to other requests.
+
+**Accepted downside:** All parts are about equally long. "Faster cuts at the drop" needs the model to ask for two stretches.
+
 ## D-035. A project opens on the Agent tab
 
 **Date:** 2026-12-29

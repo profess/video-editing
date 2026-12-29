@@ -1,8 +1,12 @@
 #include "document/invariants.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <unordered_set>
+
+#include "document/animation.hpp"
+#include "document/properties.hpp"
 
 namespace editor {
 namespace {
@@ -13,6 +17,55 @@ void require(bool condition, const std::string& message) {
   if (!condition) throw InvariantViolation(message);
 }
 
+/// The length must fit the speed, up to the rounding of the source times (plan 10 §4.1).
+void check_properties(const Track& track, const Clip& clip) {
+  if (is_audio(track)) {
+    require(!has_video_properties(clip),
+            "clip " + clip.id + " on an audio track has a property of the picture");
+  }
+  if (const auto& transition = clip.transition_in.value()) {
+    require((transition->type.name() == "crossfade") == is_audio(track),
+            "clip " + clip.id + " has a transition of the wrong kind");
+  }
+  const std::optional<Retime>& retime = clip.retime.value();
+  if (!retime) return;
+  const Ms speed = retime->speed_percent.value();
+  require(speed != 100, "clip " + clip.id + " stores the usual speed");
+  const Ms off = retime->duration_ms * speed - (clip.source_out_ms - clip.source_in_ms) * 100;
+  require(std::abs(off) <= 100 + speed, "clip " + clip.id + " has a length unlike its speed");
+}
+
+/// The animations of a clip or text; `constant` says whether a property also has a constant value.
+void check_animations(const Track& track, const std::string& id,
+                      const std::optional<std::vector<Animation>>& animations,
+                      const auto& constant) {
+  if (!animations) return;
+  Ids properties;
+  for (const Animation& animation : *animations) {
+    const std::string property = animation.property.name();
+    require(properties.insert(property).second, id + " animates " + property + " twice");
+    require(can_animate(track, property), id + " can't animate " + property);
+    require(!constant(property), id + " animates " + property + " and has a constant value");
+    require(!animation.keyframes.empty(), id + " has an animation without keyframes");
+    const Limits limits = limits_of(property);
+    for (std::size_t i = 0; i < animation.keyframes.size(); ++i) {
+      const Keyframe& keyframe = animation.keyframes[i];
+      require(i == 0 || keyframe.at_ms > animation.keyframes[i - 1].at_ms,
+              id + " has keyframes out of order");
+      require(keyframe.value >= limits.least && keyframe.value <= limits.most,
+              id + " has a keyframe with an impossible value");
+    }
+  }
+}
+
+bool has_constant(const Clip& clip, const std::string& property) {
+  if (property == "opacity_percent") return clip.opacity_percent.value().has_value();
+  if (property == "scale_percent") return clip.scale_percent.value().has_value();
+  if (property == "x_percent") return clip.x_percent.value().has_value();
+  if (property == "y_percent") return clip.y_percent.value().has_value();
+  return clip.volume_percent.value().has_value();
+}
+
 /// Video and audio tracks: the same rules, plus the asset must have what the track plays.
 void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<AssetInfo>& assets) {
   Ms previous_end = 0;
@@ -21,6 +74,10 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     require(ids.insert(clip.id).second, "duplicate id " + clip.id);
     require(clip.timeline_start_ms >= 0 && clip.source_in_ms >= 0,
             "clip " + clip.id + " has a negative time");
+    require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
+    check_properties(track, clip);
+    check_animations(track, "clip " + clip.id, clip.animations.value(),
+                     [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");
     require(clip.timeline_start_ms >= previous_start,
             "clips on track " + track_id(track) + " are not sorted by start");
@@ -46,6 +103,8 @@ void check_items(const Track& track, Ms min_ms, Ids& ids) {
     require(ids.insert(item.id).second, "duplicate id " + item.id);
     require(item.timeline_start_ms >= 0, "text " + item.id + " has a negative time");
     require(item.duration_ms >= min_ms, "text " + item.id + " is shorter than one frame");
+    check_animations(track, "text " + item.id, item.animations.value(),
+                     [](const std::string&) { return false; });
     require(item.timeline_start_ms >= previous_start,
             "items on track " + track_id(track) + " are not sorted by start");
     previous_start = item.timeline_start_ms;

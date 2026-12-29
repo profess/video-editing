@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <rfl.hpp>
 #include <string>
 #include <vector>
@@ -51,6 +52,88 @@ using FontSize = rfl::Description<"Pixels at project height.", IntBetween<8, 400
 using TextColor = rfl::Description<"#RRGGBB", Color>;
 using Background = rfl::Description<"Semi-transparent black box behind text.", bool>;
 
+// What a clip can have beyond its times. Absent means "as usual"; `document/properties.hpp` reads
+// them. `set_clip_properties` takes the same types, so this is the only list of their limits.
+using SpeedPercent = IntBetween<10, 1600>;
+using ClipFit = rfl::Literal<"contain", "cover", "stretch">;
+using VolumePercent =
+    rfl::Description<"Volume in percent; default 100.", std::optional<IntBetween<0, 400>>>;
+using ClipMuted = rfl::Description<"Silence this clip; default false.", std::optional<bool>>;
+using FadeIn = rfl::Description<"The sound rises over this time (ms) at the clip's start.",
+                                std::optional<rfl::Validator<Ms, rfl::Minimum<0>>>>;
+using FadeOut = rfl::Description<"The sound falls over this time (ms) at the clip's end.",
+                                 std::optional<rfl::Validator<Ms, rfl::Minimum<0>>>>;
+using OpacityPercent =
+    rfl::Description<"Opacity of the picture in percent; default 100. Video tracks only.",
+                     std::optional<IntBetween<0, 100>>>;
+using ScalePercent = rfl::Description<
+    "Size in percent of the size that `fit` gives; default 100. Video tracks only.",
+    std::optional<IntBetween<10, 1000>>>;
+using XPercent = rfl::Description<
+    "How far right of the centre, in percent of the video's width; default 0. Video tracks only.",
+    std::optional<IntBetween<-100, 100>>>;
+using YPercent = rfl::Description<
+    "How far below the centre, in percent of the video's height; default 0. Video tracks only.",
+    std::optional<IntBetween<-100, 100>>>;
+using RotationDegrees = rfl::Description<"Degrees clockwise; default 0. Video tracks only.",
+                                         std::optional<IntBetween<-360, 360>>>;
+using FitMode = rfl::Description<
+    "contain: the whole picture (default). cover: fills the video, cutting off edges. stretch: "
+    "fills it without keeping the shape. Video tracks only.",
+    std::optional<ClipFit>>;
+
+using BrightnessPercent =
+    rfl::Description<"Brighter above 0, darker below; default 0. Video tracks only.",
+                     std::optional<IntBetween<-100, 100>>>;
+using ContrastPercent =
+    rfl::Description<"More contrast above 0, less below; default 0. Video tracks only.",
+                     std::optional<IntBetween<-100, 100>>>;
+using SaturationPercent = rfl::Description<
+    "Stronger colours above 0, weaker below, -100 is black and white; default 0. Video tracks "
+    "only.",
+    std::optional<IntBetween<-100, 100>>>;
+using WarmthPercent = rfl::Description<
+    "Warmer (more orange) above 0, cooler (more blue) below; default 0. Video "
+    "tracks only.",
+    std::optional<IntBetween<-100, 100>>>;
+using ShakePercent = rfl::Description<
+    "Shakes the picture like a camera in an earthquake, 100 the most; default 0. Video tracks "
+    "only.",
+    std::optional<IntBetween<0, 100>>>;
+
+using TransitionType = rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade">;
+/// What was asked for. `document/transitions.hpp` says what plays.
+struct TransitionIn {
+  TransitionType type;
+  rfl::Validator<Ms, rfl::Minimum<1>> duration_ms = 500;
+};
+
+using AnimatedProperty =
+    rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent", "volume_percent">;
+using Easing = rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out", "hold">;
+struct Keyframe {
+  /// Clips: a time of the source. Texts: from the text's start.
+  Ms at_ms = 0;
+  int value = 0;
+  /// How it goes on to the next one.
+  rfl::DefaultVal<Easing> easing;
+};
+/// At least one keyframe, in order of time. An item has at most one for each property, and while
+/// it has one, the constant field is absent.
+struct Animation {
+  AnimatedProperty property;
+  std::vector<Keyframe> keyframes;
+};
+using AnimationsField =
+    rfl::Description<"Values that change while it plays. Absent if there are none.",
+                     std::optional<std::vector<Animation>>>;
+
+/// A clip's speed, and how long it is on the timeline because of it.
+struct Retime {
+  SpeedPercent speed_percent = SpeedPercent(100);
+  Ms duration_ms = 0;
+};
+
 // Fields in rfl::DefaultVal may be missing from the JSON. Any other field is required; the
 // initializers on `name` only exist because reflect-cpp default-constructs the struct first.
 
@@ -68,6 +151,27 @@ struct Clip {
   Ms timeline_start_ms = 0;
   Ms source_in_ms = 0;
   Ms source_out_ms = 0;
+  rfl::Description<"Absent at the usual speed. Video tracks only.", std::optional<Retime>> retime =
+      std::optional<Retime>();
+  VolumePercent volume_percent = {};
+  ClipMuted muted = {};
+  FadeIn fade_in_ms = {};
+  FadeOut fade_out_ms = {};
+  OpacityPercent opacity_percent = {};
+  ScalePercent scale_percent = {};
+  XPercent x_percent = {};
+  YPercent y_percent = {};
+  RotationDegrees rotation_degrees = {};
+  FitMode fit = {};
+  BrightnessPercent brightness_percent = {};
+  ContrastPercent contrast_percent = {};
+  SaturationPercent saturation_percent = {};
+  WarmthPercent warmth_percent = {};
+  ShakePercent shake_percent = {};
+  rfl::Description<"How this clip follows the one before it. Absent for a hard cut.",
+                   std::optional<TransitionIn>>
+      transition_in = std::optional<TransitionIn>();
+  AnimationsField animations = {};
 };
 
 struct VideoTrack {
@@ -106,6 +210,7 @@ struct TextItem {
   Ms timeline_start_ms = 0;
   Ms duration_ms = 0;
   rfl::DefaultVal<TextStyle> style;
+  AnimationsField animations = {};
 };
 
 /// Items drawn over the tracks below it.

@@ -7,20 +7,11 @@
 #include <variant>
 #include <vector>
 
+#include "document/transitions.hpp"
 #include "playback/frames.hpp"
+#include "playback/placement.hpp"
 
 namespace editor {
-
-struct Rect {
-  int x = 0;
-  int y = 0;
-  int width = 0;
-  int height = 0;
-  bool operator==(const Rect&) const = default;
-};
-
-/// Fits a picture into the canvas with its shape kept, centred, in whole pixels.
-Rect contain_rect(int width, int height, int canvas_width, int canvas_height);
 
 /// What `scene_at` and `audio_plan` need to know about a media file.
 struct SourceFacts {
@@ -35,21 +26,55 @@ using Facts = std::map<std::string, SourceFacts>;
 
 Facts facts_of(const std::vector<AssetInfo>& assets);
 
+/// What is done to a picture's colours, each from -1 to 1.
+struct Look {
+  double brightness = 0;
+  double contrast = 0;
+  double saturation = 0;
+  double warmth = 0;
+};
+Look look_of(const Clip& clip);
+
 struct VideoLayer {
   std::string clip_id;
   std::string asset_id;
   std::int64_t source_frame = 0;
-  Rect rect;
+  Placement place;
+  int speed_percent = 100;
+  Look look = {};
+};
+/// One colour over the whole canvas.
+struct SolidLayer {
+  bool white = false;
+  double opacity = 1;
 };
 struct TextLayer {
   std::string item_id;
   std::string text;
   TextStyle style;
+  double opacity = 1;
+  /// Of letters and box together, about their middle. Absent if it isn't animated.
+  std::optional<double> scale = {};
 };
-using SceneLayer = std::variant<VideoLayer, TextLayer>;
+using SceneLayer = std::variant<VideoLayer, SolidLayer, TextLayer>;
 
-/// The file's frame shown at project frame `frame`. The clip's first frame shows its in point.
+/// The file's frame shown at project frame `frame`. The clip's first frame shows its in point,
+/// and before and after the clip its file goes on, as transitions need it.
 std::int64_t source_frame(const Clip& clip, std::int64_t frame, int fps, const SourceFacts& facts);
+
+/// The frames during which a transition plays: from `first` up to, but not including, `end`.
+struct TransitionWindow {
+  std::int64_t first = 0;
+  std::int64_t end = 0;
+  /// How far it is, between 0 and 1.
+  double progress(std::int64_t frame) const {
+    return static_cast<double>(frame - first + 1) / static_cast<double>(end - first + 1);
+  }
+};
+TransitionWindow transition_window(const Clip& clip, const ActiveTransition& transition, int fps);
+
+/// The first frame that shows clips[i], which a transition may move away from its start.
+std::int64_t first_frame(const std::vector<Clip>& clips, std::size_t i, int fps, Ms min_ms);
 
 /// The visible layers, bottom to top. Throws std::out_of_range for an asset without facts.
 std::vector<SceneLayer> scene_at(const ProjectDocument& document, std::int64_t frame,

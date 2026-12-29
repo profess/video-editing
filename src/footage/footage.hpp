@@ -57,6 +57,28 @@ struct CaptionsData {
   std::vector<std::optional<std::string>> captions;
 };
 
+/// One value per 100 ms: window i covers [i * 100, (i + 1) * 100).
+struct LoudnessData {
+  /// Tenths of LUFS, at least -700.
+  int whole_db10 = -700;
+  std::vector<int> windows;
+};
+/// How much the picture differs from the one 100 ms before, 0 to 10000.
+struct MotionData {
+  std::vector<int> windows;
+};
+struct Beat {
+  Ms at_ms = 0;
+  /// 0 to 100, in percent of the file's strongest.
+  int strength = 0;
+};
+/// Only of files without video.
+struct BeatsData {
+  int bpm = 0;
+  std::vector<Beat> beats;
+};
+inline constexpr Ms kWindowMs = 100;
+
 enum class LayerStatus { pending, running, ready, failed, skipped };
 
 template <class Data>
@@ -81,13 +103,27 @@ struct Layer {
   }
 };
 
-/// One asset's index, in the order the layers are made.
+/// One asset's index.
 struct FootageLayers {
   Layer<SilencesData> silences;
   Layer<TranscriptData> transcript;
   Layer<ShotsData> shots;
   Layer<CaptionsData> captions;
+  // Added later (plan 10). Optional, or the index of an older project could not be read. Absent
+  // means that nobody has tried yet.
+  std::optional<Layer<LoudnessData>> loudness;
+  std::optional<Layer<MotionData>> motion;
+  std::optional<Layer<BeatsData>> beats;
 };
+
+template <class Data>
+const Data* ready(const std::optional<Layer<Data>>& layer) {
+  return layer ? layer->ready() : nullptr;
+}
+template <class Data>
+bool is_pending(const std::optional<Layer<Data>>& layer) {
+  return !layer || layer->is_pending();
+}
 
 struct FootageIndex {
   std::string filename;

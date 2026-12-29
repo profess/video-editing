@@ -5,8 +5,10 @@
 #include <string>
 #include <variant>
 
+#include "document/animation.hpp"
 #include "playback/audio_plan.hpp"
 #include "playback/scene.hpp"
+#include "playback/shake.hpp"
 #include "playback/text_layout.hpp"
 #include "support.hpp"
 
@@ -63,6 +65,177 @@ TEST(SceneAt, MatchesTheWebApp) {
   }
 }
 
+TEST(SceneAt, PlaysTransitions) {
+  for (const json& row : read_json(kCases / "transitions.json")) {
+    const auto document = parse(row.at("document"));
+    const auto facts = facts_of({{"facts", row.at("assets")}});
+    for (const auto& [frame, expected] : row.at("frames").items()) {
+      SCOPED_TRACE(row.at("name").get<std::string>() + ", frame " + frame);
+      const auto layers = editor::scene_at(document, std::stoll(frame), facts);
+      ASSERT_EQ(layers.size(), expected.size());
+      for (std::size_t i = 0; i < layers.size(); ++i) {
+        const json& e = expected[i];
+        if (const auto* solid = std::get_if<editor::SolidLayer>(&layers[i])) {
+          EXPECT_EQ(solid->white ? "white" : "black", e.at(0));
+          EXPECT_NEAR(solid->opacity, e.at(1), 1e-9);
+        } else {
+          const auto& video = std::get<editor::VideoLayer>(layers[i]);
+          EXPECT_EQ(video.clip_id, e.at(0).get<std::string>());
+          EXPECT_EQ(video.source_frame, e.at(1));
+          EXPECT_NEAR(video.place.opacity, e.at(2), 1e-9);
+        }
+      }
+    }
+  }
+}
+
+/// Two clips of 5 s, the second with a transition of half a second, at 30 fps.
+editor::ProjectDocument two_clips(const std::string& kind, const std::string& transition,
+                                  int source_in = 10'000) {
+  const auto clip = [&](const char* id, int start, int in) -> json {
+    return {{"id", id},
+            {"asset_id", "a1"},
+            {"timeline_start_ms", start},
+            {"source_in_ms", in},
+            {"source_out_ms", in + 5000}};
+  };
+  json second = clip("B", 5000, source_in);
+  second["transition_in"] = {{"type", transition}, {"duration_ms", 500}};
+  const json track = {
+      {"kind", kind}, {"id", "t"}, {"name", "T"}, {"clips", {clip("A", 0, 0), second}}};
+  return parse({{"settings", {{"fps", 30}}}, {"tracks", {track}}});
+}
+const editor::Facts kFacts = {{"a1",
+                               {.rate = {30, 1},
+                                .frame_count = 900,
+                                .width = 1920,
+                                .height = 1080,
+                                .has_video = true,
+                                .has_audio = true}}};
+
+TEST(FirstFrame, IsWhereTheTransitionShowsTheClip) {
+  for (const auto& [type, frame] : std::vector<std::pair<std::string, std::int64_t>>{
+           {"dissolve", 143}, {"dip_to_black", 150}, {"dip_to_white", 150}}) {
+    const auto document = two_clips("video", type);
+    const auto& clips = *editor::clips_of(document.tracks[0]);
+    EXPECT_EQ(editor::first_frame(clips, 0, 30, 34), 0);
+    EXPECT_EQ(editor::first_frame(clips, 1, 30, 34), frame) << type;
+  }
+}
+
+TEST(AudioPlan, OverlapsTheClipsOfACrossfade) {
+  // 48,000 samples are 30 frames; the overlap is from frame 143 to frame 158.
+  const editor::AudioPlan plan = editor::audio_plan(two_clips("audio", "crossfade"), kFacts);
+  ASSERT_EQ(plan.entries.size(), 2U);
+  const editor::AudioPlanEntry& out = plan.entries[0];
+  const editor::AudioPlanEntry& in = plan.entries[1];
+  EXPECT_EQ(out.start_sample, 0);
+  EXPECT_EQ(out.source_start_sample, 0);
+  EXPECT_EQ(out.length_samples, 252'800);
+  EXPECT_EQ(in.start_sample, 228'800);
+  EXPECT_EQ(in.source_start_sample, 480'000 - 11'200);
+  EXPECT_EQ(in.length_samples, 480'000 - 228'800);
+  EXPECT_NEAR(editor::gain_at(out, 228'800), 1, 1e-9);
+  EXPECT_NEAR(editor::gain_at(out, 234'800), 0.75, 1e-9);
+  EXPECT_NEAR(editor::gain_at(in, 6'000), 0.25, 1e-9);
+  EXPECT_NEAR(editor::gain_at(in, 24'000), 1, 1e-9);
+  EXPECT_FALSE(editor::is_unchanged(out));
+  // Under a transition of the picture the sound changes at the cut.
+  const editor::AudioPlan cut = editor::audio_plan(two_clips("video", "dissolve"), kFacts);
+  EXPECT_EQ(cut.entries[0].length_samples, 240'000);
+  EXPECT_EQ(cut.entries[1].start_sample, 240'000);
+}
+
+TEST(Shake, FollowsTheSourceTime) {
+  for (const auto& [ms, x, y] : std::vector<std::tuple<double, double, double>>{
+           {0, -0.244256, 0.327862}, {1000, 0.619621, 0.266223}, {1234, -0.738081, -0.587835}}) {
+    const editor::Jolt jolt = editor::shake_at("a1", ms);
+    EXPECT_NEAR(jolt.x, x, 1e-6) << ms;
+    EXPECT_NEAR(jolt.y, y, 1e-6) << ms;
+  }
+}
+
+TEST(Shake, MovesThePictureAndCoversTheEdges) {
+  auto document = two_clips("video", "dissolve", 1000);
+  auto& clips = *editor::clips_of(document.tracks[0]);
+  clips[1].transition_in = std::optional<editor::TransitionIn>();
+  clips[1].shake_percent = std::optional(editor::IntBetween<0, 100>(50));
+  // The clip's first frame shows source time 1000.
+  const auto layers = editor::scene_at(document, 150, kFacts);
+  const editor::Placement place = std::get<editor::VideoLayer>(layers.at(0)).place;
+  EXPECT_NEAR(place.width, 1920 * 1.04, 1e-6);
+  EXPECT_NEAR(place.height, 1080 * 1.04, 1e-6);
+  EXPECT_NEAR(place.centre_x, 960 + 0.619621 * 0.5 * 0.04 * 1920, 1e-3);
+  EXPECT_NEAR(place.centre_y, 540 + 0.266223 * 0.5 * 0.04 * 1080, 1e-3);
+  EXPECT_TRUE(editor::covers(place, 1920, 1080));
+}
+
+editor::Keyframe key(editor::Ms at, int value, const std::string& easing = "linear") {
+  return {.at_ms = at, .value = value, .easing = editor::Easing::from_string(easing).value()};
+}
+
+TEST(ValueAt, FollowsTheEasing) {
+  for (const auto& [easing, quarter] :
+       std::vector<std::pair<std::string, double>>{{"linear", 25},
+                                                   {"ease_in", 6.25},
+                                                   {"ease_out", 43.75},
+                                                   {"ease_in_out", 15.625},
+                                                   {"hold", 0}}) {
+    const std::vector<editor::Keyframe> keyframes = {key(1000, 0, easing), key(2000, 100)};
+    EXPECT_NEAR(editor::value_at(keyframes, 1250), quarter, 1e-9) << easing;
+    EXPECT_EQ(editor::value_at(keyframes, 0), 0) << easing;
+    EXPECT_EQ(editor::value_at(keyframes, 1000), 0) << easing;
+    EXPECT_EQ(editor::value_at(keyframes, 2000), 100) << easing;
+    EXPECT_EQ(editor::value_at(keyframes, 9000), 100) << easing;
+  }
+}
+
+TEST(SceneAt, AnimatesClipsAndTexts) {
+  // At half speed, frame 60 (2 s) shows source time 2000: half of the way from 1000 to 3000.
+  const auto document = parse(json::parse(R"({
+    "settings": {"fps": 30},
+    "tracks": [
+      {"kind": "video", "id": "v", "name": "V", "clips": [
+        {"id": "c", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 1000,
+         "source_out_ms": 5000, "retime": {"speed_percent": 50, "duration_ms": 8000},
+         "animations": [
+           {"property": "scale_percent",
+            "keyframes": [{"at_ms": 1000, "value": 100}, {"at_ms": 3000, "value": 151}]},
+           {"property": "x_percent",
+            "keyframes": [{"at_ms": 1000, "value": 0}, {"at_ms": 3000, "value": 50}]},
+           {"property": "opacity_percent",
+            "keyframes": [{"at_ms": 0, "value": 0}, {"at_ms": 4000, "value": 100}]}]}]},
+      {"kind": "overlay", "id": "o", "name": "O", "items": [
+        {"kind": "text", "id": "t", "text": "x", "timeline_start_ms": 1000, "duration_ms": 5000,
+         "animations": [
+           {"property": "opacity_percent",
+            "keyframes": [{"at_ms": 0, "value": 0}, {"at_ms": 2000, "value": 100}]},
+           {"property": "scale_percent",
+            "keyframes": [{"at_ms": 0, "value": 50}, {"at_ms": 4000, "value": 150}]}]}]}]})"));
+  const auto layers = editor::scene_at(document, 60, kFacts);
+  ASSERT_EQ(layers.size(), 2U);
+  const auto& place = std::get<editor::VideoLayer>(layers[0]).place;
+  EXPECT_NEAR(place.width, 1920 * 1.255, 1e-6);
+  EXPECT_NEAR(place.centre_x, 960 + 0.25 * 1920, 1e-6);
+  EXPECT_NEAR(place.opacity, 0.5, 1e-9);
+  const auto& text = std::get<editor::TextLayer>(layers[1]);
+  EXPECT_NEAR(text.opacity, 0.5, 1e-9);
+  EXPECT_NEAR(text.scale.value(), 0.75, 1e-9);
+}
+
+TEST(GainAt, MultipliesVolumeFadesAndCrossfade) {
+  editor::AudioPlanEntry entry;
+  entry.source_start_sample = 48'000;
+  entry.length_samples = 48'000;
+  entry.fade_in_samples = 4'800;
+  entry.crossfade_out_samples = 24'000;
+  entry.volume = {key(1000, 100), key(2000, 0)};
+  EXPECT_NEAR(editor::gain_at(entry, 2'400), 0.95 * 0.5, 1e-9);
+  EXPECT_NEAR(editor::gain_at(entry, 12'000), 0.75, 1e-9);
+  EXPECT_NEAR(editor::gain_at(entry, 36'000), 0.25 * 0.5, 1e-9);
+  EXPECT_FALSE(editor::is_unchanged(entry));
+}
+
 TEST(AudioPlan, MatchesTheWebApp) {
   for (const json& row : read_json(kCases / "audio_plan.json")) {
     SCOPED_TRACE(row.at("id").get<std::string>());
@@ -76,6 +249,10 @@ TEST(AudioPlan, MatchesTheWebApp) {
     }
     EXPECT_EQ(entries, row.at("entries"));
     EXPECT_EQ(plan.total_samples, row.at("totalSamples"));
+    const json gains = row.value("gains", json::object());
+    for (const auto& [sample, gain] : gains.items()) {
+      EXPECT_NEAR(editor::gain_at(plan.entries.at(0), std::stoll(sample)), gain, 1e-9) << sample;
+    }
   }
 }
 
@@ -87,6 +264,36 @@ TEST(ContainRect, MatchesTheWebApp) {
                                    row.at("canvas_height")),
               (editor::Rect{e.at("x"), e.at("y"), e.at("width"), e.at("height")}))
         << row;
+  }
+}
+
+TEST(PlacementOf, PutsPicturesWhereThePropertiesSay) {
+  for (const json& row : read_json(kCases / "placement.json")) {
+    SCOPED_TRACE(row.at("name").get<std::string>());
+    json clip = {{"id", "c"},
+                 {"asset_id", "a"},
+                 {"timeline_start_ms", 0},
+                 {"source_in_ms", 0},
+                 {"source_out_ms", 1000}};
+    clip.update(row.at("clip"));
+    const json track = {{"id", "t"}, {"kind", "video"}, {"name", "T"}, {"clips", {clip}}};
+    const auto document = parse({{"settings", json::object()}, {"tracks", {track}}});
+    const editor::Placement place =
+        editor::placement_of(editor::clips_of(document.tracks[0])->front(), row.at("width"),
+                             row.at("height"), row.at("canvas_width"), row.at("canvas_height"), 0);
+    const json& e = row.at("expected");
+    EXPECT_NEAR(place.centre_x, e.at("centre_x"), 1e-9);
+    EXPECT_NEAR(place.centre_y, e.at("centre_y"), 1e-9);
+    EXPECT_NEAR(place.width, e.at("width"), 1e-9);
+    EXPECT_NEAR(place.height, e.at("height"), 1e-9);
+    EXPECT_NEAR(place.rotation, e.at("rotation"), 1e-9);
+    EXPECT_NEAR(place.opacity, e.at("opacity"), 1e-9);
+    EXPECT_NEAR(place.left, e.at("left"), 1e-9);
+    EXPECT_NEAR(place.top, e.at("top"), 1e-9);
+    EXPECT_NEAR(place.across, e.at("across"), 1e-9);
+    EXPECT_NEAR(place.down, e.at("down"), 1e-9);
+    EXPECT_EQ(editor::covers(place, row.at("canvas_width"), row.at("canvas_height")),
+              row.at("covers").get<bool>());
   }
 }
 

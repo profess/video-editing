@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "document/generic.hpp"
+#include "document/properties.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 
@@ -18,10 +19,8 @@ constexpr std::int64_t kOpenAheadUs = 1'500'000;
 /// Playback counts as falling behind after this many seconds without the right picture.
 constexpr double kBehind = 0.5;
 
-bool covers(const Rect& rect, const ProjectDocument& document) {
-  return rect.x <= 0 && rect.y <= 0 && rect.width >= raw(document.settings.width) &&
-         rect.height >= raw(document.settings.height);
-}
+/// The file of a clip with a speed runs faster or slower than the clock.
+constexpr std::int64_t ahead(int speed_percent) { return kAheadUs * speed_percent / 100; }
 
 }  // namespace
 
@@ -75,11 +74,15 @@ bool Preview::falling_behind() const {
 
 /// Opens the files of clips that begin soon and decodes their first pictures.
 void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) {
+  const int fps = fps_of(document_);
+  const Ms min_ms = min_duration_ms(document_);
   for (const Track& track : document_.tracks) {
     const std::vector<Clip>* clips = clips_of(track);
     if (!clips || !is_video(track)) continue;
-    for (const Clip& clip : *clips) {
-      const std::int64_t wait = clip.timeline_start_ms * 1000 - now;
+    for (std::size_t i = 0; i < clips->size(); ++i) {
+      const Clip& clip = (*clips)[i];
+      const std::int64_t start = first_frame(*clips, i, fps, min_ms);
+      const std::int64_t wait = start * kSecond / fps - now;
       if (wait <= 0 || wait > kOpenAheadUs) continue;
       const auto file = files_.find(clip.asset_id);
       if (file == files_.end()) continue;
@@ -87,9 +90,8 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
       const SourceFacts& facts = facts_.at(clip.asset_id);
       const auto entry = pool_.get(clip.id, file->second, pictures_for(facts.width, facts.height));
       if (!entry.source) continue;
-      const std::int64_t first = source_frame(
-          clip, project_frame(clip.timeline_start_ms, fps_of(document_)), fps_of(document_), facts);
-      entry.source->want(frame_time_us(first, facts.rate), kAheadUs);
+      const std::int64_t first = source_frame(clip, start, fps, facts);
+      entry.source->want(frame_time_us(first, facts.rate), ahead(speed_percent(clip)));
     }
   }
 }
@@ -118,6 +120,10 @@ PreviewFrame Preview::current() {
       frame.layers.emplace_back(std::move(*text));
       continue;
     }
+    if (const auto* solid = std::get_if<SolidLayer>(&*layer)) {
+      frame.layers.emplace_back(*solid);
+      continue;
+    }
     const auto& video = std::get<VideoLayer>(*layer);
     const auto file = files_.find(video.asset_id);
     if (file == files_.end()) continue;  // missing: nothing is drawn
@@ -132,20 +138,21 @@ PreviewFrame Preview::current() {
     }
     if (entry.source) {
       const std::int64_t us = frame_time_us(video.source_frame, facts.rate);
-      entry.source->want(us, playing_ ? kAheadUs : 0);
+      entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
       VideoSource::Shown shown = entry.source->picture_at(us);
       frame.exact = frame.exact && shown.exact;
       if (shown.picture) {
-        frame.layers.emplace_back(LayerPicture{.rect = video.rect,
+        frame.layers.emplace_back(LayerPicture{.place = video.place,
                                                .rotation = entry.source->rotation(),
-                                               .picture = std::move(*shown.picture)});
-        if (covers(video.rect, document_)) break;
+                                               .picture = std::move(*shown.picture),
+                                               .look = video.look});
+        if (covers(video.place, frame.width, frame.height)) break;
         continue;
       }
     }
     frame.exact = false;
     frame.complete = false;
-    if (covers(video.rect, document_)) break;
+    if (covers(video.place, frame.width, frame.height)) break;
   }
   std::ranges::reverse(frame.layers);
   if (playing_) prepare_upcoming(now, in_use);

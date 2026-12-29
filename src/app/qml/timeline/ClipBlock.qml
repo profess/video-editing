@@ -13,6 +13,7 @@ Rectangle {
     required property int hue
     required property bool missing
     required property bool ghost
+    required property var keyframes
 
     property double pxPerSecond: 40
     property bool selected: false
@@ -52,6 +53,22 @@ Rectangle {
     onPxPerSecondChanged: {
         slide.allowed = false;
         Qt.callLater(() => slide.allowed = true);
+    }
+
+    // Its keyframes; they can't be dragged.
+    Repeater {
+        model: block.keyframes
+
+        Rectangle {
+            required property var modelData
+
+            x: modelData * block.pxPerSecond / 1000 - 3
+            y: block.height - 11
+            width: 6
+            height: 6
+            rotation: 45
+            color: "white"
+        }
     }
 
     Column {

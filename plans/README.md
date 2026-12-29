@@ -4,7 +4,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 
 | Plan | Status | Goldfish | Blocker / next action |
 |---|---|---|---|
-| [10-editing-toolkit](10-editing-toolkit.md) | draft | needs-retest | [Goldfish round 3](critiques/10-editing-toolkit-goldfish-round-3.md): M1, M3 and M4 passed; M2's findings are fixed, but not reviewed again. The user confirms the proposals T1 to T19 in section 6, then M1 can be implemented. For `get_beats` in M2, the user taps the beats of two songs; for step (e), the user decides on `moments`. |
+| [10-editing-toolkit](10-editing-toolkit.md) | implementing | needs-retest | All four stages are built ([M1](results/10-m1.md), [M2](results/10-m2.md), [M3](results/10-m3.md), [M4](results/10-m4.md), [beats](results/10-beats.md)). Left: the user makes an edit of their own footage to a song. |
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
 | [12-desktop-migration](completed/12-desktop-migration.md) | completed | needs-retest | None. The real-model evaluation and the gateway question continue in plan 13. |

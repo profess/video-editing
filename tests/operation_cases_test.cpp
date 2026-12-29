@@ -90,6 +90,20 @@ TEST_P(SharedOperationCase, MatchesTheWebApp) {
     EXPECT_EQ(layout(document), expect.at("layout").get<std::string>());
   }
   EXPECT_EQ(json(created), expect.at("created_ids"));
+  if (expect.contains("properties")) {
+    const json project =
+        to_json(editor::run_read_tool(document, "get_project", generic(json::object()), context));
+    json shown = json::object();
+    for (const json& clip : project.at("clips")) {
+      if (clip.contains("properties")) shown[clip.at("clip_id")] = clip.at("properties");
+    }
+    for (const json& text : project.at("texts")) {
+      if (text.contains("properties")) shown[text.at("text_id")] = text.at("properties");
+    }
+    for (const auto& [id, properties] : expect.at("properties").items()) {
+      EXPECT_EQ(shown.contains(id) ? shown[id] : json::object(), properties) << id << timeline;
+    }
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(Cases, SharedOperationCase, testing::ValuesIn(load_cases()),

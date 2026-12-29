@@ -6,8 +6,13 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <set>
+#include <type_traits>
 
+#include "document/animation.hpp"
 #include "document/generic.hpp"
+#include "document/properties.hpp"
+#include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "timeline/layout.hpp"
 
@@ -43,22 +48,56 @@ bool muted(const Track& track) {
   });
 }
 
-std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>& media) {
+/// "50 % · muted · ", or nothing. In front, because a short clip cuts off the end.
+QString badge(const Clip& clip) {
+  QString result;
+  if (const int speed = speed_percent(clip); speed != 100) {
+    result += QStringLiteral("%1 % · ").arg(speed);
+  }
+  if (is_muted(clip)) result += QStringLiteral("muted · ");
+  return result;
+}
+
+/// Of all properties together, those inside the item.
+template <class Item>
+QVariantList keyframe_places(const Item& item) {
+  std::set<Ms> places;
+  for (const Animation& animation : item.animations.value().value_or(Animations())) {
+    for (const Keyframe& keyframe : animation.keyframes) {
+      if constexpr (std::is_same_v<Item, Clip>) {
+        if (keyframe.at_ms < item.source_in_ms || keyframe.at_ms > item.source_out_ms) continue;
+        places.insert(timeline_at(item, keyframe.at_ms) - item.timeline_start_ms);
+      } else if (keyframe.at_ms <= item.duration_ms) {
+        places.insert(keyframe.at_ms);
+      }
+    }
+  }
+  QVariantList result;
+  for (const Ms place : places) result.append(static_cast<qint64>(place));
+  return result;
+}
+
+std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>& media,
+                               Ms min_ms) {
   std::vector<ItemRow> rows;
   if (const std::vector<Clip>* clips = clips_of(track)) {
-    for (const Clip& clip : *clips) {
+    for (std::size_t i = 0; i < clips->size(); ++i) {
+      const Clip& clip = (*clips)[i];
+      const auto transition = active_transition(*clips, i, min_ms);
       const auto entry =
           std::ranges::find(media, clip.asset_id, [](const MediaEntry& m) { return m.info.id; });
-      rows.push_back(
-          {.id = text(clip.id),
-           .start_ms = clip.timeline_start_ms,
-           .duration_ms = duration_ms(clip),
-           .label =
-               entry == media.end() ? QStringLiteral("clip") : text(entry->info.original_filename),
-           .detail = text(format_short(clip.source_in_ms) + "–" + format_short(clip.source_out_ms)),
-           .hue = hue_of(clip.asset_id),
-           .missing = entry != media.end() && entry->missing,
-           .ghost = is_preview(clip.id)});
+      rows.push_back({.id = text(clip.id),
+                      .start_ms = clip.timeline_start_ms,
+                      .duration_ms = duration_ms(clip),
+                      .label = entry == media.end() ? QStringLiteral("clip")
+                                                    : text(entry->info.original_filename),
+                      .detail = badge(clip) + text(format_short(clip.source_in_ms) + "–" +
+                                                   format_short(clip.source_out_ms)),
+                      .hue = hue_of(clip.asset_id),
+                      .missing = entry != media.end() && entry->missing,
+                      .ghost = is_preview(clip.id),
+                      .transition_ms = transition ? transition->duration_ms : 0,
+                      .keyframes = keyframe_places(clip)});
     }
   } else {
     for (const TextItem& item : *items_of(track)) {
@@ -66,7 +105,8 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
                       .is_text = true,
                       .start_ms = item.timeline_start_ms,
                       .duration_ms = item.duration_ms,
-                      .label = text("“" + item.text + "”")});
+                      .label = text("“" + item.text + "”"),
+                      .keyframes = keyframe_places(item)});
     }
   }
   return rows;
@@ -109,6 +149,12 @@ void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) 
     described = QStringLiteral("%1 of %2").arg(count).arg(data->captions.size());
   }
   add("Captions", layers.captions, described);
+  const auto measured = [&](const char* name, const auto& layer) {
+    add(name, layer ? *layer : std::remove_cvref_t<decltype(*layer)>());
+  };
+  measured("Loudness", layers.loudness);
+  measured("Motion", layers.motion);
+  measured("Beats", layers.beats);
   row.index_detail = details.join(u'\n');
   row.index_state = failed    ? QStringLiteral("failed")
                     : waiting ? QStringLiteral("waiting")
@@ -125,11 +171,17 @@ void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) 
 
 const std::vector<Role<ItemRow>>& ItemRow::roles() {
   static const std::vector<Role<ItemRow>> all = {
-      {"itemId", field<&ItemRow::id>},        {"isText", field<&ItemRow::is_text>},
-      {"startMs", field<&ItemRow::start_ms>}, {"durationMs", field<&ItemRow::duration_ms>},
-      {"label", field<&ItemRow::label>},      {"detail", field<&ItemRow::detail>},
-      {"hue", field<&ItemRow::hue>},          {"missing", field<&ItemRow::missing>},
+      {"itemId", field<&ItemRow::id>},
+      {"isText", field<&ItemRow::is_text>},
+      {"startMs", field<&ItemRow::start_ms>},
+      {"durationMs", field<&ItemRow::duration_ms>},
+      {"label", field<&ItemRow::label>},
+      {"detail", field<&ItemRow::detail>},
+      {"hue", field<&ItemRow::hue>},
+      {"missing", field<&ItemRow::missing>},
       {"ghost", field<&ItemRow::ghost>},
+      {"transitionMs", field<&ItemRow::transition_ms>},
+      {"keyframes", field<&ItemRow::keyframes>},
   };
   return all;
 }
@@ -169,7 +221,7 @@ void TrackModel::show(const ProjectDocument& document, const std::vector<MediaEn
     present.insert(id);
     auto& items = items_[id];
     if (!items) items = std::make_unique<ItemModel>();
-    std::vector<ItemRow> contents = item_rows(track, media);
+    std::vector<ItemRow> contents = item_rows(track, media, min_duration_ms(document));
     const bool empty = contents.empty();
     items->set_rows(std::move(contents));
     // Audio tracks stay below the others.

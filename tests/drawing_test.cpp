@@ -17,6 +17,7 @@ namespace {
 
 using editor::LayerPicture;
 using editor::Offscreen;
+using editor::placed;
 using editor::PreviewFrame;
 using editor::TextLayer;
 
@@ -88,8 +89,9 @@ TEST(Drawing, PutsPicturesInTheirPlace) {
   const editor::Picture picture = first_picture(kMedia / "footage.mkv");
   Offscreen target(640, 360);
   const Pixels pixels(
-      target.draw(
-          {.width = 320, .height = 180, .layers = {LayerPicture{{80, 90, 160, 90}, 0, picture}}}),
+      target.draw({.width = 320,
+                   .height = 180,
+                   .layers = {LayerPicture{placed({80, 90, 160, 90}), 0, picture}}}),
       640);
   // Drawn at twice the project's size: from (160, 180) to (480, 360).
   EXPECT_TRUE(pixels.is_black(155, 200));
@@ -97,6 +99,142 @@ TEST(Drawing, PutsPicturesInTheirPlace) {
   EXPECT_TRUE(pixels.is_black(485, 300));
   EXPECT_FALSE(pixels.is_black(170, 190));
   EXPECT_FALSE(pixels.is_black(470, 350));
+}
+
+int sum(const Colour& c) { return c.r + c.g + c.b; }
+
+/// The first picture of footage.mkv over the whole of a 320 x 180 canvas.
+LayerPicture whole() {
+  return {placed({0, 0, 320, 180}), 0, first_picture(kMedia / "footage.mkv")};
+}
+
+TEST(Drawing, MixesByOpacity) {
+  Offscreen target(320, 180);
+  const auto draw = [&](std::vector<LayerPicture> layers) {
+    PreviewFrame frame{.width = 320, .height = 180};
+    for (LayerPicture& layer : layers) frame.layers.emplace_back(std::move(layer));
+    return Pixels(target.draw(frame), 320).at(200, 60);
+  };
+  LayerPicture half = whole();
+  half.place.opacity = 0.5;
+  const Colour full = draw({whole()});
+  const Colour over_black = draw({half});
+  EXPECT_NEAR(over_black.r, full.r / 2.0, 2);
+  EXPECT_NEAR(over_black.g, full.g / 2.0, 2);
+  EXPECT_NEAR(over_black.b, full.b / 2.0, 2);
+  EXPECT_NEAR(sum(draw({whole(), half})), sum(full), 5);  // over itself nothing changes
+}
+
+TEST(Drawing, TurnsPicturesAboutTheirMiddle) {
+  Offscreen target(320, 180);
+  LayerPicture layer = whole();
+  layer.place = placed({110, 60, 100, 60});
+  const Pixels upright(target.draw({.width = 320, .height = 180, .layers = {layer}}), 320);
+  layer.place.rotation = 90;
+  const Pixels turned(target.draw({.width = 320, .height = 180, .layers = {layer}}), 320);
+  // 60 wide and 100 high about (160, 90).
+  EXPECT_TRUE(turned.is_black(120, 90));
+  EXPECT_TRUE(turned.is_black(200, 90));
+  EXPECT_FALSE(turned.is_black(160, 45));
+  EXPECT_FALSE(turned.is_black(160, 135));
+  // Clockwise: 40 to the left of the middle goes 40 above it.
+  EXPECT_NEAR(sum(turned.at(160, 50)), sum(upright.at(120, 90)), 40);
+  EXPECT_NEAR(sum(turned.at(160, 130)), sum(upright.at(200, 90)), 40);
+}
+
+/// A picture of one colour, given as 8-bit BT.709 luma and chroma.
+editor::Picture plain(int y, int cb, int cr) {
+  const void* keys[] = {kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey};
+  CFDictionaryRef empty =
+      CFDictionaryCreate(nullptr, nullptr, nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
+                         &kCFTypeDictionaryValueCallBacks);
+  const void* values[] = {empty, kCFBooleanTrue};
+  CFDictionaryRef options = CFDictionaryCreate(
+      nullptr, keys, values, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  CVPixelBufferRef buffer = nullptr;
+  CVPixelBufferCreate(nullptr, 64, 64, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, options,
+                      &buffer);
+  CFRelease(options);
+  CFRelease(empty);
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  for (std::size_t plane = 0; plane < 2; ++plane) {
+    auto* bytes = static_cast<unsigned char*>(CVPixelBufferGetBaseAddressOfPlane(buffer, plane));
+    const std::size_t count = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) *
+                              CVPixelBufferGetHeightOfPlane(buffer, plane);
+    for (std::size_t i = 0; i < count; ++i) {
+      bytes[i] = static_cast<unsigned char>(plane == 0 ? y : i % 2 == 0 ? cb : cr);
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  return {.us = 0, .pixels = {buffer, CFRelease}, .colour = {}};
+}
+
+TEST(Drawing, ChangesTheLook) {
+  const editor::Picture grey = plain(126, 128, 128);  // 128, 128, 128
+  const editor::Picture red = plain(88, 113, 195);    // 204, 51, 51
+  struct Row {
+    const char* name;
+    editor::Look look;
+    Colour grey, red;
+  };
+  const std::vector<Row> rows = {
+      {"as it is", {}, {128, 128, 128}, {204, 51, 51}},
+      {"brighter", {.brightness = 0.5}, {192, 192, 192}, {255, 77, 77}},
+      {"darker", {.brightness = -0.5}, {64, 64, 64}, {102, 26, 26}},
+      {"more contrast", {.contrast = 0.5}, {128, 128, 128}, {242, 13, 13}},
+      {"no colour", {.saturation = -1}, {128, 128, 128}, {84, 84, 84}},
+      {"warm", {.warmth = 1}, {154, 128, 102}, {245, 51, 41}},
+      // First 255, 76.5, 76.5 without a limit in between: 306; then black and white.
+      {"in order", {.brightness = 0.5, .saturation = -1}, {192, 192, 192}, {125, 125, 125}},
+  };
+  Offscreen target(64, 64);
+  for (const Row& row : rows) {
+    for (const auto& [picture, expected] : {std::pair(grey, row.grey), std::pair(red, row.red)}) {
+      const LayerPicture layer{
+          .place = placed({0, 0, 64, 64}), .picture = picture, .look = row.look};
+      const Colour got =
+          Pixels(target.draw({.width = 64, .height = 64, .layers = {layer}}), 64).at(32, 32);
+      EXPECT_NEAR(got.r, expected.r, 3) << row.name;
+      EXPECT_NEAR(got.g, expected.g, 3) << row.name;
+      EXPECT_NEAR(got.b, expected.b, 3) << row.name;
+    }
+  }
+}
+
+TEST(Drawing, DissolvesAndFlashes) {
+  const LayerPicture grey{.place = placed({0, 0, 64, 64}), .picture = plain(126, 128, 128)};
+  LayerPicture red{.place = placed({0, 0, 64, 64}), .picture = plain(88, 113, 195)};
+  red.place.opacity = 0.5;
+  Offscreen target(64, 64);
+  const auto draw = [&](decltype(PreviewFrame::layers) layers) {
+    return Pixels(target.draw({.width = 64, .height = 64, .layers = std::move(layers)}), 64)
+        .at(32, 32);
+  };
+  const Colour half = draw({grey, red});
+  EXPECT_NEAR(half.r, 166, 3);
+  EXPECT_NEAR(half.g, 90, 3);
+  const Colour flash = draw({grey, editor::SolidLayer{.white = true, .opacity = 0.5}});
+  EXPECT_NEAR(flash.r, 192, 3);
+  EXPECT_NEAR(draw({grey, editor::SolidLayer{.white = false, .opacity = 0.75}}).r, 32, 3);
+  // Two tracks can dip at once.
+  EXPECT_NEAR(draw({editor::SolidLayer{.white = true, .opacity = 0.5},
+                    editor::SolidLayer{.white = true, .opacity = 0.5}})
+                  .r,
+              191, 3);
+}
+
+TEST(Drawing, CoversWithTheMiddleOfAPicture) {
+  Offscreen target(180, 180);
+  LayerPicture layer = whole();
+  layer.place = placed({-70, 0, 320, 180});
+  const Pixels shifted(target.draw({.width = 180, .height = 180, .layers = {layer}}), 180);
+  layer.place = placed({0, 0, 180, 180});
+  layer.place.across = 180 / 320.0;
+  layer.place.left = 70 / 320.0;
+  const Pixels covered(target.draw({.width = 180, .height = 180, .layers = {layer}}), 180);
+  for (const int x : {3, 60, 90, 176}) {
+    EXPECT_NEAR(sum(covered.at(x, 100)), sum(shifted.at(x, 100)), 12) << x;
+  }
 }
 
 TEST(Drawing, GivesTheColoursAndTurnFfmpegGives) {
@@ -111,7 +249,7 @@ TEST(Drawing, GivesTheColoursAndTurnFfmpegGives) {
     const Pixels pixels(
         target.draw({.width = expected.width(),
                      .height = expected.height(),
-                     .layers = {LayerPicture{all, decoder.rotation(), *decoder.next()}}}),
+                     .layers = {LayerPicture{placed(all), decoder.rotation(), *decoder.next()}}}),
         expected.width());
     double difference = 0;
     for (int y = 0; y < expected.height(); ++y) {
@@ -123,6 +261,28 @@ TEST(Drawing, GivesTheColoursAndTurnFfmpegGives) {
     }
     EXPECT_LT(difference / (3.0 * expected.width() * expected.height()), 6) << name;
   }
+}
+
+/// A phone held upright stores its video lying down. Its own turn and the clip's add up.
+TEST(Drawing, ScalesAndTurnsVideosThatAreStoredTurned) {
+  editor::VideoDecoder decoder(kMedia / "rotated.mp4");
+  LayerPicture layer{placed({120, 20, 60, 100}), decoder.rotation(), *decoder.next()};
+  Offscreen target(300, 140);
+  const auto draw = [&] {
+    return Pixels(target.draw({.width = 300, .height = 140, .layers = {layer}}), 300);
+  };
+  const auto is_red = [](const Colour& c) { return c.r > 2 * c.g && c.r > 2 * c.b; };
+  // Red is at the bottom of the upright picture.
+  const Pixels upright = draw();
+  EXPECT_TRUE(is_red(upright.at(150, 110)));
+  EXPECT_FALSE(is_red(upright.at(150, 30)));
+  EXPECT_TRUE(upright.is_black(110, 70));
+  // Turned clockwise about (150, 70), the bottom is on the left.
+  layer.place.rotation = 90;
+  const Pixels turned = draw();
+  EXPECT_TRUE(is_red(turned.at(110, 70)));
+  EXPECT_FALSE(is_red(turned.at(190, 70)));
+  EXPECT_TRUE(turned.is_black(150, 30));
 }
 
 TEST(Drawing, PutsTextOverPicturesWhereTheWebAppDoes) {
@@ -144,14 +304,60 @@ TEST(Drawing, PutsTextOverPicturesWhereTheWebAppDoes) {
   EXPECT_NEAR(bottom.height, 75 + height, 2);  // the lines of 64 px are 59 + 16 apart
 }
 
+TEST(Drawing, ScalesTextAboutItsMiddle) {
+  Offscreen target(1920, 1080);
+  const auto drawn = [&](const std::string& content, std::optional<double> scale) {
+    TextLayer layer = text(content, "center");
+    layer.scale = scale;
+    return Pixels(target.draw({.width = 1920, .height = 1080, .layers = {layer}}), 1920)
+        .bright(1080);
+  };
+  const editor::Rect usual = drawn("H", std::nullopt);
+  for (const double scale : {0.5, 1.0, 3.0}) {
+    const editor::Rect scaled = drawn("H", scale);
+    EXPECT_NEAR(scaled.height, usual.height * scale, 2) << scale;
+    EXPECT_NEAR(scaled.width, usual.width * scale, 2) << scale;
+    EXPECT_NEAR(scaled.x + scaled.width / 2.0, usual.x + usual.width / 2.0, 2) << scale;
+    EXPECT_NEAR(scaled.y + scaled.height / 2.0, usual.y + usual.height / 2.0, 2) << scale;
+  }
+  // Wider than the canvas: one picture serves both scales, and has what only the smaller one shows.
+  const std::string wide(60, 'H');
+  TextLayer layer = text(wide, "center");
+  layer.scale = 0.95;
+  const double zoom = editor::text_zoom(layer);
+  layer.scale = 0.55;
+  EXPECT_EQ(editor::text_zoom(layer), zoom);
+  const editor::Rect cut = drawn(wide, 0.95);
+  EXPECT_LT(cut.x, 40);
+  EXPECT_GT(cut.width, 1850);
+  const editor::Rect whole_text = drawn(wide, 0.55);
+  const editor::Rect half = drawn(wide, 0.5);
+  EXPECT_GT(whole_text.x, 40);
+  EXPECT_NEAR(whole_text.width, half.width * 1.1, 4);
+}
+
+TEST(Drawing, GivesEqualTextsTheirOwnOpacity) {
+  Offscreen target(1920, 1080);
+  TextLayer faint = text("H", "center");
+  faint.opacity = 0.2;
+  TextLayer half = faint;
+  half.opacity = 0.5;
+  const editor::Rect letter =
+      Pixels(target.draw({.width = 1920, .height = 1080, .layers = {text("H", "center")}}), 1920)
+          .bright(1080);
+  const Pixels both(target.draw({.width = 1920, .height = 1080, .layers = {faint, half}}), 1920);
+  // In the left stem: 0.2 of white, half covered by white again.
+  EXPECT_NEAR(both.at(letter.x + 3, letter.y + 10).g, 0.6 * 255, 3);
+}
+
 TEST(Drawing, DarkensBehindTextWithABackground) {
   const editor::Picture picture = first_picture(kMedia / "footage.mkv");
   Offscreen target(320, 180);
   const auto brightness = [&](bool background) {
-    PreviewFrame frame{
-        .width = 320,
-        .height = 180,
-        .layers = {LayerPicture{{0, 0, 320, 180}, 0, picture}, text("....", "center", background)}};
+    PreviewFrame frame{.width = 320,
+                       .height = 180,
+                       .layers = {LayerPicture{placed({0, 0, 320, 180}), 0, picture},
+                                  text("....", "center", background)}};
     const Colour c = Pixels(target.draw(frame), 320).at(160, 82);  // in the box, above the dots
     return c.r + c.g + c.b;
   };

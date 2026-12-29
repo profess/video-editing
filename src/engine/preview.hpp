@@ -24,16 +24,18 @@ namespace editor {
 using MediaFiles = std::map<std::string, std::filesystem::path>;
 
 struct LayerPicture {
-  Rect rect;
+  Placement place;
+  /// How the file's pictures must be turned to be upright, in degrees.
   int rotation = 0;
   Picture picture;
+  Look look = {};
 };
 
 /// What to draw, bottom to top.
 struct PreviewFrame {
   int width = 0;
   int height = 0;
-  std::vector<std::variant<LayerPicture, TextLayer>> layers;
+  std::vector<std::variant<LayerPicture, SolidLayer, TextLayer>> layers;
   /// Every picture is the right one, not only a near one.
   bool exact = false;
   /// Nothing is still being opened. Until then the frame before should stay on the screen.

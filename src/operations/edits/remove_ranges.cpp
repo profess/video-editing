@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -88,20 +89,15 @@ void cut(Track& track, Ms start, Ms end, const EditContext& context, CreatedIds&
       kept.push_back(clip);
       continue;
     }
-    if (clip_start < start) {
-      Clip left = clip;
-      left.source_out_ms = clip.source_in_ms + (start - clip_start);
-      kept.push_back(left);
-    }
+    if (clip_start < start) kept.push_back(piece(clip, clip_start, start));
     if (clip_end > end) {
-      Clip right = clip;
+      Clip right = piece(clip, end, clip_end);
       if (clip_start < start) {
         right.id = context.new_id();
         created.push_back(right.id);
+        mark_split(kept.back(), right);
       }
-      right.timeline_start_ms = end;
-      right.source_in_ms = clip.source_in_ms + (end - clip_start);
-      kept.push_back(right);
+      kept.push_back(std::move(right));
     }
   }
   *clips_of(track) = std::move(kept);

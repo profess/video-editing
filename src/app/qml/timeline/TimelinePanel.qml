@@ -355,6 +355,39 @@ Item {
                                     }
                                 }
 
+                                // A transition: a light over the cut, as long as it plays.
+                                Repeater {
+                                    model: track.items
+
+                                    Rectangle {
+                                        required property double startMs
+                                        required property double transitionMs
+
+                                        x: (startMs - transitionMs / 2) * controller.pxPerSecond / 1000
+                                        y: 4
+                                        width: transitionMs * controller.pxPerSecond / 1000
+                                        height: controller.rowHeight - 9
+                                        visible: transitionMs > 0
+
+                                        gradient: Gradient {
+                                            orientation: Gradient.Horizontal
+
+                                            GradientStop {
+                                                position: 0
+                                                color: "#00ffffff"
+                                            }
+                                            GradientStop {
+                                                position: 0.5
+                                                color: "#99ffffff"
+                                            }
+                                            GradientStop {
+                                                position: 1
+                                                color: "#00ffffff"
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Rectangle {
                                     anchors.fill: parent
                                     visible: track.locked
