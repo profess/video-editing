@@ -179,7 +179,11 @@ Item {
                         StackLayout {
                             id: side
 
+                            // Opens on the agent. `showTab` lists the indexes.
+                            currentIndex: 1
+
                             InspectorPanel {
+                                objectName: "inspector"
                                 session: editor.session
                             }
 

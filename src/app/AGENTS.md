@@ -25,7 +25,7 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
 - **`playback_test/`**: only for the playback test.
   - `player_controller`, `measure`: its player and its measurements. `measure_project`: the same for a project with many cuts.
-- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels. `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector, preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
+- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector, preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in

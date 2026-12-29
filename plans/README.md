@@ -13,6 +13,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [16-subfolders](completed/16-subfolders.md) | completed | needs-retest | None. [Results](results/16-subfolders.md). |
 | [17-github-actions](completed/17-github-actions.md) | completed | not-run | None. [Results](results/17-github-actions.md). |
 | [18-desktop-only](completed/18-desktop-only.md) | completed | needs-retest | None. [Results](results/18-desktop-only.md). |
+| [19-agent-tab-default](completed/19-agent-tab-default.md) | completed | not-run | None. [Results](results/19-agent-tab-default.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 
 Nine review rounds of plan 10 were about its version for the web app, plan 12 records a 2026-12-19 round, and plan 13 records two 2026-12-20 rounds. Their reviewed revisions are not recorded, so these are historical evidence, not current passes. No new goldfish review was performed during this organization. Plan 10's version for the Mac app had three rounds on 2026-12-27.

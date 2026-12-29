@@ -1485,3 +1485,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Why:** "Planner" sounded like a part of the agent, which our documents also called a planner. The agent never uses this folder.
 
 **Accepted downside:** `playback` also names the playhead of the window (`src/app/editor/playback`) and the playback test. The folder itself plays nothing: that is `src/engine/`. Older plans and results keep the old name.
+
+## D-035. A project opens on the Agent tab
+
+**Date:** 2026-12-29
+
+**Decision:** The panel at the right shows the agent when a project opens, every time ([plan 19](plans/completed/19-agent-tab-default.md)). The order of the tabs, ⌘1 and ⌘2 stay, and selecting a clip doesn't switch to the inspector.
+
+**Options:** open on the inspector, as before; remember the last tab; switch to the inspector when a clip is selected; show both panels at once.
+
+**Why:** The agent is half of what the app is about and was hidden behind a small tab. Switching by itself would hide the conversation, also while the agent works or a proposal waits for review.
+
+**Accepted downside:** One more step to a clip's properties: ⌘1, or a click on Inspector.
+
+**Revisit:** If users look for a clip's properties in vain.

@@ -149,6 +149,33 @@ TEST_F(Window, ShowsTheProjects) {
   screenshot("start-with-recent");
 }
 
+TEST_F(Window, OpensOnTheAgent) {
+  const auto shown = [&](const char* name) {
+    auto* item = window->findChild<QQuickItem*>(QString::fromLatin1(name));
+    return item && item->isVisible();
+  };
+  open_example();
+  EXPECT_TRUE(shown("briefButton"));
+  EXPECT_FALSE(shown("inspector"));
+
+  // No text field has the focus, so keys still edit.
+  const int steps = session().history()->rowCount();
+  QTest::keyClick(window, Qt::Key_T);
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+  EXPECT_TRUE(shown("inspector"));
+  EXPECT_FALSE(shown("briefButton"));
+
+  // Another project starts on the agent again.
+  app.closeProject();
+  QTest::qWait(100);
+  ASSERT_TRUE(app.create(url(folder / "Second"), 1280, 720, 30));
+  QTest::qWait(300);
+  EXPECT_TRUE(shown("briefButton"));
+  EXPECT_FALSE(shown("inspector"));
+}
+
 TEST_F(Window, TalksWithTheAgent) {
   open_example();
   editor::AgentController& agent = *app.agent();
@@ -223,6 +250,7 @@ TEST_F(Window, HasSettings) {
 
 TEST_F(Window, EditsWithTheMouseAndKeys) {
   open_example();
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
   const QPoint main_row = tracks() + QPoint(100, 28 + 64 + 32);
   QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
   EXPECT_EQ(session().selection()["kind"], "clip");
