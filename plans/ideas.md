@@ -58,3 +58,21 @@ Agent shouldnt mention anything that reveals implementation details of app
 **Why it fails:** Nothing the agent sees says where a topic begins and ends. The outline shows only the first words of every 2 minutes, and a search finds the sentence that names the topic, not the minutes that follow. In the failed runs the agent took what it found for the whole part and kept 1 to 5 seconds of 10 minutes. To get it right, it has to search for where the next topic begins, which takes several steps, and it often skips them.
 
 **Idea:** a language model divides the transcript into topics once, while indexing, each with a title and its start and end. The agent then reads the range instead of guessing it (plan 15 §4.10).
+
+### I-6: Show how many tokens the agent uses
+
+**Captured:** 2026-12-29. User idea.
+
+**Idea:** while the agent is thinking, the panel shows "Used 12,345 tokens", and the number goes up as it works. That is the whole first version.
+
+**Where it goes:** next to "Agent is working… 12 s" and "Drafting a proposal… 12 s" in `src/app/qml/conversation/AgentTurn.qml`.
+
+**What is missing:** `src/model/chat_client.cpp` ignores the `usage` that OpenAI-compatible servers send with each answer. `LlmResponse` has to carry it, `run_agent` has to add it up and report it after each model call, and `AgentController` has to pass it to the window, as it does with `elapsedSeconds`.
+
+**Open questions:**
+
+1. The exact count only comes when a model call ends, so the number jumps about 3 times per request (the median). Is that dynamic enough, or should it count up smoothly to each new value? Counting during a call needs streamed answers, which the client doesn't have.
+2. Does it count everything sent and received, or show cached tokens apart? Each call sends the conversation again, so the sum is much higher than the text the user sees: about 50,000 for a small edit.
+3. What does it show if the server sends no `usage`: nothing, or an estimate marked as one?
+
+**Later:** the total stays visible when the agent is done, totals per project, tokens per successful edit in the evaluations, a limit.

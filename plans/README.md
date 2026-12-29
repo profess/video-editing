@@ -7,12 +7,14 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [10-editing-toolkit](10-editing-toolkit.md) | implementing | needs-retest | All four stages are built ([M1](results/10-m1.md), [M2](results/10-m2.md), [M3](results/10-m3.md), [M4](results/10-m4.md), [beats](results/10-beats.md)). Left: the user makes an edit of their own footage to a song. |
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
+| [20-faster-montages](20-faster-montages.md) | draft | not-run | Rework steps c and d as section 6 says (faster, and the drop by beat strength), then a goldfish review. |
 | [12-desktop-migration](completed/12-desktop-migration.md) | completed | needs-retest | None. The real-model evaluation and the gateway question continue in plan 13. |
 | [14-agent-perception](completed/14-agent-perception.md) | completed | passed | None. Steps A to D are built; step E (retake tool) and the written-up evaluation were left out. |
 | [15-simplify-code](completed/15-simplify-code.md) | completed | not-run | None. [Results](results/15-simplify-code.md); the checks by hand were not done. |
 | [16-subfolders](completed/16-subfolders.md) | completed | needs-retest | None. [Results](results/16-subfolders.md). |
 | [17-github-actions](completed/17-github-actions.md) | completed | not-run | None. [Results](results/17-github-actions.md). |
 | [18-desktop-only](completed/18-desktop-only.md) | completed | needs-retest | None. [Results](results/18-desktop-only.md). |
+| [editing-catalog](editing-catalog.md) | draft | not-applicable | Every kind of edit that production editors have, and the foundations they need. The user decides on the effect list (§2). |
 | [19-agent-tab-default](completed/19-agent-tab-default.md) | completed | not-run | None. [Results](results/19-agent-tab-default.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
 

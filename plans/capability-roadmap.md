@@ -14,6 +14,8 @@
 
 The kinds of edits a full-featured editor supports (Premiere, Resolve, CapCut, Descript) that the agent **cannot do yet**. Shipped capabilities are removed from this list. This is a living list, not a spec: each item becomes a numbered plan in `plans/` when it is designed. Created 2026-11-12; shipped items removed 2026-11-13 and 2026-12-01 (plan 06: silences, fillers), and 2026-12-29 ([plan 10](10-editing-toolkit.md)). Remove an item when the plan that delivers it ships.
 
+The full list, researched from the manuals of other editors, with the foundation each edit needs: [editing-catalog.md](editing-catalog.md).
+
 **Legend:** 🟡 partly there (the missing part is described) · ⬜ missing · **†** the v2 document in [07-foundations.md](https://github.com/profess/video-editing/blob/web-final/plans/07-foundations.md) §3 has no place for it yet, so it needs a schema addition
 
 **Order:** the foundations at the end of this file come first. Most features below depend on them.
