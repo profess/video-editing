@@ -71,10 +71,10 @@ The full list, researched from the manuals of other editors, with the foundation
 - ⬜ **Progress bar**, countdowns † (no generated layers)
 
 ## 8. Color and effects
-- 🟡 Brightness, contrast, saturation, warmth and shake exist. Missing: **exposure, white balance, curves**
+- 🟡 Brightness, contrast, saturation, warmth and shake exist. Exposure, tint, highlights, shadows and vibrance are effects. Missing: **white balance with a picker, curves**
 - ⬜ **LUTs**
 - ⬜ **Match color** between clips
-- ⬜ **Blur, sharpen, vignette, film grain, glow**
+- ✅ **25 effects per clip in any order**: blur, sharpen, vignette, film grain, glow and more ([plan 21](completed/21-effect-list.md)). Missing: on a part of the picture or of the time, with keyframes ([plan 28](28-masks-and-tracking.md))
 - ⬜ **Green screen** (chroma key); **background removal** † (needs media derived from the original)
 
 ## 9. Keyframes and animation

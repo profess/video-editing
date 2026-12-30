@@ -76,3 +76,35 @@ Agent shouldnt mention anything that reveals implementation details of app
 3. What does it show if the server sends no `usage`: nothing, or an estimate marked as one?
 
 **Later:** the total stays visible when the agent is done, totals per project, tokens per successful edit in the evaluations, a limit.
+
+### I-7: Show what the agent is doing
+
+**Captured:** 2026-12-29. User idea: "right now we don't really know what's going on".
+
+**What is wrong today:** while the agent works, the panel shows a spinner and the seconds, nothing else. A montage request ran for minutes and then timed out; until then it looked the same as one that was going well. The specific gaps:
+
+- Nobody can tell a slow model from a stuck one, or which step the agent is on.
+- A failed request leaves no trace: the steps it did finish are dropped and the request isn't saved.
+- Errors show the server's raw JSON, for example for a wrong key (HTTP 401).
+- The panel doesn't say which model and server answered. The user thought it was Claude while it was still NRP.
+- Answers show Markdown as raw text (`**bold**`).
+
+**Idea:** a live list of steps in plain words, such as "Looked for highlights in minecraft.mp4", "Read the beats of the song", "Placed 12 clips", and "Waiting for the model… 14 s" for the current one. In order of use for the effort:
+
+1. The live steps, with the time each took. They stay, folded, under the finished answer.
+2. Failed and stopped requests stay in the conversation, with the steps they got through and where they ended.
+3. Errors in plain words, with what to do ("The key was refused. Check it in Settings"). The raw text is behind "Details".
+4. The model's name on each answer, and Markdown drawn as formatting.
+
+**Where it goes:** the steps in `src/app/qml/conversation/AgentTurn.qml`; the messages in `explain()` in `src/app/conversation/agent_controller.cpp`.
+
+**What is missing:** `run_agent` (`src/agent/agent_loop.cpp`) says nothing until it ends. It needs a callback before and after each model call and each tool call, passed to the window's thread by `AgentController`. `src/operations/describe.*` already puts edits into plain words; the read-only tools need the same. `AgentFailed` already carries what was done in `so_far`, but the controller drops it.
+
+**Open questions:**
+
+1. Should the timeline show the edits as they happen, or only when the agent is done? Showing them live must keep the single undo step, and a failed request must leave the project as it was.
+2. After a failure, can the user keep the finished steps, or continue from them?
+3. Is the agent's own text between steps shown, or only the steps?
+4. Are the steps saved in the project file, or only kept while the app is open?
+
+**Related:** I-6 (tokens) needs the same callback, so build them together. [Plan 20](20-faster-montages.md) makes the waiting shorter; this makes it understandable.

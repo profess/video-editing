@@ -343,6 +343,23 @@ TEST(Describe, SaysWhatAnOperationDid) {
             "Added a dissolve to 3 cuts");
   EXPECT_EQ(describe("set_transition", {{"clip_ids", {"a"}}, {"type", "none"}}),
             "Removed the transition of a clip");
+  const auto effects = [&](const std::vector<std::string>& types, int clips, const char* mode) {
+    json list = json::array();
+    for (const std::string& type : types) list.push_back({{"type", type}});
+    return describe("set_effects",
+                    {{"clip_ids", json(clips, "a")}, {"effects", list}, {"mode", mode}});
+  };
+  EXPECT_EQ(describe("set_effects", {{"clip_ids", {"a"}}, {"effects", {{{"type", "blur"}}}}}),
+            "Added blur to a clip");
+  EXPECT_EQ(effects({"blur", "grain"}, 3, "add"), "Added blur and film grain to 3 clips");
+  EXPECT_EQ(effects({"blur", "grain", "glow", "edges"}, 3, "add"), "Added 4 effects to 3 clips");
+  EXPECT_EQ(effects({"blur"}, 1, "replace"), "Changed the effects of a clip");
+  EXPECT_EQ(effects({}, 2, "replace"), "Removed all effects of 2 clips");
+  EXPECT_EQ(effects({"blur"}, 1, "remove"), "Removed blur of a clip");
+  EXPECT_EQ(editor::plain_message({"set_effects", "too_many_effects", ""}),
+            "A clip can have at most 8 effects.");
+  EXPECT_EQ(editor::plain_message({"set_effects", "setting_not_available", ""}),
+            "This effect doesn’t have that setting.");
   EXPECT_EQ(describe("set_keyframes", {{"property", "scale_percent"},
                                        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
             "Animated the scale of a clip or text");

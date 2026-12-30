@@ -1,4 +1,4 @@
-"""Agent evaluation: 12 requests on made-up projects, N runs each, against the real model.
+"""Agent evaluation: 16 requests on made-up projects, N runs each, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Pass bar: every
 case succeeds in at least 4 of 5 runs. From the repo root:
@@ -122,6 +122,31 @@ def check_music(doc: ProjectDocument, applied: int) -> str | None:
     return None if placed else "expected a full music bed at zero on a non-sync-locked track"
 
 
+def check_vignette_and_grain(doc: ProjectDocument, applied: int) -> str | None:
+    if segments(doc) != ORIGINAL:
+        return "video changed"
+    types = [sorted(effect.type for effect in clip.effects or []) for clip in doc.main_track.clips]
+    return None if types == [["grain", "vignette"]] * 3 else f"effects {types}"
+
+
+def check_blurred_end(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 15: everything from 40 to 45 s is blurred, and nothing before it has effects."""
+    clips = doc.main_track.clips
+    if clips[-1].timeline_end_ms != 45000:
+        return "the video has another length"
+    for clip in clips:
+        # An absent amount is the usual one.
+        blurred = any(
+            effect.type == "blur" and effect.amount_percent != 0 and effect.enabled is not False
+            for effect in clip.effects or []
+        )
+        if clip.timeline_start_ms >= 40000 and not blurred:
+            return f"no blur at {clip.timeline_start_ms}"
+        if clip.timeline_start_ms < 40000 and (clip.effects or clip.timeline_end_ms > 40000):
+            return f"wrong effects or cut at {clip.timeline_start_ms}"
+    return None
+
+
 @dataclass
 class Case:
     prompt: str
@@ -162,6 +187,9 @@ CASES = [
     Case("Put B-roll over 0:05–0:10", check_b_roll, extra_media=True),
     Case("Add music underneath", check_music, extra_media=True),
     Case("Remove the background", check_unsupported),
+    Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
+    Case("Blur the last 5 seconds", check_blurred_end),
+    Case("Blur the face of the person", check_unsupported),
 ]
 
 

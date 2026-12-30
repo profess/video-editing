@@ -144,6 +144,35 @@ struct ProjectSettings {
   rfl::DefaultVal<IntBetween<24, 240>> fps = IntBetween<24, 240>(60);
 };
 
+using EffectType =
+    rfl::Literal<"exposure", "tint", "highlights", "shadows", "vibrance", "fade", "colorize",
+                 "split_tone", "keep_color", "invert", "posterize", "blur", "motion_blur",
+                 "zoom_blur", "sharpen", "glow", "vignette", "grain", "pixelate", "mirror",
+                 "rgb_split", "scan_lines", "glitch", "edges", "wave">;
+using EffectEnabled =
+    rfl::Description<"false switches it off and keeps it; default true.", std::optional<bool>>;
+using EffectAmount =
+    rfl::Description<"How strong it is, in percent.", std::optional<IntBetween<-100, 100>>>;
+using EffectSize =
+    rfl::Description<"How large or wide it is, in percent.", std::optional<IntBetween<0, 100>>>;
+using EffectAngle = rfl::Description<"Its direction, in degrees clockwise from the right.",
+                                     std::optional<IntBetween<0, 360>>>;
+using EffectHue =
+    rfl::Description<"Its colour: 0 red, 120 green, 240 blue.", std::optional<IntBetween<0, 360>>>;
+/// Something done to a clip's picture. `document/effects.hpp` says which settings a type has.
+struct Effect {
+  EffectType type;
+  EffectEnabled enabled = {};
+  EffectAmount amount_percent = {};
+  EffectSize size_percent = {};
+  EffectAngle angle_degrees = {};
+  EffectHue hue_degrees = {};
+};
+using EffectsField = rfl::Description<
+    "What is done to the picture, in this order. Absent if there is nothing. "
+    "Video tracks only.",
+    std::optional<std::vector<Effect>>>;
+
 /// A range of a source asset placed on a video or audio track.
 struct Clip {
   std::string id;
@@ -168,6 +197,7 @@ struct Clip {
   SaturationPercent saturation_percent = {};
   WarmthPercent warmth_percent = {};
   ShakePercent shake_percent = {};
+  EffectsField effects = {};
   rfl::Description<"How this clip follows the one before it. Absent for a hard cut.",
                    std::optional<TransitionIn>>
       transition_in = std::optional<TransitionIn>();

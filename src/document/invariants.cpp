@@ -6,6 +6,7 @@
 #include <unordered_set>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/properties.hpp"
 
 namespace editor {
@@ -58,6 +59,25 @@ void check_animations(const Track& track, const std::string& id,
   }
 }
 
+void check_effects(const Clip& clip) {
+  const std::optional<std::vector<Effect>>& effects = clip.effects.value();
+  if (!effects) return;
+  require(!effects->empty() && effects->size() <= kMaxEffects,
+          "clip " + clip.id + " has an impossible number of effects");
+  for (const Effect& effect : *effects) {
+    const std::string name = "clip " + clip.id + ": " + effect.type.name();
+    require(!effect.enabled.value().value_or(false), name + " stores that it is on");
+    for (const EffectSetting& setting : effect_settings()) {
+      const std::optional<int> given = setting.given(effect);
+      if (!given) continue;
+      const std::optional<SettingRange>& range = kind_of(effect).*setting.range;
+      require(range.has_value(), name + " has no " + setting.name);
+      require(*given >= range->least && *given <= range->most, name + " has an impossible value");
+      require(*given != range->preset, name + " stores a usual value");
+    }
+  }
+}
+
 bool has_constant(const Clip& clip, const std::string& property) {
   if (property == "opacity_percent") return clip.opacity_percent.value().has_value();
   if (property == "scale_percent") return clip.scale_percent.value().has_value();
@@ -76,6 +96,7 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
             "clip " + clip.id + " has a negative time");
     require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
     check_properties(track, clip);
+    check_effects(clip);
     check_animations(track, "clip " + clip.id, clip.animations.value(),
                      [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");

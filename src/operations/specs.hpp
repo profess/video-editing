@@ -19,6 +19,7 @@ OperationSpec move_track_spec();
 OperationSpec place_clips_spec();
 OperationSpec remove_ranges_spec();
 OperationSpec set_clip_properties_spec();
+OperationSpec set_effects_spec();
 OperationSpec set_transition_spec();
 OperationSpec set_keyframes_spec();
 OperationSpec split_clip_spec();

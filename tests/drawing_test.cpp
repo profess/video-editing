@@ -4,8 +4,12 @@
 #include <QGuiApplication>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <map>
+#include <memory>
 #include <thread>
 
+#include "document/effects.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/drawing/text_painter.hpp"
 #include "engine/preview.hpp"
@@ -198,6 +202,278 @@ TEST(Drawing, ChangesTheLook) {
       EXPECT_NEAR(got.g, expected.g, 3) << row.name;
       EXPECT_NEAR(got.b, expected.b, 3) << row.name;
     }
+  }
+}
+
+// --- effects (plan 21) ---
+
+struct Settings {
+  std::optional<int> amount = {}, size = {}, angle = {}, hue = {};
+};
+editor::Effect effect(const std::string& type, const Settings& settings = {}) {
+  using Percent = editor::IntBetween<-100, 100>;
+  using Size = editor::IntBetween<0, 100>;
+  using Degrees = editor::IntBetween<0, 360>;
+  editor::Effect result{.type = editor::EffectType::from_string(type).value()};
+  if (settings.amount) result.amount_percent = std::optional(Percent(*settings.amount));
+  if (settings.size) result.size_percent = std::optional(Size(*settings.size));
+  if (settings.angle) result.angle_degrees = std::optional(Degrees(*settings.angle));
+  if (settings.hue) result.hue_degrees = std::optional(Degrees(*settings.hue));
+  return result;
+}
+
+Pixels draw_layers(int width, int height, std::vector<LayerPicture> layers) {
+  static std::map<std::pair<int, int>, std::unique_ptr<Offscreen>> targets;
+  auto& target = targets[{width, height}];
+  if (!target) target = std::make_unique<Offscreen>(width, height);
+  PreviewFrame frame{.width = width, .height = height};
+  for (LayerPicture& layer : layers) frame.layers.emplace_back(std::move(layer));
+  return Pixels(target->draw(frame), width);
+}
+
+LayerPicture layer_of(const editor::Picture& picture, const editor::Rect& rect,
+                      std::vector<editor::Effect> effects) {
+  return {.place = placed(rect), .picture = picture, .effects = std::move(effects)};
+}
+
+void expect_near(const Colour& got, const Colour& expected, double off, const std::string& what) {
+  EXPECT_NEAR(got.r, expected.r, off) << what;
+  EXPECT_NEAR(got.g, expected.g, off) << what;
+  EXPECT_NEAR(got.b, expected.b, off) << what;
+}
+
+double mean(const Pixels& pixels, int width, int height) {
+  double total = 0;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) total += sum(pixels.at(x, y)) / 3.0;
+  }
+  return total / (width * height);
+}
+
+TEST(Effects, ChangeColoursAsPlanned) {
+  const editor::Picture grey = plain(126, 128, 128);
+  const editor::Picture red = plain(88, 113, 195);
+  struct Row {
+    std::vector<editor::Effect> effects;
+    std::optional<Colour> grey;
+    Colour red;
+  };
+  const Colour same{128, 128, 128};
+  // Worked out from the formulas in the plan.
+  const std::vector<Row> rows = {
+      {{effect("exposure", {.amount = 50})}, Colour{175, 175, 175}, {255, 70, 70}},
+      {{effect("exposure", {.amount = -50})}, Colour{93, 93, 93}, {149, 37, 37}},
+      {{effect("tint", {.amount = 100})}, Colour{141, 102, 141}, {224, 41, 56}},
+      {{effect("highlights", {.amount = -100})}, Colour{123, 123, 123}, {204, 51, 51}},
+      {{effect("shadows", {.amount = 100})}, Colour{133, 133, 133}, {215, 95, 95}},
+      {{effect("vibrance", {.amount = 100})}, same, {252, 38, 38}},
+      {{effect("vibrance", {.amount = -100})}, same, {156, 64, 64}},
+      {{effect("fade", {.amount = 100})}, Colour{147, 147, 147}, {204, 89, 89}},
+      {{effect("colorize", {.amount = 100, .hue = 35})}, Colour{128, 101, 64}, {84, 66, 42}},
+      {{effect("split_tone", {.amount = 100, .hue = 30})}, same, {185, 54, 76}},
+      {{effect("keep_color", {.amount = 100, .size = 20, .hue = 0})}, same, {204, 51, 51}},
+      {{effect("keep_color", {.amount = 100, .size = 20, .hue = 120})}, same, {84, 84, 84}},
+      {{effect("invert", {.amount = 100})}, Colour{127, 127, 127}, {51, 204, 204}},
+      {{effect("posterize", {.amount = 80})}, std::nullopt, {219, 36, 36}},
+      {{effect("invert"), effect("exposure", {.amount = -50})}, std::nullopt, {37, 149, 149}},
+      {{effect("exposure", {.amount = -50}), effect("invert")}, std::nullopt, {106, 218, 218}},
+  };
+  for (const Row& row : rows) {
+    const std::string name = row.effects.front().type.name();
+    const editor::Rect all{0, 0, 64, 64};
+    expect_near(draw_layers(64, 64, {layer_of(red, all, row.effects)}).at(32, 32), row.red, 3,
+                name + " on red");
+    if (!row.grey) continue;
+    expect_near(draw_layers(64, 64, {layer_of(grey, all, row.effects)}).at(32, 32), *row.grey, 3,
+                name + " on grey");
+  }
+}
+
+TEST(Effects, OfTheShapeLeaveAPlainPictureAsItIs) {
+  const editor::Picture red = plain(88, 113, 195);
+  for (const char* name : {"blur", "motion_blur", "zoom_blur", "sharpen", "pixelate", "mirror",
+                           "rgb_split", "glitch", "wave"}) {
+    LayerPicture layer = layer_of(red, {0, 0, 64, 64}, {effect(name)});
+    layer.source_ms = 700;
+    const Pixels pixels = draw_layers(64, 64, {layer});
+    for (const auto& [x, y] : {std::pair(32, 32), {0, 0}, {63, 63}, {0, 40}, {30, 63}}) {
+      expect_near(pixels.at(x, y), {204, 51, 51}, 3, name);
+    }
+  }
+}
+
+/// No line where a small picture ends.
+TEST(Effects, TreatTheBorderOfASmallPictureLikeItsMiddle) {
+  for (const char* name : {"sharpen", "edges"}) {
+    const Pixels pixels = draw_layers(
+        64, 64,
+        {layer_of(plain(126, 128, 128), {16, 16, 32, 32}, {effect(name, {.amount = 100})})});
+    for (const auto& [x, y] : {std::pair(16, 30), {47, 30}, {30, 16}, {16, 16}, {47, 47}}) {
+      expect_near(pixels.at(x, y), pixels.at(32, 32), 3, name);
+    }
+    EXPECT_TRUE(pixels.is_black(15, 30)) << name;
+  }
+}
+
+TEST(Effects, BlurSpreadsAnEdgeEvenly) {
+  // A radius of 0.1 of 200 is 20 pixels. The edge lies between 99 and 100.
+  const Pixels pixels = draw_layers(
+      200, 200,
+      {layer_of(plain(235, 128, 128), {-100, 0, 200, 200}, {effect("blur", {.amount = 100})})});
+  EXPECT_NEAR((pixels.at(99, 100).g + pixels.at(100, 100).g) / 2.0, 128, 4);
+  for (int x = 75; x < 125; ++x) EXPECT_GE(pixels.at(x, 100).g + 1, pixels.at(x + 1, 100).g) << x;
+  EXPECT_NEAR(pixels.at(78, 100).g, 255, 1);
+  EXPECT_NEAR(pixels.at(121, 100).g, 0, 1);
+}
+
+TEST(Effects, OnlyBrightPicturesGlow) {
+  const auto beside = [](int luma) {
+    return draw_layers(200, 200,
+                       {layer_of(plain(luma, 128, 128), {-100, 0, 200, 200},
+                                 {effect("glow", {.amount = 100, .size = 50})})})
+        .at(104, 100)
+        .g;
+  };
+  EXPECT_GT(beside(235), 60);
+  EXPECT_LE(beside(71), 1);  // 64 of 255
+}
+
+TEST(Effects, VignetteDarkensTheCorners) {
+  const Pixels pixels = draw_layers(
+      64, 64,
+      {layer_of(plain(235, 128, 128), {0, 0, 64, 64}, {effect("vignette", {.amount = 80})})});
+  EXPECT_NEAR(pixels.at(32, 32).g, 255, 2);
+  EXPECT_LT(pixels.at(1, 1).g, pixels.at(1, 32).g - 20);
+  EXPECT_LT(pixels.at(1, 1).g, pixels.at(32, 1).g - 20);
+}
+
+/// Colours and brightness that change everywhere, with sharp edges, bright and dark parts.
+editor::Picture pattern() {
+  editor::Picture picture = plain(16, 128, 128);
+  CVPixelBufferRef buffer = picture.pixels.get();
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  for (std::size_t plane = 0; plane < 2; ++plane) {
+    auto* bytes = static_cast<unsigned char*>(CVPixelBufferGetBaseAddressOfPlane(buffer, plane));
+    const std::size_t row = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
+    const std::size_t side = plane == 0 ? 64 : 32;
+    for (std::size_t y = 0; y < side; ++y) {
+      for (std::size_t x = 0; x < side; ++x) {
+        unsigned char* p = bytes + y * row + x * (plane + 1);
+        if (plane == 0) {
+          p[0] = static_cast<unsigned char>(x > 20 && x < 30 && y > 8 && y < 24 ? 235
+                                                                                : 30 + 2 * x + y);
+        } else {
+          p[0] = static_cast<unsigned char>(100 + x * 2);
+          p[1] = static_cast<unsigned char>(100 + y * 2);
+        }
+      }
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  return picture;
+}
+
+TEST(Effects, MirrorShowsOneHalfOnBothSides) {
+  const auto drawn = [](int angle, double rotation) {
+    LayerPicture layer =
+        layer_of(pattern(), {0, 0, 320, 180}, {effect("mirror", {.angle = angle})});
+    // Turned by 90 degrees, it still covers the canvas.
+    if (rotation != 0) layer.place = placed({-160, -90, 640, 360});
+    layer.place.rotation = rotation;
+    return draw_layers(320, 180, {layer});
+  };
+  const Pixels sides = drawn(0, 0);
+  const Pixels halves = drawn(90, 0);
+  const Pixels turned = drawn(0, 90);
+  const Pixels usual = draw_layers(320, 180, {layer_of(pattern(), {0, 0, 320, 180}, {})});
+  for (const auto& [x, y] : {std::pair(20, 30), {100, 60}, {150, 140}, {70, 85}}) {
+    expect_near(sides.at(x, y), sides.at(319 - x, y), 3, "sides");
+    expect_near(sides.at(x, y), usual.at(x, y), 3, "the left half stays");
+    expect_near(halves.at(x, y), halves.at(x, 179 - y), 3, "halves");
+    expect_near(turned.at(x, y), turned.at(x, 179 - y), 3, "turned");
+  }
+}
+
+TEST(Effects, GrainMovesWithTheSource) {
+  const auto drawn = [](double source_ms) {
+    LayerPicture layer = layer_of(plain(126, 128, 128), {0, 0, 640, 360},
+                                  {effect("grain", {.amount = 100, .size = 100})});
+    layer.source_ms = source_ms;
+    return draw_layers(640, 360, {layer});
+  };
+  const Pixels first = drawn(500);
+  const Pixels again = drawn(500);
+  const Pixels later = drawn(1500);
+  int differs = 0;
+  for (int x = 0; x < 640; x += 5) {
+    EXPECT_EQ(first.at(x, 100).g, again.at(x, 100).g);
+    differs += std::abs(first.at(x, 100).g - later.at(x, 100).g) > 3;
+  }
+  EXPECT_GT(differs, 64);
+  EXPECT_NEAR(mean(first, 640, 360), 128, 2);
+}
+
+TEST(Effects, GetTheOpacityOfTheClip) {
+  LayerPicture layer = layer_of(plain(88, 113, 195), {0, 0, 64, 64}, {effect("invert")});
+  layer.place.opacity = 0.5;
+  expect_near(draw_layers(64, 64, {layer}).at(32, 32), {26, 102, 102}, 3, "half");
+}
+
+/// This finds a uniform buffer or a picture that two passes of a frame share.
+TEST(Effects, OfTwoClipsDoNotMix) {
+  const editor::Picture red = plain(88, 113, 195);
+  for (int time = 0; time < 3; ++time) {  // later frames use pictures again
+    const Pixels pixels = draw_layers(
+        64, 64,
+        {layer_of(red, {0, 0, 32, 64}, {effect("exposure", {.amount = -50}), effect("blur")}),
+         layer_of(red, {32, 0, 32, 64}, {effect("invert")}), layer_of(red, {0, 48, 64, 16}, {})});
+    expect_near(pixels.at(8, 20), {149, 37, 37}, 3, "first");
+    expect_near(pixels.at(50, 20), {51, 204, 204}, 3, "second");
+    expect_near(pixels.at(32, 58), {204, 51, 51}, 3, "without effects");
+  }
+}
+
+TEST(Effects, LookTheSameAtAnySize) {
+  const LayerPicture layer =
+      layer_of(pattern(), {0, 0, 320, 180},
+               {effect("blur", {.amount = 20}), effect("glow"), effect("vignette")});
+  const auto drawn = [&](int width, int height) {
+    Offscreen target(width, height);
+    return Pixels(target.draw({.width = 320, .height = 180, .layers = {layer}}), width);
+  };
+  const Pixels small = drawn(640, 360);
+  const Pixels large = drawn(1280, 720);
+  double difference = 0;
+  for (int y = 0; y < 360; ++y) {
+    for (int x = 0; x < 640; ++x) {
+      double four = 0;
+      for (const auto& [i, j] : {std::pair(0, 0), {1, 0}, {0, 1}, {1, 1}}) {
+        four += sum(large.at(2 * x + i, 2 * y + j)) / 4.0;
+      }
+      difference += std::abs(four - sum(small.at(x, y))) / 3;
+    }
+  }
+  EXPECT_LT(difference / (640 * 360), 3);
+}
+
+/// EFFECT_PICTURES=<folder> keeps a picture of each effect, to look at. EFFECT_SOURCE=<video>.
+TEST(Effects, AreAllVisible) {
+  const char* folder = std::getenv("EFFECT_PICTURES");
+  const char* source = std::getenv("EFFECT_SOURCE");
+  const editor::Picture picture = source ? first_picture(source) : pattern();
+  const auto drawn = [&](std::vector<editor::Effect> effects) {
+    Offscreen target(960, 540);
+    LayerPicture layer = layer_of(picture, {0, 0, 960, 540}, std::move(effects));
+    layer.source_ms = 1200;
+    return target.draw({.width = 960, .height = 540, .layers = {layer}});
+  };
+  const QByteArray usual = drawn({});
+  for (const editor::EffectKind& kind : editor::effect_kinds()) {
+    const QByteArray bytes = drawn({effect(kind.type)});
+    EXPECT_NE(bytes, usual) << kind.type;
+    if (!folder) continue;
+    QImage(reinterpret_cast<const uchar*>(bytes.constData()), 960, 540, QImage::Format_RGBX8888)
+        .save(QString::fromStdString(std::string(folder) + "/" + kind.type + ".png"));
   }
 }
 

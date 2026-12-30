@@ -9,8 +9,8 @@
 | goldfish | not-applicable |
 | reviewed_revision | not-recorded |
 | review_evidence | Not applicable: a reference list, not a spec |
-| blocked_by | The user decides on the effect list (§2) |
-| next_action | Decide §2, then write a spec for the first foundation |
+| blocked_by | none |
+| next_action | The user confirms the proposals of the first plan to build (see [Stages](#stages)), then its goldfish review |
 
 Researched on 2026-12-29. This is the full list of edits; [capability-roadmap.md](capability-roadmap.md) stays the shorter tracker of what comes next. Refer to entries by ID (`TIM-5`). Update the "Now" column when an edit ships.
 
@@ -18,10 +18,10 @@ Researched on 2026-12-29. This is the full list of edits; [capability-roadmap.md
 
 | Now | Meaning | Edits |
 |---|---|---|
-| ✅ | In the app | 20 |
+| ✅ | In the app | 32 |
 | 🔨 | Built in the working tree on 2026-12-29 ([plan 10](10-editing-toolkit.md)), not committed | 30 |
-| 🟡 | Partly there, or possible by hand in several steps | 22 |
-| ⬜ | Missing | 352 |
+| 🟡 | Partly there, or possible by hand in several steps | 31 |
+| ⬜ | Missing | 331 |
 
 ## 1. Why the app would still feel limited after plan 10
 
@@ -54,10 +54,30 @@ An edit can need several, so the columns don't add up. The last column counts ed
 
 ## 2. Recommendation
 
-Not decided. Each step needs its own spec.
+Not decided. Each step has a spec of its own:
+
+### Stages
+
+Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plan 21 is built; the status is in each plan and in [README.md](README.md).
+
+| Stage | Plan | Brings | Needs |
+|---|---|---|---|
+| A | [21: Effect list](completed/21-effect-list.md) | 25 effects per clip, in any order (built) | – |
+| B | [22: Quick edits](22-quick-edits.md) | roll, slip, slide, duplicate, copy and paste, replace, close gaps, flip, several selected, waveforms | – |
+| C | [23: Rich text and captions](23-rich-text-and-captions.md) | fonts, outline, free place, movements; captions from the transcript | – |
+| D | [24: Pictures and shapes](24-pictures-and-shapes.md) | photos, logos, backgrounds, bars, arrows, progress bars | – |
+| E | [25: Sound](25-sound.md) | 14 sound effects, pan, ducking, loudness, limiter, sound at other speeds | – |
+| F | [26: Export options](26-export-options.md) | HEVC, ProRes, GIF, ranges, sizes, caption files, vertical copies | C for reading caption files |
+| G | [27: Transitions and time](27-transitions-and-time.md) | 17 transitions; ramps, reverse, freeze, loops | A for the transitions |
+| H | [28: Masks and tracking](28-masks-and-tracking.md) | crop, effects on a part, moving effects, green screen, faces, cut-out persons | A; I for persons |
+| I | [29: Files made from originals](29-files-from-originals.md) | stabilising, voice isolation, picture noise, smooth slow motion | – |
+
+Several plans change the same files (`document.hpp`, `describe.cpp`, `properties_view.cpp`, `system_v4.md`, `ClipProperties.qml`, `eval_agent.py`), so build them one after the other, not at the same time. Whoever comes second adapts. **Edits that no stage covers yet:** links and markers, nested timelines, presets, more analysis (speakers, sync), models that make media, 3D, colour management; and what each plan lists as "Not included".
+
+### Why this order
 
 1. **Plan 10, including keyframes,** is built (2026-12-29). Much of what follows needs it.
-2. **Decide on the effect list before more looks are added.** Plan 10 (§3, T1, T16) chose fields over a list and says to decide again when needed; this list is that moment. Proposal: keep fields for what every clip has once (place, opacity, volume, speed, basic colour) and put everything else in `effects`, a list on the clip. One typed struct per effect keeps one schema for the agent, the checks and the window.
+2. **Decide on the effect list before more looks are added.** Plan 10 (§3, T1, T16) chose fields over a list and says to decide again when needed; this list is that moment. Proposal: keep fields for what every clip has once (place, opacity, volume, speed, basic colour) and put everything else in `effects`, a list on the clip. Plan 21 found one struct with four settings simpler than a struct per effect (its §3).
 3. **Cheap edits without a foundation:** duplicate, copy and paste, roll, slip, slide, replace, close gaps, flip. Professionals miss them first, and each is a small operation.
 4. **Rich text and captions.** The transcript with word times exists already, so captions are close, and short videos nearly always have them.
 5. **Pictures and generated layers:** logos, photos, solids, shapes.
@@ -257,10 +277,10 @@ Not decided. Each step needs its own spec.
 | COR-2 | Contrast | 🔨 | – |
 | COR-3 | Saturation | 🔨 | – |
 | COR-4 | Temperature (warmth) | 🔨 | – |
-| COR-5 | Tint (green to magenta) | ⬜ | Effect list per clip |
-| COR-6 | Exposure in stops | ⬜ | Effect list per clip |
-| COR-7 | Highlights, shadows, whites, blacks | ⬜ | Effect list per clip |
-| COR-8 | Vibrance (protects skin) | ⬜ | Effect list per clip |
+| COR-5 | Tint (green to magenta) | ✅ | Effect list per clip |
+| COR-6 | Exposure in stops | ✅ | Effect list per clip |
+| COR-7 | Highlights, shadows, whites, blacks | 🟡 | Effect list per clip |
+| COR-8 | Vibrance (protects skin) | ✅ | Effect list per clip |
 | COR-9 | Lift, gamma, gain wheels; offset | ⬜ | Effect list per clip |
 | COR-10 | Log wheels for shadows, midtones, highlights | ⬜ | Effect list per clip |
 | COR-11 | HDR zone wheels | ⬜ | Effect list per clip, Colour management |
@@ -294,11 +314,11 @@ Not decided. Each step needs its own spec.
 | LOK-1 | Import a LUT file (.cube), with strength | ⬜ | Effect list per clip |
 | LOK-2 | Library of looks and filters with previews | ⬜ | Effect list per clip, Presets |
 | LOK-3 | Black and white, sepia, tint, duotone | 🟡 | Effect list per clip |
-| LOK-4 | Split toning (cool shadows, warm highlights) | ⬜ | Effect list per clip |
-| LOK-5 | Teal and orange, bleach bypass, cross process, faded film | ⬜ | Effect list per clip, Presets |
-| LOK-6 | Keep one colour, the rest black and white | ⬜ | Effect list per clip |
+| LOK-4 | Split toning (cool shadows, warm highlights) | ✅ | Effect list per clip |
+| LOK-5 | Teal and orange, bleach bypass, cross process, faded film | 🟡 | Effect list per clip, Presets |
+| LOK-6 | Keep one colour, the rest black and white | ✅ | Effect list per clip |
 | LOK-7 | Replace one colour by another | ⬜ | Effect list per clip, Masks and mattes |
-| LOK-8 | Invert, solarise, posterise, threshold, false colour | ⬜ | Effect list per clip |
+| LOK-8 | Invert, solarise, posterise, threshold, false colour | 🟡 | Effect list per clip |
 | LOK-9 | Film emulation: grain, halation, gate weave, dust, scratches | ⬜ | Effect list per clip |
 | LOK-10 | Day for night | ⬜ | Effect list per clip, Presets |
 | LOK-11 | Copy the look of a reference picture or film | ⬜ | Effect list per clip, More analysis |
@@ -310,31 +330,31 @@ Not decided. Each step needs its own spec.
 | ID | Edit | Now | Needs first |
 |---|---|---|---|
 | FX-1 | Camera shake | 🔨 | – |
-| FX-2 | Gaussian and box blur | ⬜ | Effect list per clip |
-| FX-3 | Directional, radial and zoom blur | ⬜ | Effect list per clip |
+| FX-2 | Gaussian and box blur | ✅ | Effect list per clip |
+| FX-3 | Directional, radial and zoom blur | ✅ | Effect list per clip |
 | FX-4 | Lens blur with bokeh; tilt-shift | ⬜ | Effect list per clip |
 | FX-5 | Background blur from estimated depth | ⬜ | Files made from originals, Effect list per clip |
-| FX-6 | Sharpen, clarity, texture | ⬜ | Effect list per clip |
-| FX-7 | Glow and bloom | ⬜ | Effect list per clip |
-| FX-8 | Vignette | ⬜ | Effect list per clip |
+| FX-6 | Sharpen, clarity, texture | 🟡 | Effect list per clip |
+| FX-7 | Glow and bloom | ✅ | Effect list per clip |
+| FX-8 | Vignette | ✅ | Effect list per clip |
 | FX-9 | Light rays, lens flare, light leaks | ⬜ | Effect list per clip |
 | FX-10 | Drop shadow, long shadow, bevel | ⬜ | Effect list per clip |
-| FX-11 | Film grain and noise | ⬜ | Effect list per clip |
-| FX-12 | Pixelate and mosaic | ⬜ | Effect list per clip |
-| FX-13 | Mirror, kaleidoscope, tile | ⬜ | Effect list per clip |
-| FX-14 | Edge detect, emboss, sketch, watercolour, cartoon | ⬜ | Effect list per clip |
+| FX-11 | Film grain and noise | ✅ | Effect list per clip |
+| FX-12 | Pixelate and mosaic | ✅ | Effect list per clip |
+| FX-13 | Mirror, kaleidoscope, tile | 🟡 | Effect list per clip |
+| FX-14 | Edge detect, emboss, sketch, watercolour, cartoon | 🟡 | Effect list per clip |
 | FX-15 | Halftone, dither, ASCII | ⬜ | Effect list per clip |
-| FX-16 | Glitch, RGB split, datamosh | ⬜ | Effect list per clip |
-| FX-17 | VHS, CRT, scan lines, old TV | ⬜ | Effect list per clip |
+| FX-16 | Glitch, RGB split, datamosh | 🟡 | Effect list per clip |
+| FX-17 | VHS, CRT, scan lines, old TV | 🟡 | Effect list per clip |
 | FX-18 | Old film with dirt and flicker | ⬜ | Effect list per clip |
-| FX-19 | Ripple, wave, vortex, bulge, heat haze | ⬜ | Effect list per clip |
+| FX-19 | Ripple, wave, vortex, bulge, heat haze | 🟡 | Effect list per clip |
 | FX-20 | Free warp with points | ⬜ | Effect list per clip |
 | FX-21 | Night vision, thermal, x-ray, viewfinder overlay | ⬜ | Effect list per clip |
 | FX-22 | Strobe and flash in rhythm | ⬜ | Effect list per clip, More analysis |
 | FX-23 | Echo of the subject, clones, outline around a person | ⬜ | Effect list per clip, Tracking and recognition |
 | FX-24 | Effects that react to the sound | ⬜ | Effect list per clip, More analysis |
 | FX-25 | Weather: rain, snow, fog, fire, confetti, particles | ⬜ | Effect list per clip, Pictures and generated layers |
-| FX-26 | Several effects on one clip, reordered, switched on and off | ⬜ | Effect list per clip |
+| FX-26 | Several effects on one clip, reordered, switched on and off | ✅ | Effect list per clip |
 | FX-27 | An effect on only part of a clip or of the picture | ⬜ | Effect list per clip, Masks and mattes |
 | FX-28 | Save a chain of effects as a preset | ⬜ | Presets |
 | FX-29 | Third-party plugins (OpenFX) | ⬜ | Effect list per clip |

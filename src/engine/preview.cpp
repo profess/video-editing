@@ -145,7 +145,9 @@ PreviewFrame Preview::current() {
         frame.layers.emplace_back(LayerPicture{.place = video.place,
                                                .rotation = entry.source->rotation(),
                                                .picture = std::move(*shown.picture),
-                                               .look = video.look});
+                                               .look = video.look,
+                                               .effects = video.effects,
+                                               .source_ms = video.source_ms});
         if (covers(video.place, frame.width, frame.height)) break;
         continue;
       }

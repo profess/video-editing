@@ -190,6 +190,35 @@ TEST(ValueAt, FollowsTheEasing) {
   }
 }
 
+TEST(SceneAt, GivesEachClipItsEffects) {
+  // Clip A at half speed, and 15 frames of dissolve about the cut at 5 s.
+  const auto document = parse(json::parse(R"({
+    "settings": {"fps": 30},
+    "tracks": [{"kind": "video", "id": "v", "name": "V", "clips": [
+      {"id": "A", "asset_id": "a1", "timeline_start_ms": 0, "source_in_ms": 1000,
+       "source_out_ms": 3500, "retime": {"speed_percent": 50, "duration_ms": 5000},
+       "effects": [{"type": "blur", "amount_percent": 0}, {"type": "mirror"},
+                   {"type": "glow", "enabled": false}, {"type": "wave"}]},
+      {"id": "B", "asset_id": "a1", "timeline_start_ms": 5000, "source_in_ms": 10000,
+       "source_out_ms": 15000, "effects": [{"type": "invert"}],
+       "transition_in": {"type": "dissolve", "duration_ms": 500}}]}]})"));
+  const auto types = [](const editor::SceneLayer& layer) {
+    std::vector<std::string> names;
+    for (const auto& effect : std::get<editor::VideoLayer>(layer).effects) {
+      names.push_back(effect.type.name());
+    }
+    return names;
+  };
+  const auto one = editor::scene_at(document, 60, kFacts);
+  ASSERT_EQ(one.size(), 1U);
+  EXPECT_EQ(types(one[0]), (std::vector<std::string>{"mirror", "wave"}));
+  EXPECT_NEAR(std::get<editor::VideoLayer>(one[0]).source_ms, 2000, 1e-6);
+  const auto both = editor::scene_at(document, 150, kFacts);
+  ASSERT_EQ(both.size(), 2U);
+  EXPECT_EQ(types(both[0]), (std::vector<std::string>{"mirror", "wave"}));
+  EXPECT_EQ(types(both[1]), (std::vector<std::string>{"invert"}));
+}
+
 TEST(SceneAt, AnimatesClipsAndTexts) {
   // At half speed, frame 60 (2 s) shows source time 2000: half of the way from 1000 to 3000.
   const auto document = parse(json::parse(R"({

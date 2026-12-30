@@ -12,6 +12,7 @@ find_package(reflectcpp CONFIG REQUIRED)
 # The project document and its JSON. Plain C++: no Qt, no Apple headers.
 add_library(document STATIC
   src/document/document_json.cpp
+  src/document/effects.cpp
   src/document/generic.cpp
   src/document/invariants.cpp
   src/document/notation.cpp
@@ -42,6 +43,7 @@ add_library(operations STATIC
   src/operations/edits/place_clips.cpp
   src/operations/edits/remove_ranges.cpp
   src/operations/edits/set_clip_properties.cpp src/operations/edits/set_transition.cpp
+  src/operations/edits/set_effects.cpp
   src/operations/edits/set_keyframes.cpp
   src/operations/edits/split_clip.cpp
   src/operations/support/text_common.cpp
@@ -166,12 +168,14 @@ if(EDITOR_APP)
   qt_standard_project_setup(REQUIRES 6.10)
 
   # Drawing frames with the GPU, for the window and for export.
-  qt_add_library(drawing STATIC src/engine/drawing/frame_drawer.mm src/engine/drawing/offscreen.mm
+  qt_add_library(drawing STATIC src/engine/drawing/effect_chain.cpp src/engine/drawing/frame_drawer.mm
+    src/engine/drawing/gpu_values.cpp src/engine/drawing/offscreen.mm
     src/engine/drawing/text_painter.cpp)
   set_source_files_properties(src/engine/drawing/frame_drawer.mm src/engine/drawing/offscreen.mm
     PROPERTIES COMPILE_OPTIONS -fobjc-arc)
   qt_add_shaders(drawing shaders NOGLSL NOHLSL PREFIX /engine/shaders BASE src/engine/drawing/shaders
-    FILES src/engine/drawing/shaders/image.frag src/engine/drawing/shaders/image.vert
+    FILES src/engine/drawing/shaders/effect.frag src/engine/drawing/shaders/effect.vert
+      src/engine/drawing/shaders/image.frag src/engine/drawing/shaders/image.vert
       src/engine/drawing/shaders/video.frag src/engine/drawing/shaders/video.vert)
   # Bundled, so that texts look the same on every Mac.
   qt_add_resources(drawing fonts PREFIX /engine/fonts BASE src/engine/drawing/fonts

@@ -17,8 +17,10 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
-- **`drawing/`**: drawing with the GPU. `shaders/`: for videos and for texts.
+- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `image` for texts and finished pictures, `effect` for all effects.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
+  - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
+  - `gpu_values.hpp/.cpp`: loading shaders, and values for their blocks.
   - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the bundled font in `fonts/`.
   - `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
   - `colour.hpp/.cpp`: the matrix from stored values to colours.
@@ -32,7 +34,17 @@ The library `engine` has everything without Qt (`tests/engine_test.cpp`, `previe
 ## How a picture gets on the screen
 The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.
 
+## Effects
+A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects is drawn in one step.
+
+**To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
+
 ## Gotchas
+- `FrameDrawer::prepare` records passes, so call it before the main pass begins.
+- Each pass needs a uniform buffer of its own: a dynamic buffer holds one value per frame. What a pass reads must be in the update batch of that pass, not in that of the main pass.
+- Colours in work pictures are multiplied by their opacity. An effect that compares neighbours (`sharpen`, `edges`) must divide by it first, or a small picture gets a line around it.
+- Lengths in `effect.frag` are parts of the picture's height, so that preview and export look the same. A look at one pixel's distance doesn't.
+- `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`. A new field must go into both.
 - A frame can show one file twice, at two times, during a transition. The drawer keeps data per drawn picture, not per file.
 - A text that grows is painted larger (`text_zoom`), so that it stays sharp.
 - A clip with a speed needs pictures faster than real time: `ahead(speed)` in `preview.cpp` asks for them further ahead.

@@ -19,6 +19,8 @@ struct ProjectMeasurement {
   int speed_percent = 100;
   /// Half a second on every cut.
   bool dissolve = false;
+  /// Blur, glow and film grain on every clip.
+  bool effects = false;
   int play_seconds = 120;
 };
 

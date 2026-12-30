@@ -4,7 +4,6 @@
 #include <Metal/Metal.h>
 #include <rhi/qrhi.h>
 
-#include <QFile>
 #include <QMatrix4x4>
 #include <algorithm>
 #include <array>
@@ -12,12 +11,13 @@
 #include <deque>
 #include <list>
 #include <numbers>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "document/generic.hpp"
 #include "engine/drawing/colour.hpp"
+#include "engine/drawing/effect_chain.hpp"
+#include "engine/drawing/gpu_values.hpp"
 #include "engine/drawing/text_painter.hpp"
 
 namespace editor {
@@ -45,23 +45,6 @@ struct ImageBlock {
 
 /// Texts that are kept although they are not in the frame, for when they come back.
 constexpr std::size_t kSpareTexts = 16;
-
-QShader load_shader(const QString& name) {
-  QFile file(QStringLiteral(":/engine/shaders/") + name);
-  if (!file.open(QIODevice::ReadOnly)) throw std::runtime_error("a shader is missing");
-  return QShader::fromSerialized(file.readAll());
-}
-
-std::array<float, 16> values(const QMatrix4x4& matrix) {
-  std::array<float, 16> result{};
-  std::copy_n(matrix.constData(), result.size(), result.begin());
-  return result;
-}
-
-std::array<float, 4> floats(double a, double b, double c, double d) {
-  return {static_cast<float>(a), static_cast<float>(b), static_cast<float>(c),
-          static_cast<float>(d)};
-}
 
 /// Maps a position in the shown picture to the one in the stored picture.
 QMatrix4x4 turn_back(int degrees) {
@@ -141,7 +124,10 @@ struct FrameDrawer::State {
   CVMetalTextureCacheRef cache = nullptr;
   std::unique_ptr<QRhiSampler> sampler;
   std::unique_ptr<QRhiGraphicsPipeline> video_pipeline, image_pipeline;
-  /// What the pipelines were made for.
+  EffectChain effects;
+  /// Draws a video into a work picture of `effects`.
+  std::unique_ptr<QRhiGraphicsPipeline> work_pipeline;
+  /// What the first two pipelines were made for.
   QVector<quint32> target_format;
   int samples = 0;
 
@@ -159,7 +145,7 @@ struct FrameDrawer::State {
   std::vector<Draw> draws;
   QSize size;
 
-  explicit State(QRhi* owner) : rhi(owner) {
+  explicit State(QRhi* owner) : rhi(owner), effects(owner) {
     const auto* metal = static_cast<const QRhiMetalNativeHandles*>(rhi->nativeHandles());
     CVMetalTextureCacheCreate(nullptr, nullptr, (id<MTLDevice>)metal->dev, nullptr, &cache);
     sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
@@ -292,7 +278,8 @@ struct FrameDrawer::State {
   /// same.
   std::unique_ptr<QRhiGraphicsPipeline> new_pipeline(const QString& shader,
                                                      QRhiShaderResourceBindings* bindings,
-                                                     QRhiRenderTarget* target) const {
+                                                     QRhiRenderPassDescriptor* pass,
+                                                     int sample_count) const {
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(rhi->newGraphicsPipeline());
     pipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
     pipeline->setShaderStages(
@@ -302,11 +289,37 @@ struct FrameDrawer::State {
     over.enable = true;
     pipeline->setTargetBlends({over});
     pipeline->setVertexInputLayout({});
-    pipeline->setSampleCount(target->sampleCount());
+    pipeline->setSampleCount(sample_count);
     pipeline->setShaderResourceBindings(bindings);
-    pipeline->setRenderPassDescriptor(target->renderPassDescriptor());
+    pipeline->setRenderPassDescriptor(pass);
     pipeline->create();
     return pipeline;
+  }
+
+  /// The layer's picture with its effects, on a transparent canvas. `block` is that of the video
+  /// shaders.
+  std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const VideoPart& part,
+                                            VideoBlock block, const PreviewFrame& frame,
+                                            QRhiCommandBuffer* commands) {
+    std::shared_ptr<WorkPicture> picture = effects.take();
+    block.more[0] = 1;  // the result gets the opacity
+    QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
+    updates->updateDynamicBuffer(part.block.get(), 0, sizeof block, &block);
+    if (!work_pipeline) {
+      work_pipeline = new_pipeline(QStringLiteral("video"), part.bindings.get(), effects.pass(), 1);
+    }
+    commands->beginPass(picture->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
+    record(commands, {work_pipeline.get(), part.bindings.get()});
+    commands->endPass();
+    return effects.apply(std::move(picture), layer, frame, commands);
+  }
+
+  void record(QRhiCommandBuffer* commands, const Draw& part) const {
+    commands->setGraphicsPipeline(part.pipeline);
+    commands->setViewport(
+        {0, 0, static_cast<float>(size.width()), static_cast<float>(size.height())});
+    commands->setShaderResources(part.bindings);
+    commands->draw(4);
   }
 };
 
@@ -314,10 +327,11 @@ FrameDrawer::FrameDrawer(QRhi* rhi) : state_(std::make_unique<State>(rhi)) {}
 FrameDrawer::~FrameDrawer() = default;
 
 void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
-                          QRhiResourceUpdateBatch* updates) {
+                          QRhiResourceUpdateBatch* updates, QRhiCommandBuffer* commands) {
   State& s = *state_;
   s.draws.clear();
   s.size = target->pixelSize();
+  s.effects.begin_frame(s.size);
   const QVector<quint32> format = target->renderPassDescriptor()->serializedFormat();
   if (format != s.target_format || target->sampleCount() != s.samples) {
     s.video_pipeline.reset();
@@ -341,7 +355,8 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
         .correction = correction, .place = place, .more = floats(opacity, 0, 0, 0)};
     updates->updateDynamicBuffer(image->block.get(), 0, sizeof block, &block);
     if (!s.image_pipeline) {
-      s.image_pipeline = s.new_pipeline(QStringLiteral("image"), image->bindings.get(), target);
+      s.image_pipeline = s.new_pipeline(QStringLiteral("image"), image->bindings.get(),
+                                        target->renderPassDescriptor(), target->sampleCount());
     }
     s.draws.push_back({s.image_pipeline.get(), image->bindings.get()});
     used.push_back(image);
@@ -363,13 +378,18 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
           .look = floats(shown->look.brightness, shown->look.contrast, shown->look.saturation,
                          shown->look.warmth),
           .options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0}};
-      updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
-      if (!s.video_pipeline) {
-        s.video_pipeline = s.new_pipeline(QStringLiteral("video"), part->bindings.get(), target);
-      }
-      s.draws.push_back({s.video_pipeline.get(), part->bindings.get()});
       videos.push_back(part);
       used.push_back(part);
+      if (!shown->effects.empty()) {
+        draw_image(s.with_effects(*shown, *part, block, frame, commands), {0, 0, 1, 1}, at.opacity);
+        continue;
+      }
+      updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
+      if (!s.video_pipeline) {
+        s.video_pipeline = s.new_pipeline(QStringLiteral("video"), part->bindings.get(),
+                                          target->renderPassDescriptor(), target->sampleCount());
+      }
+      s.draws.push_back({s.video_pipeline.get(), part->bindings.get()});
     } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
       draw_image(s.solid_part(solid->white, updates), {0, 0, 1, 1}, solid->opacity);
     } else {
@@ -395,13 +415,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
 }
 
 void FrameDrawer::draw(QRhiCommandBuffer* commands) {
-  for (const State::Draw& part : state_->draws) {
-    commands->setGraphicsPipeline(part.pipeline);
-    commands->setViewport({0, 0, static_cast<float>(state_->size.width()),
-                           static_cast<float>(state_->size.height())});
-    commands->setShaderResources(part.bindings);
-    commands->draw(4);
-  }
+  for (const State::Draw& part : state_->draws) state_->record(commands, part);
 }
 
 }  // namespace editor

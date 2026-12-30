@@ -2,10 +2,14 @@
 // details of single operations.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <set>
 #include <string>
 
+#include "document/effects.hpp"
 #include "document/invariants.hpp"
 #include "operations/compare.hpp"
 #include "support.hpp"
@@ -165,7 +169,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 4);  // plan 10: set_clip_properties, the operations it added
+            expected.size() +
+                5);  // plan 10: set_clip_properties, the operations it added; plan 21: set_effects
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -190,6 +195,97 @@ TEST(ReadTools, RejectEditsAndUnknownAssets) {
   };
   EXPECT_EQ(rule("delete_clip", {{"clip_id", "c1"}}), "not_read_only");
   EXPECT_EQ(rule("get_media_info", {{"asset_id", "zzz"}}), "asset_not_found");
+}
+
+// --- effects ---
+
+TEST(Effects, HaveASoundTable) {
+  std::set<std::string> types;
+  std::set<int> codes;
+  const auto description =
+      std::ranges::find(editor::operations(), "set_effects", &editor::OperationSpec::name)
+          ->description;
+  // As the struct in document.hpp has them.
+  const std::map<std::string, std::pair<int, int>> limits = {{"amount_percent", {-100, 100}},
+                                                             {"size_percent", {0, 100}},
+                                                             {"angle_degrees", {0, 360}},
+                                                             {"hue_degrees", {0, 360}}};
+  for (const editor::EffectKind& kind : editor::effect_kinds()) {
+    SCOPED_TRACE(kind.type);
+    EXPECT_TRUE(editor::EffectType::from_string(kind.type));
+    EXPECT_TRUE(types.insert(kind.type).second);
+    EXPECT_TRUE(codes.insert(kind.code).second);
+    EXPECT_NE(description.find("\n" + kind.type + ": "), std::string::npos);
+    for (const editor::EffectSetting& setting : editor::effect_settings()) {
+      const auto& range = kind.*setting.range;
+      if (!range) continue;
+      EXPECT_LE(range->least, range->preset) << setting.name;
+      EXPECT_LE(range->preset, range->most) << setting.name;
+      EXPECT_GE(range->least, limits.at(setting.name).first);
+      EXPECT_LE(range->most, limits.at(setting.name).second);
+    }
+  }
+  EXPECT_EQ(types.size(), editor::EffectType::size());
+  EXPECT_LT(description.size(), 900 * 4U);
+}
+
+json effects_of_first(const editor::ProjectDocument& document) {
+  return json::parse(editor::write_document(document))
+      .at("tracks")[0]
+      .at("clips")[0]
+      .value("effects", json());
+}
+
+TEST(Effects, AreStoredWithoutUsualValues) {
+  const auto result =
+      apply(two_clips(), "set_effects",
+            {{"clip_ids", {"c1"}},
+             {"effects",
+              {{{"type", "blur"}, {"amount_percent", 30}, {"enabled", true}},
+               {{"type", "glow"}, {"amount_percent", 41}, {"size_percent", nullptr}},
+               {{"type", "mirror"}, {"angle_degrees", 0}, {"enabled", false}}}}});
+  EXPECT_EQ(effects_of_first(result.document),
+            json::parse(R"([{"type": "blur"}, {"type": "glow", "amount_percent": 41},
+                            {"type": "mirror", "enabled": false}])"));
+  // Removing the last one leaves no empty list behind.
+  const auto none = apply_operation(
+      result.document, "set_effects",
+      generic(json{{"clip_ids", {"c1"}}, {"effects", json::array()}, {"mode", "replace"}}),
+      make_context(kAssets));
+  EXPECT_TRUE(effects_of_first(none.document).is_null());
+}
+
+TEST(Effects, ThatAreRefusedChangeNothing) {
+  json start = two_clips();
+  start["tracks"][0]["clips"][1]["effects"] = json(8, {{"type", "blur"}});
+  const auto document = parse(start);
+  const std::string before = editor::write_document(document);
+  // The first clip has room for it, the second hasn't.
+  EXPECT_THROW(
+      apply_operation(document, "set_effects",
+                      generic(json{{"clip_ids", {"c1", "c2"}}, {"effects", {{{"type", "glow"}}}}}),
+                      make_context(kAssets)),
+      editor::OperationError);
+  EXPECT_EQ(editor::write_document(document), before);
+}
+
+TEST(Effects, MustBeValidInADocument) {
+  const std::vector<json> wrong = {
+      json::array(),
+      json(9, {{"type", "blur"}}),
+      {{{"type", "blur"}, {"size_percent", 5}}},
+      {{{"type", "blur"}, {"amount_percent", -5}}},
+      {{{"type", "blur"}, {"amount_percent", 30}}},
+      {{{"type", "blur"}, {"enabled", true}}},
+  };
+  const auto context = make_context(kAssets);
+  for (const json& effects : wrong) {
+    json document = two_clips();
+    document["tracks"][0]["clips"][0]["effects"] = effects;
+    EXPECT_THROW(editor::validate_document(parse(document), context.assets),
+                 editor::InvariantViolation)
+        << effects;
+  }
 }
 
 // --- single operations ---

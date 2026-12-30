@@ -93,6 +93,12 @@ double difference(const QByteArray& a, const QByteArray& b) {
 }
 
 TEST_F(Export, MatchesThePreview) {
+  // An export without the effects would differ far more than an encoder does.
+  auto& tracks = request.document.tracks;
+  editor::Clip& clip = editor::clips_of(tracks.at(0))->at(0);
+  clip.effects =
+      std::optional(std::vector{editor::Effect{.type = editor::EffectType::make<"invert">()},
+                                editor::Effect{.type = editor::EffectType::make<"wave">()}});
   double progress = 0;
   ASSERT_TRUE(editor::export_video(request, [&](double now) {
     EXPECT_GE(now, progress);

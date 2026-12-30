@@ -284,6 +284,57 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   panel->setProperty("contentY", panel->property("contentHeight").toDouble() - panel->height());
   screenshot("transition");
   session().undo();
+  session().changeEffects({QVariantMap{{"type", "grain"}, {"amount_percent", 60}},
+                           QVariantMap{{"type", "glow"}, {"enabled", true}},
+                           QVariantMap{{"type", "blur"}, {"enabled", false}}});
+  const QVariantList effects = session().selection()["effects"].toList();
+  ASSERT_EQ(effects.size(), 3);
+  EXPECT_EQ(effects[0].toMap()["type"], "grain");
+  EXPECT_EQ(effects[1].toMap()["type"], "glow");
+  EXPECT_EQ(effects[0].toMap()["settings"].toList()[0].toMap()["value"], 60);
+  EXPECT_EQ(effects[2].toMap()["enabled"], false);
+  QTest::qWait(100);
+  auto* add = window->findChild<QQuickItem*>("addEffect");
+  ASSERT_TRUE(add);
+  panel->setProperty("contentY", add->mapToItem(panel, {0, 0}).y() +
+                                     panel->property("contentY").toDouble() - panel->height() + 60);
+  QTest::qWait(100);
+  screenshot("effects");
+  const QPoint button = add->mapToScene({add->width() / 2, add->height() / 2}).toPoint();
+  QTest::mouseClick(window, Qt::LeftButton, {}, button);
+  QTest::qWait(100);
+  screenshot("effect-menu");
+  auto* menu = window->findChild<QObject*>("effectMenu");
+  ASSERT_TRUE(menu);
+  QQuickItem* first = nullptr;
+  QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 0));
+  ASSERT_TRUE(first);
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    first->mapToScene({first->width() / 2, first->height() / 2}).toPoint());
+  const auto shown = [&] {
+    QStringList types;
+    for (const QVariant& effect : session().selection()["effects"].toList()) {
+      types << effect.toMap()["type"].toString();
+    }
+    return types.join(" ").toStdString();
+  };
+  EXPECT_EQ(shown(), "grain glow blur exposure");  // the first type of the table, at the end
+  // What the buttons and sliders of a row call.
+  QQuickItem* section = add->parentItem();
+  QMetaObject::invokeMethod(section, "move", Q_ARG(QVariant, 3), Q_ARG(QVariant, 2));
+  EXPECT_EQ(shown(), "grain glow exposure blur");
+  QMetaObject::invokeMethod(section, "change", Q_ARG(QVariant, 1), Q_ARG(QVariant, "size_percent"),
+                            Q_ARG(QVariant, 77));
+  EXPECT_EQ(
+      session().selection()["effects"].toList()[1].toMap()["settings"].toList()[1].toMap()["value"],
+      77);
+  QMetaObject::invokeMethod(section, "remove", Q_ARG(QVariant, 0));
+  EXPECT_EQ(shown(), "glow exposure blur");
+  for (int i = 0; i < 4; ++i) session().undo();
+  EXPECT_EQ(shown(), "grain glow blur");
+  session().undo();
+  EXPECT_TRUE(session().selection()["effects"].toList().isEmpty());
+  QTest::qWait(100);
   session().select("");
   QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
   QTest::keyClick(window, Qt::Key_Backspace, Qt::ShiftModifier);

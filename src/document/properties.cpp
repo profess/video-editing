@@ -52,7 +52,7 @@ bool has_video_properties(const Clip& clip) {
          clip.x_percent.value() || clip.y_percent.value() || clip.rotation_degrees.value() ||
          clip.fit.value() || clip.brightness_percent.value() || clip.contrast_percent.value() ||
          clip.saturation_percent.value() || clip.warmth_percent.value() ||
-         clip.shake_percent.value() || is_picture_animated(clip);
+         clip.shake_percent.value() || clip.effects.value() || is_picture_animated(clip);
 }
 
 Ms source_at(const Clip& clip, Ms t) {

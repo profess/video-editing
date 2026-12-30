@@ -42,6 +42,10 @@ struct VideoLayer {
   Placement place;
   int speed_percent = 100;
   Look look = {};
+  /// Only those that do something, in order.
+  std::vector<Effect> effects = {};
+  /// The exact time of the source, for effects that move.
+  double source_ms = 0;
 };
 /// One colour over the whole canvas.
 struct SolidLayer {

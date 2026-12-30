@@ -21,9 +21,10 @@ class FrameDrawer {
   FrameDrawer(const FrameDrawer&) = delete;
   FrameDrawer& operator=(const FrameDrawer&) = delete;
 
-  /// Takes the frame's pictures and texts to the GPU. The canvas fills the whole target.
+  /// Takes the frame's pictures and texts to the GPU, and draws clips with effects into pictures of
+  /// their own; so no pass may be open on `commands`. The canvas fills the whole target.
   void prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
-               QRhiResourceUpdateBatch* updates);
+               QRhiResourceUpdateBatch* updates, QRhiCommandBuffer* commands);
   /// Draws what was prepared, on a black background that the pass has cleared.
   void draw(QRhiCommandBuffer* commands);
 

@@ -31,7 +31,7 @@ class PreviewRenderer : public QQuickRhiItemRenderer {
 
   void render(QRhiCommandBuffer* commands) override {
     QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
-    drawer_->prepare(frame_, renderTarget(), updates);
+    drawer_->prepare(frame_, renderTarget(), updates, commands);
     commands->beginPass(renderTarget(), Qt::black, {1.0F, 0}, updates);
     drawer_->draw(commands);
     commands->endPass();

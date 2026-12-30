@@ -4,7 +4,7 @@
 //   editor --playback-test [video]     the window of the playback test (plan 13 §4.1)
 //   editor --measure <video>           measures playback, prints JSON and quits
 //   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--dissolve]
-//          [--seconds <n>] <video>
+//          [--effects] [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
 #include <QCommandLineParser>
 #include <QGuiApplication>
@@ -92,8 +92,10 @@ int main(int count, char** arguments) {
   const QCommandLineOption exporting("export", "Measure only how long the export takes.");
   const QCommandLineOption speed("speed", "Give all clips this speed.", "percent", "100");
   const QCommandLineOption dissolve("dissolve", "Dissolve at every cut.");
+  const QCommandLineOption effects("effects", "Give all clips a blur, a glow and film grain.");
   const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
-  parser.addOptions({testing, measuring, cuts, indexing, exporting, speed, dissolve, seconds});
+  parser.addOptions(
+      {testing, measuring, cuts, indexing, exporting, speed, dissolve, effects, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
@@ -108,6 +110,7 @@ int main(int count, char** arguments) {
                                     .only_export = parser.isSet(exporting),
                                     .speed_percent = parser.value(speed).toInt(),
                                     .dissolve = parser.isSet(dissolve),
+                                    .effects = parser.isSet(effects),
                                     .play_seconds = parser.value(seconds).toInt()});
   }
   return run_editor(files);

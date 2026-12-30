@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 
@@ -39,6 +40,23 @@ void add_animations(const std::optional<Animations>& animations, Ms start, Ms en
     all[animation.property.name()] = rfl::Generic(entry);
   }
   view["keyframes"] = rfl::Generic(all);
+}
+
+/// With usual values, so that the agent need not know them.
+rfl::Generic effects_view(const std::vector<Effect>& effects) {
+  rfl::Generic::Array all;
+  for (const Effect& effect : effects) {
+    rfl::Generic::Object one;
+    one["type"] = rfl::Generic(effect.type.name());
+    const EffectKind& kind = kind_of(effect);
+    const EffectValues values = values_of(effect);
+    for (const EffectSetting& setting : effect_settings()) {
+      if (kind.*setting.range) one[setting.name] = rfl::Generic(values.*setting.value);
+    }
+    if (!is_enabled(effect)) one["enabled"] = rfl::Generic(false);
+    all.emplace_back(one);
+  }
+  return rfl::Generic(all);
 }
 
 }  // namespace
@@ -78,6 +96,7 @@ std::optional<rfl::Generic::Object> properties_view(
   add("saturation_percent", clip.saturation_percent);
   add("warmth_percent", clip.warmth_percent);
   add("shake_percent", clip.shake_percent);
+  if (!effects_of(clip).empty()) view["effects"] = effects_view(effects_of(clip));
   if (transition) {
     rfl::Generic::Object shown;
     shown["type"] = rfl::Generic(transition->type.name());

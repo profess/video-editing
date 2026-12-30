@@ -5,7 +5,7 @@ What belongs on the screen and in the sound at each moment. The playback rules, 
 
 ## Contents
 - `frames.hpp`: project times and frame numbers (halves go up).
-- `scene.hpp/.cpp`: `scene_at`: the layers of one frame, bottom to top, which source frame each clip shows, its look, and both clips during a transition.
+- `scene.hpp/.cpp`: `scene_at`: the layers of one frame, bottom to top, which source frame each clip shows, its look, the effects that do something, and both clips during a transition.
 - `shake.hpp/.cpp`: how far a shaking picture is from its place at a frame.
 - `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity.
 - `audio_plan.hpp/.cpp`: which piece of which file sounds when, and how loud, with fades. Clips that are muted or have a speed are not in it.

@@ -29,6 +29,8 @@ struct LayerPicture {
   int rotation = 0;
   Picture picture;
   Look look = {};
+  std::vector<Effect> effects = {};
+  double source_ms = 0;
 };
 
 /// What to draw, bottom to top.

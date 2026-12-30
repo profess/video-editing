@@ -9,6 +9,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `generic.hpp/.cpp`: small helpers for JSON values: `object({...})`, and `raw` for the value inside a described field.
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
+- `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
 - `text.hpp/.cpp`: UTF-8 to code points and back, and `strip`, with Python's idea of white space.
@@ -23,6 +24,8 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - Don't use `rfl::DefaultIfMissing`: it makes every field optional.
 - A clip's optional fields are absent at their default, so older projects stay as they are. Read them through `properties.hpp`, never directly. `field = {}` is ambiguous on them; write `FadeOut{}`.
 - A clip with a speed stores its length (`retime.duration_ms`). `source_out_ms - source_in_ms` isn't its length: use `duration_ms(clip)`, and `source_at` and `timeline_at` for positions (D-028).
+- An effect's setting is absent at its usual value. Read it with `values_of`, and store only what `normal` gives (D-037).
+- **Once released, an effect's usual values, formula and `code` don't change, and limits only get wider:** projects don't store usual values, so a new one would change them.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
 - Keyframes hold **source** ms on clips, and ms from the start on texts. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033).
 - `kind` is an ordinary field on each track, not a `Tag`; with a `Tag`, generating the schema crashes.

@@ -7,6 +7,7 @@
 
 #include "app/editor/attempt.hpp"
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "document/transitions.hpp"
@@ -31,6 +32,11 @@ rfl::Generic generic(const QVariant& value) {
     }
     return rfl::Generic(std::move(result));
   }
+  if (value.typeId() == QMetaType::QVariantList) {
+    rfl::Generic::Array result;
+    for (const QVariant& entry : value.toList()) result.push_back(generic(entry));
+    return rfl::Generic(std::move(result));
+  }
   if (value.typeId() == QMetaType::Bool) return rfl::Generic(value.toBool());
   if (value.typeId() == QMetaType::QString) return rfl::Generic(value.toString().toStdString());
   // All numbers in documents are whole; JavaScript has only one kind.
@@ -41,6 +47,33 @@ rfl::Generic with_id(const char* name, const std::string& id, const QVariantMap&
   auto params = generic(QVariant(changes)).to_object().value();
   params[name] = rfl::Generic(id);
   return rfl::Generic(std::move(params));
+}
+
+/// The settings of a type as the window needs them; with their values if there is an effect.
+QVariantList settings_of(const EffectKind& kind, const Effect* effect = nullptr) {
+  QVariantList result;
+  for (const EffectSetting& setting : effect_settings()) {
+    const std::optional<SettingRange>& range = kind.*setting.range;
+    if (!range) continue;
+    QVariantMap entry{{"name", text(setting.name)}, {"label", text(setting.label)},
+                      {"unit", text(setting.unit)}, {"from", range->least},
+                      {"to", range->most},          {"preset", range->preset}};
+    if (effect) entry["value"] = values_of(*effect).*setting.value;
+    result.append(entry);
+  }
+  return result;
+}
+
+QVariantList effects_for_window(const Clip& clip) {
+  QVariantList result;
+  for (const Effect& effect : effects_of(clip)) {
+    const EffectKind& kind = kind_of(effect);
+    result.append(QVariantMap{{"type", text(kind.type)},
+                              {"label", text(kind.label)},
+                              {"enabled", is_enabled(effect)},
+                              {"settings", settings_of(kind, &effect)}});
+  }
+  return result;
 }
 
 /// Every property of a clip, also those that are as usual.
@@ -76,6 +109,7 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"saturationPercent", saturation_percent(clip)},
       {"warmthPercent", warmth_percent(clip)},
       {"shakePercent", shake_percent(clip)},
+      {"effects", effects_for_window(clip)},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
       // 0 if there is no clip to come from.
@@ -158,6 +192,15 @@ int EditorSession::canvas_height() const {
 }
 
 qint64 EditorSession::duration() const { return duration_ms(document()); }
+
+QVariantList EditorSession::effect_kinds() const {
+  QVariantList result;
+  for (const EffectKind& kind : ::editor::effect_kinds()) {
+    result.append(QVariantMap{
+        {"type", text(kind.type)}, {"label", text(kind.label)}, {"settings", settings_of(kind)}});
+  }
+  return result;
+}
 
 EditContext EditorSession::context() const {
   return {.assets = project_.assets(), .new_id = new_uuid};
@@ -373,6 +416,12 @@ void EditorSession::changeClip(const QVariantMap& changes) {
   auto params = generic(QVariant(changes)).to_object().value();
   params["clip_ids"] = rfl::Generic(rfl::Generic::Array{rfl::Generic(selected_)});
   edit({{"set_clip_properties", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::changeEffects(const QVariantList& effects) {
+  edit({{"set_effects", object({{"clip_ids", rfl::Generic::Array{rfl::Generic(selected_)}},
+                                {"effects", generic(QVariant(effects))},
+                                {"mode", "replace"}})}});
 }
 
 void EditorSession::changeTransition(const QString& type, qint64 ms) {

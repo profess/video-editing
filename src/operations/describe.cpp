@@ -1,11 +1,15 @@
 #include "operations/describe.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <regex>
+
+#include "document/effects.hpp"
 
 namespace editor {
 namespace {
@@ -77,6 +81,15 @@ std::string property_name(const std::string& field) {
   return field;
 }
 
+/// "blur, glow and waves"
+std::string listed(const std::vector<std::string>& names) {
+  std::string text;
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    text += (i == 0 ? "" : i + 1 == names.size() ? " and " : ", ") + names[i];
+  }
+  return text;
+}
+
 std::string describe_properties(const Params& p) {
   std::vector<std::string> given;
   for (const auto& [field, name] : property_names()) {
@@ -90,11 +103,32 @@ std::string describe_properties(const Params& p) {
   if (given.size() > 3) {
     return "Changed " + std::to_string(given.size()) + " properties of " + clips;
   }
-  std::string text;
-  for (std::size_t i = 0; i < given.size(); ++i) {
-    text += (i == 0 ? "" : i + 1 == given.size() ? " and " : ", ") + given[i];
+  return "Changed " + listed(given) + " of " + clips;
+}
+
+/// The label of a type in lower case.
+std::string effect_name(const std::string& type) {
+  const auto kind = std::ranges::find(effect_kinds(), type, &EffectKind::type);
+  std::string name = kind == effect_kinds().end() ? type : kind->label;
+  for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return name;
+}
+
+std::string describe_effects(const Params& p) {
+  const auto given = p.get("effects");
+  std::vector<std::string> names;
+  for (const Generic& effect :
+       given ? given->to_array().value_or(Generic::Array()) : Generic::Array()) {
+    names.push_back(effect_name(Params(effect).text("type")));
   }
-  return "Changed " + text + " of " + clips;
+  const std::string clips = counted(p, "clip_ids", "clip");
+  const std::string mode = p.text("mode");
+  if (mode == "replace") {
+    return (names.empty() ? "Removed all effects of " : "Changed the effects of ") + clips;
+  }
+  const std::string what =
+      names.size() > 3 ? std::to_string(names.size()) + " effects" : listed(names);
+  return mode == "remove" ? "Removed " + what + " of " + clips : "Added " + what + " to " + clips;
 }
 
 std::string describe_transition(const Params& p) {
@@ -138,6 +172,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     return "Trimmed a clip (" + parts + ")" + (p.flag("ripple") ? ", ripple" : "");
   }
   if (op == "set_clip_properties") return describe_properties(p);
+  if (op == "set_effects") return describe_effects(p);
   if (op == "set_transition") return describe_transition(p);
   if (op == "set_keyframes") {
     const auto keyframes = p.get("keyframes");
@@ -199,6 +234,8 @@ std::string plain_message(const OperationError& error) {
       {"keyframes_not_increasing", "Two keyframes are at the same time."},
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
+      {"setting_not_available", "This effect doesn’t have that setting."},
+      {"too_many_effects", "A clip can have at most 8 effects."},
       {"property_not_applicable", "That doesn’t fit this kind of clip."},
   };
   const auto found = messages.find(error.rule);

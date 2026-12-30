@@ -380,6 +380,20 @@
                         }
                     ]
                 },
+                "effects": {
+                    "description": "What is done to the picture, in this order. Absent if there is nothing. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Effect"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "transition_in": {
                     "description": "How this clip follows the one before it. Absent for a hard cut.",
                     "anyOf": [
@@ -412,6 +426,135 @@
                 "timeline_start_ms",
                 "source_in_ms",
                 "source_out_ms"
+            ]
+        },
+        "editor__Effect": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "exposure",
+                        "tint",
+                        "highlights",
+                        "shadows",
+                        "vibrance",
+                        "fade",
+                        "colorize",
+                        "split_tone",
+                        "keep_color",
+                        "invert",
+                        "posterize",
+                        "blur",
+                        "motion_blur",
+                        "zoom_blur",
+                        "sharpen",
+                        "glow",
+                        "vignette",
+                        "grain",
+                        "pixelate",
+                        "mirror",
+                        "rgb_split",
+                        "scan_lines",
+                        "glitch",
+                        "edges",
+                        "wave"
+                    ]
+                },
+                "enabled": {
+                    "description": "false switches it off and keeps it; default true.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "amount_percent": {
+                    "description": "How strong it is, in percent.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "size_percent": {
+                    "description": "How large or wide it is, in percent.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "angle_degrees": {
+                    "description": "Its direction, in degrees clockwise from the right.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "hue_degrees": {
+                    "description": "Its colour: 0 red, 120 green, 240 blue.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "type"
             ]
         },
         "editor__Keyframe": {

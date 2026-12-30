@@ -23,37 +23,13 @@ ColumnLayout {
     onClipIdChanged: ripple.checked = item.onMainTrack ?? true
     Component.onCompleted: ripple.checked = item.onMainTrack ?? true
 
-    component Heading: RowLayout {
-        id: heading
-
-        property alias text: name.text
-
-        signal reset
-
-        Layout.topMargin: 6
-
-        Text {
-            id: name
-
-            Layout.fillWidth: true
-            color: Theme.text
-            font.pixelSize: 13
-            font.weight: Font.Medium
-        }
-
-        AppButton {
-            text: qsTr("Reset")
-            enabled: !panel.readOnly
-            onClicked: heading.reset()
-        }
-    }
-
     // --- speed ---
     ColumnLayout {
         visible: panel.isVideo
         spacing: 10
 
-        Heading {
+        PropertyHeading {
+            readOnly: panel.readOnly
             text: qsTr("Speed")
             onReset: panel.change({
                 speed_percent: 100,
@@ -102,7 +78,8 @@ ColumnLayout {
     ColumnLayout {
         spacing: 10
 
-        Heading {
+        PropertyHeading {
+            readOnly: panel.readOnly
             text: qsTr("Sound")
             onReset: panel.change({
                 volume_percent: 100,
@@ -179,7 +156,8 @@ ColumnLayout {
         visible: panel.isVideo
         spacing: 10
 
-        Heading {
+        PropertyHeading {
+            readOnly: panel.readOnly
             text: qsTr("Picture")
             onReset: panel.change({
                 fit: "contain",
@@ -287,7 +265,8 @@ ColumnLayout {
         visible: panel.isVideo
         spacing: 10
 
-        Heading {
+        PropertyHeading {
+            readOnly: panel.readOnly
             text: qsTr("Look")
             onReset: panel.change({
                 brightness_percent: 0,
@@ -353,6 +332,11 @@ ColumnLayout {
         }
     }
 
+    ClipEffects {
+        visible: panel.isVideo
+        session: panel.session
+    }
+
     // --- transition ---
     ColumnLayout {
         id: transition
@@ -362,7 +346,8 @@ ColumnLayout {
 
         spacing: 10
 
-        Heading {
+        PropertyHeading {
+            readOnly: panel.readOnly
             text: qsTr("Transition")
             onReset: {
                 if (transition.type !== "none")

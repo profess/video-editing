@@ -35,6 +35,7 @@ struct ProjectReport {
   bool while_indexing = false;
   int speed_percent = 100;
   bool dissolve = false;
+  bool effects = false;
   /// From asking for the project until the window shows it.
   double open_ms = 0;
   int cuts_played = 0;
@@ -143,7 +144,7 @@ bool cut_up(EditorSession& session, const QString& asset, int clips) {
   return session.edit(requests).has_value();
 }
 
-/// Gives all clips the speed, and dissolves between them.
+/// Gives all clips the speed and effects, and dissolves between them.
 bool change(EditorSession& session, const ProjectMeasurement& what) {
   rfl::Generic::Array all;
   for (const Clip& clip : *clips_of(main_track(session.document()))) all.emplace_back(clip.id);
@@ -151,6 +152,11 @@ bool change(EditorSession& session, const ProjectMeasurement& what) {
   if (what.speed_percent != 100) {
     requests.push_back({"set_clip_properties",
                         object({{"clip_ids", all}, {"speed_percent", what.speed_percent}})});
+  }
+  if (what.effects) {
+    rfl::Generic::Array effects;
+    for (const char* type : {"blur", "glow", "grain"}) effects.push_back(object({{"type", type}}));
+    requests.push_back({"set_effects", object({{"clip_ids", all}, {"effects", effects}})});
   }
   if (what.dissolve) {
     all.erase(all.begin());  // nothing comes before the first one
@@ -276,7 +282,8 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
                        .clips = what.clips,
                        .while_indexing = what.while_indexing,
                        .speed_percent = what.speed_percent,
-                       .dissolve = what.dissolve};
+                       .dissolve = what.dissolve,
+                       .effects = what.effects};
 
   std::cerr << "opening\n";
   app->closeProject();

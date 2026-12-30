@@ -43,6 +43,7 @@ const std::vector<OperationSpec>& operations() {
       place_clips_spec(),
       set_transition_spec(),
       set_keyframes_spec(),
+      set_effects_spec(),
   };
   return all;
 }

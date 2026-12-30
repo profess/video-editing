@@ -1615,3 +1615,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** It costs money per request, and every step of a run sends the whole conversation again. The evaluations judge another model than the one people use.
 
 **Revisit:** If costs matter: then Anthropic's own API, which can cache the conversation.
+
+## D-037. Effects are a list on the clip
+
+**Date:** 2026-12-30
+
+**Decision:** A clip has an ordered list of up to 8 effects ([plan 21](plans/completed/21-effect-list.md)). Each has a type, on or off, and at most four whole numbers (amount, size, angle, hue). One table in `src/document/effects.cpp` says what a type has; the operation, the invariants, the agent's description and the window read it. One operation, `set_effects`, changes the list. One shader draws all effects, from one picture into the next. This ends D-032 for new effects; the five look fields stay and come before the list.
+
+**Options:** one more field per look (D-027, D-032); a typed struct per effect; free settings by name; an id per effect with operations of its own; Core Image or FFmpeg's filters; moving the look fields into the list.
+
+**Why:** A new effect takes a table row and a shader case instead of about ten places. The user chooses the order. Blur and glow need neighbouring pixels and several passes, which a field in `video.frag` can't give. Four fixed settings keep the schema small enough to send to the model with every call.
+
+**Accepted downside:** An effect with a fifth setting needs a new optional field. Usual values can't change after a release, because documents don't store them. Look and effects are two places in the window. An effect lasts the whole clip until plan 28.
+
+**Revisit:** If effects need curves or colours, or if the list grows past about 40: then the lines per type move from the tool's description into a tool that looks them up.

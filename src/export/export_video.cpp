@@ -57,7 +57,9 @@ class ExactPictures {
         return {.place = layer.place,
                 .rotation = source->rotation(),
                 .picture = std::move(*shown.picture),
-                .look = layer.look};
+                .look = layer.look,
+                .effects = layer.effects,
+                .source_ms = layer.source_ms};
       }
       const std::string error = source->error();
       if (!error.empty()) fail(layer.asset_id, error);

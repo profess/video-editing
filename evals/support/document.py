@@ -103,6 +103,22 @@ class TransitionIn(DocumentModel):
     duration_ms: Ms
 
 
+class Effect(DocumentModel):
+    """Something done to a clip's picture. Usual values are absent (src/document/effects.cpp)."""
+
+    type: Literal[
+        "exposure", "tint", "highlights", "shadows", "vibrance", "fade", "colorize", "split_tone",
+        "keep_color", "invert", "posterize", "blur", "motion_blur", "zoom_blur", "sharpen", "glow",
+        "vignette", "grain", "pixelate", "mirror", "rgb_split", "scan_lines", "glitch", "edges",
+        "wave",
+    ]  # fmt: skip
+    enabled: bool | None = None
+    amount_percent: int | None = None
+    size_percent: int | None = None
+    angle_degrees: int | None = None
+    hue_degrees: int | None = None
+
+
 class MediaClip(DocumentModel):
     """A range of a source asset placed on a video or audio track (07 §3)."""
 
@@ -127,6 +143,7 @@ class MediaClip(DocumentModel):
     saturation_percent: int | None = None
     warmth_percent: int | None = None
     shake_percent: int | None = None
+    effects: list[Effect] | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None
 

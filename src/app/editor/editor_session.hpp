@@ -33,6 +33,8 @@ class EditorSession : public QObject {
   Q_PROPERTY(QString selectedId READ selected_id NOTIFY selectionChanged)
   /// What the inspector shows about the selected clip or text; empty without one.
   Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
+  /// Every type of effect: `{type, label, settings}`, each setting with its limits and usual value.
+  Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
   Q_PROPERTY(bool canUndo READ can_undo NOTIFY documentChanged)
   Q_PROPERTY(bool canRedo READ can_redo NOTIFY documentChanged)
@@ -64,6 +66,8 @@ class EditorSession : public QObject {
   Q_INVOKABLE void trimClip(const QString& edge, qint64 ms, bool ripple);
   /// Changes the selected clip. `changes` has params of `set_clip_properties`.
   Q_INVOKABLE void changeClip(const QVariantMap& changes);
+  /// These are all effects of the selected clip then. Each is as `set_effects` takes it.
+  Q_INVOKABLE void changeEffects(const QVariantList& effects);
   /// How the selected clip comes in; `type` as in `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
   /// Gives a property of the selected clip or text a keyframe at the playhead.
@@ -91,6 +95,7 @@ class EditorSession : public QObject {
   HistoryModel* history() { return &history_; }
   QString selected_id() const { return QString::fromStdString(selected_); }
   QVariantMap selection() const;
+  QVariantList effect_kinds() const;
   qint64 duration() const;
   bool can_undo() const { return project_.can_undo() && !proposed(); }
   bool can_redo() const { return project_.can_redo() && !proposed(); }

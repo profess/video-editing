@@ -16,6 +16,7 @@ Every edit as a pure function over the project document, registered by name with
   - `set_clip_properties`: speed, volume, mute, fades, picture; for many clips at once.
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
   - `set_transition`, `set_keyframes`: how clips come in, and values that change over time.
+  - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
   - `add_text`, `update_text`, `delete_text`: the text operations.
   - `tracks.hpp/.cpp`: the track operations, and creating a track while placing a clip.
   - `read_tools.cpp`: the read-only tools the agent calls.

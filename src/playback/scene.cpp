@@ -1,8 +1,10 @@
 #include "playback/scene.hpp"
 
 #include <algorithm>
+#include <iterator>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "playback/shake.hpp"
@@ -120,7 +122,10 @@ class TrackScene {
         .source_frame = source_frame(clip, frame_, fps_, source),
         .place = placement_of(clip, source.width, source.height, width_, height_, source_ms),
         .speed_percent = speed_percent(clip),
-        .look = look_of(clip)};
+        .look = look_of(clip),
+        .source_ms = source_ms};
+    std::ranges::copy_if(effects_of(clip), std::back_inserter(result.effects),
+                         [](const Effect& effect) { return !does_nothing(effect); });
     shake(result.place, clip, source_ms, width_, height_);
     return result;
   }

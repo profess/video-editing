@@ -49,7 +49,7 @@ QByteArray Offscreen::State::draw(const PreviewFrame& frame) {
     throw std::runtime_error("drawing a frame failed");
   }
   QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
-  drawer->prepare(frame, target.get(), updates);
+  drawer->prepare(frame, target.get(), updates, commands);
   commands->beginPass(target.get(), Qt::black, {1.0F, 0}, updates);
   drawer->draw(commands);
   QRhiReadbackResult result;
