@@ -343,4 +343,114 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   EXPECT_EQ(session().playback()->playhead_ms(), 1967);
 }
 
+TEST_F(Window, EveryMenuEntryOfAClipWorks) {
+  open_example();
+  const auto main = [&]() -> const std::vector<editor::ItemRow>& {
+    const auto& shown = session().tracks()->rows();
+    return std::ranges::find(shown, true, &editor::TrackRow::is_main)->items->rows();
+  };
+  const auto entry = [&](const char* text) -> QObject* {
+    for (QObject* found : engine.rootObjects().first()->findChildren<QObject*>()) {
+      if (found->inherits("QQuickAction") && found->property("text") == text) return found;
+    }
+    return nullptr;
+  };
+  // The clip is split at 2 and 5 s; the middle part is selected for each entry.
+  for (const char* text :
+       {"Duplicate", "Split All Tracks at Playhead", "Trim Start to Playhead",
+        "Trim End to Playhead", "Extend to Playhead", "Roll Nearest Cut to Playhead",
+        "Slip One Frame Earlier", "Slip One Frame Later", "Slide One Frame Earlier",
+        "Slide One Frame Later", "Join With Clip Before", "Switch Off"}) {
+    SCOPED_TRACE(text);
+    for (const int at : {2000, 5000}) {
+      session().playback()->seek(at);
+      session().split();
+    }
+    ASSERT_EQ(main().size(), 3U);
+    session().select(main()[1].id);
+    session().playback()->seek(3000);
+    QObject* action = entry(text);
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->property("enabled").toBool());
+    const auto edits = session().history()->rowCount();
+    QMetaObject::invokeMethod(action, "trigger");
+    EXPECT_EQ(session().history()->rowCount(), edits + 1);
+    for (int i = 0; i < 3; ++i) session().undo();
+    ASSERT_EQ(main().size(), 1U);
+  }
+  // The menu of files: the first can replace the clip, the sound can't.
+  session().select(main()[0].id);
+  auto* menu = window->findChild<QObject*>("replaceMenu");
+  ASSERT_TRUE(menu);
+  EXPECT_TRUE(entry("footage.mkv")->property("enabled").toBool());
+  EXPECT_FALSE(entry("sound.m4a")->property("enabled").toBool());
+}
+
+TEST_F(Window, SelectsSeveralAndKnowsTheKeys) {
+  open_example();
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  const QPoint main_row = tracks() + QPoint(60, 28 + 64 + 32);
+  const auto main = [&]() -> const std::vector<editor::ItemRow>& {
+    const auto& shown = session().tracks()->rows();
+    return std::ranges::find(shown, true, &editor::TrackRow::is_main)->items->rows();
+  };
+  QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
+  session().playback()->seek(3000);
+  QTest::keyClick(window, Qt::Key_S, Qt::ShiftModifier);
+  ASSERT_EQ(main().size(), 2U);
+  QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
+  QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, main_row + QPoint(120, 0));
+  EXPECT_EQ(session().selected_ids().size(), 2);
+  session().changeEffects({QVariantMap{{"type", "glow"}}});
+  session().changeClip({{"flip_x", true}});
+  screenshot("several");
+
+  // What the section of the effects sends for several clips leaves the others alone.
+  auto* add = window->findChild<QQuickItem*>("addEffect");
+  ASSERT_TRUE(add);
+  QMetaObject::invokeMethod(add->parentItem(), "add", Q_ARG(QVariant, "blur"));
+  EXPECT_EQ(session().selection()["effects"].toList().size(), 2);
+  QMetaObject::invokeMethod(add->parentItem(), "remove", Q_ARG(QVariant, 0));
+  EXPECT_EQ(session().selection()["effects"].toList().size(), 1);
+
+  QTest::keyClick(window, Qt::Key_D);
+  EXPECT_TRUE(main()[0].disabled && main()[1].disabled);
+  screenshot("switched-off");
+  QTest::keyClick(window, Qt::Key_Backspace);
+  EXPECT_TRUE(main().empty());
+  QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+  EXPECT_EQ(main().size(), 2U);
+
+  session().select(main()[1].id);
+  QTest::keyClick(window, Qt::Key_D, Qt::ControlModifier);
+  ASSERT_EQ(main().size(), 3U);
+  EXPECT_EQ(session().selected_id(), main()[2].id);
+  QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+  QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+  EXPECT_EQ(main().size(), 4U);
+  session().playback()->seek(1000);
+  QTest::keyClick(window, Qt::Key_W);
+  EXPECT_EQ(main()[0].duration_ms, 1000);
+  QTest::keyClick(window, Qt::Key_F1);
+  screenshot("quick-edits");
+
+  // Letters go to a text field that has the focus.
+  const auto edits = session().history()->rowCount();
+  const auto& shown = session().tracks()->rows();
+  session().select(shown[0].items->rows()[0].id);
+  QTest::qWait(100);
+  QQuickItem* field = nullptr;
+  std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+    if (!field && item->isVisible() && item->inherits("QQuickTextArea")) field = item;
+    for (QQuickItem* child : item->childItems()) look(child);
+  };
+  look(window->contentItem());
+  ASSERT_TRUE(field);
+  field->forceActiveFocus();
+  type("qwerds");
+  QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
+  EXPECT_TRUE(field->property("text").toString().contains("qwerds"));
+  EXPECT_EQ(session().history()->rowCount(), edits);
+}
+
 }  // namespace

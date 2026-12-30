@@ -4,8 +4,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// The effects of the selected clip, in the order in which they are applied. Every change sends the
-// whole list and is one undo step.
+// The effects of the clip selected last, in the order in which they are applied. Every change is one
+// undo step. It sends the whole list; with several clips selected only the effect that changed, so
+// that the other effects of the other clips stay.
 ColumnLayout {
     id: panel
 
@@ -13,6 +14,7 @@ ColumnLayout {
     readonly property bool readOnly: session.proposed
     readonly property var effects: session.selection.effects ?? []
     readonly property int most: 8
+    readonly property bool several: (session.selection.clips ?? 0) > 1
 
     /// The list as `set_effects` takes it.
     function current() {
@@ -30,7 +32,10 @@ ColumnLayout {
     function change(index, name, value) {
         const list = current();
         list[index][name] = value;
-        session.changeEffects(list);
+        if (several)
+            session.changeEffects([list[index]], "add");
+        else
+            session.changeEffects(list);
     }
 
     function move(index, to) {
@@ -41,11 +46,23 @@ ColumnLayout {
 
     function remove(index) {
         const list = current();
+        if (several) {
+            session.changeEffects([{
+                    type: list[index].type
+                }], "remove");
+            return;
+        }
         list.splice(index, 1);
         session.changeEffects(list);
     }
 
     function add(type) {
+        if (several) {
+            session.changeEffects([{
+                    type: type
+                }], "add");
+            return;
+        }
         session.changeEffects(current().concat([{
                 type: type
             }]));
@@ -76,6 +93,9 @@ ColumnLayout {
                     settings: []
                 })
 
+            // Several clips are changed by type, which must say which effect is meant.
+            readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1
+
             objectName: "effect" + index
             spacing: 6
 
@@ -84,6 +104,7 @@ ColumnLayout {
 
                 AppSwitch {
                     Layout.rightMargin: 6
+                    visible: !row.unclear
                     checked: row.effect.enabled
                     enabled: !panel.readOnly
                     Accessible.name: row.effect.label
@@ -105,6 +126,7 @@ ColumnLayout {
                     implicitHeight: 22
                     iconName: "chevron-up"
                     tip: qsTr("Apply it earlier")
+                    visible: !panel.several
                     enabled: !panel.readOnly && row.index > 0
                     onClicked: panel.move(row.index, row.index - 1)
                 }
@@ -114,6 +136,7 @@ ColumnLayout {
                     implicitHeight: 22
                     iconName: "chevron-down"
                     tip: qsTr("Apply it later")
+                    visible: !panel.several
                     enabled: !panel.readOnly && row.index < panel.effects.length - 1
                     onClicked: panel.move(row.index, row.index + 1)
                 }
@@ -123,13 +146,14 @@ ColumnLayout {
                     implicitHeight: 22
                     iconName: "x"
                     tip: qsTr("Remove the effect")
+                    visible: !row.unclear
                     enabled: !panel.readOnly
                     onClicked: panel.remove(row.index)
                 }
             }
 
             Repeater {
-                model: row.effect.enabled ? row.effect.settings.length : 0
+                model: row.effect.enabled && !row.unclear ? row.effect.settings.length : 0
 
                 ValueSlider {
                     required property int index

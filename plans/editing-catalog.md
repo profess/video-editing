@@ -18,10 +18,10 @@ Researched on 2026-12-29. This is the full list of edits; [capability-roadmap.md
 
 | Now | Meaning | Edits |
 |---|---|---|
-| ✅ | In the app | 32 |
+| ✅ | In the app | 47 |
 | 🔨 | Built in the working tree on 2026-12-29 ([plan 10](10-editing-toolkit.md)), not committed | 30 |
-| 🟡 | Partly there, or possible by hand in several steps | 31 |
-| ⬜ | Missing | 331 |
+| 🟡 | Partly there, or possible by hand in several steps | 32 |
+| ⬜ | Missing | 315 |
 
 ## 1. Why the app would still feel limited after plan 10
 
@@ -50,7 +50,7 @@ Production editors have few mechanisms and many presets on top of them. So the w
 | **3D space** | Camera, lights and depth between layers | L | 7 | 5 |
 | **Colour management** | More than 8 bits, log, wide colour, HDR, from decoding to export | L | 5 | 4 |
 
-An edit can need several, so the columns don't add up. The last column counts edits that wait for this one alone. **44 more edits need none of them:** they are ordinary operations or parts of the window. Sizes are rough guesses: S, M or L.
+An edit can need several, so the columns don't add up. The last column counts edits that wait for this one alone. **29 more edits need none of them:** they are ordinary operations or parts of the window. Sizes are rough guesses: S, M or L.
 
 ## 2. Recommendation
 
@@ -58,12 +58,12 @@ Not decided. Each step has a spec of its own:
 
 ### Stages
 
-Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plan 21 is built; the status is in each plan and in [README.md](README.md).
+Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plans 21 and 22 are built; the status is in each plan and in [README.md](README.md).
 
 | Stage | Plan | Brings | Needs |
 |---|---|---|---|
 | A | [21: Effect list](completed/21-effect-list.md) | 25 effects per clip, in any order (built) | – |
-| B | [22: Quick edits](22-quick-edits.md) | roll, slip, slide, duplicate, copy and paste, replace, close gaps, flip, several selected, waveforms | – |
+| B | [22: Quick edits](completed/22-quick-edits.md) | roll, slip, slide, duplicate, copy and paste, replace, close gaps, flip, several selected, waveforms (built) | – |
 | C | [23: Rich text and captions](23-rich-text-and-captions.md) | fonts, outline, free place, movements; captions from the transcript | – |
 | D | [24: Pictures and shapes](24-pictures-and-shapes.md) | photos, logos, backgrounds, bars, arrows, progress bars | – |
 | E | [25: Sound](25-sound.md) | 14 sound effects, pan, ducking, loudness, limiter, sound at other speeds | – |
@@ -113,32 +113,32 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | CUT-7 | Snapping to edges and the playhead | ✅ | – |
 | CUT-8 | Place many clips in one step | 🔨 | – |
 | CUT-9 | Append to the end of the timeline | 🟡 | – |
-| CUT-10 | Lift: remove a range and leave the gap | ⬜ | – |
-| CUT-11 | Overwrite: put a clip over what is there | ⬜ | – |
-| CUT-12 | Replace: swap a clip's media, keep its place, length and effects | ⬜ | – |
+| CUT-10 | Lift: remove a range and leave the gap | 🟡 | – |
+| CUT-11 | Overwrite: put a clip over what is there | ✅ | – |
+| CUT-12 | Replace: swap a clip's media, keep its place, length and effects | ✅ | – |
 | CUT-13 | Fit to fill: change the speed so a source range fills a gap | ⬜ | Time map |
 | CUT-14 | Place on top: put a clip on the next free track above | 🟡 | – |
 | CUT-15 | Ripple overwrite: swap a clip for a longer or shorter one, the rest moves | ⬜ | – |
 | CUT-16 | Three- and four-point edits with in and out marks | ⬜ | Links and markers |
 | CUT-17 | Backtimed edit: line up the out points instead of the in points | ⬜ | Links and markers |
-| CUT-18 | Roll: move a cut without changing the total length | ⬜ | – |
-| CUT-19 | Slip: other part of the source, same place and length | ⬜ | – |
-| CUT-20 | Slide: move a clip while its neighbours adjust | ⬜ | – |
+| CUT-18 | Roll: move a cut without changing the total length | ✅ | – |
+| CUT-19 | Slip: other part of the source, same place and length | ✅ | – |
+| CUT-20 | Slide: move a clip while its neighbours adjust | ✅ | – |
 | CUT-21 | Ripple trim on several tracks at once, asymmetric trims | ⬜ | – |
-| CUT-22 | Trim start or end to the playhead ("top and tail") | ⬜ | – |
-| CUT-23 | Extend an edit to the playhead | ⬜ | – |
+| CUT-22 | Trim start or end to the playhead ("top and tail") | ✅ | – |
+| CUT-23 | Extend an edit to the playhead | ✅ | – |
 | CUT-24 | Trim by typing frames or a timecode | ⬜ | – |
 | CUT-25 | Trim while playing (J-K-L trimming) | ⬜ | – |
 | CUT-26 | Precision trim view (both sides of a cut enlarged) | ⬜ | – |
-| CUT-27 | Duplicate a clip | ⬜ | – |
-| CUT-28 | Copy, cut and paste clips; paste-insert | ⬜ | – |
-| CUT-29 | Paste only some attributes (look, sound, speed); remove attributes | ⬜ | – |
+| CUT-27 | Duplicate a clip | ✅ | – |
+| CUT-28 | Copy, cut and paste clips; paste-insert | 🟡 | – |
+| CUT-29 | Paste only some attributes (look, sound, speed); remove attributes | 🟡 | – |
 | CUT-30 | Swap two clips, or shuffle a clip along the track | ⬜ | – |
-| CUT-31 | Join through edits (undo a split) | ⬜ | – |
-| CUT-32 | Close one gap, or all gaps in a range | 🟡 | – |
-| CUT-33 | Split every track at the playhead | ⬜ | – |
-| CUT-34 | Split at every scene change of a long file | 🟡 | – |
-| CUT-35 | Disable a clip without deleting it | ⬜ | – |
+| CUT-31 | Join through edits (undo a split) | ✅ | – |
+| CUT-32 | Close one gap, or all gaps in a range | ✅ | – |
+| CUT-33 | Split every track at the playhead | ✅ | – |
+| CUT-34 | Split at every scene change of a long file | ✅ | – |
+| CUT-35 | Disable a clip without deleting it | ✅ | – |
 | CUT-36 | J-cut and L-cut (sound leads or trails the picture) | ⬜ | Links and markers |
 | CUT-37 | Detach the sound of a clip | ⬜ | Links and markers |
 | CUT-38 | Slip sound against picture; show and repair lost sync | ⬜ | Links and markers |
@@ -191,7 +191,7 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | FRM-6 | Picture-in-picture | 🔨 | – |
 | FRM-7 | Scale width and height separately | ⬜ | – |
 | FRM-8 | Anchor point | ⬜ | – |
-| FRM-9 | Flip horizontally or vertically | ⬜ | – |
+| FRM-9 | Flip horizontally or vertically | ✅ | – |
 | FRM-10 | Crop each side, with a soft edge | ⬜ | Masks and mattes |
 | FRM-11 | Rounded corners and circle crop | ⬜ | Masks and mattes |
 | FRM-12 | Border, outline and shadow around a clip | ⬜ | Effect list per clip |
@@ -510,7 +510,7 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | AUD-6 | Volume keyframes | 🔨 | Keyframes |
 | AUD-7 | Pan left and right; balance | ⬜ | Sound chain |
 | AUD-8 | Fix one-sided sound; swap or mix channels | ⬜ | Sound chain |
-| AUD-9 | Show waveforms on the timeline | ⬜ | – |
+| AUD-9 | Show waveforms on the timeline | ✅ | – |
 | AUD-10 | Normalise peaks or loudness of a clip | ⬜ | Sound chain, More analysis |
 | AUD-11 | Match loudness between clips and speakers | ⬜ | Sound chain, More analysis |
 | AUD-12 | Loudness target for the whole video (-14, -16, -23 LUFS) | ⬜ | Sound chain, More analysis |

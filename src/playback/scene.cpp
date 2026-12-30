@@ -106,7 +106,7 @@ class TrackScene {
       return;
     }
     const auto clip = std::ranges::find_if(clips, [&](const Clip& c) {  // never two at once
-      return project_frame(c.timeline_start_ms, fps_) <= frame_ &&
+      return !is_disabled(c) && project_frame(c.timeline_start_ms, fps_) <= frame_ &&
              frame_ < project_frame(end_ms(c), fps_);
     });
     if (clip != clips.end()) layers.emplace_back(layer(*clip));

@@ -14,13 +14,13 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `analysis_test.cpp`: the analyzers on `fixtures/media/`, and the rules for words, shots and captions. No speech model needed.
 - `engine_test.cpp`: frame times, the picture store, the ring buffer, colours, and decoding. `PLAYBACK_CLIPS` adds the videos of a folder (`scripts/make_playback_clips.sh`; takes about two minutes).
 - `project_test.cpp`: the project file: reopening, undo across reopening, failed writes, a killed writer, locks, moved media, proposals.
-- `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags.
+- `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags, and the commands of `quick_edits`.
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
 - `drawing_test.cpp`: pictures, effects and texts drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
 - `export_test.cpp`: exported frames match the preview, sound sits right, cancelling leaves nothing.
 - `app_test.cpp`: the classes behind the window: commands, lists, drags, messages.
 - `app_agent_test.cpp`: runs, reviews, indexing, settings and the model download, with a scripted model.
-- `window_test.cpp`: the real window with mouse and keys. `QT_QPA_PLATFORM=cocoa SCREENSHOTS=<folder>` also saves pictures of it.
+- `window_test.cpp`: the real window with mouse and keys. `QT_QPA_PLATFORM=cocoa SCREENSHOTS=<folder>` also saves pictures of it. Keep the hands off the Mac meanwhile: keys are lost while another app is in front.
 - `demo_run.cpp`: not a test suite: the script of [DEMO.md](https://github.com/profess/video-editing/blob/ebbc384/DEMO.md), which was deleted later, with the real models, by hand: `demo_run <folder with talk.mp4 and broll.mp4> <results folder>`.
 - `editor_fixture.hpp`: an open project with media, a fake Keychain, for the two app suites.
 - `support.hpp`: JSON and fixture helpers.

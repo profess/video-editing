@@ -15,6 +15,7 @@
 #include "engine/preview.hpp"
 #include "engine/video/video_decoder.hpp"
 #include "media/frames.hpp"
+#include "playback/placement.hpp"
 #include "support.hpp"
 
 namespace {
@@ -391,6 +392,51 @@ TEST(Effects, MirrorShowsOneHalfOnBothSides) {
     expect_near(sides.at(x, y), usual.at(x, y), 3, "the left half stays");
     expect_near(halves.at(x, y), halves.at(x, 179 - y), 3, "halves");
     expect_near(turned.at(x, y), turned.at(x, 179 - y), 3, "turned");
+  }
+}
+
+TEST(Drawing, FlipsPicturesBeforeTurningAndEffects) {
+  // White on its left half.
+  editor::Picture half = plain(16, 128, 128);
+  CVPixelBufferRef buffer = half.pixels.get();
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  auto* luma = static_cast<unsigned char*>(CVPixelBufferGetBaseAddressOfPlane(buffer, 0));
+  for (std::size_t y = 0; y < 64; ++y) {
+    std::fill_n(luma + y * CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), 32, 235);
+  }
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  const auto drawn = [&](bool x, bool y, double degrees, std::vector<editor::Effect> effects) {
+    editor::Clip clip;
+    clip.flip_x = x;
+    clip.flip_y = y;
+    clip.rotation_degrees = degrees;
+    return draw_layers(64, 64,
+                       {{.place = editor::placement_of(clip, 64, 64, 64, 64, 0),
+                         .picture = half,
+                         .effects = std::move(effects)}});
+  };
+  const auto is_white = [](const Pixels& pixels, int x, int y) { return pixels.at(x, y).g > 200; };
+  struct Point {
+    int x, y;
+  };
+  constexpr Point kLeft{8, 32}, kRight{56, 32}, kTop{32, 8}, kBottom{32, 56};
+  struct Row {
+    const char* name;
+    Pixels pixels;
+    Point white, black;
+  };
+  const std::vector<Row> rows = {
+      {"as it is", drawn(false, false, 0, {}), kLeft, kRight},
+      {"flip_x", drawn(true, false, 0, {}), kRight, kLeft},
+      {"flip_y", drawn(false, true, 0, {}), kLeft, kRight},
+      {"90 degrees", drawn(false, false, 90, {}), kTop, kBottom},
+      {"flip_x, 90 degrees", drawn(true, false, 90, {}), kBottom, kTop},
+      {"flip_y, 90 degrees", drawn(false, true, 90, {}), kTop, kBottom},
+      {"flip_x, invert", drawn(true, false, 0, {effect("invert", {.amount = 100})}), kLeft, kRight},
+  };
+  for (const Row& row : rows) {
+    EXPECT_TRUE(is_white(row.pixels, row.white.x, row.white.y)) << row.name;
+    EXPECT_FALSE(is_white(row.pixels, row.black.x, row.black.y)) << row.name;
   }
 }
 

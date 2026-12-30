@@ -24,6 +24,10 @@ int contrast_percent(const Clip& clip);
 int saturation_percent(const Clip& clip);
 int warmth_percent(const Clip& clip);
 int shake_percent(const Clip& clip);
+bool is_flipped_x(const Clip& clip);
+bool is_flipped_y(const Clip& clip);
+/// Switched off: neither seen nor heard, but it still takes up its place.
+bool is_disabled(const Clip& clip);
 /// Whether it has any property that only a clip on a video track can have.
 bool has_video_properties(const Clip& clip);
 

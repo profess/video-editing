@@ -1,4 +1,4 @@
-"""Agent evaluation: 16 requests on made-up projects, N runs each, against the real model.
+"""Agent evaluation: 19 requests on made-up projects, N runs each, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Pass bar: every
 case succeeds in at least 4 of 5 runs. From the repo root:
@@ -28,9 +28,16 @@ MUSIC = a("music", s(60), has_video=False)
 Segments = list[tuple[int, int, str, int]]
 
 
-def start_project(with_title: bool = False) -> ProjectBuilder:
-    """c1 a1 0-15s, c2 a2 15-35s, c3 a3 35-45s (+ title t1 "Intro" 0-3s)."""
-    builder = project().clip("c1", asset=A1).clip("c2", asset=A2).clip("c3", asset=A3)
+def start_project(with_title: bool = False, long_first: bool = False) -> ProjectBuilder:
+    """c1 a1 0-15s, c2 a2 15-35s, c3 a3 35-45s (+ title t1 "Intro" 0-3s). With `long_first`, a1
+    goes on for 5 s after c1."""
+    first = a("a1", s(20)) if long_first else A1
+    builder = (
+        project()
+        .clip("c1", asset=first, src=(s(0), s(15)))
+        .clip("c2", asset=A2)
+        .clip("c3", asset=A3)
+    )
     return builder.text("t1", "Intro", at=s(0), dur=s(3)) if with_title else builder
 
 
@@ -147,12 +154,26 @@ def check_blurred_end(doc: ProjectDocument, applied: int) -> str | None:
     return None
 
 
+def check_flip(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 17: only the second clip is flipped, and the effect "mirror" isn't used."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    clips = doc.main_track.clips
+    if any(clip.effects for clip in clips):
+        return "an effect was added"
+    if any(clip.flip_y for clip in clips):
+        return "a clip is upside down"
+    flips = [bool(clip.flip_x) for clip in clips]
+    return None if flips == [False, True, False] else f"flips {flips}"
+
+
 @dataclass
 class Case:
     prompt: str
     check: Callable[[ProjectDocument, int], str | None]
     with_title: bool = False
     extra_media: bool = False
+    long_first: bool = False
 
 
 CASES = [
@@ -190,6 +211,17 @@ CASES = [
     Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
     Case("Blur the last 5 seconds", check_blurred_end),
     Case("Blur the face of the person", check_unsupported),
+    Case("Mirror the second clip", check_flip),
+    Case(
+        "The cut between the first and the second clip comes half a second too early, but keep the "
+        "length",
+        video_is([(0, 15500, "a1", 0), (15500, 35000, "a2", 500), (35000, 45000, "a3", 0)]),
+        long_first=True,
+    ),
+    Case(
+        "Repeat the first clip at the end",
+        video_is([*ORIGINAL, (45000, 60000, "a1", 0)]),
+    ),
 ]
 
 
@@ -208,7 +240,7 @@ class CaseReport:
 
 async def run_once(case: Case, model: str, gate: asyncio.Semaphore, log: RunLog) -> Outcome:
     async with gate:
-        doc, assets = start_project(case.with_title).build()
+        doc, assets = start_project(case.with_title, case.long_first).build()
         if case.extra_media:
             assets |= {BROLL.id: BROLL, MUSIC.id: MUSIC}
         name = f"A{CASES.index(case) + 1}"

@@ -46,6 +46,13 @@ add_library(operations STATIC
   src/operations/edits/set_effects.cpp
   src/operations/edits/set_keyframes.cpp
   src/operations/edits/split_clip.cpp
+  src/operations/edits/roll_slip_slide.cpp
+  src/operations/edits/copy_items.cpp
+  src/operations/edits/replace_clip.cpp
+  src/operations/edits/close_gaps.cpp
+  src/operations/edits/join_clips.cpp
+  src/operations/edits/copy_properties.cpp
+  src/operations/support/cut_range.cpp
   src/operations/support/text_common.cpp
   src/operations/edits/tracks.cpp
   src/operations/edits/trim_clip.cpp
@@ -59,7 +66,7 @@ add_library(playback STATIC
 target_link_libraries(playback PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
-add_library(timeline STATIC src/timeline/drag.cpp src/timeline/layout.cpp
+add_library(timeline STATIC src/timeline/drag.cpp src/timeline/quick_edits.cpp src/timeline/layout.cpp
   src/timeline/snapping.cpp)
 target_link_libraries(timeline PUBLIC operations playback)
 
@@ -219,6 +226,7 @@ if(EDITOR_APP)
       src/app/playback_test/player_controller.cpp src/app/playback_test/player_controller.hpp
       src/app/background/speech_model.cpp src/app/background/speech_model.hpp
       src/app/editor/timeline_controller.cpp src/app/editor/timeline_controller.hpp
+      src/app/editor/waveform_item.cpp src/app/editor/waveform_item.hpp
       src/engine/preview_item.cpp src/engine/preview_item.hpp
       src/engine/playback_test/video_item.cpp src/engine/playback_test/video_item.hpp)
   target_include_directories(editor_ui PUBLIC src/app src/app/background src/app/conversation

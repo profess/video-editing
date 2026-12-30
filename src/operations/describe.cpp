@@ -50,7 +50,8 @@ struct Params {
 std::string counted(const Params& p, const char* list, const std::string& one) {
   const auto values = p.get(list);
   const std::size_t count = values ? values->to_array().value_or(Generic::Array()).size() : 0;
-  return count == 1 ? "a " + one : std::to_string(count) + " " + one + "s";
+  return count == 1 ? (one == "item" ? "an " : "a ") + one
+                    : std::to_string(count) + " " + one + "s";
 }
 
 const std::vector<std::pair<std::string, std::string>>& property_names() {
@@ -70,7 +71,10 @@ const std::vector<std::pair<std::string, std::string>>& property_names() {
       {"contrast_percent", "contrast"},
       {"saturation_percent", "saturation"},
       {"warmth_percent", "warmth"},
-      {"shake_percent", "shake"}};
+      {"shake_percent", "shake"},
+      {"flip_x", "horizontal flip"},
+      {"flip_y", "vertical flip"},
+      {"disabled", "on/off switch"}};
   return names;
 }
 
@@ -141,6 +145,31 @@ std::string describe_transition(const Params& p) {
   return "Added a " + name->second + " to " + counted(p, "clip_ids", "cut");
 }
 
+/// "0:00.5 later"
+std::string shift(const Params& p, const std::string& field) {
+  const auto value = p.get(field);
+  const std::int64_t by = value ? value->to_int64().value_or(0) : 0;
+  return format_short(std::abs(by)) + (by < 0 ? " earlier" : " later");
+}
+
+std::string describe_roll_slip_slide(const Params& p) {
+  const std::string mode = p.text("mode");
+  if (mode == "roll") return "Moved a cut " + shift(p, "by_ms");
+  if (mode == "slip") return "Slipped a clip to " + shift(p, "by_ms") + " in its file";
+  return "Slid a clip " + shift(p, "by_ms") + " between its neighbours";
+}
+
+std::string describe_copied_properties(const Params& p) {
+  const auto given = p.get("parts");
+  std::vector<std::string> parts;
+  for (const Generic& part :
+       given ? given->to_array().value_or(Generic::Array()) : Generic::Array()) {
+    parts.push_back(part.to_string().value_or(""));
+  }
+  const std::string what = parts.size() == 5 ? "properties" : listed(parts);
+  return "Copied the " + what + " of a clip to " + counted(p, "clip_ids", "clip");
+}
+
 }  // namespace
 
 std::string describe_operation(const std::string& op, const Generic& params) {
@@ -154,14 +183,15 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   if (op == "add_clip") {
     const std::string at =
         p.get("timeline_start_ms") ? "at " + p.time("timeline_start_ms") : "at the end";
-    return "Added a clip " + at + p.on_new_track();
+    return "Added a clip " + at + p.on_new_track() + (p.flag("overwrite") ? ", overwriting" : "");
   }
   if (op == "place_clips") return "Added " + counted(p, "clips", "clip") + p.on_new_track();
   if (op == "delete_clip") {
     return p.flag("ripple") ? "Deleted a clip and closed the gap" : "Deleted a clip";
   }
   if (op == "move_clip") {
-    return "Moved a clip to " + p.time("timeline_start_ms") + p.on_new_track();
+    return "Moved a clip to " + p.time("timeline_start_ms") + p.on_new_track() +
+           (p.flag("overwrite") ? ", overwriting" : "");
   }
   if (op == "trim_clip") {
     std::string parts;
@@ -180,6 +210,16 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     if (none) return "Removed an animation";
     return "Animated the " + property_name(p.text("property")) + " of a clip or text";
   }
+  if (op == "roll_slip_slide") return describe_roll_slip_slide(p);
+  if (op == "copy_items") {
+    return "Copied " + counted(p, "item_ids", "item") + " to " + p.time("to_ms");
+  }
+  if (op == "replace_clip") return "Replaced the file of a clip";
+  if (op == "close_gaps") return "Closed the gaps of a track";
+  if (op == "join_clips") {
+    return "Joined " + counted(p, "clip_ids", "clip") + " with what comes before";
+  }
+  if (op == "copy_properties") return describe_copied_properties(p);
   if (op == "split_clip") return "Split a clip at " + p.time("at_ms");
   if (op == "remove_ranges") {
     const auto ranges = p.get("ranges");
@@ -226,6 +266,8 @@ std::string plain_message(const OperationError& error) {
        "These clips lie over each other. Change them one at a time, without moving what comes "
        "after."},
       {"no_clip_before", "There is no clip right before this one."},
+      {"no_neighbours", "No clip touches this one. Drag it to move it."},
+      {"cannot_join", "These clips don’t belong together: only what was split can be joined."},
       {"transition_kind_mismatch", "That transition doesn’t fit this kind of track."},
       {"transition_too_long", "The transition is longer than one of its clips."},
       {"transition_too_short", "The transition is too short to be seen."},

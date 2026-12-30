@@ -8,10 +8,9 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
 | [20-faster-montages](20-faster-montages.md) | draft | not-run | Rework steps c and d as section 6 says (faster, and the drop by beat strength), then a goldfish review. |
-| [22-quick-edits](22-quick-edits.md) | draft | needs-retest | Stage B: roll, slip, slide, copy, replace, flip and more. The user confirms §6, then goldfish round 2 ([round 1](critiques/22-quick-edits-goldfish-round-1.md) asked for changes; its findings are worked in). |
-| [23-rich-text-and-captions](23-rich-text-and-captions.md) | draft | needs-retest | Stage C. The user confirms §6, then goldfish round 2 ([round 1](critiques/23-rich-text-and-captions-goldfish-round-1.md) asked for changes; its findings are worked in). |
+| [23-rich-text-and-captions](23-rich-text-and-captions.md) | draft | needs-retest | Stage C. The user confirms the rest of §6, then goldfish round 2 ([round 1](critiques/23-rich-text-and-captions-goldfish-round-1.md) asked for changes; its findings are worked in). |
 | [24-pictures-and-shapes](24-pictures-and-shapes.md) | draft | needs-retest | Stage D. The user confirms §6, then goldfish round 2 ([round 1](critiques/24-pictures-and-shapes-goldfish-round-1.md) asked for changes; its findings are worked in). |
-| [25-sound](25-sound.md) | draft | needs-retest | Stage E. The user confirms §6, then goldfish round 2 ([round 1](critiques/25-sound-goldfish-round-1.md) asked for changes; its findings are worked in). |
+| [25-sound](25-sound.md) | draft | needs-retest | Stage E. The user confirms the rest of §6, then goldfish round 2 ([round 1](critiques/25-sound-goldfish-round-1.md) asked for changes; its findings are worked in). |
 | [26-export-options](26-export-options.md) | draft | needs-retest | Stage F. Step 4 needs plan 23. The user confirms §6, then goldfish round 2 ([round 1](critiques/26-export-options-goldfish-round-1.md) asked for changes; its findings are worked in). |
 | [27-transitions-and-time](27-transitions-and-time.md) | draft | not-run | Stage G, two parts. Plan 21, which part 1 needs, is built. |
 | [28-masks-and-tracking](28-masks-and-tracking.md) | draft | not-run | Stage H, five parts. Plan 21 is built; its last part is blocked by plan 29. |
@@ -23,6 +22,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [17-github-actions](completed/17-github-actions.md) | completed | not-run | None. [Results](results/17-github-actions.md). |
 | [18-desktop-only](completed/18-desktop-only.md) | completed | needs-retest | None. [Results](results/18-desktop-only.md). |
 | [editing-catalog](editing-catalog.md) | draft | not-applicable | Every kind of edit that production editors have, and the foundations they need. Its [stages](editing-catalog.md#stages) are plans 21 to 29. |
+| [22-quick-edits](completed/22-quick-edits.md) | completed | needs-retest | None. [Results](results/22-quick-edits.md). |
 | [21-effect-list](completed/21-effect-list.md) | completed | needs-retest | None. [Results](results/21-effect-list.md). |
 | [19-agent-tab-default](completed/19-agent-tab-default.md) | completed | not-run | None. [Results](results/19-agent-tab-default.md). |
 | [capability-roadmap](capability-roadmap.md) | draft | not-applicable | Select the next capability and link its numbered specification. |
@@ -42,7 +42,7 @@ Nine review rounds of plan 10 were about its version for the web app, plan 12 re
 - [Goldfish review of plan 15 (long videos), round 1](critiques/15-long-videos-goldfish-round-1.md)
 - [Goldfish review of plan 16, round 1](critiques/16-subfolders-goldfish-round-1.md)
 - [Goldfish review of plan 18, round 1](critiques/18-desktop-only-goldfish-round-1.md)
-- Goldfish reviews of plans 21 to 26, round 1: [21](critiques/21-effect-list-goldfish-round-1.md), [22](critiques/22-quick-edits-goldfish-round-1.md), [23](critiques/23-rich-text-and-captions-goldfish-round-1.md), [24](critiques/24-pictures-and-shapes-goldfish-round-1.md), [25](critiques/25-sound-goldfish-round-1.md), [26](critiques/26-export-options-goldfish-round-1.md)
+- Goldfish reviews of plans 21 to 26, round 1: [21](critiques/21-effect-list-goldfish-round-1.md), [22](critiques/22-quick-edits-goldfish-round-1.md) ([round 2](critiques/22-quick-edits-goldfish-round-2.md)), [23](critiques/23-rich-text-and-captions-goldfish-round-1.md), [24](critiques/24-pictures-and-shapes-goldfish-round-1.md), [25](critiques/25-sound-goldfish-round-1.md), [26](critiques/26-export-options-goldfish-round-1.md)
 - [Long-video critique](critiques/long-videos.md)
 - [Code-size critique](critiques/code-size.md)
 - [Operation port results](results/12-step3-operations-2026-12-20.md)

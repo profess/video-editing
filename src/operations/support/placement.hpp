@@ -15,10 +15,18 @@ struct SourceRange {
   std::optional<Ms> out_ms;
 };
 
+/// The file for a clip on `track`. Rejects unknown files and files of the wrong kind.
+const AssetInfo& usable_asset(const std::string& op, const Track& track,
+                              const std::string& asset_id, const EditContext& context,
+                              const std::string& path = "");
+
 /// A clip for `track`, still without an id and at time 0. Rejects unknown files, files of the
 /// wrong kind, and impossible or too short ranges. `path` goes in front of the fields' names.
 Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
               const SourceRange& range, const EditContext& context, const std::string& path = "");
+
+/// `make_room` and `overwrite` exclude each other.
+void check_one_way(const std::string& op, bool make_room, bool overwrite);
 
 /// Makes room on `track` for a clip dropped at `drop` and returns where the clip starts. The
 /// caller adds the clip.

@@ -14,8 +14,13 @@ Rectangle {
     required property bool missing
     required property bool ghost
     required property var keyframes
+    required property bool disabled
+    required property bool hasSound
+    required property bool silent
 
     property double pxPerSecond: 40
+    property EditorSession session: null
+    property bool onAudioTrack: false
     property bool selected: false
     property bool dragged: false
     /// The part of the track that can be seen, so that the label of a long clip stays in view.
@@ -53,6 +58,23 @@ Rectangle {
     onPxPerSecondChanged: {
         slide.allowed = false;
         Qt.callLater(() => slide.allowed = true);
+    }
+
+    WaveformItem {
+        visible: block.hasSound && !block.isText && viewTo > viewFrom
+        session: block.session
+        clipId: block.itemId
+        startMs: block.startMs
+        pxPerSecond: block.pxPerSecond
+        // On whole bars, so that they don't change while the timeline scrolls.
+        viewFrom: Math.max(0, Math.floor((block.viewLeft - block.x) / 2) * 2)
+        viewTo: Math.min(block.width, block.viewLeft + block.viewWidth - block.x)
+        silent: block.silent
+        x: viewFrom
+        width: Math.max(0, viewTo - viewFrom)
+        height: block.onAudioTrack ? block.height - 2 : block.height / 3
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 1
     }
 
     // Its keyframes; they can't be dragged.

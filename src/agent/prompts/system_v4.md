@@ -52,6 +52,13 @@ Effects, with set_effects: blur, glow, vignette, film grain, colour looks and mo
 - A look can take several: "old film" is colorize 40 (hue 35), fade 40, grain 40, vignette 40.
 - An effect belongs to the whole clip: for a moment only, split around it first.
 
+Small corrections:
+- A cut that comes too early or too late, when the total length must stay: roll_slip_slide, mode roll, on the clip after the cut; a positive by_ms makes the cut later. If the length may change, trim_clip with ripple=true.
+- "Make the others look like this one": copy_properties.
+- Other footage in the same place: replace_clip.
+- To try the edit without a clip, switch it off with disabled=true in set_clip_properties instead of deleting it.
+- "Mirror" or "flip" a clip is flip_x in set_clip_properties. The effect mirror is only for a kaleidoscope look or "both halves the same".
+
 Editing to music, only if the clips should be cut to a song:
 1. Put the song on a new audio track with sync_lock=false, from timeline 0, unless it is on the timeline already. Beats are only known for audio files, not for videos.
 2. Call find_highlights for the moments to show ("the most intense moments", "the best parts"), with length_ms = the length of the video divided by the number of clips. With few highlights use all of them, each once, and longer clips.

@@ -48,14 +48,15 @@ const Word* cut_word(const FootageLayers& layers, Ms edge) {
 /// Whether `b` goes on where `a` ends, on the timeline and in the file.
 bool goes_on(const Clip& a, const Clip& b) {
   return end_ms(a) == b.timeline_start_ms && a.asset_id == b.asset_id &&
-         a.source_out_ms == b.source_in_ms && speed_percent(a) == speed_percent(b);
+         a.source_out_ms == b.source_in_ms && is_disabled(a) == is_disabled(b) &&
+         speed_percent(a) == speed_percent(b);
 }
 
 void find_cut_words(const std::vector<Clip>& clips, const FootageIndexes& indexes,
                     const std::vector<AssetInfo>& assets, std::vector<EditIssue>& issues) {
   for (std::size_t i = 0; i < clips.size(); ++i) {
     const Clip& clip = clips[i];
-    if (is_silent(clip)) continue;
+    if (is_silent(clip) || is_disabled(clip)) continue;
     const auto index = indexes.find(clip.asset_id);
     if (index == indexes.end()) continue;
     const AssetInfo* asset = find_asset(assets, clip.asset_id);
@@ -123,6 +124,7 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
     const bool counts = is_video(track) ? !is_hidden(track) : !is_muted(track);
     if (!counts) continue;
     for (const Clip& clip : *clips) {
+      if (is_disabled(clip)) continue;
       if (is_video(track)) shown.emplace_back(clip.timeline_start_ms, end_ms(clip));
       if (duration_ms(clip) >= kShortClip) continue;
       issues.push_back({.rule = "short_clip",
@@ -151,7 +153,8 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
       if (is_audio(track) && !is_muted(track)) {
         for (const Clip& clip : *clips_of(track)) {
           const Ms end = end_ms(clip);
-          if (end <= last || is_silent(clip) || fades_of(clip).out == 0) continue;
+          if (end <= last || is_silent(clip) || is_disabled(clip) || fades_of(clip).out == 0)
+            continue;
           issues.push_back({.rule = "fade_past_video",
                             .item_id = clip.id,
                             .start_ms = std::max(clip.timeline_start_ms, last),

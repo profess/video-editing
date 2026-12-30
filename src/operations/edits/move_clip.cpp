@@ -1,6 +1,7 @@
 #include "operations/edits/tracks.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
+#include "operations/support/cut_range.hpp"
 #include "operations/support/make_spec.hpp"
 #include "operations/support/placement.hpp"
 
@@ -14,6 +15,8 @@ struct MoveClipParams {
   Description<"Id of the clip to move.", std::string> clip_id;
   Description<"New start time on the timeline (ms).", Ms> timeline_start_ms;
   DefaultVal<Description<"Move other clips to make room instead of failing.", bool>> make_room;
+  DefaultVal<Description<"Cut away what lies there on that track instead of failing.", bool>>
+      overwrite;
   Description<
       "Track to move it to (same kind: video to video, audio to audio). Omit to keep it on its "
       "current track. Moving to another track leaves a gap where it was.",
@@ -21,7 +24,10 @@ struct MoveClipParams {
       track_id;
   NewClipTrack new_track;
 
-  void check(const std::string& op) const { check_one_destination(op, *this); }
+  void check(const std::string& op) const {
+    check_one_destination(op, *this);
+    check_one_way(op, raw(make_room), raw(overwrite));
+  }
 };
 
 CreatedIds move_clip(ProjectDocument& document, const MoveClipParams& p,
@@ -58,7 +64,11 @@ CreatedIds move_clip(ProjectDocument& document, const MoveClipParams& p,
   } else {
     check_not_negative(op, start, "timeline_start_ms");
     clip.timeline_start_ms = start;
-    check_overlap(op, target, clip, "timeline_start_ms");
+    if (raw(p.overwrite)) {
+      cut_range(document, target, start, end_ms(clip), context, created);
+    } else {
+      check_overlap(op, target, clip, "timeline_start_ms");
+    }
   }
   clips_of(target)->push_back(std::move(clip));
   return created;

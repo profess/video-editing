@@ -7,10 +7,11 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 - `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--dissolve` and `--seconds <n>` (plan 10), and `--effects` (plan 21).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
-  - `editor_session`: the open project for the window: selection, lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
+  - `editor_session`: the open project for the window: selection (several clips and texts; most of what the window shows is about the one selected last), lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
   - `playback`: `session.playback` in QML: the playhead, the preview, and what is wrong with the picture.
   - `media_library`: `session.library` in QML: adding files, finding them again, and the state of their index.
   - `timeline_controller`: the mouse on the track area: drags, zoom, scrubbing.
+  - `waveform_item`: the sound of a clip as bars, from the loudness layer of its file.
   - `row_model.hpp`, `models`: list models that are given the new rows and work out what changed. QML sees the fields that a row lists in `roles()`.
   - `media_importer`: reads new files on a thread.
   - `attempt.hpp`: runs something that may throw and tells the user if it does.
@@ -32,6 +33,10 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measure.cpp` and `measure_project.cpp` is the library `editor_ui`, so `tests/app_test.cpp`, `app_agent_test.cpp` and `window_test.cpp` can use it.
 
 ## Gotchas
+- **What a command does** is worked out in `src/timeline/quick_edits`. `EditorSession.can` says which are possible, for menus and buttons. Keys that edit are `EditKey` in `Main.qml`: off while a text field has the focus or a proposal is shown.
+- With several clips selected, a change goes to all on the same kind of track. `ClipEffects` then sends only the effect that changed (`add`, `remove`), so that the others stay.
+- After an edit select with `select_first`: with `overwrite` the last new id can be the rest of the clip that was cut.
+- `WaveformItem` covers only the visible part of a clip, or an hour at a large zoom would be a texture of 100,000 pixels.
 - `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
 - In `ClipEffects` the model of each `Repeater` is a number. A list would be a new one at every movement of the playhead if the clip has keyframes, and a slider being dragged would be lost.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.

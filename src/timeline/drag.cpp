@@ -43,15 +43,16 @@ std::pair<const Track*, const Item*> find(const ProjectDocument& document, const
 
 DragResult move(const ProjectDocument& document, const EditContext& context, const Clip& clip,
                 const Track& source, Ms delta, const Destination& destination,
-                const SnapContext& snap) {
+                const SnapContext& snap, bool overwrite) {
   if (std::holds_alternative<std::monostate>(destination)) {
     return rejected("Drop the clip on a media track.");
   }
   constexpr const char* kSameKind = "Clips can only move between tracks of the same kind.";
   const Ms drop =
       std::max<Ms>(0, snap_block(clip.timeline_start_ms + delta, duration_ms(clip), snap));
-  OperationRequest move = request(
-      "move_clip", {{"clip_id", clip.id}, {"timeline_start_ms", drop}, {"make_room", true}});
+  OperationRequest move = request("move_clip", {{"clip_id", clip.id},
+                                                {"timeline_start_ms", drop},
+                                                {overwrite ? "overwrite" : "make_room", true}});
   auto fields = move.params.to_object().value();
   if (const auto* added = std::get_if<OnNewTrack>(&destination)) {
     if (added->kind != track_kind(source)) return rejected(kSameKind);
@@ -68,50 +69,56 @@ DragResult move(const ProjectDocument& document, const EditContext& context, con
 
 }  // namespace
 
+std::vector<OperationRequest> trim_to(const ProjectDocument& document, const EditContext& context,
+                                      const Clip& clip, DragKind edge, Ms to, bool ripple) {
+  const int speed = speed_percent(clip);
+  const Ms least = (min_duration_ms(document) * speed + 99) / 100;
+  // How much of the file fills this time. Rounded down, so the edge never passes where it goes.
+  const auto span = [&](Ms length) { return std::max(least, length * speed / 100); };
+  // Checked first: `span` of an unchanged length can differ by a few ms.
+  if (to == (edge == DragKind::trim_end ? end_ms(clip) : clip.timeline_start_ms)) return {};
+  if (edge == DragKind::trim_end) {
+    const AssetInfo* asset = find_asset(context.assets, clip.asset_id);
+    const Ms longest = asset ? asset->duration_ms : clip.source_out_ms;
+    const Ms out = std::min(clip.source_in_ms + span(to - clip.timeline_start_ms), longest);
+    if (out == clip.source_out_ms) return {};
+    return {
+        request("trim_clip", {{"clip_id", clip.id}, {"source_out_ms", out}, {"ripple", ripple}})};
+  }
+  const Ms in = std::max<Ms>(0, clip.source_out_ms - span(end_ms(clip) - to));
+  if (in == clip.source_in_ms) return {};
+  if (ripple) {
+    return {request("trim_clip", {{"clip_id", clip.id}, {"source_in_ms", in}, {"ripple", true}})};
+  }
+  // The right edge stays. In this order no step in between overlaps the neighbours.
+  const Ms moved = duration_ms(clip) - timeline_length(clip.source_out_ms - in, speed);
+  OperationRequest trim = request("trim_clip", {{"clip_id", clip.id}, {"source_in_ms", in}});
+  OperationRequest shift = request(
+      "move_clip", {{"clip_id", clip.id}, {"timeline_start_ms", clip.timeline_start_ms + moved}});
+  if (moved > 0) return {std::move(trim), std::move(shift)};
+  return {std::move(shift), std::move(trim)};
+}
+
 DragResult clip_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& clip_id, DragKind kind, Ms delta, bool ripple,
-                     const Destination& destination, const SnapContext& snap) {
+                     const Destination& destination, const SnapContext& snap, bool overwrite) {
   const auto [track, clip] =
       find<Clip>(document, clip_id, [](const Track& t) { return clips_of(t); });
   if (!clip) return rejected("The clip is gone.");
   if (is_locked(*track)) return rejected("This track is locked.");
   if (kind == DragKind::move) {
-    return move(document, context, *clip, *track, delta, destination, snap);
+    return move(document, context, *clip, *track, delta, destination, snap, overwrite);
   }
-  const int speed = speed_percent(*clip);
-  const Ms least = (min_duration_ms(document) * speed + 99) / 100;
-  // How much of the file fills this time. Rounded down, so the edge never passes where it snaps to.
-  const auto span = [&](Ms length) { return std::max(least, length * speed / 100); };
+  Ms to = 0;
   if (kind == DragKind::trim_end) {
-    const AssetInfo* asset = find_asset(context.assets, clip->asset_id);
-    const Ms longest = asset ? asset->duration_ms : clip->source_out_ms;
-    const Ms end = snap_edge(end_ms(*clip) + delta, snap);
-    // Checked first: `span` of an unchanged length can differ by a few ms.
-    if (end == end_ms(*clip)) return {.preview = document};
-    const Ms out = std::min(clip->source_in_ms + span(end - clip->timeline_start_ms), longest);
-    if (out == clip->source_out_ms) return {.preview = document};
-    return preview(document, context,
-                   {request("trim_clip",
-                            {{"clip_id", clip->id}, {"source_out_ms", out}, {"ripple", ripple}})});
+    to = snap_edge(end_ms(*clip) + delta, snap);
+  } else {
+    to = snap_edge(clip->timeline_start_ms + delta, snap);
+    if (!ripple) to = std::max<Ms>(to, 0);
   }
-
-  Ms start = snap_edge(clip->timeline_start_ms + delta, snap);
-  if (!ripple) start = std::max<Ms>(start, 0);
-  if (start == clip->timeline_start_ms) return {.preview = document};
-  const Ms in = std::max<Ms>(0, clip->source_out_ms - span(end_ms(*clip) - start));
-  if (in == clip->source_in_ms) return {.preview = document};
-  if (ripple) {
-    return preview(
-        document, context,
-        {request("trim_clip", {{"clip_id", clip->id}, {"source_in_ms", in}, {"ripple", true}})});
-  }
-  // The right edge stays. In this order no step in between overlaps the neighbours.
-  const Ms moved = duration_ms(*clip) - timeline_length(clip->source_out_ms - in, speed);
-  OperationRequest trim = request("trim_clip", {{"clip_id", clip->id}, {"source_in_ms", in}});
-  OperationRequest shift = request(
-      "move_clip", {{"clip_id", clip->id}, {"timeline_start_ms", clip->timeline_start_ms + moved}});
-  if (moved > 0) return preview(document, context, {std::move(trim), std::move(shift)});
-  return preview(document, context, {std::move(shift), std::move(trim)});
+  std::vector<OperationRequest> trim = trim_to(document, context, *clip, kind, to, ripple);
+  if (trim.empty()) return {.preview = document};
+  return preview(document, context, std::move(trim));
 }
 
 DragResult text_drag(const ProjectDocument& document, const EditContext& context,
@@ -152,7 +159,7 @@ DragResult text_drag(const ProjectDocument& document, const EditContext& context
 
 DragResult media_drop(const ProjectDocument& document, const EditContext& context,
                       const std::string& asset_id, Ms at, const Destination& destination,
-                      const SnapContext& snap) {
+                      const SnapContext& snap, bool overwrite) {
   const AssetInfo* asset = find_asset(context.assets, asset_id);
   if (!asset) return rejected("The file is gone.");
   std::string kind;
@@ -175,11 +182,11 @@ DragResult media_drop(const ProjectDocument& document, const EditContext& contex
   }
   if (kind == "audio" && !asset->has_audio) return rejected("This file has no sound.");
   const Ms start = std::max<Ms>(0, snap_block(at, asset->duration_ms, snap));
-  return preview(
-      document, context,
-      {request(
-          "add_clip",
-          {{"asset_id", asset_id}, {"timeline_start_ms", start}, {"make_room", true}, place})});
+  return preview(document, context,
+                 {request("add_clip", {{"asset_id", asset_id},
+                                       {"timeline_start_ms", start},
+                                       {overwrite ? "overwrite" : "make_room", true},
+                                       place})});
 }
 
 }  // namespace editor

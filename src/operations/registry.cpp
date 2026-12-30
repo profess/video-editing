@@ -44,6 +44,12 @@ const std::vector<OperationSpec>& operations() {
       set_transition_spec(),
       set_keyframes_spec(),
       set_effects_spec(),
+      roll_slip_slide_spec(),
+      copy_items_spec(),
+      replace_clip_spec(),
+      close_gaps_spec(),
+      join_clips_spec(),
+      copy_properties_spec(),
   };
   return all;
 }

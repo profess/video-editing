@@ -136,6 +136,181 @@ TEST_F(Editor, SaysWhyADropIsRefused) {
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
 }
 
+TEST_F(Editor, SelectsAndDeletesSeveral) {
+  for (int i = 0; i < 3; ++i) session().addToTimeline(footage);
+  const Places before = places(1);
+  const auto id = [&](std::size_t i) { return rows()[1].items->rows()[i].id; };
+  const QStringList all = {id(0), id(1), id(2)};
+  const auto click = [&](std::size_t i, bool toggle, bool range) {
+    timeline.press((places(1)[i].first + 1000) * 0.04, y(1));
+    timeline.release(toggle, range);
+  };
+  click(0, false, false);
+  click(2, false, true);
+  EXPECT_EQ(session().selected_ids().size(), 3);
+  click(0, false, false);
+  click(2, true, false);
+  EXPECT_EQ(session().selected_ids(), (QStringList{all[0], all[2]}));
+  EXPECT_EQ(session().selection()["clips"], 2);
+  session().deleteSelection(true);
+  EXPECT_EQ(places(1), (Places{{0, kLength}}));
+  EXPECT_TRUE(session().selected_ids().isEmpty());
+  session().undo();
+  EXPECT_EQ(places(1), before);
+}
+
+TEST_F(Editor, CopiesClipsAndSelectsTheCopies) {
+  session().addToTimeline(footage);
+  const QString first = session().selected_id();
+  session().copy();
+  session().duplicate();
+  EXPECT_EQ(places(1), (Places{{0, kLength}, {kLength, kLength}}));
+  EXPECT_EQ(session().selected_ids(), QStringList{rows()[1].items->rows()[1].id});
+  EXPECT_NE(session().selected_id(), first);
+  EXPECT_EQ(session().can()["paste"], true);
+  session().playback()->seek(0);
+  session().paste();
+  EXPECT_EQ(rows()[1].items->rowCount(), 3);
+  session().undo();
+  session().undo();
+  session().undo();
+  session().paste();
+  EXPECT_EQ(said.last(), "The copied clip is no longer in the project.");
+}
+
+TEST_F(Editor, PastesOntoTheSelection) {
+  session().addToTimeline(footage);
+  session().addToTimeline(footage);
+  const QString first = rows()[1].items->rows()[0].id;
+  const QString second = rows()[1].items->rows()[1].id;
+  session().select(first);
+  session().changeClip({{"scale_percent", 40.0}, {"flip_x", true}});
+  session().copy();
+  session().select(second);
+  EXPECT_EQ(session().selection()["flipX"], false);
+  session().pasteProperties();
+  EXPECT_EQ(session().selection()["scalePercent"], 40);
+  EXPECT_EQ(session().selection()["flipX"], true);
+}
+
+TEST_F(Editor, ChangesSeveralAtOnce) {
+  session().addToTimeline(footage);
+  session().addToTimeline(footage);
+  const QString first = rows()[1].items->rows()[0].id;
+  const QString second = rows()[1].items->rows()[1].id;
+  const auto types = [&](const QString& id) {
+    session().select(id);
+    QStringList names;
+    for (const QVariant& effect : session().selection()["effects"].toList()) {
+      names << effect.toMap()["type"].toString();
+    }
+    return names;
+  };
+  session().select(first);
+  session().changeEffects({QVariantMap{{"type", "glow"}}});
+  session().select(first);
+  session().toggleSelected(second);
+  session().changeEffects({QVariantMap{{"type", "blur"}}}, "add");
+  EXPECT_EQ(types(first), (QStringList{"glow", "blur"}));
+  EXPECT_EQ(types(second), QStringList{"blur"});
+  session().undo();
+  EXPECT_EQ(types(first), QStringList{"glow"});
+  EXPECT_EQ(types(second), QStringList());
+
+  session().toggleSelected(first);
+  session().toggleDisabled();
+  EXPECT_TRUE(rows()[1].items->rows()[0].disabled && rows()[1].items->rows()[1].disabled);
+  session().toggleDisabled();
+  EXPECT_FALSE(rows()[1].items->rows()[0].disabled || rows()[1].items->rows()[1].disabled);
+  // The first of a track has nothing to dissolve from, and doesn't hold up the other.
+  session().changeTransition("dissolve", 600);
+  EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
+}
+
+TEST_F(Editor, KnowsTheKeyframesOfAllSelected) {
+  session().addToTimeline(footage);
+  session().setKeyframe("scale_percent", 100);
+  session().addToTimeline(footage);
+  EXPECT_EQ(session().selection()["animated"], QStringList());
+  session().selectTo(rows()[1].items->rows()[0].id == session().selected_id()
+                         ? rows()[1].items->rows()[1].id
+                         : rows()[1].items->rows()[0].id);
+  EXPECT_EQ(session().selection()["animated"], QStringList("scale_percent"));
+}
+
+TEST_F(Editor, OverwritesWithADrop) {
+  session().addToTimeline(footage);
+  // Half as long as the clip it lands in, or the clip would be covered to its end.
+  session().changeClip({{"speed_percent", 25.0}, {"ripple", true}});
+  ASSERT_TRUE(timeline.dragMedia(footage, 200, y(1), true));
+  timeline.dropMedia();
+  EXPECT_EQ(places(1), (Places{{0, 5000}, {5000, kLength}, {5000 + kLength, 3 * kLength - 5000}}));
+  EXPECT_EQ(session().selected_ids(), QStringList{rows()[1].items->rows()[1].id});
+}
+
+TEST_F(Editor, SlipsSlidesAndClosesGaps) {
+  for (int i = 0; i < 3; ++i) {
+    session().addToTimeline(footage);
+    session().trimClip("source_in_ms", 2000, true);
+    session().trimClip("source_out_ms", 5000, true);
+  }
+  ASSERT_EQ(places(1), (Places{{0, 3000}, {3000, 3000}, {6000, 3000}}));
+  session().select(rows()[1].items->rows()[1].id);
+  session().slip(10);
+  const auto* slipped =
+      editor::find_clip_in(session().document(), session().selected_id().toStdString());
+  ASSERT_TRUE(slipped);
+  EXPECT_EQ(slipped->source_in_ms, 2333);
+  session().slide(-15);
+  EXPECT_EQ(places(1), (Places{{0, 2500}, {2500, 3000}, {5500, 3500}}));
+  session().deleteSelection(false);
+  session().select(rows()[1].items->rows()[0].id);
+  session().closeGaps();
+  EXPECT_EQ(places(1), (Places{{0, 2500}, {2500, 3500}}));
+  EXPECT_EQ(said, QStringList());
+}
+
+TEST_F(Editor, KnowsHowLoudAClipIs) {
+  session().addToTimeline(footage);
+  const auto levels = [&](int from, int to, int count) {
+    return session().levels_of(session().selected_id().toStdString(), from, to, count);
+  };
+  ASSERT_TRUE(wait([&] { return !levels(0, 1000, 1).empty(); }));
+  // The file is silent from 1 s to 2.2 s.
+  EXPECT_GT(levels(0, 900, 1)[0], 0.5F);
+  EXPECT_LT(levels(1500, 2000, 1)[0], 0.1F);
+  EXPECT_EQ(levels(0, kLength, 300).size(), 300U);
+  // Trimmed, the clip starts in that silence.
+  session().trimClip("source_in_ms", 1400, true);
+  EXPECT_LT(levels(100, 600, 1)[0], 0.1F);
+}
+
+TEST_F(Editor, TrimsAboveTheMainTrackAlone) {
+  session().addToTimeline(footage);
+  drag(100, y(1), 140, 5);  // onto a new track
+  session().addToTimeline(footage);
+  const Places main = places(2);
+  session().select(rows()[1].items->rows()[0].id);
+  session().playback()->seek(3000);
+  session().trimToPlayhead(true);
+  EXPECT_EQ(places(1), (Places{{3000, kLength - 2000}}));
+  EXPECT_EQ(places(2), main);
+}
+
+TEST_F(Editor, ReplacesAndJoins) {
+  session().addToTimeline(footage);
+  session().playback()->seek(2000);
+  session().split();
+  EXPECT_EQ(session().can()["join"], true);
+  session().joinClips();
+  EXPECT_EQ(places(1), (Places{{0, kLength}}));
+  EXPECT_EQ(session().can()["join"], false);
+  session().select(rows()[1].items->rows()[0].id);
+  session().replaceClip(sound);
+  EXPECT_FALSE(said.isEmpty());  // no picture for a video track
+  EXPECT_EQ(session().history()->rowCount(), 3);
+}
+
 TEST_F(Editor, DropsMediaAndMakesRoom) {
   session().addToTimeline(footage);
   EXPECT_TRUE(timeline.dragMedia(footage, 10, y(1)));

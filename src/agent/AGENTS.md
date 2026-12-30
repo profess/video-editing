@@ -21,7 +21,7 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `perception.hpp/.cpp`: the list of tools that look at footage. The model gets them in this order.
   - `transcript_tools.cpp`: `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`.
   - `project_tools.cpp`: `get_clips`, for a part of a large project.
-  - `bulk_cuts.hpp/.cpp`: `cut_silences` and `cut_fillers`. `cut_ranges.hpp/.cpp`: what they share with `get_silences` and `find_fillers`.
+  - `bulk_cuts.hpp/.cpp`: `cut_silences`, `cut_fillers` and `split_at_shots`. `cut_ranges.hpp/.cpp`: what they share with `get_silences` and `find_fillers`.
   - `library_tools.cpp`: `search_footage` and `get_asset_footage`, for files that are not on the timeline.
   - `frame_tools.cpp`: `view_frames`.
   - `music_tools.cpp`: `get_beats`. Asked for `parts`, it divides a stretch of the timeline into that many parts on beats.
@@ -36,7 +36,7 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - The prompt and tools are no longer the web app's. The web app's own tools and their answers must still match it, down to the JSON text (`json_text`); `tests/agent_test.cpp` checks that.
 - Times are timeline ms everywhere except in `search_footage`, `get_asset_footage`, `find_highlights` and the library summary, whose fields are called `source_…`.
 - Projects with more than 60 clips and texts are never sent whole: `get_project` gives an outline, and edits answer with `changes` instead of `project`.
-- `cut_silences` and `cut_fillers` are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the ranges, and the document gets ordinary `remove_ranges` operations (D-023).
+- `cut_silences`, `cut_fillers` and `split_at_shots` are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the places, and the document gets ordinary `remove_ranges` or `split_clip` operations (D-023, D-040).
 - `get_silences` and `find_fillers` differ from the web app's: at most 100 ranges, and always a `total`.
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.
 - Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.

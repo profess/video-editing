@@ -69,6 +69,7 @@ void MediaLibrary::checkMedia() {
 void MediaLibrary::put_footage(const std::string& asset_id, FootageLayers layers) {
   attempt(this, [&] { project_->put_footage(asset_id, std::move(layers)); });
   refresh();
+  emit footageChanged(text(asset_id));
 }
 
 void MediaLibrary::show_indexing(const std::string& asset_id, const QString& step) {

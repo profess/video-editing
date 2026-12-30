@@ -198,7 +198,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 12);
+  EXPECT_EQ(actual.size(), expected.size() + 19);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -945,6 +945,43 @@ TEST_F(LongTimeline, CutsSilencesByRule) {
     ASSERT_EQ(clips[i].source_in_ms, static_cast<editor::Ms>(i) * 2000);
     ASSERT_EQ(clips[i].timeline_start_ms, static_cast<editor::Ms>(i) * 1000);
   }
+}
+
+TEST_F(LongTimeline, SplitsAtShotsByRule) {
+  *editor::clips_of(editor::main_track(document)) = {
+      {.id = "c", .asset_id = context.assets.front().id, .source_out_ms = 10'000}};
+  editor::ShotsData shots;
+  for (const auto& [start, end] :
+       std::vector<std::pair<int, int>>{{0, 2000}, {2000, 2300}, {2300, 7000}, {7000, 60'000}}) {
+    shots.items.push_back({start, end});
+  }
+  layers().shots = {.status = editor::LayerStatus::ready, .data = shots};
+  json seen = use("split_at_shots", R"({"clip_id": "c"})");
+  EXPECT_EQ(seen.at("cut"), json::parse(R"({"ranges": 2, "removed_ms": 0})"));
+  std::vector<editor::Ms> starts;
+  for (const editor::Clip& clip : *editor::clips_of(editor::main_track(result.document))) {
+    starts.push_back(clip.timeline_start_ms);
+  }
+  EXPECT_EQ(starts, (std::vector<editor::Ms>{0, 2000, 7000}));
+  EXPECT_EQ(editor::clips_of(editor::main_track(result.document))->front().id, "c");
+  ASSERT_EQ(result.operations.size(), 2U);
+  EXPECT_EQ(result.operations[0].op, "split_clip");
+
+  EXPECT_EQ(use("split_at_shots", R"({"clip_id": "c", "min_ms": 0})").at("cut").at("ranges"), 3);
+  seen = use("split_at_shots", R"({"clip_id": "c", "min_ms": 9000})");
+  EXPECT_EQ(seen.at("cut").at("ranges"), 0);
+  EXPECT_TRUE(seen.contains("note"));
+  EXPECT_FALSE(use("split_at_shots", R"({"clip_id": "no"})").at("ok"));
+
+  shots.items.clear();
+  for (int i = 0; i < 300; ++i) shots.items.push_back({i * 30, (i + 1) * 30});
+  layers().shots = {.status = editor::LayerStatus::ready, .data = shots};
+  seen = use("split_at_shots", R"({"clip_id": "c", "min_ms": 0})");
+  EXPECT_EQ(seen.at("cut").at("ranges"), 200);
+  EXPECT_NE(seen.at("note").get<std::string>().find("first 200 of 299"), std::string::npos);
+
+  layers().shots = {};
+  EXPECT_TRUE(use("split_at_shots", R"({"clip_id": "c"})").contains("pending"));
 }
 
 TEST_F(LongTimeline, CutsFillersByRule) {

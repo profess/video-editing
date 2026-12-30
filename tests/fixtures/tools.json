@@ -220,6 +220,11 @@
           "description": "Move other clips to make room instead of failing.",
           "type": "boolean"
         },
+        "overwrite": {
+          "default": false,
+          "description": "Cut away what lies there on that track instead of failing.",
+          "type": "boolean"
+        },
         "track_id": {
           "anyOf": [
             {
@@ -433,6 +438,11 @@
         "make_room": {
           "default": false,
           "description": "Move other clips to make room instead of failing.",
+          "type": "boolean"
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Cut away what lies there on that track instead of failing.",
           "type": "boolean"
         },
         "track_id": {

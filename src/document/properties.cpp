@@ -46,13 +46,17 @@ int contrast_percent(const Clip& clip) { return or_default(clip.contrast_percent
 int saturation_percent(const Clip& clip) { return or_default(clip.saturation_percent, 0); }
 int warmth_percent(const Clip& clip) { return or_default(clip.warmth_percent, 0); }
 int shake_percent(const Clip& clip) { return or_default(clip.shake_percent, 0); }
+bool is_flipped_x(const Clip& clip) { return or_default(clip.flip_x, false); }
+bool is_flipped_y(const Clip& clip) { return or_default(clip.flip_y, false); }
+bool is_disabled(const Clip& clip) { return or_default(clip.disabled, false); }
 
 bool has_video_properties(const Clip& clip) {
   return clip.retime.value() || clip.opacity_percent.value() || clip.scale_percent.value() ||
          clip.x_percent.value() || clip.y_percent.value() || clip.rotation_degrees.value() ||
          clip.fit.value() || clip.brightness_percent.value() || clip.contrast_percent.value() ||
          clip.saturation_percent.value() || clip.warmth_percent.value() ||
-         clip.shake_percent.value() || clip.effects.value() || is_picture_animated(clip);
+         clip.shake_percent.value() || clip.flip_x.value() || clip.flip_y.value() ||
+         clip.effects.value() || is_picture_animated(clip);
 }
 
 Ms source_at(const Clip& clip, Ms t) {

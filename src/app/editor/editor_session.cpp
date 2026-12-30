@@ -49,6 +49,13 @@ rfl::Generic with_id(const char* name, const std::string& id, const QVariantMap&
   return rfl::Generic(std::move(params));
 }
 
+std::vector<std::string> ids_of(const std::vector<PlacedItem>& items) {
+  std::vector<std::string> ids;
+  ids.reserve(items.size());
+  for (const PlacedItem& item : items) ids.push_back(item.id());
+  return ids;
+}
+
 /// The settings of a type as the window needs them; with their values if there is an effect.
 QVariantList settings_of(const EffectKind& kind, const Effect* effect = nullptr) {
   QVariantList result;
@@ -109,6 +116,9 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"saturationPercent", saturation_percent(clip)},
       {"warmthPercent", warmth_percent(clip)},
       {"shakePercent", shake_percent(clip)},
+      {"flipX", is_flipped_x(clip)},
+      {"flipY", is_flipped_y(clip)},
+      {"disabled", is_disabled(clip)},
       {"effects", effects_for_window(clip)},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
@@ -170,6 +180,7 @@ EditorSession::EditorSession(Project project, QObject* parent)
     : QObject(parent), project_(std::move(project)), library_(&project_) {
   connect(&playback_, &Playback::message, this, &EditorSession::message);
   connect(&playback_, &Playback::playheadChanged, this, [this] {
+    update_can();
     const Clip* clip = selected_clip();
     const TextItem* item = selected_text();
     // The values of an animated item are other ones at another time.
@@ -208,10 +219,12 @@ EditContext EditorSession::context() const {
 
 void EditorSession::refresh() {
   std::erase_if(solo_, [&](const std::string& id) { return !find_track(document(), id); });
-  if (!selected_.empty() && !selected_clip() && !selected_text()) selected_.clear();
+  const auto gone = [&](const std::string& id) { return !find_item(document(), id); };
+  if (std::erase_if(selected_, gone) > 0) emit selectedIdsChanged();
   refresh_lists();
   playback_.show(document(), solo_, project_.media());
   history_.show(project_);
+  update_can();
   emit documentChanged();
   emit selectionChanged();
   playback_.stay_inside();
@@ -233,18 +246,94 @@ void EditorSession::show_proposal(std::optional<ProjectDocument> proposal) {
   proposal_ = std::move(proposal);
   drag_.reset();
   refresh();
+  update_can();
   emit proposedChanged();
+}
+
+std::vector<float> EditorSession::levels_of(const std::string& clip_id, Ms from_ms, Ms to_ms,
+                                            int count) const {
+  const Clip* clip = find_clip_in(drag_ ? *drag_ : document(), clip_id);
+  const auto* loudness = clip ? ready(project_.footage(clip->asset_id).loudness) : nullptr;
+  if (!loudness || loudness->windows.empty() || count <= 0) return {};
+  constexpr Ms kWindow = 100;
+  const auto last = static_cast<Ms>(loudness->windows.size()) - 1;
+  const auto window = [&](Ms part) {
+    const std::int64_t at = from_ms + std::int64_t{to_ms - from_ms} * part / count;
+    return std::clamp<Ms>(source_at(*clip, static_cast<Ms>(at)) / kWindow, 0, last);
+  };
+  std::vector<float> levels;
+  levels.reserve(static_cast<std::size_t>(count));
+  for (Ms part = 0; part < count; ++part) {
+    const auto first = loudness->windows.begin() + window(part);
+    const int loudest = *std::max_element(first, loudness->windows.begin() + window(part + 1) + 1);
+    // From -60 LUFS, nothing, to -6, the full height.
+    levels.push_back(std::clamp((static_cast<float>(loudest) / 10 + 60) / 54, 0.0F, 1.0F));
+  }
+  return levels;
 }
 
 // --- the selection ---
 
-const Clip* EditorSession::selected_clip() const { return find_clip_in(document(), selected_); }
-const TextItem* EditorSession::selected_text() const { return find_text_in(document(), selected_); }
+const Clip* EditorSession::selected_clip() const {
+  return find_clip_in(document(), last_selected());
+}
+const TextItem* EditorSession::selected_text() const {
+  return find_text_in(document(), last_selected());
+}
+
+QStringList EditorSession::selected_ids() const {
+  QStringList ids;
+  for (const std::string& id : selected_) ids.append(text(id));
+  return ids;
+}
+
+std::vector<PlacedItem> EditorSession::alike() const {
+  std::vector<PlacedItem> items = selected_items();
+  if (items.empty()) return items;
+  const std::string kind = track_kind(*items.back().track);
+  std::erase_if(
+      items, [&](const PlacedItem& item) { return !item.clip || track_kind(*item.track) != kind; });
+  return items;
+}
+
+void EditorSession::set_selected(std::vector<std::string> ids) {
+  if (ids == selected_) return;
+  selected_ = std::move(ids);
+  update_can();
+  emit selectedIdsChanged();
+  emit selectionChanged();
+}
+
+void EditorSession::toggleSelected(const QString& id) {
+  std::vector<std::string> ids = selected_;
+  if (std::erase(ids, id.toStdString()) == 0) ids.push_back(id.toStdString());
+  set_selected(std::move(ids));
+}
+
+void EditorSession::selectTo(const QString& id) {
+  const std::string to = id.toStdString();
+  std::vector<std::string> ids = items_between(document(), last_selected(), to);
+  std::erase(ids, to);
+  ids.push_back(to);
+  set_selected(std::move(ids));
+}
+
+void EditorSession::select_first(const std::vector<AppliedOperation>& operations) {
+  for (const AppliedOperation& operation : operations) {
+    for (const std::string& id : operation.created_ids) {
+      if (!find_item(document(), id)) continue;  // a new track
+      set_selected({id});
+      return;
+    }
+  }
+}
 
 void EditorSession::select(const QString& id) {
-  if (id.toStdString() == selected_) return;
-  selected_ = id.toStdString();
-  emit selectionChanged();
+  if (id.isEmpty()) {
+    set_selected({});
+  } else {
+    set_selected({id.toStdString()});
+  }
 }
 
 QVariantMap EditorSession::selection() const {
@@ -257,6 +346,18 @@ QVariantMap EditorSession::selection() const {
                        {"endMs", end_ms(*clip)}};
     result.insert(properties_of(document(), *clip));
     add_animations(clip->animations.value(), source_at(*clip, playback_.playhead_ms()), result);
+    const std::vector<PlacedItem> items = selected_items();
+    const auto clips = std::ranges::count_if(items, [](const auto& item) { return item.clip; });
+    result["clips"] = static_cast<int>(clips);
+    result["texts"] = static_cast<int>(static_cast<std::ptrdiff_t>(items.size()) - clips);
+    QStringList animated = result["animated"].toStringList();
+    for (const PlacedItem& item : alike()) {
+      for (const Animation& animation : item.clip->animations.value().value_or(Animations())) {
+        const QString name = text(animation.property.name());
+        if (!animated.contains(name)) animated.append(name);
+      }
+    }
+    result["animated"] = animated;
     const auto& rows = library_.media()->rows();
     const auto row = std::ranges::find(rows, text(clip->asset_id), &MediaRow::id);
     if (row != rows.end()) {
@@ -281,6 +382,10 @@ QVariantMap EditorSession::selection() const {
                        {"background", raw(style.background)}};
     add_animations(item->animations.value(), playback_.playhead_ms() - item->timeline_start_ms,
                    result);
+    const std::vector<PlacedItem> items = selected_items();
+    const auto texts = std::ranges::count_if(items, [](const auto& i) { return i.text; });
+    result["texts"] = static_cast<int>(texts);
+    result["clips"] = static_cast<int>(static_cast<std::ptrdiff_t>(items.size()) - texts);
     return result;
   }
   return {};
@@ -332,12 +437,124 @@ void EditorSession::split() {
   if (applied) select(text(applied->front().created_ids.at(0)));
 }
 
-void EditorSession::deleteSelection(bool ripple) {
-  if (selected_clip()) {
-    edit({request("delete_clip", {{"clip_id", selected_}, {"ripple", ripple}})});
-  } else if (selected_text()) {
-    edit({request("delete_text", {{"text_id", selected_}})});
+void EditorSession::deleteSelection(bool ripple) { run(delete_items(selected_items(), ripple)); }
+
+// --- quick edits (plan 22) ---
+
+Ms EditorSession::playhead_frame() const { return snap_to_frame(playback_.playhead_ms(), fps()); }
+
+void EditorSession::run(const Requests& requests) {
+  if (!requests.empty()) edit(requests);
+}
+
+void EditorSession::update_can() {
+  QVariantMap now;
+  if (!proposed()) {
+    const std::vector<PlacedItem> items = selected_items();
+    const std::optional<PlacedItem> last = last_item();
+    const bool clip = last && last->clip;
+    const Ms at = playhead_frame();
+    const bool copied = std::ranges::any_of(find_items(document(), clipboard_),
+                                            [](const PlacedItem& item) { return item.clip; });
+    now = {{"clip", clip},
+           {"duplicate", !items.empty()},
+           {"paste", !clipboard_.empty()},
+           {"pasteProperties", copied && clip},
+           {"rippleDelete", clip && !delete_items(items, true).empty()},
+           {"trim", !trim_to_playhead(document(), context(), last, DragKind::trim_end, at).empty()},
+           {"extend", clip && !extend_to_playhead(document(), context(), *last, at).empty()},
+           {"splitAll", !split_all_tracks(document(), at).empty()},
+           {"roll", clip && !roll_to_playhead(document(), *last, at).empty()},
+           {"join", !join_items(document(), alike()).empty()}};
   }
+  if (now == can_) return;
+  can_ = std::move(now);
+  emit canChanged();
+}
+
+void EditorSession::copy() {
+  if (selected_.empty()) return;
+  clipboard_ = selected_;
+  update_can();
+}
+
+void EditorSession::copy_to(const std::vector<std::string>& ids, Ms to) {
+  const auto applied = edit(
+      {request("copy_items", {{"item_ids", id_list(ids)}, {"to_ms", to}, {"make_room", true}})});
+  if (applied) set_selected(applied->front().created_ids);
+}
+
+void EditorSession::paste() {
+  if (clipboard_.empty() || proposed()) return;
+  const std::vector<std::string> ids = ids_of(find_items(document(), clipboard_));
+  if (ids.empty()) {
+    emit message(tr("The copied clip is no longer in the project."));
+    return;
+  }
+  copy_to(ids, playhead_frame());
+}
+
+void EditorSession::duplicate() {
+  const std::vector<PlacedItem> items = selected_items();
+  if (items.empty()) return;
+  copy_to(selected_, std::ranges::max(items, {}, &PlacedItem::end).end());
+}
+
+void EditorSession::pasteProperties() {
+  for (const PlacedItem& item : find_items(document(), clipboard_)) {
+    if (!item.clip) continue;
+    run(paste_properties(item, selected_items()));
+    return;
+  }
+}
+
+void EditorSession::trimToPlayhead(bool start) {
+  run(trim_to_playhead(document(), context(), last_item(),
+                       start ? DragKind::trim_start : DragKind::trim_end, playhead_frame()));
+}
+
+void EditorSession::extendToPlayhead() {
+  if (const auto item = last_item()) {
+    run(extend_to_playhead(document(), context(), *item, playhead_frame()));
+  }
+}
+
+void EditorSession::splitAllTracks() { run(split_all_tracks(document(), playhead_frame())); }
+
+void EditorSession::rollToPlayhead() {
+  if (const auto item = last_item()) run(roll_to_playhead(document(), *item, playhead_frame()));
+}
+
+void EditorSession::slip(int frames) {
+  if (const auto item = last_item()) run(slip_by_frames(document(), *item, frames));
+}
+
+void EditorSession::slide(int frames) {
+  if (const auto item = last_item()) run(slide_by_frames(document(), *item, frames));
+}
+
+void EditorSession::replaceClip(const QString& asset_id) {
+  if (!selected_clip()) return;
+  edit({request("replace_clip",
+                {{"clip_id", last_selected()}, {"asset_id", asset_id.toStdString()}})});
+}
+
+void EditorSession::joinClips() { run(join_items(document(), alike())); }
+
+void EditorSession::closeGaps() {
+  const auto item = last_item();
+  if (item && item->clip) edit({request("close_gaps", {{"track_id", track_id(*item->track)}})});
+}
+
+void EditorSession::toggleDisabled() {
+  const Clip* last = selected_clip();
+  if (!last) return;
+  std::vector<std::string> ids;
+  for (const PlacedItem& item : selected_items()) {
+    if (item.clip) ids.push_back(item.id());
+  }
+  edit({request("set_clip_properties",
+                {{"clip_ids", id_list(ids)}, {"disabled", !is_disabled(*last)}})});
 }
 
 void EditorSession::addText() {
@@ -345,9 +562,7 @@ void EditorSession::addText() {
       {request("add_text", {{"text", "Title"},
                             {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
                             {"duration_ms", kTextDuration}})});
-  if (applied && !applied->front().created_ids.empty()) {
-    select(text(applied->front().created_ids.back()));
-  }
+  if (applied) select_first(*applied);
 }
 
 void EditorSession::addToTimeline(const QString& asset_id) {
@@ -369,9 +584,7 @@ void EditorSession::addToTimeline(const QString& asset_id) {
     add.params = rfl::Generic(std::move(fields));
   }
   const auto applied = edit({std::move(add)});
-  if (applied && !applied->front().created_ids.empty()) {
-    select(text(applied->front().created_ids.back()));
-  }
+  if (applied) select_first(*applied);
 }
 
 void EditorSession::addTrack(const QString& kind) {
@@ -404,37 +617,39 @@ void EditorSession::toggleSolo(const QString& id) {
 }
 
 void EditorSession::moveClip(qint64 start_ms) {
-  edit({request("move_clip", {{"clip_id", selected_}, {"timeline_start_ms", Ms{start_ms}}})});
+  edit({request("move_clip", {{"clip_id", last_selected()}, {"timeline_start_ms", Ms{start_ms}}})});
 }
 
 void EditorSession::trimClip(const QString& edge, qint64 ms, bool ripple) {
   edit({request("trim_clip",
-                {{"clip_id", selected_}, {edge.toStdString(), Ms{ms}}, {"ripple", ripple}})});
+                {{"clip_id", last_selected()}, {edge.toStdString(), Ms{ms}}, {"ripple", ripple}})});
 }
 
 void EditorSession::changeClip(const QVariantMap& changes) {
   auto params = generic(QVariant(changes)).to_object().value();
-  params["clip_ids"] = rfl::Generic(rfl::Generic::Array{rfl::Generic(selected_)});
+  params["clip_ids"] = id_list(ids_of(alike()));
   edit({{"set_clip_properties", rfl::Generic(std::move(params))}});
 }
 
-void EditorSession::changeEffects(const QVariantList& effects) {
-  edit({{"set_effects", object({{"clip_ids", rfl::Generic::Array{rfl::Generic(selected_)}},
+void EditorSession::changeEffects(const QVariantList& effects, const QString& mode) {
+  edit({{"set_effects", object({{"clip_ids", id_list(ids_of(alike()))},
                                 {"effects", generic(QVariant(effects))},
-                                {"mode", "replace"}})}});
+                                {"mode", mode.toStdString()}})}});
 }
 
 void EditorSession::changeTransition(const QString& type, qint64 ms) {
-  edit({{"set_transition", object({{"clip_ids", rfl::Generic::Array{rfl::Generic(selected_)}},
-                                   {"type", type.toStdString()},
-                                   {"duration_ms", ms}})}});
+  const std::vector<PlacedItem> clips = alike();
+  std::vector<std::string> ids = with_clip_before(document(), clips);
+  if (ids.empty()) ids = ids_of(clips);  // the refusal says why
+  edit({{"set_transition",
+         object({{"clip_ids", id_list(ids)}, {"type", type.toStdString()}, {"duration_ms", ms}})}});
 }
 
 void EditorSession::setKeyframe(const QString& property, int value) {
   const std::string name = property.toStdString();
   const Clip* clip = selected_clip();
   const TextItem* item = selected_text();
-  if (!clip && !item) return;
+  if ((!clip && !item) || selected_.size() > 1) return;
   const Ms start = clip ? clip->timeline_start_ms : item->timeline_start_ms;
   const Ms end = clip ? end_ms(*clip) : end_ms(*item);
   const Ms at = std::clamp<Ms>(snap_to_frame(playback_.playhead_ms(), fps()), start, end);
@@ -446,7 +661,7 @@ void EditorSession::setKeyframe(const QString& property, int value) {
     if (same != keyframes->end()) easing = same->easing.value().name();
   }
   edit({{"set_keyframes",
-         object({{"item_id", selected_},
+         object({{"item_id", last_selected()},
                  {"property", name},
                  {"keyframes", rfl::Generic::Array{object(
                                    {{"at_ms", at}, {"value", value}, {"easing", easing}})}},
@@ -454,13 +669,13 @@ void EditorSession::setKeyframe(const QString& property, int value) {
 }
 
 void EditorSession::removeAnimation(const QString& property) {
-  edit({{"set_keyframes", object({{"item_id", selected_},
+  edit({{"set_keyframes", object({{"item_id", last_selected()},
                                   {"property", property.toStdString()},
                                   {"keyframes", rfl::Generic::Array()}})}});
 }
 
 void EditorSession::changeText(const QVariantMap& changes) {
-  edit({{"update_text", with_id("text_id", selected_, changes)}});
+  edit({{"update_text", with_id("text_id", last_selected(), changes)}});
 }
 
 void EditorSession::setBrief(const QString& brief) {

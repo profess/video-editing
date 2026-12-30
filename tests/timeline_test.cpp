@@ -10,6 +10,7 @@
 #include "operations/describe.hpp"
 #include "support.hpp"
 #include "timeline/drag.hpp"
+#include "timeline/quick_edits.hpp"
 
 namespace {
 
@@ -364,6 +365,155 @@ TEST(Describe, SaysWhatAnOperationDid) {
                                        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
             "Animated the scale of a clip or text");
   EXPECT_EQ(describe("set_keyframes", {{"keyframes", json::array()}}), "Removed an animation");
+}
+
+TEST(Describe, SaysWhatAQuickEditDid) {
+  const std::vector<std::tuple<std::string, json, std::string>> rows = {
+      {"roll_slip_slide", {{"mode", "roll"}, {"by_ms", 500}}, "Moved a cut 0:00.5 later"},
+      {"roll_slip_slide",
+       {{"mode", "slip"}, {"by_ms", -2000}},
+       "Slipped a clip to 0:02 earlier in its file"},
+      {"roll_slip_slide",
+       {{"mode", "slide"}, {"by_ms", 1000}},
+       "Slid a clip 0:01 later between its neighbours"},
+      {"copy_items", {{"item_ids", {"a"}}, {"to_ms", 4000}}, "Copied an item to 0:04"},
+      {"copy_items", {{"item_ids", {"a", "b"}}, {"to_ms", 4000}}, "Copied 2 items to 0:04"},
+      {"replace_clip", {{"clip_id", "a"}}, "Replaced the file of a clip"},
+      {"close_gaps", {{"track_id", "t"}}, "Closed the gaps of a track"},
+      {"join_clips", {{"clip_ids", {"a"}}}, "Joined a clip with what comes before"},
+      {"copy_properties",
+       {{"clip_ids", {"a", "b"}}, {"parts", {"look", "sound"}}},
+       "Copied the look and sound of a clip to 2 clips"},
+      {"add_clip",
+       {{"timeline_start_ms", 1000}, {"overwrite", true}},
+       "Added a clip at 0:01, overwriting"},
+      {"set_clip_properties",
+       {{"clip_ids", {"a"}}, {"flip_x", true}},
+       "Changed horizontal flip of a clip"},
+  };
+  for (const auto& [op, params, sentence] : rows) {
+    EXPECT_EQ(editor::describe_operation(op, generic(params)), sentence);
+  }
+  for (const char* rule : {"no_neighbours", "cannot_join"}) {
+    const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
+    EXPECT_FALSE(message.empty());
+    EXPECT_EQ(message.find("internal"), std::string::npos) << rule;
+  }
+}
+
+// --- commands ---
+
+/// Three touching clips of 4 s on the main track, and X at 1-3 s on V2; 60 fps.
+struct QuickEdits : testing::Test {
+  static json clip(const char* id, int start, int source, int length) {
+    return {{"id", id},
+            {"asset_id", "a"},
+            {"timeline_start_ms", start},
+            {"source_in_ms", source},
+            {"source_out_ms", source + length}};
+  }
+  editor::ProjectDocument document = parse(
+      {{"settings", json::object()},
+       {"tracks",
+        {{{"kind", "video"},
+          {"id", "main"},
+          {"name", "Main"},
+          {"clips",
+           {clip("A", 0, 1000, 4000), clip("B", 4000, 2000, 4000), clip("C", 8000, 3000, 4000)}}},
+         {{"kind", "video"},
+          {"id", "v2"},
+          {"name", "V2"},
+          {"clips", {clip("X", 1000, 0, 2000)}}}}}});
+  editor::EditContext context = make_context(json{{"a",
+                                                   {{"duration_ms", 10'000},
+                                                    {"width", 1920},
+                                                    {"height", 1080},
+                                                    {"fps_num", 30},
+                                                    {"fps_den", 1},
+                                                    {"has_audio", true}}}});
+
+  editor::PlacedItem item(const char* id) { return *editor::find_item(document, id); }
+  std::string apply(const editor::Requests& requests, const char* track) {
+    EXPECT_FALSE(requests.empty());
+    for (const auto& [op, params] : requests) {
+      document = editor::apply_operation(document, op, params, context).document;
+    }
+    return editor::format_track(*editor::find_track(document, track));
+  }
+};
+
+TEST_F(QuickEdits, TrimOnlyTheMainTrackWithRipple) {
+  const std::string main = editor::format_track(document.tracks[0]);
+  EXPECT_EQ(
+      apply(editor::trim_to_playhead(document, context, item("X"), DragKind::trim_start, 2000),
+            "v2"),
+      "[gap 0s-2s] [X 2s-3s a@1s]");
+  EXPECT_EQ(editor::format_track(document.tracks[0]), main);
+  // Not inside the selected clip: the main track's.
+  EXPECT_EQ(apply(editor::trim_to_playhead(document, context, item("X"), DragKind::trim_end, 7000),
+                  "main"),
+            "[A 0s-4s a@1s] [B 4s-7s a@2s] [C 7s-11s a@3s]");
+  EXPECT_TRUE(editor::trim_to_playhead(document, context, std::nullopt, DragKind::trim_end, 60'000)
+                  .empty());
+}
+
+TEST_F(QuickEdits, ExtendTheNearerEdge) {
+  EXPECT_EQ(apply(editor::extend_to_playhead(document, context, item("X"), 5000), "v2"),
+            "[gap 0s-1s] [X 1s-5s a@0s]");
+  EXPECT_EQ(apply(editor::extend_to_playhead(document, context, item("X"), 2000), "v2"),
+            "[gap 0s-2s] [X 2s-5s a@1s]");
+}
+
+TEST_F(QuickEdits, SplitWhatIsUnderThePlayheadAndNotLocked) {
+  EXPECT_EQ(editor::split_all_tracks(document, 2000).size(), 2U);
+  EXPECT_EQ(editor::split_all_tracks(document, 1010).size(), 1U);  // X would leave 10 ms
+  EXPECT_TRUE(editor::split_all_tracks(document, 4000).empty());
+  document.tracks[1].visit([](auto& track) { track.locked = editor::Locked(true); });
+  EXPECT_EQ(editor::split_all_tracks(document, 2000).size(), 1U);
+}
+
+TEST_F(QuickEdits, RollTheNearestCut) {
+  EXPECT_EQ(apply(editor::roll_to_playhead(document, item("A"), 7500), "main"),
+            "[A 0s-4s a@1s] [B 4s-7.5s a@2s] [C 7.5s-12s a@2.5s]");
+  EXPECT_TRUE(editor::roll_to_playhead(document, item("X"), 2000).empty());
+}
+
+TEST_F(QuickEdits, SlideExactlyHalfASecondInThirtySteps) {
+  for (int i = 0; i < 30; ++i) apply(editor::slide_by_frames(document, item("B"), 1), "main");
+  EXPECT_EQ(item("B").start(), 4500);
+  for (int i = 0; i < 30; ++i) apply(editor::slide_by_frames(document, item("B"), -1), "main");
+  EXPECT_EQ(item("B").start(), 4000);
+}
+
+TEST_F(QuickEdits, SlipByTheSpeedOfTheClip) {
+  const auto by = [&](int frames) {
+    return to_json(editor::slip_by_frames(document, item("B"), frames)[0].params)["by_ms"];
+  };
+  EXPECT_EQ(by(1), 17);
+  EXPECT_EQ(by(-10), -167);
+}
+
+TEST_F(QuickEdits, DeleteFromTheEnd) {
+  EXPECT_TRUE(editor::delete_items({item("C"), item("X")}, true).empty());
+  EXPECT_EQ(editor::delete_items({item("C"), item("X")}, false).size(), 2U);
+  EXPECT_EQ(apply(editor::delete_items({item("B"), item("C")}, true), "main"), "[A 0s-4s a@1s]");
+}
+
+TEST_F(QuickEdits, SelectWhatLiesBetween) {
+  using Ids = std::vector<std::string>;
+  EXPECT_EQ(editor::items_between(document, "A", "C"), (Ids{"A", "B", "C"}));
+  EXPECT_EQ(editor::items_between(document, "C", "B"), (Ids{"B", "C"}));
+  EXPECT_EQ(editor::items_between(document, "B", "B"), Ids{"B"});
+  EXPECT_EQ(editor::items_between(document, "X", "B"), Ids{"B"});
+}
+
+TEST_F(QuickEdits, JoinOnlyWhatIsSelected) {
+  const std::string whole = editor::format_track(document.tracks[0]);
+  apply(editor::split_all_tracks(document, 6000), "main");
+  const auto& clips = *editor::clips_of(document.tracks[0]);
+  const std::vector halves = {item(clips[1].id.c_str()), item(clips[2].id.c_str())};
+  EXPECT_EQ(apply(editor::join_items(document, halves), "main"), whole);
+  EXPECT_TRUE(editor::join_items(document, {item("A"), item("C")}).empty());
 }
 
 }  // namespace

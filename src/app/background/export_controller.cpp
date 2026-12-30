@@ -6,6 +6,7 @@
 #include <set>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "export/export_video.hpp"
 
 namespace editor {
@@ -36,7 +37,9 @@ QString ExportController::blocker() const {
   std::set<std::string> used;
   for (const Track& track : project.document().tracks) {
     if (const std::vector<Clip>* clips = clips_of(track)) {
-      for (const Clip& clip : *clips) used.insert(clip.asset_id);
+      for (const Clip& clip : *clips) {
+        if (!is_disabled(clip)) used.insert(clip.asset_id);
+      }
     }
   }
   QStringList missing;

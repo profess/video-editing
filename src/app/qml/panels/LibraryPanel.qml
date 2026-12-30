@@ -14,7 +14,8 @@ Item {
     property alias picker: picker
 
     /// Positions are in the scene.
-    signal dragged(string assetId, string name, double x, double y)
+    /// `overwrite`: ⌥ is held.
+    signal dragged(string assetId, string name, double x, double y, bool overwrite)
     signal dropped
     signal retryRequested(string assetId)
 
@@ -116,7 +117,7 @@ Item {
                             return;
                         dragging = true;
                         const at = mapToItem(null, event.x, event.y);
-                        library.dragged(row.assetId, row.name, at.x, at.y);
+                        library.dragged(row.assetId, row.name, at.x, at.y, event.modifiers & Qt.AltModifier);
                     }
                     onReleased: {
                         if (dragging)

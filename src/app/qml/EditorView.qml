@@ -128,12 +128,12 @@ Item {
                     session: editor.session
                     speech: editor.speech
                     onRetryRequested: assetId => editor.indexer.retry(assetId)
-                    onDragged: (assetId, name, x, y) => {
+                    onDragged: (assetId, name, x, y, overwrite) => {
                         const at = editor.mapFromItem(null, x, y);
                         label.x = at.x + 12;
                         label.y = at.y + 8;
                         label.text = name;
-                        label.visible = !timeline.dragMedia(assetId, x, y);
+                        label.visible = !timeline.dragMedia(assetId, x, y, overwrite);
                     }
                     onDropped: {
                         label.visible = false;

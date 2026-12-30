@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "app/editor/attempt.hpp"
+#include "document/properties.hpp"
 
 namespace editor {
 namespace {
@@ -97,7 +98,8 @@ void Playback::update_note() {
     const std::vector<Clip>* clips = clips_of(track);
     if (!clips) continue;
     for (const Clip& clip : *clips) {
-      if (playhead_ < clip.timeline_start_ms || playhead_ >= end_ms(clip)) continue;
+      if (is_disabled(clip) || playhead_ < clip.timeline_start_ms || playhead_ >= end_ms(clip))
+        continue;
       if (!named.insert(clip.asset_id).second) continue;
       const auto entry =
           std::ranges::find(media_, clip.asset_id, [](const MediaEntry& m) { return m.info.id; });

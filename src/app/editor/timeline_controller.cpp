@@ -81,7 +81,7 @@ void TimelineController::press(double x, double y) {
   scrub(x);
 }
 
-void TimelineController::move(double x, double y, bool shift) {
+void TimelineController::move(double x, double y, bool shift, bool overwrite) {
   if (!session_ || !pressed_ || session_->proposed()) return;
   if (!dragging_ && std::hypot(x - pressed_x_, y - pressed_y_) < kClickPx) return;
   if (!dragging_) {
@@ -95,7 +95,7 @@ void TimelineController::move(double x, double y, bool shift) {
   show(pressed_->is_text ? text_drag(document, session_->context(), pressed_->id, pressed_->kind,
                                      delta, place, context)
                          : clip_drag(document, session_->context(), pressed_->id, pressed_->kind,
-                                     delta, shift, place, context),
+                                     delta, shift, place, context, overwrite),
        pressed_->kind == DragKind::move ? place : Destination{});
 }
 
@@ -122,12 +122,19 @@ void TimelineController::show(DragResult result, const Destination& destination)
   emit dragChanged();
 }
 
-void TimelineController::release() {
+void TimelineController::release(bool toggle, bool range) {
   if (!session_ || !pressed_) return;
   const Hit was = *pressed_;
   pressed_.reset();
   if (!dragging_) {
-    session_->select(QString::fromStdString(was.id));
+    const QString id = QString::fromStdString(was.id);
+    if (toggle) {
+      session_->toggleSelected(id);
+    } else if (range) {
+      session_->selectTo(id);
+    } else {
+      session_->select(id);
+    }
     return;
   }
   const std::vector<OperationRequest> operations = std::move(operations_);
@@ -160,11 +167,11 @@ void TimelineController::scrub(double x) {
 
 // --- files from the library ---
 
-bool TimelineController::dragMedia(const QString& asset_id, double x, double y) {
+bool TimelineController::dragMedia(const QString& asset_id, double x, double y, bool overwrite) {
   if (!session_ || session_->proposed()) return false;
   const Destination place = destination_at(session_->document(), y);
   show(media_drop(session_->document(), session_->context(), asset_id.toStdString(),
-                  to_ms(std::max(x, 0.0), px_per_second_), place, snap(true)),
+                  to_ms(std::max(x, 0.0), px_per_second_), place, snap(true), overwrite),
        place);
   return !operations_.empty();
 }
@@ -175,9 +182,7 @@ void TimelineController::dropMedia() {
   if (!rejection_.isEmpty()) emit session_->message(rejection_);
   if (!operations.empty()) {
     const auto applied = session_->edit(operations);
-    if (applied && !applied->front().created_ids.empty()) {
-      session_->select(QString::fromStdString(applied->front().created_ids.back()));
-    }
+    if (applied) session_->select_first(*applied);
   }
   end_drag();
 }

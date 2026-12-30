@@ -38,6 +38,7 @@ double one_decimal(double tenths) { return std::round(tenths) / 10; }
 
 /// Why there are no beats for a clip, or null.
 const char* missing_reason(const Track& track, const Clip& clip, const FootageLayers& layers) {
+  if (is_disabled(clip)) return "switched off";
   if (is_muted(track) || is_muted(clip)) return "muted";
   if (is_pending(layers.beats)) return "not indexed yet";
   if (layers.beats->status == LayerStatus::skipped) return "not a music file";
@@ -48,7 +49,7 @@ const char* missing_reason(const Track& track, const Clip& clip, const FootageLa
 Generic clip_starting(const ProjectDocument& document, Ms at) {
   constexpr Ms kNear = 100;
   for (const Clip& clip : *clips_of(main_track(document))) {
-    if (std::abs(clip.timeline_start_ms - at) <= kNear) return clip.id;
+    if (!is_disabled(clip) && std::abs(clip.timeline_start_ms - at) <= kNear) return clip.id;
   }
   return {};
 }

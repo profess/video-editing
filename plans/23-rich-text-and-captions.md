@@ -11,7 +11,7 @@ Stage C of the [editing catalog](editing-catalog.md#stages).
 | goldfish | needs-retest |
 | reviewed_revision | git blob `c302f2b7a1c25bdecc44dc61e7d046832b228375` (before the changes from the review) |
 | review_evidence | [Round 1](critiques/23-rich-text-and-captions-goldfish-round-1.md), 2026-12-30: changes needed. All findings are worked in; no round has reviewed that. |
-| blocked_by | The user confirms the proposals in §6. No other plan. |
+| blocked_by | The user confirms proposals 2 to 4 in §6. No other plan. |
 | next_action | Goldfish round 2 on the changed passages |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/engine`, `src/footage`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
@@ -272,7 +272,7 @@ Its first `words`: 0-400, 450-600, 600-1000, 1050-1300; those of the second begi
 
 ## 6. Proposals to confirm
 
-1. **Captions aren't live.** They are made again after cuts, and corrections are lost then.
+1. **Confirmed by the user on 2026-12-30: captions aren't live.** They are made again after cuts, and corrections are lost then.
 2. **One caption track per project.** A second language would need a change.
 3. **The 12 fonts,** the 3 looks and their colours.
 4. **Movements are part of the style,** with a fixed length of 250 ms.

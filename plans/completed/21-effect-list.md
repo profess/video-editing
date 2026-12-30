@@ -389,7 +389,7 @@ If the bar is missed: first give `blur` and `glow` work pictures of half the siz
 
 Taken from the recommendation in the catalog (§2) or chosen here. The user asked to build the plan as it is on 2026-12-30.
 
-1. **The effect list comes first,** before the [quick edits](../22-quick-edits.md). Most missing edits wait for it. If quick wins matter more, plan 22 can go first: the two don't depend on each other.
+1. **The effect list comes first,** before the [quick edits](22-quick-edits.md). Most missing edits wait for it. If quick wins matter more, plan 22 can go first: the two don't depend on each other.
 2. **The present looks stay fields,** outside the list. So the window has "Look" and "Effects", and brightness always comes before effects.
 3. **These 25 effects,** and 8 per clip.
 4. **An effect lasts the whole clip** until plan 28; for a moment the clip is split.

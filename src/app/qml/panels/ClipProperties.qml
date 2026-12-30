@@ -165,6 +165,8 @@ ColumnLayout {
                 x_percent: 0,
                 y_percent: 0,
                 rotation_degrees: 0,
+                flip_x: false,
+                flip_y: false,
                 opacity_percent: 100
             })
         }
@@ -245,6 +247,46 @@ ColumnLayout {
             onCommitted: value => panel.change({
                     rotation_degrees: value
                 })
+        }
+
+        RowLayout {
+            Caption {
+                Layout.fillWidth: true
+                text: qsTr("Flip horizontally")
+                color: Theme.text
+            }
+
+            AppSwitch {
+                checked: panel.item.flipX ?? false
+                enabled: !panel.readOnly
+                Accessible.name: qsTr("Flip horizontally")
+                onToggled: {
+                    panel.change({
+                        flip_x: checked
+                    });
+                    checked = Qt.binding(() => panel.item.flipX ?? false);
+                }
+            }
+        }
+
+        RowLayout {
+            Caption {
+                Layout.fillWidth: true
+                text: qsTr("Flip vertically")
+                color: Theme.text
+            }
+
+            AppSwitch {
+                checked: panel.item.flipY ?? false
+                enabled: !panel.readOnly
+                Accessible.name: qsTr("Flip vertically")
+                onToggled: {
+                    panel.change({
+                        flip_y: checked
+                    });
+                    checked = Qt.binding(() => panel.item.flipY ?? false);
+                }
+            }
         }
 
         ValueSlider {

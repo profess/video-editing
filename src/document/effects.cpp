@@ -125,7 +125,8 @@ const std::vector<EffectKind>& effect_kinds() {
        .amount = {{0, 100, 30}}},
       {.type = "mirror",
        .label = "Mirror",
-       .about = "one half on both sides; angle 0 shows the left half, 90 the upper one",
+       .about = "one half on both sides; angle 0 shows the left half, 90 the upper one; to flip a "
+                "clip use set_clip_properties",
        .code = 20,
        .angle = {{0, 360, 0}}},
       {.type = "rgb_split",

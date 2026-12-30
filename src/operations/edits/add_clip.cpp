@@ -3,6 +3,7 @@
 #include "operations/edits/tracks.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
+#include "operations/support/cut_range.hpp"
 #include "operations/support/make_spec.hpp"
 #include "operations/support/placement.hpp"
 
@@ -22,13 +23,18 @@ struct AddClipParams {
               std::optional<Ms>>
       source_out_ms;
   DefaultVal<Description<"Move other clips to make room instead of failing.", bool>> make_room;
+  DefaultVal<Description<"Cut away what lies there on that track instead of failing.", bool>>
+      overwrite;
   Description<
       "Video or audio track to place it on. Omit for the main track (the bottom video track).",
       std::optional<std::string>>
       track_id;
   NewClipTrack new_track;
 
-  void check(const std::string& op) const { check_one_destination(op, *this); }
+  void check(const std::string& op) const {
+    check_one_destination(op, *this);
+    check_one_way(op, raw(make_room), raw(overwrite));
+  }
 };
 
 CreatedIds add_clip(ProjectDocument& document, const AddClipParams& p, const EditContext& context) {
@@ -59,8 +65,12 @@ CreatedIds add_clip(ProjectDocument& document, const AddClipParams& p, const Edi
     clip.timeline_start_ms = make_room(document, op, track, *start, duration_ms(clip));
   }
   clip.id = context.new_id();
-  if (!raw(p.make_room)) check_overlap(op, track, clip, "timeline_start_ms");
   created.push_back(clip.id);
+  if (raw(p.overwrite)) {
+    cut_range(document, track, clip.timeline_start_ms, end_ms(clip), context, created);
+  } else if (!raw(p.make_room)) {
+    check_overlap(op, track, clip, "timeline_start_ms");
+  }
   clips.push_back(std::move(clip));
   return created;
 }

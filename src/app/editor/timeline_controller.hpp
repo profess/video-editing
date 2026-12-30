@@ -42,9 +42,11 @@ class TimelineController : public QObject {
   using QObject::QObject;
 
   Q_INVOKABLE void press(double x, double y);
-  /// `shift` turns a trim into a ripple trim.
-  Q_INVOKABLE void move(double x, double y, bool shift);
-  Q_INVOKABLE void release();
+  /// `shift` turns a trim into a ripple trim. With `overwrite` a moved clip replaces what lies
+  /// there.
+  Q_INVOKABLE void move(double x, double y, bool shift, bool overwrite = false);
+  /// A click selects: with `toggle` one more, or one less; with `range` all up to there.
+  Q_INVOKABLE void release(bool toggle = false, bool range = false);
   Q_INVOKABLE void cancel();
   /// What the pointer would do here: "trim", "move" or "".
   Q_INVOKABLE QString actionAt(double x, double y) const;
@@ -54,7 +56,7 @@ class TimelineController : public QObject {
   Q_INVOKABLE void zoom(double factor);
 
   /// A file from the library is over the timeline. Returns whether it can be dropped.
-  Q_INVOKABLE bool dragMedia(const QString& asset_id, double x, double y);
+  Q_INVOKABLE bool dragMedia(const QString& asset_id, double x, double y, bool overwrite = false);
   Q_INVOKABLE void dropMedia();
 
   EditorSession* session() const { return session_; }

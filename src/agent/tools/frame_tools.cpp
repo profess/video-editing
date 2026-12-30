@@ -50,7 +50,7 @@ std::vector<Ms> sample_times(Ms start, Ms end, int count) {
 const Clip* clip_at(const Track& track, Ms at, Ms project_end) {
   const Ms probe = at == project_end && at > 0 ? at - 1 : at;
   for (const Clip& clip : *clips_of(track)) {
-    if (clip.timeline_start_ms <= probe && probe < end_ms(clip)) return &clip;
+    if (!is_disabled(clip) && clip.timeline_start_ms <= probe && probe < end_ms(clip)) return &clip;
   }
   return nullptr;
 }

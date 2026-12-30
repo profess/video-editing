@@ -17,6 +17,9 @@ Every edit as a pure function over the project document, registered by name with
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
   - `set_transition`, `set_keyframes`: how clips come in, and values that change over time.
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
+  - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
+  - `copy_items`: copies clips and texts by id, for duplicate, paste and the agent (D-038).
+  - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
   - `add_text`, `update_text`, `delete_text`: the text operations.
   - `tracks.hpp/.cpp`: the track operations, and creating a track while placing a clip.
   - `read_tools.cpp`: the read-only tools the agent calls.
@@ -25,6 +28,7 @@ Every edit as a pure function over the project document, registered by name with
   - `make_spec.hpp`: builds an `OperationSpec` from a params struct and a function. Only operation modules include it (slow to compile).
   - `common.hpp/.cpp`: lookups (`find_clips` for operations on many clips), lock, overlap and duration checks, and the sync-lock `ripple`.
   - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap, and what `add_clip` and `place_clips` check about a new clip.
+  - `cut_range.hpp/.cpp`: takes a range of time out of one track without moving anything, for `overwrite` in `add_clip` and `move_clip`.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `text_common.hpp/.cpp`: the style patch of the text operations.
 
@@ -35,6 +39,7 @@ Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`
 Write one module in `edits/` with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `tests/cases/operations/`.
 
 ## Gotchas
+- Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline.
 - `rule` codes and `field` paths (`ranges.0.start_ms`) are a contract with the agent. Don't rename them.
 - Ask `context.new_id()` for ids in the order that the cases expect.
 - Rules that span fields go in the params struct: static `check_item(op, path, item)` for a list item, `check(op)` for the whole. This keeps errors in the web app's order, so both name the same `field` (D-003).

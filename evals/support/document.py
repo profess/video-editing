@@ -143,6 +143,9 @@ class MediaClip(DocumentModel):
     saturation_percent: int | None = None
     warmth_percent: int | None = None
     shake_percent: int | None = None
+    flip_x: bool | None = None
+    flip_y: bool | None = None
+    disabled: bool | None = None
     effects: list[Effect] | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None

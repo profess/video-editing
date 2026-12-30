@@ -42,6 +42,9 @@ struct SetClipPropertiesParams {
   SaturationPercent saturation_percent;
   WarmthPercent warmth_percent;
   ShakePercent shake_percent;
+  FlipX flip_x;
+  FlipY flip_y;
+  Disabled disabled;
   using Ripple = Description<
       "Only with speed_percent: true moves everything after the clip by the change in length; "
       "false moves nothing else.",
@@ -66,6 +69,8 @@ std::vector<std::string> picture_properties(const SetClipPropertiesParams& p) {
   add("saturation_percent", p.saturation_percent);
   add("warmth_percent", p.warmth_percent);
   add("shake_percent", p.shake_percent);
+  add("flip_x", p.flip_x);
+  add("flip_y", p.flip_y);
   return names;
 }
 
@@ -193,7 +198,7 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
                                const EditContext&) {
   const auto& speed = p.speed_percent.value();
   if (!speed && !p.volume_percent.value() && !p.muted.value() && !p.fade_in_ms.value() &&
-      !p.fade_out_ms.value() && picture_properties(p).empty()) {
+      !p.fade_out_ms.value() && !p.disabled.value() && picture_properties(p).empty()) {
     throw OperationError(kOp, "nothing_to_change", "give at least one property to change");
   }
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
@@ -215,6 +220,9 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
     apply(p.saturation_percent, 0, clip.saturation_percent);
     apply(p.warmth_percent, 0, clip.warmth_percent);
     apply(p.shake_percent, 0, clip.shake_percent);
+    apply(p.flip_x, false, clip.flip_x);
+    apply(p.flip_y, false, clip.flip_y);
+    apply(p.disabled, false, clip.disabled);
   }
   return {};
 }
@@ -225,7 +233,8 @@ OperationSpec set_clip_properties_spec() {
   return edit_spec<SetClipPropertiesParams>(
       kOp,
       "Change how clips play and look: speed, volume, fades of the sound, size, place, rotation, "
-      "opacity, colours, shake. Give every clip that should get the same values in one call. A "
+      "opacity, colours, shake, flip; or switch them off. Give every clip that should get the same "
+      "values in one call. A "
       "clip whose speed "
       "isn't 100 is silent. Changing the speed moves everything after the clip; for a clip on a "
       "track above the main video use ripple=false, so that the video below stays. To change only "

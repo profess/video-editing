@@ -25,13 +25,15 @@ ColumnLayout {
 
     readonly property var item: session ? session.selection : ({})
     readonly property bool animated: animates !== "" && (item.animated ?? []).includes(animates)
+    /// A keyframe belongs to one item, so there are none while several are selected.
+    readonly property bool several: (item.clips ?? 0) + (item.texts ?? 0) > 1
     readonly property bool atPlayhead: {
         if (!session || animates === "")
             return false;
         const now = session.playback.playheadMs;
         return now >= (item.startMs ?? 0) && now <= (item.endMs ?? 0);
     }
-    readonly property bool locked: readOnly || ((animated || onlyKeyframes) && !atPlayhead)
+    readonly property bool locked: readOnly || ((animated || onlyKeyframes) && (several || !atPlayhead))
 
     signal committed(double value)
 
@@ -55,7 +57,7 @@ ColumnLayout {
         }
 
         AppButton {
-            visible: control.animated
+            visible: control.animated && !control.several
             implicitHeight: 22
             implicitWidth: 22
             iconName: "x"
@@ -65,7 +67,7 @@ ColumnLayout {
         }
 
         AppButton {
-            visible: control.animates !== ""
+            visible: control.animates !== "" && !control.several
             implicitHeight: 22
             implicitWidth: 22
             tip: qsTr("Set a keyframe at the playhead")

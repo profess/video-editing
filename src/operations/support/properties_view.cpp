@@ -96,6 +96,9 @@ std::optional<rfl::Generic::Object> properties_view(
   add("saturation_percent", clip.saturation_percent);
   add("warmth_percent", clip.warmth_percent);
   add("shake_percent", clip.shake_percent);
+  add("flip_x", clip.flip_x);
+  add("flip_y", clip.flip_y);
+  add("disabled", clip.disabled);
   if (!effects_of(clip).empty()) view["effects"] = effects_view(effects_of(clip));
   if (transition) {
     rfl::Generic::Object shown;

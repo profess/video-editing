@@ -102,15 +102,6 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property,
   return result;
 }
 
-/// The constant value goes when the animation comes.
-void clear_constant(Clip& clip, const std::string& property) {
-  if (property == "opacity_percent") clip.opacity_percent = OpacityPercent{};
-  if (property == "scale_percent") clip.scale_percent = ScalePercent{};
-  if (property == "x_percent") clip.x_percent = XPercent{};
-  if (property == "y_percent") clip.y_percent = YPercent{};
-  if (property == "volume_percent") clip.volume_percent = VolumePercent{};
-}
-
 CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParams& p,
                               const EditContext&) {
   const Item item = find_item(document, p.item_id.value());

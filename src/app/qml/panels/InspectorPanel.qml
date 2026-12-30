@@ -12,6 +12,9 @@ Flickable {
     required property EditorSession session
     readonly property var item: session.selection
     readonly property bool readOnly: session.proposed
+    readonly property int clips: item.clips ?? 0
+    readonly property int texts: item.texts ?? 0
+    readonly property bool several: clips + texts > 1
 
     contentHeight: column.implicitHeight + 32
     clip: true
@@ -78,28 +81,55 @@ Flickable {
             text: qsTr("Select a clip or text to edit its properties.")
         }
 
-        // --- a clip ---
+        // --- several ---
+        Title {
+            objectName: "severalSelected"
+            visible: inspector.several
+            text: inspector.texts === 0 ? qsTr("%1 clips").arg(inspector.clips) : inspector.clips === 0 ? qsTr("%1 texts").arg(inspector.texts) : qsTr("%1 items").arg(inspector.clips + inspector.texts)
+        }
+
+        Caption {
+            Layout.fillWidth: true
+            visible: inspector.several && inspector.texts === 0
+            wrapMode: Text.Wrap
+            text: qsTr("Shows the values of the clip selected last. A change applies to all of its kind.")
+        }
+
+        AppButton {
+            visible: inspector.several && inspector.texts > 0
+            text: qsTr("Delete")
+            iconName: "trash-2"
+            outlined: true
+            enabled: !inspector.readOnly
+            onClicked: inspector.session.deleteSelection(false)
+        }
+
+        // --- a clip, or clips ---
         ColumnLayout {
             Layout.fillWidth: true
-            visible: inspector.item.kind === "clip"
+            visible: inspector.item.kind === "clip" && inspector.texts === 0
             spacing: 14
 
             Title {
+                visible: !inspector.several
                 text: qsTr("Clip")
             }
 
             Fact {
+                visible: !inspector.several
                 label: qsTr("Source")
                 value: inspector.item.name ?? ""
             }
 
             Fact {
+                visible: !inspector.several
                 label: qsTr("Source facts")
                 value: inspector.item.facts ?? ""
             }
 
             TimeField {
                 Layout.fillWidth: true
+                visible: !inspector.several
                 session: inspector.session
                 label: qsTr("Timeline start")
                 value: inspector.item.startMs ?? 0
@@ -108,6 +138,7 @@ Flickable {
             }
 
             RowLayout {
+                visible: !inspector.several
                 spacing: 12
                 uniformCellSizes: true
 
@@ -131,6 +162,8 @@ Flickable {
             }
 
             RowLayout {
+                visible: !inspector.several
+
                 Caption {
                     Layout.fillWidth: true
                     text: qsTr("Ripple later items when trimming")
@@ -147,6 +180,7 @@ Flickable {
             }
 
             Caption {
+                visible: !inspector.several
                 text: qsTr("On the timeline: %1 – %2").arg(inspector.session.formatShort(inspector.item.startMs ?? 0)).arg(inspector.session.formatShort(inspector.item.endMs ?? 0))
             }
 
@@ -159,7 +193,7 @@ Flickable {
         // --- a text ---
         ColumnLayout {
             Layout.fillWidth: true
-            visible: inspector.item.kind === "text"
+            visible: inspector.item.kind === "text" && !inspector.several
             spacing: 14
 
             Title {

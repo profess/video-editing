@@ -97,6 +97,23 @@ Track& overlay_track_for(ProjectDocument& document, const std::string& op,
   return track;
 }
 
+void clear_constant(Clip& clip, const std::string& property) {
+  if (property == "opacity_percent") clip.opacity_percent = OpacityPercent{};
+  if (property == "scale_percent") clip.scale_percent = ScalePercent{};
+  if (property == "x_percent") clip.x_percent = XPercent{};
+  if (property == "y_percent") clip.y_percent = YPercent{};
+  if (property == "volume_percent") clip.volume_percent = VolumePercent{};
+}
+
+void shift_keyframes(Clip& clip, Ms by) {
+  std::optional<std::vector<Animation>> animations = clip.animations.value();
+  if (!animations) return;
+  for (Animation& animation : *animations) {
+    for (Keyframe& keyframe : animation.keyframes) keyframe.at_ms += by;
+  }
+  clip.animations = std::move(animations);
+}
+
 void check_unlocked(const std::string& op, const Track& track) {
   if (!is_locked(track)) return;
   throw OperationError(

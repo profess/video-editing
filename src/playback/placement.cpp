@@ -55,6 +55,14 @@ Placement placement_of(const Clip& clip, int width, int height, int canvas_width
   place.centre_y += value("y_percent", y_percent(clip)) / 100 * canvas_height;
   place.rotation = rotation_degrees(clip);
   place.opacity = value("opacity_percent", opacity_percent(clip)) / 100;
+  if (is_flipped_x(clip)) {
+    place.left += place.across;
+    place.across = -place.across;
+  }
+  if (is_flipped_y(clip)) {
+    place.top += place.down;
+    place.down = -place.down;
+  }
   return place;
 }
 

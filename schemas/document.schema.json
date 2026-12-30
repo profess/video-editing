@@ -380,6 +380,39 @@
                         }
                     ]
                 },
+                "flip_x": {
+                    "description": "Turn the picture around, left to right (a mirror image); default false. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "flip_y": {
+                    "description": "Turn it upside down as a reflection; default false. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "disabled": {
+                    "description": "Switch the clip off: it is neither seen nor heard, but keeps its place; default false.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "effects": {
                     "description": "What is done to the picture, in this order. Absent if there is nothing. Video tracks only.",
                     "anyOf": [

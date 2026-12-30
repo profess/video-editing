@@ -1,5 +1,6 @@
-// Cuts by rule: the model says which silences or fillers to cut, and the app works out the ranges.
-// The document only gets ordinary `remove_ranges` operations (plan 15 §4.7).
+// Cuts by rule: the model says which silences or fillers to cut, or which clip to split at its
+// scene changes, and the app works out the times. The document only gets ordinary `remove_ranges`
+// and `split_clip` operations (plan 15 §4.7, plan 22 §4.4).
 #pragma once
 
 #include <cstdint>
@@ -15,9 +16,9 @@
 namespace editor {
 
 struct BulkCut {
-  /// `remove_ranges` requests, the last ranges first, so that the times of the later requests stay
-  /// right.
+  /// The last ones first, so that times and ids of the later requests stay right.
   std::vector<OperationRequest> requests;
+  /// Or how many splits.
   std::int64_t ranges = 0;
   Ms removed_ms = 0;
   /// Why there are no ranges, or what is missing. Added to the answer.
@@ -32,7 +33,7 @@ struct BulkCutTool {
   std::function<BulkCut(const ProjectDocument&, const rfl::Generic&, const FootageIndexes&)> plan;
 };
 
-/// `cut_silences` and `cut_fillers`.
+/// `cut_silences`, `cut_fillers` and `split_at_shots`.
 const std::vector<BulkCutTool>& bulk_cut_tools();
 
 }  // namespace editor

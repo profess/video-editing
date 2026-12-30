@@ -101,6 +101,16 @@ using ShakePercent = rfl::Description<
     "only.",
     std::optional<IntBetween<0, 100>>>;
 
+using FlipX = rfl::Description<
+    "Turn the picture around, left to right (a mirror image); default false. Video tracks only.",
+    std::optional<bool>>;
+using FlipY =
+    rfl::Description<"Turn it upside down as a reflection; default false. Video tracks only.",
+                     std::optional<bool>>;
+using Disabled = rfl::Description<
+    "Switch the clip off: it is neither seen nor heard, but keeps its place; default false.",
+    std::optional<bool>>;
+
 using TransitionType = rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade">;
 /// What was asked for. `document/transitions.hpp` says what plays.
 struct TransitionIn {
@@ -197,6 +207,9 @@ struct Clip {
   SaturationPercent saturation_percent = {};
   WarmthPercent warmth_percent = {};
   ShakePercent shake_percent = {};
+  FlipX flip_x = {};
+  FlipY flip_y = {};
+  Disabled disabled = {};
   EffectsField effects = {};
   rfl::Description<"How this clip follows the one before it. Absent for a hard cut.",
                    std::optional<TransitionIn>>

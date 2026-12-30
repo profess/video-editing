@@ -54,7 +54,7 @@ AudioPlan audio_plan(const ProjectDocument& document, const Facts& facts) {
         const std::vector<Clip>& clips = raw(t.clips);
         for (std::size_t i = 0; i < clips.size(); ++i) {
           const Clip& clip = clips[i];
-          if (!facts.at(clip.asset_id).has_audio || is_silent(clip)) continue;
+          if (!facts.at(clip.asset_id).has_audio || is_silent(clip) || is_disabled(clip)) continue;
           const std::vector<Keyframe>* volume = keyframes_of(clip, "volume_percent");
           const Fades fades = fades_of(clip);
           const Overlap in = overlap(clips, i);

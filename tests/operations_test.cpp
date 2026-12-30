@@ -1,5 +1,6 @@
 // What the shared case format can't express: params checking, tool schemas, read tools, and
 // details of single operations.
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -169,8 +170,7 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() +
-                5);  // plan 10: set_clip_properties, the operations it added; plan 21: set_effects
+            expected.size() + 11);  // plan 10: 4, plan 21: set_effects, plan 22: 6
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -374,6 +374,100 @@ TEST(Operations, TheAgentCannotForceDeleteATrack) {
 }
 
 // --- invariants ---
+
+// --- quick edits (plan 22) ---
+
+/// A 0-4 s, B 4-9 s from 1 s and C 9-12 s from 2 s of a file of 10 s.
+json three_clips() {
+  json document = two_clips();
+  document["tracks"][0]["clips"] = {clip("A", "ten", 0, 0, 4000),
+                                    clip("B", "ten", 4000, 1000, 6000),
+                                    clip("C", "ten", 9000, 2000, 5000)};
+  return document;
+}
+const json kTen = {{"ten", asset(10'000)}, {"four", asset(4000)}, {"a", asset(20'000)}};
+
+std::string refusal(const editor::ProjectDocument& document, const std::string& op,
+                    const json& params) {
+  try {
+    apply_operation(document, op, generic(params), make_context(kTen));
+  } catch (const editor::OperationError& error) {
+    return error.what();
+  }
+  return "not refused";
+}
+
+TEST(QuickEdits, SayHowFarACutCanMove) {
+  const auto document = parse(three_clips());
+  const auto roll = [&](int by) {
+    return refusal(document, "roll_slip_slide",
+                   {{"clip_id", "B"}, {"mode", "roll"}, {"by_ms", by}});
+  };
+  EXPECT_THAT(roll(-1001), testing::HasSubstr("from -1000 to 4983"));
+  EXPECT_THAT(roll(4984), testing::HasSubstr("from -1000 to 4983"));
+  EXPECT_THAT(
+      refusal(document, "roll_slip_slide", {{"clip_id", "C"}, {"mode", "slide"}, {"by_ms", -9001}}),
+      testing::HasSubstr("from -4983 to 4000"));
+  EXPECT_THAT(refusal(document, "replace_clip", {{"clip_id", "B"}, {"asset_id", "four"}}),
+              testing::HasSubstr("4000"));
+}
+
+TEST(QuickEdits, KeepAnimationsInPlaceWhenTheSourceMoves) {
+  json start = three_clips();
+  start["tracks"][0]["clips"][1]["animations"] = json::parse(
+      R"([{"property": "scale_percent", "keyframes": [{"at_ms": 2000, "value": 120}]}])");
+  const auto document = parse(start);
+  const auto keyframe = [&](const std::string& op, const json& params) {
+    const auto after = apply_operation(document, op, generic(params), make_context(kTen)).document;
+    return json::parse(editor::write_document(
+        after))["tracks"][0]["clips"][1]["animations"][0]["keyframes"][0]["at_ms"];
+  };
+  EXPECT_EQ(keyframe("roll_slip_slide", {{"clip_id", "B"}, {"mode", "slip"}, {"by_ms", 300}}),
+            2300);
+  EXPECT_EQ(keyframe("replace_clip", {{"clip_id", "B"}, {"asset_id", "a"}, {"source_in_ms", 5000}}),
+            6000);
+}
+
+TEST(QuickEdits, JoiningUndoesASplitExactly) {
+  json start = three_clips();
+  start["tracks"][0]["clips"][1].update(json::parse(R"({
+    "fade_in_ms": 100, "fade_out_ms": 200, "scale_percent": 120, "effects": [{"type": "glow"}],
+    "transition_in": {"type": "dissolve", "duration_ms": 400}})"));
+  const auto document = parse(start);
+  const auto context = make_context(kTen);
+  const auto split = apply_operation(document, "split_clip",
+                                     generic(json{{"clip_id", "B"}, {"at_ms", 6000}}), context);
+  const auto joined =
+      apply_operation(split.document, "join_clips",
+                      generic(json{{"clip_ids", {split.created_ids.front()}}}), context);
+  EXPECT_EQ(editor::write_document(joined.document), editor::write_document(document));
+}
+
+TEST(QuickEdits, ThatAreRefusedChangeNothing) {
+  const auto document = parse(three_clips());
+  const std::string before = editor::write_document(document);
+  const std::vector<std::pair<std::string, json>> refused = {
+      {"roll_slip_slide", {{"clip_id", "B"}, {"mode", "slide"}, {"by_ms", 5000}}},
+      {"copy_items", {{"item_ids", {"A"}}, {"to_ms", 5000}}},
+      {"join_clips", {{"clip_ids", {"B"}}}},
+  };
+  for (const auto& [op, params] : refused) {
+    EXPECT_NE(refusal(document, op, params), "not refused") << op;
+    EXPECT_EQ(editor::write_document(document), before) << op;
+  }
+}
+
+TEST(QuickEdits, HaveShortDescriptions) {
+  const std::set<std::string> names = {"roll_slip_slide", "copy_items", "replace_clip",
+                                       "close_gaps",      "join_clips", "copy_properties"};
+  std::size_t length = 0;
+  for (const auto& spec : editor::operations()) {
+    if (names.contains(spec.name)) {
+      length += spec.description.size() + rfl::json::write(spec.params_schema).size();
+    }
+  }
+  EXPECT_LT(length, 1200U * 4);
+}
 
 TEST(Invariants, CatchDocumentsAnOperationMustNotProduce) {
   const auto violation = [](const json& document, const json& assets) {

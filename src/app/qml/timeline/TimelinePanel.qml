@@ -11,16 +11,17 @@ Item {
     required property EditorSession session
     property bool agentEditing: false
     readonly property alias controller: controller
+    readonly property var selectedIds: session.selectedIds
     readonly property bool dragging: controller.draggedId !== ""
 
     /// A library file at a scene position. Returns whether it is over the tracks.
-    function dragMedia(assetId, x, y) {
+    function dragMedia(assetId, x, y, overwrite) {
         const at = view.mapFromItem(null, x, y);
         if (!view.contains(at)) {
             controller.cancel();
             return false;
         }
-        controller.dragMedia(assetId, at.x + area.scrollX, at.y + area.scrollY);
+        controller.dragMedia(assetId, at.x + area.scrollX, at.y + area.scrollY, overwrite);
         return true;
     }
 
@@ -81,7 +82,7 @@ Item {
                 iconName: "trash-2"
                 tint: Theme.warning
                 tip: qsTr("Ripple delete: close the gap (⇧⌫)")
-                enabled: panel.session.selection.kind === "clip" && !panel.session.proposed
+                enabled: panel.session.can.rippleDelete ?? false
                 onClicked: panel.session.deleteSelection(true)
             }
 
@@ -139,7 +140,7 @@ Item {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignRight
                 rightPadding: 8
-                text: controller.rejection || (panel.width > 900 ? qsTr("Drag to move · drop on a clip to insert · ⇧ ripple trim") : "")
+                text: controller.rejection || (panel.width > 980 ? qsTr("Drag to move · drop on a clip to insert · ⌥ overwrite · ⇧ ripple trim") : "")
                 color: controller.rejection ? Theme.warning : Theme.faint
             }
 
@@ -329,6 +330,7 @@ Item {
                                 required property var items
                                 required property bool hidden
                                 required property bool locked
+                                required property string kind
 
                                 width: rows.width
                                 height: controller.rowHeight
@@ -347,11 +349,13 @@ Item {
                                         y: 4
                                         height: controller.rowHeight - 9
                                         pxPerSecond: controller.pxPerSecond
-                                        selected: itemId === panel.session.selectedId
+                                        selected: panel.selectedIds.includes(itemId)
+                                        session: panel.session
+                                        onAudioTrack: track.kind === "audio"
                                         dragged: itemId === controller.draggedId
                                         viewLeft: area.scrollX
                                         viewWidth: view.width
-                                        opacity: track.hidden ? 0.4 : dragged ? 0.8 : 1
+                                        opacity: track.hidden || disabled ? 0.4 : dragged ? 0.8 : 1
                                     }
                                 }
 
@@ -459,11 +463,11 @@ Item {
                     }
                     onPositionChanged: event => {
                         if (pressed)
-                            controller.move(event.x + area.scrollX, event.y + area.scrollY, event.modifiers & Qt.ShiftModifier);
+                            controller.move(event.x + area.scrollX, event.y + area.scrollY, event.modifiers & Qt.ShiftModifier, event.modifiers & Qt.AltModifier);
                         else
                             updateShape(event);
                     }
-                    onReleased: controller.release()
+                    onReleased: event => controller.release(event.modifiers & Qt.ControlModifier, event.modifiers & Qt.ShiftModifier)
                     onCanceled: controller.cancel()
                     onWheel: event => {
                         const dx = event.pixelDelta.x || event.angleDelta.x / 2;

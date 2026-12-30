@@ -85,7 +85,7 @@ std::vector<FootageMatch::Shown> shown_parts(const ProjectDocument& document,
     const std::vector<Clip>* clips = clips_of(track);
     if (!clips) continue;
     for (const Clip& clip : *clips) {
-      if (clip.asset_id != asset_id) continue;
+      if (clip.asset_id != asset_id || is_disabled(clip)) continue;
       const Ms from = std::max(source_in_ms, clip.source_in_ms);
       const Ms to = std::min(source_out_ms, clip.source_out_ms);
       if (from < to)

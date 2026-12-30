@@ -24,6 +24,12 @@ struct ItemRow {
   QString detail;
   int hue = 0;
   bool missing = false;
+  /// Switched off.
+  bool disabled = false;
+  /// Its file has sound.
+  bool has_sound = false;
+  /// Its sound isn't heard: muted, switched off or at another speed.
+  bool silent = false;
   /// Would be new if the drag ended here.
   bool ghost = false;
   /// How long the transition from the clip before it plays, or 0.

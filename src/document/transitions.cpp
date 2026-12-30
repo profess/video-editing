@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "document/generic.hpp"
+#include "document/properties.hpp"
 
 namespace editor {
 
@@ -22,7 +23,7 @@ std::optional<ActiveTransition> active_transition(const std::vector<Clip>& clips
   const std::optional<TransitionIn>& asked = clips[i].transition_in.value();
   if (!asked) return std::nullopt;
   const Clip* before = clip_before(clips, i, min_duration_ms);
-  if (!before) return std::nullopt;
+  if (!before || is_disabled(*before) || is_disabled(clips[i])) return std::nullopt;
   const Ms longest = longest_transition(*before, clips[i]);
   const Ms shortest = shortest_transition(min_duration_ms);
   if (longest < shortest) return std::nullopt;

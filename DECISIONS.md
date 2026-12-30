@@ -1629,3 +1629,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** An effect with a fifth setting needs a new optional field. Usual values can't change after a release, because documents don't store them. Look and effects are two places in the window. An effect lasts the whole clip until plan 28.
 
 **Revisit:** If effects need curves or colours, or if the list grows past about 40: then the lines per type move from the tool's description into a tool that looks them up.
+
+## D-038. The clipboard holds ids
+
+**Date:** 2026-12-30
+
+**Decision:** Copy remembers which clips and texts were selected. Paste and duplicate are the operation `copy_items`, which copies them as they are at that moment ([plan 22](plans/completed/22-quick-edits.md)).
+
+**Options:** the clipboard holds whole clips, and an operation takes them as input.
+
+**Why:** The window and the agent use one route, and no operation has to check a whole clip that comes from outside.
+
+**Accepted downside:** What was deleted can't be pasted, so there is no "cut" (⌘X). Nothing can be pasted into another project.
+
+**Revisit:** If people miss ⌘X or copying between projects.
+
+## D-039. Roll, slip and slide are one operation
+
+**Date:** 2026-12-30
+
+**Decision:** `roll_slip_slide` has a `mode` (plan 22).
+
+**Options:** three operations.
+
+**Why:** Every operation is a tool of the agent, and every tool costs tokens in each request. The three share their input and most of their checks.
+
+**Accepted downside:** `by_ms` is source time for `slip` and timeline time for the others; the description has to say so.
+
+**Revisit:** If a model confuses the modes. The first evaluation didn't show that ([results](plans/results/22-quick-edits.md)).
+
+## D-040. A third tool that cuts by rule keeps the pattern of D-023
+
+**Date:** 2026-12-30
+
+**Decision:** `split_at_shots` works out its places in the app and records ordinary `split_clip` operations, like `cut_silences` and `cut_fillers`. D-023 asked for a new look at this point: the three stay in `bulk_cuts`, without an interface of their own.
+
+**Options:** a common interface for tools that lead to several operations.
+
+**Why:** What they share is small and already in functions of one file. The third needed no change to history, undo or review.
+
+**Accepted downside:** As in D-023.
+
+**Revisit:** When such a tool needs something these three don't share, or is wanted in the window.

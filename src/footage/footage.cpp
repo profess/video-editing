@@ -118,7 +118,8 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
   const std::vector<Clip>* clips = clips_of(track);
   if (!clips) throw std::logic_error("footage requires a video or audio track");
   TimelineFootage result;
-  for (const Clip& clip : *clips) {  // sorted by start
+  for (const Clip& clip : *clips) {   // sorted by start
+    if (is_disabled(clip)) continue;  // nobody sees or hears it
     const auto found = indexes.find(clip.asset_id);
     if (found == indexes.end()) continue;
     const auto& [filename, layers] = found->second;

@@ -47,6 +47,8 @@ class MediaLibrary : public QObject {
   void changed();
   /// After `changed`: this file can be used now.
   void mediaAdded(const QString& asset_id);
+  /// More is known about this file.
+  void footageChanged(const QString& asset_id);
   /// For the user, for a few seconds.
   void message(const QString& text);
 

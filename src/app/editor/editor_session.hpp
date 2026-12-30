@@ -15,6 +15,7 @@
 #include "app/editor/models.hpp"
 #include "app/editor/playback.hpp"
 #include "project/project.hpp"
+#include "timeline/quick_edits.hpp"
 
 namespace editor {
 
@@ -30,14 +31,21 @@ class EditorSession : public QObject {
   Q_PROPERTY(editor::MediaLibrary* library READ library CONSTANT)
   Q_PROPERTY(editor::Playback* playback READ playback CONSTANT)
   Q_PROPERTY(editor::HistoryModel* history READ history CONSTANT)
+  /// The one selected last, or empty.
   Q_PROPERTY(QString selectedId READ selected_id NOTIFY selectionChanged)
-  /// What the inspector shows about the selected clip or text; empty without one.
+  /// All that are selected, the last one at the end.
+  Q_PROPERTY(QStringList selectedIds READ selected_ids NOTIFY selectedIdsChanged)
+  /// What the inspector shows about the one selected last; empty without one. `clips` and `texts`
+  /// say how many are selected, and `animated` has the properties animated on any of them.
   Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
   /// Every type of effect: `{type, label, settings}`, each setting with its limits and usual value.
   Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
   Q_PROPERTY(bool canUndo READ can_undo NOTIFY documentChanged)
   Q_PROPERTY(bool canRedo READ can_redo NOTIFY documentChanged)
+  /// Which commands are possible now: `paste`, `pasteProperties`, `rippleDelete`, `trim`, `extend`,
+  /// `splitAll`, `roll`, `join`, `duplicate`, `clip` (one that has the selection).
+  Q_PROPERTY(QVariantMap can READ can NOTIFY canChanged)
   /// The agent's proposal is shown instead of the project. Nothing can be edited then.
   Q_PROPERTY(bool proposed READ proposed NOTIFY proposedChanged)
   /// What the video is for. Sent to the agent with every request.
@@ -49,9 +57,33 @@ class EditorSession : public QObject {
   Q_INVOKABLE void undo();
   Q_INVOKABLE void redo();
   Q_INVOKABLE void select(const QString& id);
+  /// Adds it to the selection, or takes it out.
+  Q_INVOKABLE void toggleSelected(const QString& id);
+  /// Selects everything on its track between the one selected last and this one.
+  Q_INVOKABLE void selectTo(const QString& id);
   /// Splits the selected clip at the playhead, or else the topmost one there.
   Q_INVOKABLE void split();
+  /// Closing the gaps is only possible if all are on one track.
   Q_INVOKABLE void deleteSelection(bool ripple);
+  /// Remembers which clips and texts to paste. They are copied as they are when they are pasted.
+  Q_INVOKABLE void copy();
+  /// At the playhead.
+  Q_INVOKABLE void paste();
+  Q_INVOKABLE void pasteProperties();
+  /// Right after the selection.
+  Q_INVOKABLE void duplicate();
+  /// Cuts off what lies before (`start`) or after the playhead.
+  Q_INVOKABLE void trimToPlayhead(bool start);
+  Q_INVOKABLE void extendToPlayhead();
+  Q_INVOKABLE void splitAllTracks();
+  Q_INVOKABLE void rollToPlayhead();
+  Q_INVOKABLE void slip(int frames);
+  Q_INVOKABLE void slide(int frames);
+  Q_INVOKABLE void replaceClip(const QString& asset_id);
+  Q_INVOKABLE void joinClips();
+  Q_INVOKABLE void closeGaps();
+  /// Switches all selected clips off, or on if the last one is off.
+  Q_INVOKABLE void toggleDisabled();
   Q_INVOKABLE void addText();
   Q_INVOKABLE void addToTimeline(const QString& asset_id);
   Q_INVOKABLE void addTrack(const QString& kind);
@@ -64,11 +96,14 @@ class EditorSession : public QObject {
   Q_INVOKABLE void moveClip(qint64 start_ms);
   /// Trims the selected clip: `source_in_ms` or `source_out_ms`.
   Q_INVOKABLE void trimClip(const QString& edge, qint64 ms, bool ripple);
-  /// Changes the selected clip. `changes` has params of `set_clip_properties`.
+  /// Changes the selected clips on the kind of track of the last one. `changes` has params of
+  /// `set_clip_properties`.
   Q_INVOKABLE void changeClip(const QVariantMap& changes);
-  /// These are all effects of the selected clip then. Each is as `set_effects` takes it.
-  Q_INVOKABLE void changeEffects(const QVariantList& effects);
-  /// How the selected clip comes in; `type` as in `set_transition`.
+  /// Effects of the same clips. The params are those of `set_effects`.
+  Q_INVOKABLE void changeEffects(const QVariantList& effects,
+                                 const QString& mode = QStringLiteral("replace"));
+  /// How the same clips come in, but for those without one before them; `type` as in
+  /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
   /// Gives a property of the selected clip or text a keyframe at the playhead.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
@@ -93,7 +128,9 @@ class EditorSession : public QObject {
   MediaLibrary* library() { return &library_; }
   Playback* playback() { return &playback_; }
   HistoryModel* history() { return &history_; }
-  QString selected_id() const { return QString::fromStdString(selected_); }
+  QString selected_id() const { return QString::fromStdString(last_selected()); }
+  QStringList selected_ids() const;
+  QVariantMap can() const { return can_; }
   QVariantMap selection() const;
   QVariantList effect_kinds() const;
   qint64 duration() const;
@@ -119,9 +156,16 @@ class EditorSession : public QObject {
   void show_proposal(std::optional<ProjectDocument> proposal);
   /// Shows on the timeline what a drag would do. Null when it is over.
   void show_drag(std::optional<ProjectDocument> preview);
+  /// Selects the first new clip or text of an edit. Others can be the rest of a clip that was cut.
+  void select_first(const std::vector<AppliedOperation>& operations);
+  /// How loud a clip's file is in `count` equal parts of the timeline from `from_ms` to `to_ms`,
+  /// from 0 to 1. Empty if it isn't known. Also follows a drag.
+  std::vector<float> levels_of(const std::string& clip_id, Ms from_ms, Ms to_ms, int count) const;
 
  signals:
   void selectionChanged();
+  void selectedIdsChanged();
+  void canChanged();
   void documentChanged();
   void proposedChanged();
   void briefChanged();
@@ -129,8 +173,19 @@ class EditorSession : public QObject {
   void message(const QString& text);
 
  private:
+  std::string last_selected() const { return selected_.empty() ? std::string() : selected_.back(); }
+  void set_selected(std::vector<std::string> ids);
+  std::optional<PlacedItem> last_item() const { return find_item(document(), last_selected()); }
+  std::vector<PlacedItem> selected_items() const { return find_items(document(), selected_); }
+  /// The selected clips on tracks of the kind of the last one's.
+  std::vector<PlacedItem> alike() const;
   const Clip* selected_clip() const;
   const TextItem* selected_text() const;
+  Ms playhead_frame() const;
+  /// Edits unless there is nothing to do.
+  void run(const Requests& requests);
+  void copy_to(const std::vector<std::string>& ids, Ms to);
+  void update_can();
   /// Shows `document()` everywhere, after any change.
   void refresh();
   void refresh_lists();
@@ -138,7 +193,9 @@ class EditorSession : public QObject {
   Project project_;
   std::optional<ProjectDocument> proposal_;
   std::optional<ProjectDocument> drag_;
-  std::string selected_;
+  std::vector<std::string> selected_;
+  std::vector<std::string> clipboard_;
+  QVariantMap can_;
   std::set<std::string> solo_;
   TrackModel tracks_;
   HistoryModel history_;

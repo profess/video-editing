@@ -14,6 +14,8 @@ ApplicationWindow {
     /// Keys without ⌘ belong to a text field while one has the focus.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     readonly property bool canEdit: session !== null && !session.proposed
+    /// Which commands are possible now.
+    readonly property var can: session?.can ?? ({})
 
     width: 1440
     height: 900
@@ -141,6 +143,36 @@ ApplicationWindow {
             MenuSeparator {}
 
             Action {
+                text: qsTr("Copy")
+                shortcut: StandardKey.Copy
+                enabled: window.typing || (window.canEdit && (window.session?.selectedId ?? "") !== "")
+                onTriggered: window.typing ? window.activeFocusItem.copy() : window.session.copy()
+            }
+
+            Action {
+                text: qsTr("Paste")
+                shortcut: StandardKey.Paste
+                enabled: window.typing || (window.can.paste ?? false)
+                onTriggered: window.typing ? window.activeFocusItem.paste() : window.session.paste()
+            }
+
+            Action {
+                text: qsTr("Paste Properties")
+                shortcut: "Ctrl+Alt+V"
+                enabled: !window.typing && (window.can.pasteProperties ?? false)
+                onTriggered: window.session.pasteProperties()
+            }
+
+            Action {
+                text: qsTr("Duplicate")
+                shortcut: "Ctrl+D"
+                enabled: !window.typing && (window.can.duplicate ?? false)
+                onTriggered: window.session.duplicate()
+            }
+
+            MenuSeparator {}
+
+            Action {
                 text: qsTr("Delete")
                 enabled: window.canEdit && window.session.selectedId !== ""
                 onTriggered: window.session.deleteSelection(false)
@@ -148,7 +180,7 @@ ApplicationWindow {
 
             Action {
                 text: qsTr("Ripple Delete")
-                enabled: window.canEdit && window.session.selection.kind === "clip"
+                enabled: window.can.rippleDelete ?? false
                 onTriggered: window.session.deleteSelection(true)
             }
         }
@@ -161,6 +193,90 @@ ApplicationWindow {
                 enabled: window.canEdit
                 onTriggered: window.session.split()
             }
+
+            Action {
+                text: qsTr("Split All Tracks at Playhead")
+                enabled: window.can.splitAll ?? false
+                onTriggered: window.session.splitAllTracks()
+            }
+
+            MenuSeparator {}
+
+            Action {
+                text: qsTr("Trim Start to Playhead")
+                enabled: window.can.trim ?? false
+                onTriggered: window.session.trimToPlayhead(true)
+            }
+
+            Action {
+                text: qsTr("Trim End to Playhead")
+                enabled: window.can.trim ?? false
+                onTriggered: window.session.trimToPlayhead(false)
+            }
+
+            Action {
+                text: qsTr("Extend to Playhead")
+                enabled: window.can.extend ?? false
+                onTriggered: window.session.extendToPlayhead()
+            }
+
+            Action {
+                text: qsTr("Roll Nearest Cut to Playhead")
+                enabled: window.can.roll ?? false
+                onTriggered: window.session.rollToPlayhead()
+            }
+
+            Action {
+                text: qsTr("Slip One Frame Earlier")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.slip(-1)
+            }
+
+            Action {
+                text: qsTr("Slip One Frame Later")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.slip(1)
+            }
+
+            Action {
+                text: qsTr("Slide One Frame Earlier")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.slide(-1)
+            }
+
+            Action {
+                text: qsTr("Slide One Frame Later")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.slide(1)
+            }
+
+            MenuSeparator {}
+
+            Action {
+                text: qsTr("Replace With…")
+                enabled: window.can.clip ?? false
+                onTriggered: replaceMenu.popup()
+            }
+
+            Action {
+                text: qsTr("Join With Clip Before")
+                enabled: window.can.join ?? false
+                onTriggered: window.session.joinClips()
+            }
+
+            Action {
+                text: qsTr("Close Gaps on This Track")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.closeGaps()
+            }
+
+            Action {
+                text: window.session?.selection.disabled ? qsTr("Switch On") : qsTr("Switch Off")
+                enabled: window.can.clip ?? false
+                onTriggered: window.session.toggleDisabled()
+            }
+
+            MenuSeparator {}
 
             Action {
                 text: qsTr("Add Text at Playhead")
@@ -309,6 +425,71 @@ ApplicationWindow {
         onActivated: window.session.deleteSelection(true)
     }
 
+    /// Keys that edit are off while a proposal is shown.
+    component EditKey: Key {
+        enabled: window.canEdit && !window.typing
+    }
+
+    EditKey {
+        sequence: "Q"
+        onActivated: window.session.trimToPlayhead(true)
+    }
+
+    EditKey {
+        sequence: "W"
+        onActivated: window.session.trimToPlayhead(false)
+    }
+
+    EditKey {
+        sequence: "E"
+        onActivated: window.session.extendToPlayhead()
+    }
+
+    EditKey {
+        sequence: "R"
+        onActivated: window.session.rollToPlayhead()
+    }
+
+    EditKey {
+        sequence: "D"
+        onActivated: window.session.toggleDisabled()
+    }
+
+    EditKey {
+        sequence: "Shift+S"
+        onActivated: window.session.splitAllTracks()
+    }
+
+    EditKey {
+        sequence: "Alt+Left"
+        onActivated: window.session.slip(-1)
+    }
+
+    EditKey {
+        sequence: "Alt+Right"
+        onActivated: window.session.slip(1)
+    }
+
+    EditKey {
+        sequence: "Shift+Alt+Left"
+        onActivated: window.session.slip(-10)
+    }
+
+    EditKey {
+        sequence: "Shift+Alt+Right"
+        onActivated: window.session.slip(10)
+    }
+
+    EditKey {
+        sequence: "Meta+Alt+Left"
+        onActivated: window.session.slide(-1)
+    }
+
+    EditKey {
+        sequence: "Meta+Alt+Right"
+        onActivated: window.session.slide(1)
+    }
+
     Key {
         sequence: "Escape"
         onActivated: {
@@ -395,6 +576,31 @@ ApplicationWindow {
         text: qsTr("The video is not finished yet.")
         action: qsTr("Stop export")
         onAccepted: next()
+    }
+
+    // The files that can take the place of the selected clip's.
+    AppMenu {
+        id: replaceMenu
+
+        objectName: "replaceMenu"
+        height: Math.min(implicitHeight, window.height - 40)
+
+        Instantiator {
+            model: window.session?.library.media ?? null
+            onObjectAdded: (index, item) => replaceMenu.insertAction(index, item)
+            onObjectRemoved: (index, item) => replaceMenu.removeAction(item)
+
+            delegate: Action {
+                required property string assetId
+                required property string name
+                required property bool hasVideo
+                required property bool silent
+
+                text: name
+                enabled: window.session?.selection.trackKind === "audio" ? !silent : hasVideo
+                onTriggered: window.session.replaceClip(assetId)
+            }
+        }
     }
 
     ShortcutsDialog {

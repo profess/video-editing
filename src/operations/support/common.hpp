@@ -53,6 +53,12 @@ Item take(std::vector<Item>& items, const std::string& id) {
   return item;
 }
 
+/// The constant value goes when an animation comes.
+void clear_constant(Clip& clip, const std::string& property);
+/// For a clip that shows another part of a source: its animations stay where they are on the
+/// timeline.
+void shift_keyframes(Clip& clip, Ms by);
+
 void check_unlocked(const std::string& op, const Track& track);
 
 /// Rejects a clip that overlaps any other clip on `track`.

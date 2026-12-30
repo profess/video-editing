@@ -81,6 +81,7 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
     if (!clips || !is_video(track)) continue;
     for (std::size_t i = 0; i < clips->size(); ++i) {
       const Clip& clip = (*clips)[i];
+      if (is_disabled(clip)) continue;
       const std::int64_t start = first_frame(*clips, i, fps, min_ms);
       const std::int64_t wait = start * kSecond / fps - now;
       if (wait <= 0 || wait > kOpenAheadUs) continue;

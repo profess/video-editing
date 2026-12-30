@@ -114,6 +114,70 @@ BulkCut cut_fillers(const ProjectDocument& document, const CutFillersParams& p,
   return cut;
 }
 
+// --- split_at_shots ---
+
+constexpr std::size_t kMaxSplits = 200;
+
+struct SplitAtShotsParams {
+  Description<"Id of the clip to split; on a video track.", std::string> clip_id;
+  using MinMs = Description<"Shortest piece (ms).", Time>;
+  DefaultVal<MinMs> min_ms = MinMs(Time(500));
+};
+
+/// The clip alone on a track, so that only its file counts.
+VideoTrack only(const ProjectDocument& document, const std::string& clip_id) {
+  for (const Track& track : document.tracks) {
+    const std::vector<Clip>* clips = clips_of(track);
+    if (!clips) continue;
+    const auto clip = std::ranges::find(*clips, clip_id, &Clip::id);
+    if (clip == clips->end()) continue;
+    if (is_audio(track)) {
+      throw OperationError("split_at_shots", "track_kind_mismatch",
+                           "a clip on an audio track has no scene changes", "clip_id");
+    }
+    VideoTrack result;
+    result.clips = std::vector<Clip>{*clip};
+    return result;
+  }
+  throw OperationError("split_at_shots", "clip_not_found", "no clip with id " + clip_id, "clip_id");
+}
+
+BulkCut split_at_shots(const ProjectDocument& document, const SplitAtShotsParams& p,
+                       const FootageIndexes& indexes) {
+  const std::string& clip_id = p.clip_id.value();
+  const Track track = only(document, clip_id);
+  const Clip& clip = clips_of(track)->front();
+  const TimelineFootage footage = map_to_timeline(track, indexes);
+  const Ms shortest = std::max<Ms>(raw(p.min_ms), min_duration_ms(document));
+  std::vector<Ms> splits;
+  Ms last = clip.timeline_start_ms;
+  for (const Shot& shot : footage.shots) {
+    const Ms at = shot.start_ms;
+    if (at - last < shortest || end_ms(clip) - at < shortest) continue;
+    splits.push_back(at);
+    last = at;
+  }
+  BulkCut cut;
+  if (const auto files = footage.waiting_for("shots"); !files.empty()) {
+    cut.notes["pending"] = Generic(to_array(files));
+    cut.notes["note"] = Generic("scene detection is still running for this file");
+  } else if (splits.empty()) {
+    cut.notes["note"] =
+        Generic("no scene change found in this clip that leaves pieces of at least " +
+                std::to_string(shortest) + " ms (or scene detection failed)");
+  }
+  if (splits.size() > kMaxSplits) {
+    cut.notes["note"] = Generic("only the first " + std::to_string(kMaxSplits) + " of " +
+                                std::to_string(splits.size()) + " scene changes were split");
+    splits.resize(kMaxSplits);
+  }
+  cut.ranges = static_cast<std::int64_t>(splits.size());
+  for (std::size_t i = splits.size(); i > 0; --i) {
+    cut.requests.push_back(request("split_clip", {{"clip_id", clip_id}, {"at_ms", splits[i - 1]}}));
+  }
+  return cut;
+}
+
 template <class Params, class Plan>
 BulkCutTool bulk_tool(std::string name, std::string description, Plan plan_cut) {
   Generic schema = flat_schema(rfl::json::to_schema<Params>());
@@ -140,6 +204,11 @@ const std::vector<BulkCutTool>& bulk_cut_tools() {
           "the gaps, in one step. Without track_id it cuts the fillers of the main track from the "
           "whole timeline.",
           cut_fillers),
+      bulk_tool<SplitAtShotsParams>(
+          "split_at_shots",
+          "Split a clip at every scene change of its footage, in one step. Nothing is removed; "
+          "`ranges` in the answer is the number of splits. The first piece keeps the clip's id.",
+          split_at_shots),
   };
   return tools;
 }

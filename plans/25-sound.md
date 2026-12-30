@@ -11,7 +11,7 @@ Stage E of the [editing catalog](editing-catalog.md#stages).
 | goldfish | needs-retest |
 | reviewed_revision | git blob `3637a0645e5047f82ee80f64d7ece2b251344206` (before the changes from the review) |
 | review_evidence | [Round 1](critiques/25-sound-goldfish-round-1.md), 2026-12-30: changes needed. All findings are worked in; no round has reviewed that. |
-| blocked_by | The user confirms the proposals in §6. No other plan. |
+| blocked_by | The user confirms proposals 2 to 4 in §6. No other plan. |
 | next_action | Goldfish round 2 on the changed passages |
 
 **Read first:** [plan 21](completed/21-effect-list.md) §4.2, §4.4 and §4.6, whose pattern this plan repeats; the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/footage`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
@@ -237,7 +237,7 @@ Also: cases for the operations and rules; `words` of a clip at 200 % at half the
 
 ## 6. Proposals to confirm
 
-1. **Clips between 25 and 400 % speed are heard,** also in present projects.
+1. **Confirmed by the user on 2026-12-30: clips between 25 and 400 % speed are heard,** also in present projects.
 2. **Ducking by level,** not by recognised speech: any sound on the other tracks counts.
 3. **These 14 effects.**
 4. **The limiter is always on** and has no setting.

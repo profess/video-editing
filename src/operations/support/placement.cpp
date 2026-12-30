@@ -4,12 +4,12 @@
 
 namespace editor {
 
-Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
-              const SourceRange& range, const EditContext& context, const std::string& path) {
-  const AssetInfo* asset = find_asset(context.assets, range.asset_id);
+const AssetInfo& usable_asset(const std::string& op, const Track& track,
+                              const std::string& asset_id, const EditContext& context,
+                              const std::string& path) {
+  const AssetInfo* asset = find_asset(context.assets, asset_id);
   if (!asset) {
-    throw OperationError(op, "asset_not_found", "no asset with id " + range.asset_id,
-                         path + "asset_id");
+    throw OperationError(op, "asset_not_found", "no asset with id " + asset_id, path + "asset_id");
   }
   if (is_audio(track) && !asset->has_audio) {
     throw OperationError(op, "asset_has_no_audio", "this asset has no audio for an audio track",
@@ -19,6 +19,12 @@ Clip new_clip(const ProjectDocument& document, const std::string& op, const Trac
     throw OperationError(op, "asset_has_no_video",
                          "this asset is audio only; place it on an audio track", path + "asset_id");
   }
+  return *asset;
+}
+
+Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
+              const SourceRange& range, const EditContext& context, const std::string& path) {
+  const AssetInfo* asset = &usable_asset(op, track, range.asset_id, context, path);
   Clip clip{.asset_id = asset->id,
             .source_in_ms = range.in_ms,
             .source_out_ms = range.out_ms.value_or(asset->duration_ms)};
@@ -31,6 +37,11 @@ Clip new_clip(const ProjectDocument& document, const std::string& op, const Trac
   }
   check_min_duration(document, op, duration_ms(clip), path + "source_out_ms");
   return clip;
+}
+
+void check_one_way(const std::string& op, bool make_room, bool overwrite) {
+  if (!make_room || !overwrite) return;
+  throw OperationError(op, "params_invalid", "give make_room or overwrite, not both", "overwrite");
 }
 
 Ms make_room(ProjectDocument& document, const std::string& op, const Track& track, Ms drop,

@@ -33,10 +33,17 @@ struct DragResult {
   std::optional<std::string> rejection;
 };
 
-/// With `ripple`, a trim moves what comes later.
+/// Brings an edge of a clip to a time, as far as its file goes and one frame remains. Empty if
+/// nothing changes. With `ripple` what comes later moves along; without it the other edge stays.
+std::vector<OperationRequest> trim_to(const ProjectDocument& document, const EditContext& context,
+                                      const Clip& clip, DragKind edge, Ms to, bool ripple);
+
+/// With `ripple`, a trim moves what comes later. With `overwrite`, a moved clip replaces what lies
+/// there instead of being inserted.
 DragResult clip_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& clip_id, DragKind kind, Ms delta, bool ripple,
-                     const Destination& destination, const SnapContext& snap);
+                     const Destination& destination, const SnapContext& snap,
+                     bool overwrite = false);
 
 DragResult text_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& text_id, DragKind kind, Ms delta,
@@ -45,7 +52,7 @@ DragResult text_drag(const ProjectDocument& document, const EditContext& context
 /// A file from the library, dropped with its start at `at`.
 DragResult media_drop(const ProjectDocument& document, const EditContext& context,
                       const std::string& asset_id, Ms at, const Destination& destination,
-                      const SnapContext& snap);
+                      const SnapContext& snap, bool overwrite = false);
 
 inline constexpr const char* kPreviewId = "preview";
 

@@ -219,6 +219,26 @@ TEST(SceneAt, GivesEachClipItsEffects) {
   EXPECT_EQ(types(both[1]), (std::vector<std::string>{"invert"}));
 }
 
+TEST(Disabled, ClipsAreNeitherSeenNorHeard) {
+  auto document = two_clips("video", "dissolve");
+  auto& clips = *editor::clips_of(document.tracks[0]);
+  ASSERT_EQ(editor::scene_at(document, 150, kFacts).size(), 2U);
+  clips[1].disabled = true;
+  // The first clip is seen alone until the cut: nothing dissolves into what is switched off.
+  for (const auto& [frame, layers] : {std::pair(145, 1U), {149, 1U}, {150, 0U}, {200, 0U}}) {
+    EXPECT_EQ(editor::scene_at(document, frame, kFacts).size(), layers) << frame;
+  }
+  const auto last = editor::scene_at(document, 149, kFacts);
+  EXPECT_EQ(std::get<editor::VideoLayer>(last.at(0)).place.opacity, 1);
+
+  auto sound = two_clips("audio", "crossfade");
+  editor::clips_of(sound.tracks[0])->at(1).disabled = true;
+  const editor::AudioPlan plan = editor::audio_plan(sound, kFacts);
+  ASSERT_EQ(plan.entries.size(), 1U);
+  EXPECT_EQ(plan.entries[0].clip_id, "A");
+  EXPECT_EQ(plan.entries[0].length_samples, 5 * 48'000);  // no overlap either
+}
+
 TEST(SceneAt, AnimatesClipsAndTexts) {
   // At half speed, frame 60 (2 s) shows source time 2000: half of the way from 1000 to 3000.
   const auto document = parse(json::parse(R"({
