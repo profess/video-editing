@@ -12,6 +12,7 @@
 
 #include "analysis/sound_parts.hpp"
 #include "document/text.hpp"
+#include "footage/tokens.hpp"
 
 namespace editor {
 namespace {
@@ -51,11 +52,6 @@ bool ends_with_punctuation(const std::string& word) {
 /// The start of a character whose other bytes come in a later token.
 bool is_cut_off(const std::string& text) {
   return !text.empty() && decode_utf8(text).back() == 0xFFFD;
-}
-
-bool is_spaced(const std::string& language) {
-  constexpr std::array<std::string_view, 6> unspaced = {"zh", "ja", "th", "lo", "my", "yue"};
-  return std::ranges::find(unspaced, language) == unspaced.end();
 }
 
 /// What whisper.cpp's callbacks need during one part.

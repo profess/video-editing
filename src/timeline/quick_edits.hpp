@@ -46,6 +46,8 @@ Requests extend_to_playhead(const ProjectDocument& document, const EditContext& 
                             const PlacedItem& item, Ms at);
 /// Every clip there on an unlocked track, but for pieces shorter than a frame.
 Requests split_all_tracks(const ProjectDocument& document, Ms at);
+/// The text, if the playhead is inside it.
+Requests split_text_at(const PlacedItem& item, Ms at);
 /// The nearest cut on the clip's track moves there.
 Requests roll_to_playhead(const ProjectDocument& document, const PlacedItem& item, Ms at);
 
@@ -56,10 +58,14 @@ Requests slide_by_frames(const ProjectDocument& document, const PlacedItem& item
 std::vector<std::string> with_clip_before(const ProjectDocument& document,
                                           const std::vector<PlacedItem>& items);
 /// One clip is joined with the one before it; of several, those whose clip before is given too.
+/// The same for texts, which must all be on one track, at most 20.
 Requests join_items(const ProjectDocument& document, const std::vector<PlacedItem>& items);
 
-/// All properties that each target can have.
+/// All properties that each target can have. From a text to texts: how it looks.
 Requests paste_properties(const PlacedItem& from, const std::vector<PlacedItem>& targets);
+
+/// `set_text_style` for any number of texts.
+Requests style_texts(const std::vector<std::string>& ids, const rfl::Generic& style);
 
 /// A list of ids as a param.
 rfl::Generic id_list(const std::vector<std::string>& ids);

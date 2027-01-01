@@ -167,7 +167,7 @@ Two agent tools in the new `src/agent/tools/loudness_tools.cpp`, planned edits l
 
 A clip "with speech" has words in `map_to_timeline`; without a transcript: no requests, and a note. If 400 % isn't enough, a note says how loud it gets. If clips have sound effects, `channels` or pan, or a track ducks, a note says that the result can be 2 LU or more off: "clean up" (§4.7) alone made speech 2 LU louder.
 
-`ToolRunner::cut` always answers with `ranges` and `removed_ms`. [Plan 23](23-rich-text-and-captions.md) §4.6 makes `BulkCut` a general `PlannedEdit`; if it isn't built yet, do that part here. Without the loudness layer: no requests, and a note which files are missing.
+`ToolRunner::cut` always answers with `ranges` and `removed_ms`. [Plan 23](completed/23-rich-text-and-captions.md) §4.6 made `BulkCut` a general `PlannedEdit`. Without the loudness layer: no requests, and a note which files are missing.
 
 ### 4.7 The agent
 

@@ -661,6 +661,17 @@
                     "items": {
                         "$ref": "#/$defs/editor__TextItem"
                     }
+                },
+                "captions": {
+                    "description": "This track holds the spoken words, made by `add_captions`.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -823,6 +834,20 @@
                             "type": "null"
                         }
                     ]
+                },
+                "words": {
+                    "description": "Of captions: when each word of `text` is said, in ms from the start of the text.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__WordTime"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -868,6 +893,364 @@
                     "description": "Semi-transparent black box behind text.",
                     "default": false,
                     "type": "boolean"
+                },
+                "font": {
+                    "description": "Default dejavu_sans.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "dejavu_sans",
+                                "helvetica_neue",
+                                "avenir_next",
+                                "futura",
+                                "georgia",
+                                "didot",
+                                "american_typewriter",
+                                "menlo",
+                                "impact",
+                                "arial_rounded",
+                                "marker_felt",
+                                "chalkboard"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "bold": {
+                    "description": "Default false.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "italic": {
+                    "description": "Default false.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "align": {
+                    "description": "Of the lines within the block; default left.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "left",
+                                "center",
+                                "right"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "x_percent": {
+                    "description": "Right of `position`, in percent of the video's width.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "y_percent": {
+                    "description": "Below `position`, in percent of the video's height.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "width_percent": {
+                    "description": "Lines are broken at this part of the video's width. Absent: never.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 10,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "rotation_degrees": {
+                    "description": "Clockwise; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -360,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "letter_spacing_percent": {
+                    "description": "Of the font size; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -20,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "line_spacing_percent": {
+                    "description": "Of the usual distance; default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 50,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 300,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "uppercase": {
+                    "description": "Show capitals only.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outline_percent": {
+                    "description": "Line around the letters, of the font size; default 0: none. Usually 8.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 30,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outline_color": {
+                    "description": "Default #000000.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "shadow_percent": {
+                    "description": "Of the font size; default 0, usually 5 to 10.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 30,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "box_color": {
+                    "description": "Of `background`; default #000000.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "box_opacity_percent": {
+                    "description": "Of `background`; default 50.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "box_corner_percent": {
+                    "description": "Round corners, of the box's height.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 50,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "highlight_color": {
+                    "description": "Colour of the word being said, in captions.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "highlight_box_color": {
+                    "description": "Box behind the word being said.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "enter": {
+                    "description": "How it appears, in a quarter of a second; type and words take longer.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "none",
+                                "fade",
+                                "pop",
+                                "rise",
+                                "type",
+                                "words"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "leave": {
+                    "description": "How it disappears.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "none",
+                                "fade",
+                                "pop",
+                                "rise"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": []
@@ -950,6 +1333,21 @@
                 "kind",
                 "id",
                 "name"
+            ]
+        },
+        "editor__WordTime": {
+            "type": "object",
+            "properties": {
+                "start_ms": {
+                    "type": "integer"
+                },
+                "end_ms": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "start_ms",
+                "end_ms"
             ]
         }
     }

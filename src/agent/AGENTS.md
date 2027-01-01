@@ -17,10 +17,12 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `library_summary.hpp/.cpp`: one line about each file, for the system prompt.
   - `revise_prompt.hpp/.cpp`: the prompt for changing an earlier proposal.
 - **`tools/`**: what the model can call.
-  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, bulk cut and perception tool.
+  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, planned edit and perception tool.
   - `perception.hpp/.cpp`: the list of tools that look at footage. The model gets them in this order.
   - `transcript_tools.cpp`: `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`.
   - `project_tools.cpp`: `get_clips`, for a part of a large project.
+  - `planned_edits.hpp/.cpp`: the list of tools for which the app works out many operations (D-043). `planned_edit_tool.hpp`: makes one from a params struct and a function.
+  - `caption_tools.hpp/.cpp`: `make_captions`, and `plan_captions`, which the window calls too: groups words, and knows the three looks.
   - `bulk_cuts.hpp/.cpp`: `cut_silences`, `cut_fillers` and `split_at_shots`. `cut_ranges.hpp/.cpp`: what they share with `get_silences` and `find_fillers`.
   - `library_tools.cpp`: `search_footage` and `get_asset_footage`, for files that are not on the timeline.
   - `frame_tools.cpp`: `view_frames`.
@@ -36,7 +38,8 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - The prompt and tools are no longer the web app's. The web app's own tools and their answers must still match it, down to the JSON text (`json_text`); `tests/agent_test.cpp` checks that.
 - Times are timeline ms everywhere except in `search_footage`, `get_asset_footage`, `find_highlights` and the library summary, whose fields are called `source_…`.
 - Projects with more than 60 clips and texts are never sent whole: `get_project` gives an outline, and edits answer with `changes` instead of `project`.
-- `cut_silences`, `cut_fillers` and `split_at_shots` are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the places, and the document gets ordinary `remove_ranges` or `split_clip` operations (D-023, D-040).
+- **Captions never reach the model one by one.** The project shows their number and look, an edit counts the changed ones, and the prompt to revise shortens `add_captions`. `find_texts` lists them in pages. A new view of the project must leave them out too.
+- The planned edits (`cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`) are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the places, and the document gets ordinary operations (D-023, D-040, D-043).
 - `get_silences` and `find_fillers` differ from the web app's: at most 100 ranges, and always a `total`.
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.
 - Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.

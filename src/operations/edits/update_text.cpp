@@ -30,6 +30,7 @@ CreatedIds update_text(ProjectDocument& document, const UpdateTextParams& p, con
     throw OperationError(op, "nothing_to_change", "give at least one field to change");
   }
 
+  const TextItem before = found;
   TextItem* item = &found;
   if (const auto& destination = p.track_id.value();
       destination && *destination != track_id(source)) {
@@ -38,6 +39,8 @@ CreatedIds update_text(ProjectDocument& document, const UpdateTextParams& p, con
       throw OperationError(op, "track_kind_mismatch", "destination must be an overlay track",
                            "track_id");
     }
+    check_not_captions(op, source);
+    check_not_captions(op, target);
     check_unlocked(op, target);
     items_of(target)->push_back(take(*items_of(source), p.text_id.value()));
     item = &items_of(target)->back();
@@ -54,6 +57,7 @@ CreatedIds update_text(ProjectDocument& document, const UpdateTextParams& p, con
     check_min_duration(document, op, *duration, "duration_ms");
     item->duration_ms = *duration;
   }
+  fit_words(*item, before);
   if (style) style->value().apply_to(item->style.value());
   return {};
 }

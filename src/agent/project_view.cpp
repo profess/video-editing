@@ -7,6 +7,7 @@
 #include "agent/json_text.hpp"
 #include "document/generic.hpp"
 #include "document/timeline.hpp"
+#include "operations/compare.hpp"
 #include "operations/registry.hpp"
 
 namespace editor {
@@ -44,7 +45,9 @@ std::size_t item_count(const Track& track) {
 
 std::size_t item_count(const ProjectDocument& document) {
   std::size_t count = 0;
-  for (const Track& track : document.tracks) count += item_count(track);
+  for (const Track& track : document.tracks) {
+    if (!is_caption_track(track)) count += item_count(track);  // shown as a number only
+  }
   return count;
 }
 
@@ -56,6 +59,10 @@ Generic outline_of(const ProjectDocument& document) {
   const Array all = view.at("tracks").to_array().value();
   for (const Generic& entry : all) {
     Object track = entry.to_object().value();
+    if (track.count("captions") > 0) {
+      tracks.emplace_back(track);
+      continue;
+    }
     const std::string id = track.at("id").to_string().value();
     std::vector<const ViewedItem*> own;
     for (const ViewedItem& item : items) {
@@ -87,6 +94,19 @@ std::vector<ViewedItem> items_view(const ProjectDocument& document) {
   return items_of_view(full_view(document));
 }
 
+namespace {
+
+/// How many captions are new, different or gone.
+std::int64_t changed_captions(const ProjectDocument& before, const ProjectDocument& after) {
+  std::int64_t count = 0;
+  for (const DocumentChange& change : compare_documents(before, after)) {
+    if (change.item == DocumentChange::Item::captions) count += change.count;
+  }
+  return count;
+}
+
+}  // namespace
+
 Generic changes_view(const ProjectDocument& before, const ProjectDocument& after) {
   const Object view = full_view(after);
   std::map<std::string, std::string> old_text;
@@ -107,12 +127,19 @@ Generic changes_view(const ProjectDocument& before, const ProjectDocument& after
     if (present.contains(item.id)) continue;
     if (++removed_count <= kMaxListedChanges) removed.emplace_back(item.id);
   }
-  return object({{"duration_ms", view.at("duration_ms")},
-                 {"tracks", view.at("tracks")},
-                 {"changed", changed},
-                 {"more_changed", static_cast<std::int64_t>(changed_count - changed.size())},
-                 {"removed_ids", removed},
-                 {"more_removed", static_cast<std::int64_t>(removed_count - removed.size())}});
+  Object changes =
+      object({{"duration_ms", view.at("duration_ms")},
+              {"tracks", view.at("tracks")},
+              {"changed", changed},
+              {"more_changed", static_cast<std::int64_t>(changed_count - changed.size())},
+              {"removed_ids", removed},
+              {"more_removed", static_cast<std::int64_t>(removed_count - removed.size())}})
+          .to_object()
+          .value();
+  if (const std::int64_t captions = changed_captions(before, after); captions > 0) {
+    changes["changed_captions"] = Generic(captions);
+  }
+  return Generic(changes);
 }
 
 }  // namespace editor

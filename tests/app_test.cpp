@@ -302,7 +302,7 @@ TEST_F(Editor, ReplacesAndJoins) {
   session().playback()->seek(2000);
   session().split();
   EXPECT_EQ(session().can()["join"], true);
-  session().joinClips();
+  session().joinItems();
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
   EXPECT_EQ(session().can()["join"], false);
   session().select(rows()[1].items->rows()[0].id);
@@ -472,6 +472,95 @@ TEST_F(Editor, PlaysAndStopsAtTheEnd) {
   EXPECT_EQ(session().playback()->playhead_ms(), kLength);
   session().playback()->step(-1);
   EXPECT_EQ(session().playback()->playhead_ms(), 7500);
+}
+
+/// Gives the clip a word every half second, and waits until nothing is indexed any more.
+void speak(EditorSession& session, const AppController& app, const QString& asset) {
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  editor::TranscriptData transcript{"en", {{0, 7000, "x", {}}}};
+  for (int at = 0; at < 7000; at += 500) {
+    transcript.sentences[0].words.push_back({at, at + 400, " word"});
+  }
+  session.library()->put_footage(
+      asset.toStdString(),
+      {.transcript = {.status = editor::LayerStatus::ready, .data = transcript}});
+}
+
+TEST_F(Editor, MakesCaptionsInOneStep) {
+  session().addToTimeline(footage);
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  EXPECT_EQ(session().can()["captions"], false);
+  EXPECT_FALSE(session().captions()["why"].toString().isEmpty());
+  speak(session(), app, footage);
+  EXPECT_EQ(session().can()["captions"], true);
+  EXPECT_EQ(session().captions()["look"], "plain");
+  EXPECT_EQ(session().captions()["words"], 4);
+  const int steps = session().history()->rowCount();
+  const QString main = session().captions()["tracks"].toList()[0].toMap()["value"].toString();
+  session().makeCaptions(main, 2, "highlight");
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+  EXPECT_EQ(rows()[0].items->rowCount(), 7);
+  EXPECT_EQ(session().captions()["exist"], true);
+
+  // A title doesn't go onto the captions. Without another track it gets one, in the same step.
+  session().addText();
+  EXPECT_EQ(rows()[0].items->rowCount(), 7);
+  EXPECT_EQ(rows()[1].items->rowCount(), 1);
+  session().undo();
+  session().deleteTrack(rows()[1].id);
+  session().addText();
+  EXPECT_EQ(rows()[0].items->rowCount(), 1);
+  EXPECT_EQ(rows()[1].items->rowCount(), 7);
+  EXPECT_EQ(session().history()->rowCount(), steps + 3);
+
+  // One caption changed, then all like it.
+  session().select(rows()[1].items->rows()[2].id);
+  EXPECT_EQ(session().selection()["caption"], true);
+  EXPECT_EQ(session().selection()["highlightColor"], "#FFD60A");
+  session().changeText({{"style", QVariantMap{{"highlight_color", "none"}, {"font", "impact"}}}});
+  session().styleTrackLikeThis();
+  session().select(rows()[1].items->rows()[5].id);
+  EXPECT_EQ(session().selection()["font"], "impact");
+  EXPECT_EQ(session().selection()["highlightColor"], "");
+  session().undo();
+  EXPECT_EQ(session().selection()["font"], "avenir_next");
+}
+
+TEST_F(Editor, ChangesTheLookOfSeveralTexts) {
+  for (const int at : {0, 4000}) {
+    session().playback()->seek(at);
+    session().addText();
+  }
+  const QString first = rows()[0].items->rows()[0].id;
+  const QString second = rows()[0].items->rows()[1].id;
+  const auto of = [&](const QString& id, const char* name) {
+    session().select(id);
+    return session().selection()[name];
+  };
+  session().select(first);
+  session().toggleSelected(second);
+  const int steps = session().history()->rowCount();
+  session().changeText({{"style", QVariantMap{{"outline_percent", 12}}}});
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+  EXPECT_EQ(of(first, "outlinePercent"), 12);
+  EXPECT_EQ(of(second, "outlinePercent"), 12);
+
+  // ⌥⌘V takes away what the copied text doesn't have.
+  session().changeText({{"style", QVariantMap{{"highlight_color", "#FF0000"}}}});
+  session().select(first);
+  session().copy();
+  session().select(second);
+  EXPECT_EQ(session().can()["pasteProperties"], true);
+  session().pasteProperties();
+  EXPECT_EQ(of(second, "highlightColor"), "");
+
+  session().changeText({{"text", "one two"}});
+  session().playback()->seek(5000);
+  session().split();
+  EXPECT_EQ(rows()[0].items->rowCount(), 3);
+  EXPECT_EQ(session().selection()["text"], "two");
+  session().joinItems();
+  EXPECT_EQ(rows()[0].items->rowCount(), 2);
 }
 
 }  // namespace

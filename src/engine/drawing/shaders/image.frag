@@ -6,6 +6,7 @@ layout(std140, binding = 0) uniform Block {
   mat4 correction;
   vec4 place;
   vec4 more;  // opacity
+  vec4 turn;
 };
 layout(binding = 1) uniform sampler2D image;
 void main() { colour = texture(image, at) * more.x; }

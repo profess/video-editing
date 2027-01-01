@@ -54,7 +54,7 @@
     }
   },
   "delete_track": {
-    "description": "Delete a track. A track with clips or items needs force=true. The last video track cannot be deleted; deleting the main track makes the next video track the main track.",
+    "description": "Delete a track. A track with clips or items needs force=true. The caption track can always be deleted. The last video track cannot be deleted; deleting the main track makes the next video track the main track.",
     "mutates": true,
     "agent": true,
     "parameters": {

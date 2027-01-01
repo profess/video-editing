@@ -18,10 +18,10 @@ Researched on 2026-12-29. This is the full list of edits; [capability-roadmap.md
 
 | Now | Meaning | Edits |
 |---|---|---|
-| ✅ | In the app | 47 |
+| ✅ | In the app | 55 |
 | 🔨 | Built in the working tree on 2026-12-29 ([plan 10](10-editing-toolkit.md)), not committed | 30 |
-| 🟡 | Partly there, or possible by hand in several steps | 32 |
-| ⬜ | Missing | 315 |
+| 🟡 | Partly there, or possible by hand in several steps | 37 |
+| ⬜ | Missing | 302 |
 
 ## 1. Why the app would still feel limited after plan 10
 
@@ -58,13 +58,13 @@ Not decided. Each step has a spec of its own:
 
 ### Stages
 
-Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plans 21 and 22 are built; the status is in each plan and in [README.md](README.md).
+Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plans 21 to 23 are built; the status is in each plan and in [README.md](README.md).
 
 | Stage | Plan | Brings | Needs |
 |---|---|---|---|
 | A | [21: Effect list](completed/21-effect-list.md) | 25 effects per clip, in any order (built) | – |
 | B | [22: Quick edits](completed/22-quick-edits.md) | roll, slip, slide, duplicate, copy and paste, replace, close gaps, flip, several selected, waveforms (built) | – |
-| C | [23: Rich text and captions](23-rich-text-and-captions.md) | fonts, outline, free place, movements; captions from the transcript | – |
+| C | [23: Rich text and captions](completed/23-rich-text-and-captions.md) | fonts, outline, free place, movements; captions from the transcript (built) | – |
 | D | [24: Pictures and shapes](24-pictures-and-shapes.md) | photos, logos, backgrounds, bars, arrows, progress bars | – |
 | E | [25: Sound](25-sound.md) | 14 sound effects, pan, ducking, loudness, limiter, sound at other speeds | – |
 | F | [26: Export options](26-export-options.md) | HEVC, ProRes, GIF, ranges, sizes, caption files, vertical copies | C for reading caption files |
@@ -418,7 +418,7 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | KEY-5 | Curve editor and keyframe lanes in the timeline | ⬜ | Keyframes |
 | KEY-6 | Move, copy, paste, reverse and stretch keyframes | ⬜ | Keyframes |
 | KEY-7 | Ready-made in, out and loop animations | ⬜ | Presets, Keyframes |
-| KEY-8 | Animate all letters, words or lines one after another | ⬜ | Rich text, Keyframes |
+| KEY-8 | Animate all letters, words or lines one after another | 🟡 | Rich text, Keyframes |
 | KEY-9 | Motion path on the preview | ⬜ | Keyframes |
 | KEY-10 | Parent layers and null objects | ⬜ | Links and markers, Keyframes |
 | KEY-11 | Expressions, wiggle, link one value to another | ⬜ | Keyframes |
@@ -433,22 +433,22 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | ID | Edit | Now | Needs first |
 |---|---|---|---|
 | TXT-1 | Title with size, colour, box, top/centre/bottom | ✅ | – |
-| TXT-2 | Free position, rotation, alignment, width | ⬜ | Rich text |
-| TXT-3 | Fonts, weight, italic, spacing | ⬜ | Rich text |
-| TXT-4 | Outline, shadow, glow, gradient fill | ⬜ | Rich text |
+| TXT-2 | Free position, rotation, alignment, width | ✅ | Rich text |
+| TXT-3 | Fonts, weight, italic, spacing | ✅ | Rich text |
+| TXT-4 | Outline, shadow, glow, gradient fill | 🟡 | Rich text |
 | TXT-5 | Several styles inside one text | ⬜ | Rich text |
-| TXT-6 | Box with colour, padding and round corners | ⬜ | Rich text |
+| TXT-6 | Box with colour, padding and round corners | ✅ | Rich text |
 | TXT-7 | Text styles saved and applied to all titles | ⬜ | Rich text, Presets |
 | TXT-8 | Fade a title in and out | 🔨 | Keyframes |
-| TXT-9 | Typewriter, pop, slide, bounce, blur-in, scramble | ⬜ | Rich text, Keyframes |
+| TXT-9 | Typewriter, pop, slide, bounce, blur-in, scramble | 🟡 | Rich text, Keyframes |
 | TXT-10 | Lower thirds and title templates | ⬜ | Rich text, Presets |
 | TXT-11 | Title cards, end cards, subscribe reminders | ⬜ | Rich text, Presets |
 | TXT-12 | Rolling and crawling credits | ⬜ | Rich text |
 | TXT-13 | Text on a path; 3D text | ⬜ | Rich text, 3D space |
-| TXT-14 | Highlight or underline words as they are said | ⬜ | Rich text |
+| TXT-14 | Highlight or underline words as they are said | ✅ | Rich text |
 | TXT-15 | Counters, countdowns, timecode, date | ⬜ | Rich text |
 | TXT-16 | Titles filled from a list or CSV | ⬜ | Rich text, Presets |
-| TXT-17 | Find and replace in all titles; spelling check | ⬜ | Rich text |
+| TXT-17 | Find and replace in all titles; spelling check | 🟡 | Rich text |
 | TXT-18 | Emoji and colour fonts; right-to-left scripts | 🟡 | Rich text |
 
 ### CAP: Captions and subtitles
@@ -457,18 +457,18 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 
 | ID | Edit | Now | Needs first |
 |---|---|---|---|
-| CAP-1 | Captions from the transcript | ⬜ | Rich text |
+| CAP-1 | Captions from the transcript | ✅ | Rich text |
 | CAP-2 | Several styles; position away from faces | ⬜ | Rich text, Tracking and recognition |
-| CAP-3 | One, two or many words at a time | ⬜ | Rich text |
-| CAP-4 | Word-by-word highlight (karaoke) | ⬜ | Rich text |
+| CAP-3 | One, two or many words at a time | ✅ | Rich text |
+| CAP-4 | Word-by-word highlight (karaoke) | ✅ | Rich text |
 | CAP-5 | Emphasise key words, add emoji | ⬜ | Rich text |
-| CAP-6 | Edit words and timing; split and merge captions | ⬜ | Rich text |
+| CAP-6 | Edit words and timing; split and merge captions | ✅ | Rich text |
 | CAP-7 | Speaker names and a colour per speaker | ⬜ | Rich text, More analysis |
 | CAP-8 | Translate captions; two languages at once | ⬜ | Rich text, Models that make media |
 | CAP-9 | Import and export SRT, VTT, TTML | ⬜ | Output options |
 | CAP-10 | Burn in, embed in the file, or save beside it | ⬜ | Output options |
 | CAP-11 | Closed captions for television (CEA-608/708) | ⬜ | Output options |
-| CAP-12 | Reading speed and line length checks | ⬜ | Rich text |
+| CAP-12 | Reading speed and line length checks | 🟡 | Rich text |
 | CAP-13 | Captions for sounds ("[door slams]") | ⬜ | Rich text, More analysis |
 | CAP-14 | Censor words in captions | ⬜ | Rich text |
 

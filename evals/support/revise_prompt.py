@@ -12,14 +12,33 @@ from typing import Any
 
 MAX_REPLY_CHARS = 4000
 MAX_OPERATION_LINES = 50
+MAX_IDS = 10
 STALE_NOTE = (
     "Note: the project was edited after the previous proposal was made. Its operations were "
     "made against an older version, so their times and ids may not match the current project."
 )
 
 
+def _short_params(operation: dict[str, Any]) -> dict[str, Any]:
+    """The params without what can be very long: up to 500 captions or ids each."""
+    params: dict[str, Any] = operation.get("params", {})
+    captions = params.get("captions")
+    if operation.get("op") == "add_captions" and captions:
+        return {
+            "mode": params.get("mode"),
+            "count": len(captions),
+            "start_ms": min(c["start_ms"] for c in captions),
+            "end_ms": max(c["start_ms"] + c["duration_ms"] for c in captions),
+            "style": params.get("style"),
+        }
+    ids = params.get("text_ids")
+    if ids and len(ids) > MAX_IDS:
+        return {**params, "text_ids": f"{len(ids)} texts"}
+    return params
+
+
 def _operation_line(operation: dict[str, Any]) -> str:
-    params = json.dumps(operation.get("params", {}), separators=(",", ":"), sort_keys=True)
+    params = json.dumps(_short_params(operation), separators=(",", ":"), sort_keys=True)
     return f"- {operation.get('op', '?')} {params}"
 
 

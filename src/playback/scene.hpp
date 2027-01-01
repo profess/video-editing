@@ -10,6 +10,7 @@
 #include "document/transitions.hpp"
 #include "playback/frames.hpp"
 #include "playback/placement.hpp"
+#include "playback/text_motion.hpp"
 
 namespace editor {
 
@@ -59,6 +60,10 @@ struct TextLayer {
   double opacity = 1;
   /// Of letters and box together, about their middle. Absent if it isn't animated.
   std::optional<double> scale = {};
+  /// On top of opacity and scale.
+  TextMotion motion = {};
+  /// Index of the word being said, if it looks different.
+  std::optional<int> word = {};
 };
 using SceneLayer = std::variant<VideoLayer, SolidLayer, TextLayer>;
 

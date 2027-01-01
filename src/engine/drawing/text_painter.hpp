@@ -21,6 +21,16 @@ struct TextImage {
 /// stay sharp and one image serves many scales. 1 if the scale isn't animated.
 double text_zoom(const TextLayer& layer);
 
+/// How much of a text must be painted beyond the canvas because it is turned or moves in or out.
+/// An image serves another layer only if this is the same.
+struct TextArea {
+  bool turned = false;
+  bool pops = false;
+  bool rises = false;
+  bool operator==(const TextArea&) const = default;
+};
+TextArea area_needed(const TextLayer& layer);
+
 /// Draws a text for a canvas in project pixels, at `scale` image pixels per project pixel. Works on
 /// any thread, but needs a QGuiApplication. The image is null if there is nothing to see.
 TextImage paint_text(const TextLayer& layer, int canvas_width, int canvas_height, double scale);

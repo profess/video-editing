@@ -21,7 +21,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
   - `gpu_values.hpp/.cpp`: loading shaders, and values for their blocks.
-  - `text_painter.hpp/.cpp`: a text as a picture, with Qt and the bundled font in `fonts/`.
+  - `text_painter.hpp/.cpp`: a text as a picture, with Qt. The table of fonts: the bundled one in `fonts/`, the others from macOS (D-042).
   - `offscreen.hpp/.mm`: draws frames without a window, for export and tests.
   - `colour.hpp/.cpp`: the matrix from stored values to colours.
 - **`playback_test/`**: only for the playback test (plan 13 §4.1).
@@ -46,6 +46,8 @@ A clip with effects is drawn into a transparent work picture of the target's siz
 - Lengths in `effect.frag` are parts of the picture's height, so that preview and export look the same. A look at one pixel's distance doesn't.
 - `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`. A new field must go into both.
 - A frame can show one file twice, at two times, during a transition. The drawer keeps data per drawn picture, not per file.
+- Painting a text is slow, so `FrameDrawer` keeps the images. Rotation, place, opacity and the movements `fade`, `pop` and `rise` are done by the GPU with the same image; a new word, letter or look is a new one. A field added to `TextStyle` must go into `same_paint` (`src/document/text_style`), or an old image is shown.
+- A text is painted only where it can be seen. `area_needed` says when that is more than the canvas: turned, or moving.
 - A text that grows is painted larger (`text_zoom`), so that it stays sharp.
 - A clip with a speed needs pictures faster than real time: `ahead(speed)` in `preview.cpp` asks for them further ahead.
 - Pictures may be turned and half transparent, so both pipelines blend. A picture that only covers is drawn the same way.

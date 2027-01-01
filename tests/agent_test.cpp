@@ -20,6 +20,10 @@
 #include "agent/prompts/revise_prompt.hpp"
 #include "agent/prompts/system_prompt.hpp"
 #include "agent/tools/tools.hpp"
+#include "document/generic.hpp"
+#include "document/text.hpp"
+#include "document/text_style.hpp"
+#include "document/timeline.hpp"
 #include "support.hpp"
 
 namespace {
@@ -198,7 +202,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 19);
+  EXPECT_EQ(actual.size(), expected.size() + 26);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -1023,6 +1027,177 @@ TEST_F(LongTimeline, ShowsLargeProjectsInParts) {
   const json cut = use("remove_ranges", "{\"ranges\": [" + ranges + "]}");
   EXPECT_EQ(cut.at("created_ids").size(), 30U);
   EXPECT_EQ(cut.at("more_created"), 10);
+}
+
+// --- captions (plan 23 §4.6) ---
+
+/// Words on the main track's only clip, which ends at 5000 ms unless a test says otherwise.
+class Captions : public LongTimeline {
+ protected:
+  using Times = std::vector<std::tuple<editor::Ms, editor::Ms, std::string>>;
+
+  void SetUp() override {
+    make(60);
+    say(kHello, 5000);
+  }
+  void say(const Times& words, editor::Ms end, const char* language = "en") {
+    auto& clips = *editor::clips_of(editor::main_track(document));
+    clips.resize(1);
+    clips[0].source_out_ms = end;
+    editor::Sentence said{.start_ms = 0, .end_ms = end, .text = "x"};
+    for (const auto& [from, to, text] : words) said.words.push_back({from, to, text});
+    layers().transcript = {.status = editor::LayerStatus::ready,
+                           .data = editor::TranscriptData{language, {said}}};
+  }
+  const std::vector<editor::TextItem>& captions() const {
+    return *editor::items_of(*editor::caption_track(result.document));
+  }
+  /// "text start-end", and the times of the words after a colon.
+  std::vector<std::string> shown() const {
+    std::vector<std::string> lines;
+    for (const auto& item : captions()) {
+      std::string line = item.text + " " + std::to_string(item.timeline_start_ms) + "-" +
+                         std::to_string(editor::end_ms(item));
+      if (const auto& words = item.words.value()) {
+        line += ":";
+        for (const auto& [from, to] : *words) {
+          line += " " + std::to_string(from) + "-" + std::to_string(to);
+        }
+      }
+      lines.push_back(line);
+    }
+    return lines;
+  }
+  using Lines = std::vector<std::string>;
+
+  static inline const Times kHello = {
+      {0, 400, " Hello"},  {450, 600, " and"},   {600, 1000, " welcome"}, {1050, 1300, " back"},
+      {1350, 1450, " to"}, {1450, 1550, " the"}, {1550, 2000, " show."},  {2900, 3200, " Today"}};
+};
+
+TEST_F(Captions, GroupTheWords) {
+  const json seen = use("make_captions", R"({"look": "plain", "max_words": 4})");
+  EXPECT_EQ(shown(),
+            (Lines{"Hello and welcome back 0-1350: 0-400 450-600 600-1000 1050-1300",
+                   "to the show. 1350-2300: 0-100 100-200 200-650", "Today 2900-3500: 0-300"}));
+  const json& made = seen.at("captions");
+  EXPECT_EQ(made.at("count"), 3);
+  EXPECT_EQ(made.at("start_ms"), 0);
+  EXPECT_EQ(made.at("end_ms"), 3500);
+  EXPECT_EQ(made.at("first_texts").size(), 3U);
+  EXPECT_FALSE(seen.contains("cut"));
+  const auto& style = captions()[0].style.value();
+  EXPECT_EQ(editor::raw(style.font_size), 54);  // 5 % of 1080
+  EXPECT_EQ(editor::font_name(style), "helvetica_neue");
+}
+
+TEST_F(Captions, EndWithTheTrackAndHaveAtLeastOneFrame) {
+  say({{0, 300, "one."}, {300, 305, "two."}, {305, 900, "three."}}, 1000);
+  use("make_captions", "{}");  // 60 fps: 5 ms are less than a frame
+  EXPECT_EQ(shown(), (Lines{"one. 0-300: 0-300", "two. three. 300-1000: 0-5 5-600"}));
+}
+
+TEST_F(Captions, BreakBeforeTheyGetTooLong) {
+  const std::string word(40, 'a');
+  say({{0, 100, word}, {100, 200, word}, {200, 300, word}}, 1000);
+  use("make_captions", "{}");
+  ASSERT_EQ(captions().size(), 2U);  // 81 letters, and 122 would be too many
+  EXPECT_EQ(captions()[0].text, word + " " + word);
+}
+
+TEST_F(Captions, ChooseTheLookByTheCanvas) {
+  use("make_captions", "{}");
+  EXPECT_FALSE(editor::has_highlight(captions()[0].style.value()));
+  EXPECT_EQ(editor::split_words(captions()[0].text).size(), 4U);
+  document.settings = {.width = editor::IntBetween<16, 3840>(1080),
+                       .height = editor::IntBetween<16, 2160>(1920)};
+  use("make_captions", "{}");
+  const auto& style = captions()[0].style.value();
+  EXPECT_EQ(editor::highlight_color(style), "#FFD60A");
+  EXPECT_EQ(editor::raw(style.font_size), 97);  // 9 % of 1080
+  EXPECT_EQ(editor::y_percent(style), -15);
+  EXPECT_EQ(editor::split_words(captions()[0].text).size(), 3U);
+}
+
+TEST_F(Captions, OfALanguageWithoutSpacesHaveNoWords) {
+  say({{0, 300, "你好"}, {300, 600, "世界"}}, 5000, "zh");
+  const json seen = use("make_captions", R"({"look": "highlight"})");
+  EXPECT_EQ(shown(), Lines{"你好世界 0-900"});
+  EXPECT_FALSE(editor::has_highlight(captions()[0].style.value()));
+  EXPECT_TRUE(seen.contains("look_note")) << seen;
+}
+
+TEST_F(Captions, SayWhenSpeechIsMissing) {
+  layers().transcript.status = editor::LayerStatus::running;
+  layers().transcript.covered_ms = 2500;
+  EXPECT_TRUE(use("make_captions", "{}").contains("partly_indexed"));
+  EXPECT_FALSE(captions().empty());
+  layers().transcript = {};
+  const json nothing = use("make_captions", "{}");
+  EXPECT_EQ(nothing.at("captions").at("count"), 0);
+  EXPECT_NE(nothing.dump().find("note"), std::string::npos);
+  EXPECT_TRUE(result.operations.empty());
+}
+
+TEST_F(Captions, StayOutOfWhatTheModelReads) {
+  for (const int words : {40, 1200}) {
+    Times all;
+    for (int i = 0; i < words; ++i) {
+      all.emplace_back(i * 100, i * 100 + 100, "sayable" + std::to_string(i));
+    }
+    say(all, words * 100);
+    std::ranges::find(context.assets,
+                      editor::clips_of(editor::main_track(document))->front().asset_id,
+                      &editor::AssetInfo::id)
+        ->duration_ms = 200'000;
+    llm = {};
+    llm.script = {does("make_captions", "{}"),
+                  does("get_project", "{}"),
+                  does("get_clips", R"({"start_ms": 0, "end_ms": 9000})"),
+                  does("add_text", R"({"text": "T", "timeline_start_ms": 0, "duration_ms": 900})"),
+                  does("add_track", R"({"kind": "overlay"})"),
+                  does("add_text", R"({"text": "T", "timeline_start_ms": 0, "duration_ms": 900})"),
+                  says("Done.")};
+    result = editor::run_agent("x", document, context, llm, perception, {.review = false});
+    EXPECT_EQ(captions().size(), static_cast<std::size_t>(words / 4));
+    json made = answer(llm, 0);
+    made.at("captions").erase("first_texts");
+    for (const json& seen : {made, answer(llm, 1), answer(llm, 2)}) {
+      EXPECT_EQ(seen.dump().find("sayable"), std::string::npos) << words << seen.dump();
+      EXPECT_NE(seen.dump().find("c1"), std::string::npos) << words << seen.dump();
+    }
+    EXPECT_NE(answer(llm, 1).dump().find("\"count\":" + std::to_string(words / 4)),
+              std::string::npos);
+    // A new text never goes onto the captions.
+    EXPECT_EQ(answer(llm, 3).at("error").at("rule"), "no_overlay_track");
+    EXPECT_TRUE(answer(llm, 5).at("ok"));
+    EXPECT_EQ(captions().size(), static_cast<std::size_t>(words / 4));
+  }
+}
+
+TEST_F(Captions, AreShortInAPromptToRevise) {
+  Times all;
+  for (int i = 0; i < 1000; ++i) all.emplace_back(i * 10, i * 10 + 10, "sayable.");
+  say(all, 10'000);
+  document.settings.fps = editor::IntBetween<24, 240>(240);
+  use("make_captions", R"({"max_words": 1})");
+  ASSERT_EQ(captions().size(), 1000U);
+  rfl::Generic::Array ids;
+  for (const auto& item : captions()) ids.emplace_back(item.id);
+  std::vector<editor::AppliedOperation> operations = result.operations;
+  operations.push_back({.op = "set_text_style", .params = editor::object({{"text_ids", ids}})});
+  const std::string prompt = editor::build_revise_prompt(
+      {.root_prompt = "x", .feedback = {"y"}, .previous_operations = operations});
+  EXPECT_LT(prompt.size(), 20'000U);
+  EXPECT_NE(prompt.find("\"count\""), std::string::npos) << prompt;
+  EXPECT_NE(prompt.find("1000 texts"), std::string::npos) << prompt;
+}
+
+TEST_F(Captions, WithWrongTimesDoNotEndTheRun) {
+  const json seen = use("add_captions", R"({"captions": [{"text": "a", "start_ms": 0,
+      "duration_ms": 500, "words": [{"start_ms": 400, "end_ms": 600}]}]})");
+  EXPECT_EQ(seen.at("error").at("rule"), "words_invalid");
+  EXPECT_EQ(result.reply, "Done.");
 }
 
 }  // namespace

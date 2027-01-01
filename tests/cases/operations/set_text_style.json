@@ -1,0 +1,854 @@
+{
+  "description": "The look of several texts (plan 23 §4.5).",
+  "cases": [
+    {
+      "id": "by id; other fields stay",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "color": "#FFFF00",
+              "outline_percent": 10
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.font_size": 80,
+            "style.color": "#FFFF00",
+            "style.outline_percent": 10,
+            "style.width_percent": 80
+          },
+          "t2": {
+            "style.outline_percent": null
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "a whole track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "track_id": "text",
+            "style": {
+              "font": "impact",
+              "enter": "pop"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.font": "impact",
+            "style.enter": "pop"
+          },
+          "t2": {
+            "style.font": "impact"
+          },
+          "c1": {
+            "style.font": null
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "none and 0 take things away",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "highlight_color": "none",
+              "width_percent": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.highlight_color": null,
+            "style.width_percent": null
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "rejected: both",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "track_id": "text",
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: neither",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: no field",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {}
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "nothing_to_change",
+        "field": "style"
+      }
+    },
+    {
+      "id": "rejected: unknown text",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1",
+              "t9"
+            ],
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "text_not_found",
+        "field": "text_ids.1"
+      }
+    },
+    {
+      "id": "rejected: a video track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "track_id": "main",
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_kind_mismatch",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: an empty track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": []
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "track_id": "text",
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "nothing_to_change",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: locked",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "locked": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "x",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: width of 5",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "width_percent": 5
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "value_out_of_range",
+        "field": "style.width_percent"
+      }
+    },
+    {
+      "id": "rejected: not a colour",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "font_size": 80,
+                  "highlight_color": "#FFD60A",
+                  "width_percent": 80
+                }
+              },
+              {
+                "kind": "text",
+                "id": "t2",
+                "text": "two",
+                "timeline_start_ms": 1000,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "highlight_color": "red"
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "style.highlight_color"
+      }
+    },
+    {
+      "id": "an outline colour alone gives an outline",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "outline_color": "#000000"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.outline_percent": 8
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "an outline colour keeps the present width",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "style": {
+                  "outline_percent": 3
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "outline_color": "#FF0000"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.outline_percent": 3,
+            "style.outline_color": "#FF0000"
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "an outline colour with width 0 gives none",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "set_text_style",
+          "params": {
+            "text_ids": [
+              "t1"
+            ],
+            "style": {
+              "outline_color": "#FF0000",
+              "outline_percent": 0
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "t1": {
+            "style.outline_percent": null
+          }
+        },
+        "created_ids": []
+      }
+    }
+  ]
+}

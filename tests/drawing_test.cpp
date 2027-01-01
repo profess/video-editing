@@ -694,4 +694,134 @@ TEST(Drawing, SkipsTextOutsideTheCanvasAndEmptyText) {
                   .is_black(160, 90));
 }
 
+// --- the look of texts (plan 23) ---
+
+TextLayer styled(const std::string& content, const nlohmann::json& style) {
+  return {.item_id = "x",
+          .text = content,
+          .style = rfl::json::read<editor::TextStyle>(style.dump()).value()};
+}
+
+/// The smallest area with all pixels for which `wanted` holds; empty if there are none.
+editor::Rect area_of(const Pixels& pixels, int width, int height, auto wanted) {
+  int left = width, top = height, right = -1, bottom = -1;
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      if (!wanted(pixels.at(x, y))) continue;
+      left = std::min(left, x);
+      right = std::max(right, x);
+      top = std::min(top, y);
+      bottom = std::max(bottom, y);
+    }
+  }
+  return {left, top, right - left + 1, bottom - top + 1};
+}
+bool is_pure_red(Colour c) { return c.r > 200 && c.g < 60 && c.b < 60; }
+bool is_pure_blue(Colour c) { return c.b > 200 && c.g < 60 && c.r < 60; }
+
+TEST(TextLook, OutlineLiesAroundTheLetters) {
+  Offscreen target(1920, 1080);
+  const auto draw = [&](const nlohmann::json& style) {
+    return Pixels(target.draw({.width = 1920, .height = 1080, .layers = {styled("H", style)}}),
+                  1920);
+  };
+  const editor::Rect letter = draw({{"position", "center"}, {"font_size", 200}}).bright(1080);
+  const Pixels lined = draw({{"position", "center"},
+                             {"font_size", 200},
+                             {"outline_percent", 10},
+                             {"outline_color", "#FF0000"}});
+  // 10 % of 200 px on every side, and the letter itself stays where it was.
+  const editor::Rect line = area_of(lined, 1920, 1080, is_pure_red);
+  EXPECT_NEAR(line.x, letter.x - 20, 2);
+  EXPECT_NEAR(line.y, letter.y - 20, 2);
+  EXPECT_NEAR(line.width, letter.width + 40, 3);
+  const editor::Rect same = lined.bright(1080);
+  EXPECT_NEAR(same.x, letter.x, 1);
+  EXPECT_NEAR(same.width, letter.width, 2);
+}
+
+TEST(TextLook, HighlightsOnlyTheWordThatIsSaid) {
+  Offscreen target(1920, 1080);
+  TextLayer layer = styled("HH MM HH", {{"position", "center"},
+                                        {"font_size", 120},
+                                        {"highlight_color", "#FF0000"},
+                                        {"highlight_box_color", "#0000FF"}});
+  const auto draw = [&] {
+    return Pixels(target.draw({.width = 1920, .height = 1080, .layers = {layer}}), 1920);
+  };
+  const auto is_white = [](Colour c) { return c.r > 200 && c.g > 200 && c.b > 200; };
+  EXPECT_EQ(area_of(draw(), 1920, 1080, is_pure_red).width, -1920);  // no word is said yet
+  layer.word = 1;
+  const Pixels middle = draw();
+  const editor::Rect word = area_of(middle, 1920, 1080, is_pure_red);
+  const editor::Rect box = area_of(middle, 1920, 1080, is_pure_blue);
+  EXPECT_NEAR(word.x + word.width / 2.0, 960, 6);
+  EXPECT_LT(box.x, word.x);
+  EXPECT_GT(box.x + box.width, word.x + word.width);
+  // Its neighbours are white, on both sides of the box.
+  const editor::Rect others = area_of(middle, 1920, 1080, is_white);
+  EXPECT_LT(others.x + 100, box.x);
+  EXPECT_GT(others.x + others.width, box.x + box.width + 100);
+  for (int y = word.y; y < word.y + word.height; y += 5) {
+    for (int x = word.x; x < word.x + word.width; x += 3) EXPECT_FALSE(is_white(middle.at(x, y)));
+  }
+}
+
+TEST(TextLook, TurnsAWideTextOnAHighCanvas) {
+  Offscreen target(1080, 1920);
+  const auto drawn = [&](int degrees, int size) {
+    return Pixels(target.draw(
+                      {.width = 1080,
+                       .height = 1920,
+                       .layers = {styled(std::string(20, 'H'), {{"position", "center"},
+                                                                {"font_size", size},
+                                                                {"rotation_degrees", degrees}})}}),
+                  1080)
+        .bright(1920);
+  };
+  const editor::Rect small = drawn(0, 64);  // all of it fits
+  const int size = static_cast<int>(std::lround(64 * 1500.0 / small.width));
+  const editor::Rect turned = drawn(90, size);
+  EXPECT_NEAR(turned.height, 1500, 25);
+  EXPECT_NEAR(turned.y, 210, 15);
+  EXPECT_NEAR(turned.y + turned.height, 1710, 15);
+  EXPECT_NEAR(turned.x + turned.width / 2.0, 540, 4);
+  EXPECT_LT(turned.width, 120);
+}
+
+TEST(TextLook, MovementsUseTheSameImage) {
+  Offscreen target(1920, 1080);
+  TextLayer layer = styled("H", {{"position", "center"}, {"enter", "rise"}});
+  const auto draw = [&] {
+    return Pixels(target.draw({.width = 1920, .height = 1080, .layers = {layer}}), 1920)
+        .bright(1080);
+  };
+  layer.motion = {.opacity = 0.9, .rise = 0.05};
+  const editor::Rect low = draw();
+  layer.motion = {};
+  const editor::Rect there = draw();
+  EXPECT_NEAR(low.y - there.y, 54, 1);
+  EXPECT_EQ(target.texts_painted(), 1);
+  layer.motion.letters = 0;
+  draw();
+  EXPECT_EQ(target.texts_painted(), 2);
+}
+
+TEST(TextLook, ShowsTheFirstLettersWhereTheyWillStay) {
+  Offscreen target(1920, 1080);
+  TextLayer layer = styled("HH HH", {{"position", "center"}, {"enter", "type"}});
+  const auto draw = [&] {
+    return Pixels(target.draw({.width = 1920, .height = 1080, .layers = {layer}}), 1920)
+        .bright(1080);
+  };
+  const editor::Rect all = draw();
+  layer.motion.letters = 2;
+  const editor::Rect two = draw();
+  layer.motion = {.words = 1};
+  const editor::Rect word = draw();
+  EXPECT_NEAR(two.x, all.x, 1);
+  EXPECT_LT(two.width, all.width / 2);
+  EXPECT_EQ(word.width, two.width);
+}
+
 }  // namespace

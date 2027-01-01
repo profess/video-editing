@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "agent/project_view.hpp"
-#include "agent/tools/bulk_cuts.hpp"
+#include "agent/tools/planned_edits.hpp"
 #include "document/generic.hpp"
 #include "operations/registry.hpp"
 
@@ -65,13 +65,13 @@ rfl::Generic ToolRunner::dispatch(const ToolCall& call) {
   const OperationSpec* operation = find_by_name(operations(), call.name);
   const PerceptionTool* tool = find_by_name(perception_tools(), call.name);
   if (tool && tool->needs_vision && !perception_.frames) tool = nullptr;
-  const BulkCutTool* bulk = find_by_name(bulk_cut_tools(), call.name);
-  if (!operation && !tool && !bulk) {
+  const PlannedEditTool* planned = find_by_name(planned_edit_tools(), call.name);
+  if (!operation && !tool && !planned) {
     throw OperationError(call.name, "unknown_tool", "no tool named '" + call.name + "'");
   }
   const Generic arguments = parse_arguments(call);
   if (tool) return look(*tool, call.id, arguments);
-  if (bulk) return cut(*bulk, arguments);
+  if (planned) return planned_edit(*planned, arguments);
   if (call.name == "get_project") return success("data", project_view(result.document));
   if (operation->read) {
     return success("data", run_read_tool(result.document, call.name, arguments, context_));
@@ -102,14 +102,21 @@ rfl::Generic ToolRunner::edit(const OperationSpec& operation, const Generic& arg
   return accept(std::move(edited), std::move(answer));
 }
 
-rfl::Generic ToolRunner::cut(const BulkCutTool& tool, const Generic& arguments) {
-  const BulkCut cut = tool.plan(result.document, arguments, perception_.footage);
+rfl::Generic ToolRunner::planned_edit(const PlannedEditTool& tool, const Generic& arguments) {
+  const PlannedEdit edit = tool.plan(result.document, arguments, perception_.footage);
   Object answer;
   answer["ok"] = Generic(true);
-  answer["cut"] = object({{"ranges", cut.ranges}, {"removed_ms", cut.removed_ms}});
-  for (const auto& [name, note] : cut.notes) answer[name] = note;
-  if (cut.requests.empty()) return Generic(answer);
-  return accept(apply_group(result.document, cut.requests, context_), std::move(answer));
+  if (edit.removed_ms) {
+    answer["cut"] = object({{"ranges", edit.count}, {"removed_ms", *edit.removed_ms}});
+  } else {
+    Object made;
+    made["count"] = Generic(edit.count);
+    for (const auto& [name, detail] : edit.details) made[name] = detail;
+    answer["captions"] = Generic(made);
+  }
+  for (const auto& [name, note] : edit.notes) answer[name] = note;
+  if (edit.requests.empty()) return Generic(answer);
+  return accept(apply_group(result.document, edit.requests, context_), std::move(answer));
 }
 
 rfl::Generic ToolRunner::accept(GroupResult edited, Object answer) {

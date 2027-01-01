@@ -12,7 +12,7 @@ Makes the footage index of a media file (plan 12, D10 step 5). Began as a port o
 - `beats.hpp/.cpp`: tempo and beats of music, by the method of Ellis (D-030). Only for files without video.
 - `sound_parts.hpp/.cpp`: a file's sound in parts of about a minute, cut at the quietest point.
 - `transcript.hpp/.cpp`: speech with word times, with whisper.cpp (D-006).
-- `captions.hpp/.cpp`: one sentence per shot, from the vision model, for all shots, spread over the file first.
+- `captions.hpp/.cpp`: descriptions, not the spoken words on the picture: one sentence per shot, from the vision model, for all shots, spread over the file first.
 
 ## How it fits in
 Reads files through `src/media/`, asks the vision model through `LlmClient` (`src/model/`), and returns `FootageLayers` for the agent.

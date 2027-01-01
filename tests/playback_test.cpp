@@ -10,6 +10,7 @@
 #include "playback/scene.hpp"
 #include "playback/shake.hpp"
 #include "playback/text_layout.hpp"
+#include "playback/text_motion.hpp"
 #include "support.hpp"
 
 namespace {
@@ -389,6 +390,101 @@ TEST(Solo, LeavesOnlySoloTracks) {
   const auto solo = editor::with_solo(document, {"b"});
   ASSERT_EQ(solo.tracks.size(), 1);
   EXPECT_EQ(editor::track_id(solo.tracks[0]), "b");
+}
+
+// --- texts (plan 23) ---
+
+TEST(BreakLines, BreaksBeforeTheWordThatIsTooWide) {
+  using Lines = std::vector<std::string>;
+  const auto width = [](const std::string& line) {
+    return 10.0 * static_cast<double>(line.size());
+  };
+  EXPECT_EQ(editor::break_lines("one two three four", 90, width),
+            (Lines{"one two", "three", "four"}));
+  EXPECT_EQ(editor::break_lines("a\nbb ccccccccccc", 50, width), (Lines{"a", "bb", "ccccccccccc"}));
+}
+
+TEST(TextLayout, AlignsMovesAndSpreadsLines) {
+  const std::vector<editor::LineMetrics> lines = {{"wide", 300, 50, 10}, {"small", 100, 50, 10}};
+  const auto layout = [&](const json& style) {
+    return editor::text_layout(lines, 75, rfl::json::read<editor::TextStyle>(style.dump()).value(),
+                               1920, 1080);
+  };
+  for (const auto& [align, x] : {std::pair("left", 810), {"center", 910}, {"right", 1010}}) {
+    const auto box = layout({{"align", align}});
+    EXPECT_DOUBLE_EQ(box.lines[0].x, 810) << align;
+    EXPECT_DOUBLE_EQ(box.lines[1].x, x) << align;
+  }
+  const auto usual = layout(json::object());
+  const auto moved = layout({{"x_percent", 10}, {"y_percent", -15}, {"rotation_degrees", 30}});
+  EXPECT_DOUBLE_EQ(moved.lines[0].x, usual.lines[0].x + 192);
+  EXPECT_DOUBLE_EQ(moved.lines[0].baseline, usual.lines[0].baseline - 162);
+  EXPECT_DOUBLE_EQ(moved.rotation, 30);
+  const auto loose = layout({{"line_spacing_percent", 200}});
+  EXPECT_DOUBLE_EQ(loose.lines[1].baseline - loose.lines[0].baseline, 150);
+}
+
+editor::TextItem text_item(const std::string& text, editor::Ms duration, const json& style) {
+  editor::TextItem item;
+  item.text = text;
+  item.duration_ms = duration;
+  item.style = rfl::json::read<editor::TextStyle>(style.dump()).value();
+  return item;
+}
+
+TEST(TextMotion, FollowsTheTable) {
+  const auto at = [](const char* enter, const char* leave, int duration, double ms) {
+    return editor::text_motion(
+        text_item("aaaa bbb ccc", duration, {{"enter", enter}, {"leave", leave}}), ms);
+  };
+  EXPECT_DOUBLE_EQ(at("fade", "none", 1000, 125).opacity, 0.5);
+  EXPECT_DOUBLE_EQ(at("fade", "fade", 300, 75).opacity, 0.5);
+  EXPECT_DOUBLE_EQ(at("none", "fade", 1000, 875).opacity, 0.5);
+  const auto rise = at("rise", "none", 1000, 125);
+  EXPECT_DOUBLE_EQ(rise.rise, 0.0125);
+  EXPECT_DOUBLE_EQ(rise.opacity, 0.5);
+  const auto start = at("pop", "none", 1000, -3);  // the first frame can begin before the text
+  EXPECT_NEAR(start.scale, 0.5, 1e-9);
+  EXPECT_DOUBLE_EQ(start.opacity, 0);
+  const auto end = at("pop", "none", 1000, 250);
+  EXPECT_DOUBLE_EQ(end.scale, 1);
+  EXPECT_DOUBLE_EQ(end.opacity, 1);
+  EXPECT_EQ(at("type", "none", 1000, 200).letters, 5);
+  EXPECT_EQ(at("type", "none", 1000, 0).letters, 1);
+  EXPECT_EQ(at("type", "none", 1000, 900).letters, 10);
+  EXPECT_FALSE(at("fade", "none", 1000, 200).letters);
+  // Without times, three words share 600 ms.
+  EXPECT_EQ(at("words", "none", 1000, 199).words, 1);
+  EXPECT_EQ(at("words", "none", 1000, 201).words, 2);
+  EXPECT_EQ(at("words", "none", 1000, 900).words, 3);
+}
+
+TEST(WordAt, IsTheLastOneThatHasBegun) {
+  auto item = text_item("a b", 1000, {{"enter", "words"}});
+  EXPECT_FALSE(editor::word_at(item, 500));
+  item.words = std::optional(std::vector<editor::WordTime>{{100, 400}, {450, 600}});
+  EXPECT_FALSE(editor::word_at(item, 99));
+  EXPECT_EQ(editor::word_at(item, 420), 0);
+  EXPECT_EQ(editor::word_at(item, 450), 1);
+  EXPECT_EQ(editor::word_at(item, 900), 1);
+  EXPECT_EQ(editor::text_motion(item, 420).words, 1);
+  EXPECT_EQ(editor::text_motion(item, 450).words, 2);
+}
+
+TEST(SceneAt, HighlightsTheFirstWordFromTheFirstFrame) {
+  json document = json::parse(R"({"settings": {"fps": 60}, "tracks": [
+      {"kind": "video", "id": "v", "name": "V"},
+      {"kind": "overlay", "id": "o", "name": "O", "items": [
+        {"kind": "text", "id": "t", "text": "a b", "timeline_start_ms": 1340, "duration_ms": 1000,
+         "words": [{"start_ms": 0, "end_ms": 300}, {"start_ms": 300, "end_ms": 600}],
+         "style": {"highlight_color": "#FFD60A"}}]}]})");
+  const auto word = [&](int frame) {  // frame 80 begins at 1333.3 ms
+    return std::get<editor::TextLayer>(editor::scene_at(parse(document), frame, {}).at(0)).word;
+  };
+  EXPECT_EQ(word(80), 0);
+  EXPECT_EQ(word(100), 1);
+  document["tracks"][1]["items"][0]["style"] = json::object();
+  EXPECT_FALSE(word(80));  // it doesn't look different
 }
 
 }  // namespace

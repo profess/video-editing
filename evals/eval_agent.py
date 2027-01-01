@@ -1,4 +1,4 @@
-"""Agent evaluation: 19 requests on made-up projects, N runs each, against the real model.
+"""Agent evaluation: 22 requests on made-up projects, N runs each, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Pass bar: every
 case succeeds in at least 4 of 5 runs. From the repo root:
@@ -9,21 +9,77 @@ case succeeds in at least 4 of 5 runs. From the repo root:
 import argparse
 import asyncio
 import datetime
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from evals.desktop_agent import AgentFailed, RunLog, run_agent
-from evals.support.document import ProjectDocument
+from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
+from evals.support.document import ProjectDocument, TextItem
 from evals.support.dsl import ProjectBuilder, a, project, s
+from evals.support.footage import (
+    LAYERS,
+    FootageIndex,
+    Sentence,
+    Silence,
+    SilencesData,
+    TranscriptData,
+    Word,
+)
 from evals.support.notation import format_timeline
 from evals.support.settings import RESULTS_DIR, get_settings
+from evals.support.types import AssetId
 
 A1, A2, A3 = a("a1", s(15)), a("a2", s(20)), a("a3", s(10))
 
 BROLL = a("b-roll", s(10))
 MUSIC = a("music", s(60), has_video=False)
+
+SPOKEN = {
+    A1.id: "Hello and welcome back to the garden show. Today we plant three young apple trees.",
+    A2.id: "First we dig a hole that is twice as wide as the roots. Then we add some good soil.",
+    A3.id: "Water the trees every evening. See you next week!",
+}
+
+
+def _index(asset_id: AssetId, sentences: list[str], end_ms: int) -> FootageIndex:
+    """Sentences that begin every 6 s, with 300 ms for each word; the rest is silent."""
+    said, silences, silent_from = [], [], 0
+    for i, sentence in enumerate(sentences):
+        start = 1000 + 6000 * i
+        words = [
+            Word(start_ms=start + 300 * n, end_ms=start + 300 * (n + 1), text=f" {word}")
+            for n, word in enumerate(sentence.split())
+        ]
+        silences.append(Silence(start_ms=silent_from, end_ms=start))
+        silent_from = words[-1].end_ms
+        said.append(Sentence(start_ms=start, end_ms=silent_from, text=sentence, words=words))
+    silences.append(Silence(start_ms=silent_from, end_ms=end_ms))
+    return FootageIndex(
+        asset_id=asset_id,
+        filename=f"{asset_id}.mp4",
+        silences=SilencesData(items=silences),
+        transcript=TranscriptData(language="en", sentences=said),
+        shots=None,
+        status={
+            name: "ready" if name in ("silences", "transcript") else "skipped" for name in LAYERS
+        },
+    )
+
+
+def _sentences(text: str) -> list[str]:
+    return [
+        part.strip() + text[text.index(part) + len(part)] for part in re.split(r"[.!]", text)[:-1]
+    ]
+
+
+SPEECH = Footage(
+    indexes={
+        name: _index(name, _sentences(text), end)
+        for (name, text), end in zip(SPOKEN.items(), (15000, 20000, 10000), strict=True)
+    }
+)
 
 Segments = list[tuple[int, int, str, int]]
 
@@ -167,6 +223,67 @@ def check_flip(doc: ProjectDocument, applied: int) -> str | None:
     return None if flips == [False, True, False] else f"flips {flips}"
 
 
+def _captions(doc: ProjectDocument) -> list[TextItem] | None:
+    tracks = [track for track in doc.overlay_tracks if track.captions]
+    return tracks[0].items if len(tracks) == 1 else None
+
+
+def _too_many_words(captions: list[TextItem], most: int) -> str | None:
+    longest = max(captions, key=lambda item: len(item.text.split()))
+    return f"{longest.text!r} is too long" if len(longest.text.split()) > most else None
+
+
+def check_speech_captions(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 20: everything that is said, in order, at most four words at a time."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    captions = _captions(doc)
+    if not captions:
+        return "no captions"
+    if " ".join(item.text for item in captions).split() != " ".join(SPOKEN.values()).split():
+        return f"wrong words: {[item.text for item in captions]}"
+    return _too_many_words(captions, 4)
+
+
+def check_cut_and_captions(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 21: every caption lies over speech of the video that was cut."""
+    if doc.duration_ms >= 45000 - 5000:
+        return "the silences weren't cut"
+    captions = _captions(doc)
+    if not captions:
+        return "no captions"
+    speech = []
+    for clip in doc.main_track.clips:
+        by = clip.timeline_start_ms - clip.source_in_ms
+        transcript = SPEECH.indexes[clip.asset_id].transcript
+        assert transcript is not None
+        for sentence in transcript.sentences:
+            start = max(sentence.start_ms, clip.source_in_ms)
+            end = min(sentence.end_ms, clip.source_out_ms)
+            if start < end:
+                speech.append((start + by - 400, end + by + 400))
+    for item in captions:
+        if not any(
+            start <= item.timeline_start_ms and item.timeline_end_ms <= last
+            for start, last in speech
+        ):
+            return f"{item.text!r} isn't over speech"
+    return _too_many_words(captions, 3)
+
+
+def check_yellow_title(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 22: only the look of the title changed."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    if texts(doc) != [("intro", 0, 3000)]:
+        return f"texts {texts(doc)}"
+    style = doc.overlay_tracks[-1].items[0].style
+    red, green, blue = (int(style.color[i : i + 2], 16) for i in (1, 3, 5))
+    if red <= 200 or green <= 200 or blue >= 100:
+        return f"colour {style.color}"
+    return None if (style.outline_percent or 0) > 0 else "no outline"
+
+
 @dataclass
 class Case:
     prompt: str
@@ -174,6 +291,7 @@ class Case:
     with_title: bool = False
     extra_media: bool = False
     long_first: bool = False
+    footage: Footage | None = None
 
 
 CASES = [
@@ -222,6 +340,13 @@ CASES = [
         "Repeat the first clip at the end",
         video_is([*ORIGINAL, (45000, 60000, "a1", 0)]),
     ),
+    Case("Add captions", check_speech_captions, footage=SPEECH),
+    Case(
+        "Cut the silences and add captions with three words at a time",
+        check_cut_and_captions,
+        footage=SPEECH,
+    ),
+    Case("Make the title yellow with a black outline", check_yellow_title, with_title=True),
 ]
 
 
@@ -247,7 +372,13 @@ async def run_once(case: Case, model: str, gate: asyncio.Semaphore, log: RunLog)
         started = time.monotonic()
         try:
             result = await run_agent(
-                case.prompt, doc, assets, model, max_llm_calls=10, timeout_s=180
+                case.prompt,
+                doc,
+                assets,
+                model,
+                footage=case.footage,
+                max_llm_calls=10,
+                timeout_s=180,
             )
         except AgentFailed as err:
             log.save(name, case.prompt, err)
@@ -260,9 +391,11 @@ async def run_once(case: Case, model: str, gate: asyncio.Semaphore, log: RunLog)
         return Outcome(problem is None, time.monotonic() - started, note)
 
 
-async def evaluate(model: str, runs: int, parallel: int, log: RunLog) -> list[CaseReport]:
+async def evaluate(
+    cases: list[Case], model: str, runs: int, parallel: int, log: RunLog
+) -> list[CaseReport]:
     gate = asyncio.Semaphore(parallel)
-    reports = [CaseReport(case) for case in CASES]
+    reports = [CaseReport(case) for case in cases]
 
     async def one(report: CaseReport) -> None:
         report.outcomes.append(await run_once(report.case, model, gate, log))
@@ -306,9 +439,17 @@ def main() -> None:
     parser.add_argument("--model", default=get_settings().llm_agent_model)
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--parallel", type=int, default=5)
+    parser.add_argument("--cases", help="only these, such as 9,22; writes no report")
     args = parser.parse_args()
+    numbers = [int(n) for n in args.cases.split(",")] if args.cases else range(1, len(CASES) + 1)
+    if unknown := [n for n in numbers if not 1 <= n <= len(CASES)]:
+        parser.error(f"no such cases: {unknown}")
     log = RunLog(get_settings().eval_dir)
-    reports = asyncio.run(evaluate(args.model, args.runs, args.parallel, log))
+    reports = asyncio.run(
+        evaluate([CASES[n - 1] for n in numbers], args.model, args.runs, args.parallel, log)
+    )
+    if args.cases:
+        return
     path = write_report(args.model, args.runs, reports, log)
     print(f"\nreport: {path}\n" + path.read_text())
 

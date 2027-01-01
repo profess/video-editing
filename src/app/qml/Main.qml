@@ -259,9 +259,9 @@ ApplicationWindow {
             }
 
             Action {
-                text: qsTr("Join With Clip Before")
+                text: qsTr("Join With the One Before")
                 enabled: window.can.join ?? false
-                onTriggered: window.session.joinClips()
+                onTriggered: window.session.joinItems()
             }
 
             Action {
@@ -282,6 +282,12 @@ ApplicationWindow {
                 text: qsTr("Add Text at Playhead")
                 enabled: window.canEdit
                 onTriggered: window.session.addText()
+            }
+
+            Action {
+                text: qsTr("Captions…")
+                enabled: window.can.captions ?? false
+                onTriggered: window.editor.timeline.showCaptions()
             }
 
             MenuSeparator {}

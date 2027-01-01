@@ -18,6 +18,7 @@ add_library(document STATIC
   src/document/notation.cpp
   src/document/properties.cpp
   src/document/text.cpp
+  src/document/text_style.cpp
   src/document/timeline.cpp src/document/transitions.cpp
   src/document/animation.cpp)
 target_include_directories(document PUBLIC src)
@@ -53,6 +54,11 @@ add_library(operations STATIC
   src/operations/edits/join_clips.cpp
   src/operations/edits/copy_properties.cpp
   src/operations/support/cut_range.cpp
+  src/operations/edits/add_captions.cpp
+  src/operations/edits/set_text_style.cpp
+  src/operations/edits/split_text.cpp
+  src/operations/edits/join_texts.cpp
+  src/operations/edits/replace_in_texts.cpp
   src/operations/support/text_common.cpp
   src/operations/edits/tracks.cpp
   src/operations/edits/trim_clip.cpp
@@ -62,7 +68,7 @@ target_link_libraries(operations PUBLIC document)
 # What belongs on the screen and in the sound at each frame.
 add_library(playback STATIC
   src/playback/audio_plan.cpp src/playback/placement.cpp src/playback/scene.cpp src/playback/shake.cpp
-  src/playback/text_layout.cpp)
+  src/playback/text_layout.cpp src/playback/text_motion.cpp)
 target_link_libraries(playback PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
@@ -102,6 +108,8 @@ add_library(agent STATIC
   src/agent/prompts/footage_log.cpp
   src/agent/prompts/outline.cpp
   src/agent/tools/bulk_cuts.cpp
+  src/agent/tools/caption_tools.cpp
+  src/agent/tools/planned_edits.cpp
   src/agent/tools/cut_ranges.cpp
   src/agent/tools/frame_tools.cpp
   src/agent/json_text.cpp

@@ -27,6 +27,8 @@ class FrameDrawer {
                QRhiResourceUpdateBatch* updates, QRhiCommandBuffer* commands);
   /// Draws what was prepared, on a black background that the pass has cleared.
   void draw(QRhiCommandBuffer* commands);
+  /// How many images of texts were made so far, for tests: a text that only moves needs one.
+  int texts_painted() const;
 
  private:
   struct State;

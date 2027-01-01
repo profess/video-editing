@@ -9,7 +9,8 @@ What belongs on the screen and in the sound at each moment. The playback rules, 
 - `shake.hpp/.cpp`: how far a shaking picture is from its place at a frame.
 - `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity.
 - `audio_plan.hpp/.cpp`: which piece of which file sounds when, and how loud, with fades. Clips that are muted or have a speed are not in it.
-- `text_layout.hpp/.cpp`: where the lines of a text go, given a function that measures them.
+- `text_layout.hpp/.cpp`: where the lines of a text go, given their measures, and where long lines are broken.
+- `text_motion.hpp/.cpp`: how a text comes in and goes out, and which word is being said.
 
 ## How it fits in
 Pure functions over the document: no files, no Qt. `src/engine/` and `src/export/` decode and draw what they say. Its cases are in `tests/cases/playback/`.
@@ -20,4 +21,6 @@ Pure functions over the document: no files, no Qt. `src/engine/` and `src/export
 - It only calculates. Playing, decoding and drawing is `src/engine/`; the playhead of the window is `src/app/editor/playback`.
 - Called `planner/` until D-026; older plans use that name.
 - Layers are called `SceneLayer`, because `Layer` is a part of the footage index.
+- A text appears at the nearest frame, which can begin before its start. Times before the start count as 0, or the first word would flash without its highlight.
+- `TextLayer.word` is set only if that word looks different. Otherwise the drawer would paint the same image for each word.
 - Change a rule together with its case.

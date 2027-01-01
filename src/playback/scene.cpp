@@ -7,6 +7,7 @@
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/text_style.hpp"
 #include "playback/shake.hpp"
 
 namespace editor {
@@ -166,6 +167,9 @@ TextLayer text_layer(const TextItem& item, std::int64_t frame, int fps) {
   if (const auto* scale = keyframes_of(item, "scale_percent")) {
     layer.scale = value_at(*scale, at) / 100;
   }
+  layer.motion = text_motion(item, at);
+  // Only then: each word means another image.
+  if (has_highlight(layer.style)) layer.word = word_at(item, at);
   return layer;
 }
 

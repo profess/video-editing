@@ -5,11 +5,13 @@
 #include <map>
 #include <utility>
 
+#include "agent/tools/caption_tools.hpp"
 #include "app/editor/attempt.hpp"
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
@@ -126,6 +128,35 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"longestTransitionMs", static_cast<qint64>(before ? longest_transition(*before, clip) : 0)}};
 }
 
+/// How a text looks, with every value.
+QVariantMap style_for_window(const TextStyle& style) {
+  return {{"fontSize", static_cast<int>(raw(style.font_size))},
+          {"color", text(raw(style.color))},
+          {"position", text(style.position.value().name())},
+          {"background", raw(style.background)},
+          {"font", text(font_name(style))},
+          {"bold", is_bold(style)},
+          {"italic", is_italic(style)},
+          {"align", text(align_of(style))},
+          {"xPercent", x_percent(style)},
+          {"yPercent", y_percent(style)},
+          {"widthPercent", width_percent(style).value_or(0)},
+          {"rotationDegrees", rotation_degrees(style)},
+          {"letterSpacingPercent", letter_spacing_percent(style)},
+          {"lineSpacingPercent", line_spacing_percent(style)},
+          {"uppercase", is_uppercase(style)},
+          {"outlinePercent", outline_percent(style)},
+          {"outlineColor", text(outline_color(style))},
+          {"shadowPercent", shadow_percent(style)},
+          {"boxColor", text(box_color(style))},
+          {"boxOpacityPercent", box_opacity_percent(style)},
+          {"boxCornerPercent", box_corner_percent(style)},
+          {"highlightColor", text(highlight_color(style).value_or(""))},
+          {"highlightBoxColor", text(highlight_box_color(style).value_or(""))},
+          {"enter", text(enter_of(style))},
+          {"leave", text(leave_of(style))}};
+}
+
 /// For animated properties, their value now instead of a constant one, and their names.
 void add_animations(const std::optional<Animations>& animations, Ms at, QVariantMap& result) {
   static const std::map<std::string, const char*> names = {{"opacity_percent", "opacityPercent"},
@@ -190,6 +221,10 @@ EditorSession::EditorSession(Project project, QObject* parent)
   });
   connect(&library_, &MediaLibrary::message, this, &EditorSession::message);
   connect(&library_, &MediaLibrary::changed, this, &EditorSession::refresh);
+  connect(&library_, &MediaLibrary::footageChanged, this, [this] {
+    update_captions();
+    update_can();
+  });
   refresh();
 }
 
@@ -224,6 +259,7 @@ void EditorSession::refresh() {
   refresh_lists();
   playback_.show(document(), solo_, project_.media());
   history_.show(project_);
+  update_captions();
   update_can();
   emit documentChanged();
   emit selectionChanged();
@@ -294,6 +330,16 @@ std::vector<PlacedItem> EditorSession::alike() const {
   std::erase_if(
       items, [&](const PlacedItem& item) { return !item.clip || track_kind(*item.track) != kind; });
   return items;
+}
+
+std::vector<PlacedItem> EditorSession::to_join() const {
+  const auto last = last_item();
+  return last && last->text ? selected_items() : alike();
+}
+
+std::optional<PlacedItem> EditorSession::copied() const {
+  const std::vector<PlacedItem> items = find_items(document(), clipboard_);
+  return items.empty() ? std::nullopt : std::optional(items.front());
 }
 
 void EditorSession::set_selected(std::vector<std::string> ids) {
@@ -367,7 +413,6 @@ QVariantMap EditorSession::selection() const {
     return result;
   }
   if (const TextItem* item = selected_text()) {
-    const TextStyle& style = item->style.value();
     QVariantMap result{{"kind", "text"},
                        {"id", text(item->id)},
                        {"startMs", item->timeline_start_ms},
@@ -376,10 +421,9 @@ QVariantMap EditorSession::selection() const {
                        {"opacityPercent", 100},
                        {"scalePercent", 100},
                        {"text", text(item->text)},
-                       {"fontSize", static_cast<int>(raw(style.font_size))},
-                       {"color", text(raw(style.color))},
-                       {"position", text(style.position.value().name())},
-                       {"background", raw(style.background)}};
+                       {"caption", is_caption_track(*last_item()->track)},
+                       {"timed", item->words.value().has_value()}};
+    result.insert(style_for_window(item->style.value()));
     add_animations(item->animations.value(), playback_.playhead_ms() - item->timeline_start_ms,
                    result);
     const std::vector<PlacedItem> items = selected_items();
@@ -426,6 +470,11 @@ void EditorSession::redo() {
 void EditorSession::split() {
   if (proposed()) return;
   const Ms at = snap_to_frame(playback_.playhead_ms(), fps());
+  if (const auto item = last_item(); item && !split_text_at(*item, at).empty()) {
+    const auto applied = edit(split_text_at(*item, at));
+    if (applied) select(text(applied->front().created_ids.at(0)));
+    return;
+  }
   const Clip* clip = selected_clip();
   if (!clip || clip->timeline_start_ms >= at || at >= end_ms(*clip)) clip = clip_at(document(), at);
   const Ms shortest = min_duration_ms(document());
@@ -454,18 +503,18 @@ void EditorSession::update_can() {
     const std::optional<PlacedItem> last = last_item();
     const bool clip = last && last->clip;
     const Ms at = playhead_frame();
-    const bool copied = std::ranges::any_of(find_items(document(), clipboard_),
-                                            [](const PlacedItem& item) { return item.clip; });
+    const std::optional<PlacedItem> from = copied();
     now = {{"clip", clip},
            {"duplicate", !items.empty()},
            {"paste", !clipboard_.empty()},
-           {"pasteProperties", copied && clip},
+           {"pasteProperties", from && !paste_properties(*from, items).empty()},
            {"rippleDelete", clip && !delete_items(items, true).empty()},
            {"trim", !trim_to_playhead(document(), context(), last, DragKind::trim_end, at).empty()},
            {"extend", clip && !extend_to_playhead(document(), context(), *last, at).empty()},
            {"splitAll", !split_all_tracks(document(), at).empty()},
            {"roll", clip && !roll_to_playhead(document(), *last, at).empty()},
-           {"join", !join_items(document(), alike()).empty()}};
+           {"join", !join_items(document(), to_join()).empty()},
+           {"captions", captions_["possible"]}};
   }
   if (now == can_) return;
   can_ = std::move(now);
@@ -501,11 +550,7 @@ void EditorSession::duplicate() {
 }
 
 void EditorSession::pasteProperties() {
-  for (const PlacedItem& item : find_items(document(), clipboard_)) {
-    if (!item.clip) continue;
-    run(paste_properties(item, selected_items()));
-    return;
-  }
+  if (const auto from = copied()) run(paste_properties(*from, selected_items()));
 }
 
 void EditorSession::trimToPlayhead(bool start) {
@@ -539,7 +584,7 @@ void EditorSession::replaceClip(const QString& asset_id) {
                 {{"clip_id", last_selected()}, {"asset_id", asset_id.toStdString()}})});
 }
 
-void EditorSession::joinClips() { run(join_items(document(), alike())); }
+void EditorSession::joinItems() { run(join_items(document(), to_join())); }
 
 void EditorSession::closeGaps() {
   const auto item = last_item();
@@ -558,10 +603,17 @@ void EditorSession::toggleDisabled() {
 }
 
 void EditorSession::addText() {
-  const auto applied = edit(
-      {request("add_text", {{"text", "Title"},
-                            {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
-                            {"duration_ms", kTextDuration}})});
+  Requests requests;
+  if (std::ranges::none_of(document().tracks, [](const Track& track) {
+        return is_overlay(track) && !is_caption_track(track);
+      })) {
+    requests.push_back(request("add_track", {{"kind", "overlay"}}));
+  }
+  requests.push_back(
+      request("add_text", {{"text", "Title"},
+                           {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
+                           {"duration_ms", kTextDuration}}));
+  const auto applied = edit(requests);
   if (applied) select_first(*applied);
 }
 
@@ -675,7 +727,78 @@ void EditorSession::removeAnimation(const QString& property) {
 }
 
 void EditorSession::changeText(const QVariantMap& changes) {
-  edit({{"update_text", with_id("text_id", last_selected(), changes)}});
+  QVariantMap own = changes;
+  const QVariant style = own.take(QStringLiteral("style"));
+  Requests requests;
+  if (!own.isEmpty()) requests.push_back({"update_text", with_id("text_id", last_selected(), own)});
+  if (style.isValid()) {
+    std::vector<std::string> ids;
+    for (const PlacedItem& item : selected_items()) {
+      if (item.text) ids.push_back(item.id());
+    }
+    std::ranges::move(style_texts(ids, generic(style)), std::back_inserter(requests));
+  }
+  run(requests);
+}
+
+void EditorSession::styleTrackLikeThis() {
+  const auto item = last_item();
+  if (!item || !item->text) return;
+  std::vector<PlacedItem> all;
+  for (const TextItem& other : *items_of(*item->track)) {
+    all.push_back({.track = item->track, .text = &other});
+  }
+  run(paste_properties(*item, all));
+}
+
+void EditorSession::update_captions() {
+  QVariantMap now;
+  if (!proposed()) {
+    bool waiting = false;
+    QVariantList tracks;
+    for (const Track& track : document().tracks) {
+      const Speech speech = speech_on(track, [&](const std::string& asset) -> const FootageLayers& {
+        return project_.footage(asset);
+      });
+      waiting = waiting || speech == Speech::waiting;
+      if (speech == Speech::ready) {
+        tracks.append(
+            QVariantMap{{"value", text(track_id(track))}, {"label", text(track_name(track))}});
+      }
+    }
+    const UsualCaptions usual = usual_captions(document().settings);
+    now = {{"possible", !tracks.isEmpty()},
+           {"why", !tracks.isEmpty() ? QString()
+                   : waiting         ? tr("Captions: the speech is still being transcribed")
+                                     : tr("Captions: no speech was found on the timeline")},
+           {"exist", caption_track(document()) != nullptr},
+           {"tracks", tracks},
+           {"look", text(usual.look)},
+           {"words", usual.max_words}};
+  }
+  if (now == captions_) return;
+  captions_ = std::move(now);
+  emit captionsChanged();
+}
+
+void EditorSession::makeCaptions(const QString& track, int words, const QString& look) {
+  if (proposed()) return;
+  FootageIndexes footage;
+  for (const MediaEntry& entry : project_.media()) {
+    footage[entry.info.id] = {entry.info.original_filename, project_.footage(entry.info.id)};
+  }
+  attempt(this, [&] {
+    const PlannedEdit plan = plan_captions(document(), footage,
+                                           {.track_id = track.toStdString(),
+                                            .max_words = words,
+                                            .look = look.toStdString(),
+                                            .position = ""});
+    if (plan.requests.empty()) {
+      emit message(tr("No speech was found on this track."));
+    } else {
+      edit(plan.requests);
+    }
+  });
 }
 
 void EditorSession::setBrief(const QString& brief) {

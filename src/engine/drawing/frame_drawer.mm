@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "document/generic.hpp"
+#include "document/text_style.hpp"
 #include "engine/drawing/colour.hpp"
 #include "engine/drawing/effect_chain.hpp"
 #include "engine/drawing/gpu_values.hpp"
@@ -41,6 +41,13 @@ struct ImageBlock {
   std::array<float, 16> correction;
   std::array<float, 4> place;
   std::array<float, 4> more;
+  std::array<float, 4> turn;
+};
+
+/// A rotation of an image about a point, all in project pixels.
+struct Turn {
+  double degrees = 0;
+  QPointF middle;
 };
 
 /// Texts that are kept although they are not in the frame, for when they come back.
@@ -87,8 +94,7 @@ struct VideoPart {
 
 /// A text on the GPU.
 struct TextPart {
-  std::string text;
-  TextStyle style;
+  TextLayer layer;
   QSizeF canvas;
   double scale = 0;
   std::optional<double> zoom;  // if its scale is animated
@@ -111,10 +117,11 @@ struct ImageDraw {
   std::unique_ptr<QRhiShaderResourceBindings> bindings;
 };
 
-bool same_style(const TextStyle& a, const TextStyle& b) {
-  return raw(a.font_size) == raw(b.font_size) && raw(a.color) == raw(b.color) &&
-         a.position.value().value() == b.position.value().value() &&
-         raw(a.background) == raw(b.background);
+/// Whether both are the same image, at any place, opacity and scale.
+bool same_text(const TextLayer& a, const TextLayer& b) {
+  return a.text == b.text && a.word == b.word && a.motion.letters == b.motion.letters &&
+         a.motion.words == b.motion.words && same_paint(a.style, b.style) &&
+         area_needed(a) == area_needed(b);
 }
 
 }  // namespace
@@ -132,6 +139,7 @@ struct FrameDrawer::State {
   int samples = 0;
 
   std::vector<std::shared_ptr<VideoPart>> videos;
+  int texts_painted = 0;
   std::list<std::shared_ptr<TextPart>> texts;        // most recently used first
   std::array<std::shared_ptr<SolidPart>, 2> solids;  // black, white
   std::vector<std::shared_ptr<ImageDraw>> images;    // in the order they are drawn
@@ -220,17 +228,17 @@ struct FrameDrawer::State {
     const QSizeF canvas(frame.width, frame.height);
     const auto zoom = layer.scale ? std::optional(text_zoom(layer)) : std::nullopt;
     const auto same = std::ranges::find_if(texts, [&](const auto& part) {
-      return part->text == layer.text && part->scale == scale && part->zoom == zoom &&
-             part->canvas == canvas && same_style(part->style, layer.style);
+      return part->scale == scale && part->zoom == zoom && part->canvas == canvas &&
+             same_text(part->layer, layer);
     });
     if (same != texts.end()) {
       texts.splice(texts.begin(), texts, same);
       return texts.front();
     }
+    ++texts_painted;
     TextImage painted = paint_text(layer, frame.width, frame.height, scale);
     auto part = std::make_shared<TextPart>();
-    part->text = layer.text;
-    part->style = layer.style;
+    part->layer = layer;
     part->canvas = canvas;
     part->scale = scale;
     part->zoom = zoom;
@@ -349,10 +357,19 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   std::vector<std::shared_ptr<VideoPart>> videos;
   std::vector<std::shared_ptr<void>> used;
   std::size_t images = 0;
-  const auto draw_image = [&](const auto& part, const std::array<float, 4>& place, double opacity) {
+  const auto draw_image = [&](const auto& part, const std::array<float, 4>& place, double opacity,
+                              const Turn& turn = {}) {
     const auto image = s.image_draw(images++, part);
+    const double angle = turn.degrees * std::numbers::pi / 180;
+    // Without a turn all is multiplied by 1, so the place stays exact.
+    const bool turned = turn.degrees != 0;
     const ImageBlock block{
-        .correction = correction, .place = place, .more = floats(opacity, 0, 0, 0)};
+        .correction = correction,
+        .place = place,
+        .more = floats(opacity, turned ? frame.width : 1, turned ? frame.height : 1, 0),
+        .turn = turned ? floats(std::cos(angle), std::sin(angle), turn.middle.x() / frame.width,
+                                turn.middle.y() / frame.height)
+                       : floats(1, 0, 0, 0)};
     updates->updateDynamicBuffer(image->block.get(), 0, sizeof block, &block);
     if (!s.image_pipeline) {
       s.image_pipeline = s.new_pipeline(QStringLiteral("image"), image->bindings.get(),
@@ -397,11 +414,13 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
       const auto part =
           s.text_part(text, frame, static_cast<double>(s.size.width()) / frame.width, updates);
       if (!part->texture) continue;
-      const double scale = text.scale.value_or(1);
-      const QPointF corner = part->middle + (part->place.topLeft() - part->middle) * scale;
+      const double scale = text.scale.value_or(1) * text.motion.scale;
+      const QPointF middle = part->middle + QPointF(0, text.motion.rise * frame.height);
+      const QPointF corner = middle + (part->place.topLeft() - part->middle) * scale;
       const QSizeF size = part->place.size() * scale;
       draw_image(part, part_of_canvas(corner.x(), corner.y(), size.width(), size.height()),
-                 text.opacity);
+                 text.opacity * text.motion.opacity,
+                 {.degrees = static_cast<double>(rotation_degrees(text.style)), .middle = middle});
     }
   }
   s.images.resize(images);
@@ -417,5 +436,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
 void FrameDrawer::draw(QRhiCommandBuffer* commands) {
   for (const State::Draw& part : state_->draws) state_->record(commands, part);
 }
+
+int FrameDrawer::texts_painted() const { return state_->texts_painted; }
 
 }  // namespace editor

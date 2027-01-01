@@ -1,4 +1,5 @@
 // Read-only tools for the agent: they return data and never change the document.
+#include <algorithm>
 #include <cmath>
 
 #include "document/notation.hpp"
@@ -64,6 +65,17 @@ struct ProjectView {
   std::vector<TextView> texts;
 };
 
+/// The captions of a track in a few numbers: there can be thousands. `find_texts` lists them.
+void add_captions(const std::vector<TextItem>& items, rfl::Generic::Object& view) {
+  view["count"] = rfl::Generic(static_cast<std::int64_t>(items.size()));
+  if (items.empty()) return;
+  Ms end = 0;
+  for (const TextItem& item : items) end = std::max(end, end_ms(item));
+  view["start_ms"] = rfl::Generic(items.front().timeline_start_ms);
+  view["end_ms"] = rfl::Generic(end);
+  view["style"] = rfl::to_generic(items.front().style.value());
+}
+
 /// A track's own fields, without its content, and whether it is the main track.
 rfl::Generic track_view(const Track& track, bool main) {
   const auto fields =
@@ -76,6 +88,7 @@ rfl::Generic track_view(const Track& track, bool main) {
     if (name == "sync_lock") view["kind"] = rfl::Generic(track_kind(track));
   }
   view["main"] = rfl::Generic(main);
+  if (is_caption_track(track)) add_captions(*items_of(track), view);
   return view;
 }
 
@@ -98,7 +111,7 @@ rfl::Generic get_project(const ProjectDocument& document, const GetProjectParams
                               end_ms(clip), clip.source_in_ms, clip.source_out_ms,
                               properties_view(clip, active_transition(*clips, i, min_ms))});
       }
-    } else {
+    } else if (!is_caption_track(track)) {
       for (const TextItem& item : *items_of(track)) {
         view.texts.push_back({item.id, track_id(track), item.text, item.timeline_start_ms,
                               end_ms(item), item.style.value(), properties_view(item)});

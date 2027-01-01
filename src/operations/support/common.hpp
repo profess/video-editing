@@ -39,7 +39,7 @@ Track& require_track(ProjectDocument& document, const std::string& op, const std
 Track& clip_track_for(ProjectDocument& document, const std::string& op,
                       const std::optional<std::string>& id, const Track* like = nullptr);
 
-/// The given overlay track, or the topmost one without an id.
+/// The given overlay track, or the topmost one without an id, which is never the caption track.
 Track& overlay_track_for(ProjectDocument& document, const std::string& op,
                          const std::optional<std::string>& id);
 

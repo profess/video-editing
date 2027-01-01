@@ -5,6 +5,7 @@
 
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "playback/frames.hpp"
 
@@ -18,6 +19,53 @@ const Clip* before(const ProjectDocument& document, const PlacedItem& item) {
   const std::vector<Clip>& clips = *clips_of(*item.track);
   return clip_before(clips, static_cast<std::size_t>(item.clip - clips.data()),
                      min_duration_ms(document));
+}
+
+/// The style with every field, so that nothing of another one is left.
+rfl::Generic whole_style(const TextStyle& style) {
+  return object({{"font_size", raw(style.font_size)},
+                 {"color", raw(style.color)},
+                 {"position", style.position.value().name()},
+                 {"background", raw(style.background)},
+                 {"font", font_name(style)},
+                 {"bold", is_bold(style)},
+                 {"italic", is_italic(style)},
+                 {"align", align_of(style)},
+                 {"x_percent", x_percent(style)},
+                 {"y_percent", y_percent(style)},
+                 {"width_percent", width_percent(style).value_or(0)},
+                 {"rotation_degrees", rotation_degrees(style)},
+                 {"letter_spacing_percent", letter_spacing_percent(style)},
+                 {"line_spacing_percent", line_spacing_percent(style)},
+                 {"uppercase", is_uppercase(style)},
+                 {"outline_percent", outline_percent(style)},
+                 {"outline_color", outline_color(style)},
+                 {"shadow_percent", shadow_percent(style)},
+                 {"box_color", box_color(style)},
+                 {"box_opacity_percent", box_opacity_percent(style)},
+                 {"box_corner_percent", box_corner_percent(style)},
+                 {"highlight_color", highlight_color(style).value_or("none")},
+                 {"highlight_box_color", highlight_box_color(style).value_or("none")},
+                 {"enter", enter_of(style)},
+                 {"leave", leave_of(style)}});
+}
+
+Requests join_text_items(const std::vector<PlacedItem>& items) {
+  constexpr std::size_t kMost = 20;  // of one `join_texts`
+  const Track* track = items.front().track;
+  if (items.size() > kMost || std::ranges::any_of(items, [&](const PlacedItem& item) {
+        return !item.text || item.track != track;
+      })) {
+    return {};
+  }
+  std::vector<std::string> ids;
+  if (items.size() == 1) {
+    const std::vector<TextItem>& texts = *items_of(*track);
+    if (items.front().text == texts.data()) return {};
+    ids.push_back((items.front().text - 1)->id);
+  }
+  for (const PlacedItem& item : items) ids.push_back(item.id());
+  return {request("join_texts", {{"text_ids", id_list(ids)}})};
 }
 
 }  // namespace
@@ -116,6 +164,11 @@ Requests split_all_tracks(const ProjectDocument& document, Ms at) {
   return requests;
 }
 
+Requests split_text_at(const PlacedItem& item, Ms at) {
+  if (!item.text || !is_inside(item, at)) return {};
+  return {request("split_text", {{"text_id", item.id()}, {"at_ms", at}})};
+}
+
 Requests roll_to_playhead(const ProjectDocument& document, const PlacedItem& item, Ms at) {
   if (!item.clip) return {};
   const Clip* nearest = nullptr;
@@ -161,6 +214,7 @@ std::vector<std::string> with_clip_before(const ProjectDocument& document,
 }
 
 Requests join_items(const ProjectDocument& document, const std::vector<PlacedItem>& items) {
+  if (!items.empty() && items.back().text) return join_text_items(items);
   std::vector<std::string> ids = with_clip_before(document, items);
   if (items.size() > 1) {
     std::erase_if(ids, [&](const std::string& id) {
@@ -174,7 +228,13 @@ Requests join_items(const ProjectDocument& document, const std::vector<PlacedIte
 }
 
 Requests paste_properties(const PlacedItem& from, const std::vector<PlacedItem>& targets) {
-  if (!from.clip) return {};
+  if (from.text) {
+    std::vector<std::string> ids;
+    for (const PlacedItem& target : targets) {
+      if (target.text) ids.push_back(target.id());
+    }
+    return style_texts(ids, whole_style(from.text->style.value()));
+  }
   const auto& animations = from.clip->animations.value();
   const bool only_volume =
       !animations || std::ranges::all_of(*animations, [](const Animation& animation) {
@@ -200,6 +260,18 @@ Requests paste_properties(const PlacedItem& from, const std::vector<PlacedItem>&
     requests.push_back(
         request("copy_properties",
                 {{"from_clip_id", from.id()}, {"clip_ids", id_list(ids)}, {"parts", parts}}));
+  }
+  return requests;
+}
+
+Requests style_texts(const std::vector<std::string>& ids, const rfl::Generic& style) {
+  constexpr std::size_t kMost = 500;  // of one `set_text_style`
+  Requests requests;
+  for (std::size_t first = 0; first < ids.size(); first += kMost) {
+    const auto begin = ids.begin() + static_cast<std::ptrdiff_t>(first);
+    const auto end = ids.begin() + static_cast<std::ptrdiff_t>(std::min(first + kMost, ids.size()));
+    requests.push_back(
+        request("set_text_style", {{"text_ids", id_list({begin, end})}, {"style", style}}));
   }
   return requests;
 }

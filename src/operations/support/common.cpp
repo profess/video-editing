@@ -79,7 +79,9 @@ Track& clip_track_for(ProjectDocument& document, const std::string& op,
 Track& overlay_track_for(ProjectDocument& document, const std::string& op,
                          const std::optional<std::string>& id) {
   if (!id) {
-    const auto found = std::find_if(document.tracks.rbegin(), document.tracks.rend(), is_overlay);
+    const auto found = std::find_if(
+        document.tracks.rbegin(), document.tracks.rend(),
+        [](const Track& track) { return is_overlay(track) && !is_caption_track(track); });
     if (found == document.tracks.rend()) {
       throw OperationError(op, "no_overlay_track",
                            "the project has no overlay track; call add_track(kind='overlay') first",

@@ -32,6 +32,16 @@ Item {
         area.scrollTo(time * controller.pxPerSecond - x, area.scrollY);
     }
 
+    function showCaptions() {
+        captions.open();
+    }
+
+    CaptionsDialog {
+        id: captions
+
+        session: panel.session
+    }
+
     TimelineController {
         id: controller
 
@@ -91,6 +101,14 @@ Item {
                 tip: qsTr("Add text at playhead (T)")
                 enabled: !panel.session.proposed
                 onClicked: panel.session.addText()
+            }
+
+            AppButton {
+                objectName: "captionsButton"
+                iconName: "captions"
+                tip: panel.session.captions.why || qsTr("Captions…")
+                enabled: panel.session.can.captions ?? false
+                onClicked: panel.showCaptions()
             }
 
             Rectangle {

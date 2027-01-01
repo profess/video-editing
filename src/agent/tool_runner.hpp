@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "agent/agent_result.hpp"
-#include "agent/tools/bulk_cuts.hpp"
 #include "agent/tools/perception.hpp"
+#include "agent/tools/planned_edits.hpp"
 #include "model/llm.hpp"
 
 namespace editor {
@@ -33,7 +33,7 @@ class ToolRunner {
   rfl::Generic look(const PerceptionTool& tool, const std::string& call_id,
                     const rfl::Generic& arguments);
   rfl::Generic edit(const OperationSpec& operation, const rfl::Generic& arguments);
-  rfl::Generic cut(const BulkCutTool& tool, const rfl::Generic& arguments);
+  rfl::Generic planned_edit(const PlannedEditTool& tool, const rfl::Generic& arguments);
   /// Takes an edit over and adds to the answer what the project looks like now.
   rfl::Generic accept(GroupResult edited, rfl::Generic::Object answer);
 

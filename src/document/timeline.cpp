@@ -75,6 +75,16 @@ bool is_overlay(const Track& track) {
   return rfl::holds_alternative<OverlayTrack>(track.variant());
 }
 
+bool is_caption_track(const Track& track) {
+  const auto* overlay = rfl::get_if<OverlayTrack>(&track.variant());
+  return overlay && overlay->captions.value().value_or(false);
+}
+
+const Track* caption_track(const ProjectDocument& document) {
+  const auto found = std::ranges::find_if(document.tracks, is_caption_track);
+  return found == document.tracks.end() ? nullptr : &*found;
+}
+
 Track* find_track(ProjectDocument& document, std::string_view id) {
   const auto found = std::find_if(document.tracks.begin(), document.tracks.end(),
                                   [&](const Track& track) { return track_id(track) == id; });

@@ -1671,3 +1671,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** As in D-023.
 
 **Revisit:** When such a tool needs something these three don't share, or is wanted in the window.
+
+## D-041. Captions are texts with word times
+
+**Date:** 2027-01-01
+
+**Decision:** A caption is an ordinary text with an optional `words`, the time of each word, on an overlay track marked `captions` (plan 23). A project has at most one such track. Captions are made once and don't follow later cuts.
+
+**Options:** a track kind of its own; captions worked out from the transcript at every moment; the time of each word stored in the text itself.
+
+**Why:** Moving, ripple, undo, drawing and the timeline worked without new code. Captions worked out live would follow every cut, but a corrected word would have no place to be stored.
+
+**Accepted downsides:** After a cut, captions of the part that was removed stay and lie under the later ones until captions are made again, and corrections are lost then. The dialog and the agent say so. A second language needs a change.
+
+**Revisit:** If people often forget to make them again. A check in `find_issues` would be the first step.
+
+## D-042. Fonts are those of macOS
+
+**Date:** 2027-01-01
+
+**Decision:** A text has one of 12 fonts: the bundled DejaVu Sans and 11 that come with macOS. The document stores a name of ours (`avenir_next`), and `text_painter` has the table from name to font family (plan 23).
+
+**Options:** ship free fonts with the app; offer every font on the Mac.
+
+**Why:** Nothing to ship or license. Any font of the Mac would make projects look different on another one, and the agent needs a short list to choose from.
+
+**Accepted downsides:** Apple can change or remove a font. Then the bundled one is used.
+
+**Revisit:** If the app is built for another system, or someone needs the font of their brand.
+
+## D-043. One type for tools that plan edits
+
+**Date:** 2027-01-01
+
+**Decision:** `make_captions`, `cut_silences`, `cut_fillers` and `split_at_shots` are all a `PlannedEditTool`: a function that works out a `PlannedEdit`, a list of ordinary operations. This follows D-040, which asked for a new look when such a tool is wanted in the window.
+
+**Options:** a second pattern for captions only; leaving the general part in `bulk_cuts`.
+
+**Why:** The window calls `plan_captions` directly, so the user and the agent get the same captions with the same usual values.
+
+**Accepted downside:** `app` now includes `agent/tools/` for something that isn't the agent.
+
+**Revisit:** If a planned edit needs a choice by the model in the middle.

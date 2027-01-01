@@ -4,6 +4,7 @@
 #include <map>
 #include <rfl/json.hpp>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 
 #include "document/timeline.hpp"
@@ -41,9 +42,11 @@ std::vector<Located> locate_all(const ProjectDocument& document) {
                          content(clip)});
       }
     } else if (const std::vector<TextItem>* items = items_of(track)) {
+      const auto kind =
+          is_caption_track(track) ? DocumentChange::Item::captions : DocumentChange::Item::text;
       for (const TextItem& item : *items) {
         found.push_back({{.id = item.id,
-                          .item = DocumentChange::Item::text,
+                          .item = kind,
                           .track = label(track),
                           .text = item.text,
                           .start_ms = item.timeline_start_ms},
@@ -55,10 +58,40 @@ std::vector<Located> locate_all(const ProjectDocument& document) {
   return found;
 }
 
-const Located* find(const std::vector<Located>& all, const std::string& id) {
-  const auto found =
-      std::ranges::find(all, id, [](const Located& where) { return where.change.id; });
-  return found == all.end() ? nullptr : &*found;
+using ById = std::unordered_map<std::string, const Located*>;
+
+ById by_id(const std::vector<Located>& all) {
+  ById places;
+  for (const Located& where : all) places.emplace(where.change.id, &where);
+  return places;
+}
+
+const Located* find(const ById& all, const std::string& id) {
+  const auto found = all.find(id);
+  return found == all.end() ? nullptr : found->second;
+}
+
+/// Hundreds of captions as one line for each kind of change.
+std::vector<DocumentChange> count_captions(const std::vector<DocumentChange>& all) {
+  std::vector<DocumentChange> changes;
+  std::map<ChangeKind, DocumentChange> captions;
+  for (const DocumentChange& change : all) {
+    if (change.item != DocumentChange::Item::captions) {
+      changes.push_back(change);
+      continue;
+    }
+    const auto [entry, first] = captions.emplace(change.kind, change);
+    if (first) {
+      entry->second.id = "captions";
+      entry->second.also_moved = false;
+      entry->second.text.clear();
+    } else {
+      ++entry->second.count;
+      entry->second.start_ms = std::min(entry->second.start_ms, change.start_ms);
+    }
+  }
+  for (const auto& [kind, change] : captions) changes.push_back(change);
+  return changes;
 }
 
 DocumentChange with(DocumentChange change, ChangeKind kind, bool also_moved = false) {
@@ -123,9 +156,11 @@ std::vector<DocumentChange> compare_documents(const ProjectDocument& before,
                                               const ProjectDocument& after) {
   const std::vector<Located> old = locate_all(before);
   const std::vector<Located> now = locate_all(after);
+  const ById old_places = by_id(old);
+  const ById new_places = by_id(now);
   std::vector<DocumentChange> changes;
   for (const Located& where : now) {
-    const Located* was = find(old, where.change.id);
+    const Located* was = find(old_places, where.change.id);
     if (!was) {
       changes.push_back(with(where.change, ChangeKind::created));
       continue;
@@ -139,8 +174,10 @@ std::vector<DocumentChange> compare_documents(const ProjectDocument& before,
     }
   }
   for (const Located& where : old) {
-    if (!find(now, where.change.id)) changes.push_back(with(where.change, ChangeKind::removed));
+    if (!find(new_places, where.change.id))
+      changes.push_back(with(where.change, ChangeKind::removed));
   }
+  changes = count_captions(changes);
   compare_tracks(before, after, changes);
   return changes;
 }

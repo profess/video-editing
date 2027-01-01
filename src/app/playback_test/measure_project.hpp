@@ -21,6 +21,8 @@ struct ProjectMeasurement {
   bool dissolve = false;
   /// Blur, glow and film grain on every clip.
   bool effects = false;
+  /// Captions that show the word being said, two words a second.
+  bool captions = false;
   int play_seconds = 120;
 };
 

@@ -62,4 +62,14 @@ def format_text(doc: ProjectDocument) -> str:
 
 def format_timeline(doc: ProjectDocument) -> str:
     """One line per track in stacking order: `<track id>: <items>`."""
-    return "\n".join(f"{t.id}: {format_track(t)}".rstrip() for t in doc.tracks)
+    return "\n".join(f"{t.id}: {_format_short(t)}".rstrip() for t in doc.tracks)
+
+
+def _format_short(track: AnyTrack) -> str:
+    """Hundreds of captions as one entry."""
+    if not isinstance(track, OverlayTrack) or not track.captions or not track.items:
+        return format_track(track)
+    count = len(track.items)
+    start = format_time(track.items[0].timeline_start_ms)
+    end = format_time(max(t.timeline_end_ms for t in track.items))
+    return f"[{count} caption{'s' if count > 1 else ''} {start}-{end}]"

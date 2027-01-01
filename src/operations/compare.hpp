@@ -12,7 +12,7 @@ namespace editor {
 enum class ChangeKind { created, removed, changed, moved };
 
 struct DocumentChange {
-  enum class Item { clip, text, track };
+  enum class Item { clip, text, track, captions };
 
   std::string id;
   Item item = Item::clip;
@@ -24,10 +24,12 @@ struct DocumentChange {
   std::string text;      // of a text
   std::string asset_id;  // of a clip
   Ms start_ms = 0;
+  /// Of `captions`: how many texts of the caption track. They aren't listed one by one.
+  int count = 1;
 };
 
 /// By id, never by position: clips and texts in the order of `after`, then removed ones, then
-/// tracks.
+/// captions, one entry for each kind of change, then tracks.
 std::vector<DocumentChange> compare_documents(const ProjectDocument& before,
                                               const ProjectDocument& after);
 

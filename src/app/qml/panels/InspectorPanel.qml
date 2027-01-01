@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // Facts and fields for the selected clip or text. Each change is one step to undo.
@@ -90,9 +89,9 @@ Flickable {
 
         Caption {
             Layout.fillWidth: true
-            visible: inspector.several && inspector.texts === 0
+            visible: inspector.several && (inspector.texts === 0 || inspector.clips === 0)
             wrapMode: Text.Wrap
-            text: qsTr("Shows the values of the clip selected last. A change applies to all of its kind.")
+            text: inspector.texts === 0 ? qsTr("Shows the values of the clip selected last. A change applies to all of its kind.") : qsTr("Shows the look of the text selected last. A change applies to all.")
         }
 
         AppButton {
@@ -278,133 +277,13 @@ Flickable {
                         })
                 }
             }
-
-            ValueSlider {
-                Layout.fillWidth: true
-                label: qsTr("Font size")
-                unit: "px"
-                from: 8
-                to: 400
-                stepSize: 2
-                value: inspector.item.fontSize ?? 64
-                readOnly: inspector.readOnly
-                onCommitted: value => inspector.session.changeText({
-                        style: {
-                            font_size: value
-                        }
-                    })
-            }
-
-            ValueSlider {
-                Layout.fillWidth: true
-                label: qsTr("Opacity")
-                session: inspector.session
-                animates: "opacity_percent"
-                onlyKeyframes: true
-                value: inspector.item.opacityPercent ?? 100
-                readOnly: inspector.readOnly
-            }
-
-            ValueSlider {
-                Layout.fillWidth: true
-                label: qsTr("Scale")
-                session: inspector.session
-                animates: "scale_percent"
-                onlyKeyframes: true
-                from: 10
-                to: 400
-                highest: 1000
-                value: inspector.item.scalePercent ?? 100
-                readOnly: inspector.readOnly
-            }
-
-            ColumnLayout {
-                spacing: 5
-
-                Caption {
-                    text: qsTr("Position")
-                }
-
-                Segmented {
-                    enabled: !inspector.readOnly
-                    value: inspector.item.position
-                    options: [
-                        {
-                            value: "top",
-                            label: qsTr("Top")
-                        },
-                        {
-                            value: "center",
-                            label: qsTr("Center")
-                        },
-                        {
-                            value: "bottom",
-                            label: qsTr("Bottom")
-                        }
-                    ]
-                    onChosen: value => inspector.session.changeText({
-                            style: {
-                                position: value
-                            }
-                        })
-                }
-            }
-
-            RowLayout {
-                Caption {
-                    Layout.fillWidth: true
-                    text: qsTr("Color")
-                }
-
-                Rectangle {
-                    Layout.preferredWidth: 46
-                    Layout.preferredHeight: 24
-                    radius: 5
-                    color: inspector.item.color ?? "white"
-                    border.color: Theme.input
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Color")
-
-                    TapHandler {
-                        enabled: !inspector.readOnly
-                        onTapped: {
-                            colours.selectedColor = parent.color;
-                            colours.open();
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Caption {
-                    Layout.fillWidth: true
-                    text: qsTr("Background box")
-                }
-
-                AppSwitch {
-                    checked: inspector.item.background ?? false
-                    enabled: !inspector.readOnly
-                    Accessible.name: qsTr("Background box")
-                    onToggled: {
-                        inspector.session.changeText({
-                            style: {
-                                background: checked
-                            }
-                        });
-                        checked = Qt.binding(() => inspector.item.background ?? false);
-                    }
-                }
-            }
         }
-    }
 
-    ColorDialog {
-        id: colours
-
-        onAccepted: inspector.session.changeText({
-            style: {
-                color: selectedColor.toString().toUpperCase()
-            }
-        })
+        // --- the look of a text, or of several ---
+        TextProperties {
+            Layout.fillWidth: true
+            visible: inspector.item.kind === "text" && inspector.clips === 0
+            session: inspector.session
+        }
     }
 }

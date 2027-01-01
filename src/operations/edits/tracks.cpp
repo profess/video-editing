@@ -50,8 +50,11 @@ struct DeleteTrackParams {
 CreatedIds delete_track(ProjectDocument& document, const DeleteTrackParams& p,
                         const EditContext& context) {
   const std::string op = "delete_track";
-  const bool agent = context.actor == Actor::agent;
-  const bool force = raw(p.force);
+  const Track* found = find_track(document, p.track_id.value());
+  // Captions can be made again, so everyone may delete them together.
+  const bool captions = found && is_caption_track(*found);
+  const bool agent = context.actor == Actor::agent && !captions;
+  const bool force = raw(p.force) || captions;
   if (agent && force) {
     throw OperationError(op, "agent_force_delete_not_allowed",
                          "the agent can delete only empty tracks", "force");
@@ -187,7 +190,8 @@ OperationSpec add_track_spec() {
 OperationSpec delete_track_spec() {
   return edit_spec<DeleteTrackParams>(
       "delete_track",
-      "Delete a track. A track with clips or items needs force=true. The last video track cannot "
+      "Delete a track. A track with clips or items needs force=true. The caption track can always "
+      "be deleted. The last video track cannot "
       "be deleted; deleting the main track makes the next video track the main track.",
       delete_track);
 }

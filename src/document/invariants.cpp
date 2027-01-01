@@ -8,6 +8,7 @@
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/properties.hpp"
+#include "document/text.hpp"
 
 namespace editor {
 namespace {
@@ -118,6 +119,20 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
   }
 }
 
+void check_words(const TextItem& item) {
+  const std::optional<std::vector<WordTime>>& words = item.words.value();
+  if (!words) return;
+  require(words->size() == split_words(item.text).size(),
+          "text " + item.id + " has times for another number of words");
+  Ms previous_end = 0;
+  for (const WordTime& word : *words) {
+    require(word.start_ms >= previous_end, "text " + item.id + " has words that overlap");
+    require(word.end_ms > word.start_ms, "text " + item.id + " has a word without a length");
+    previous_end = word.end_ms;
+  }
+  require(previous_end <= item.duration_ms, "text " + item.id + " has a word after its end");
+}
+
 void check_items(const Track& track, Ms min_ms, Ids& ids) {
   Ms previous_start = -1;
   for (const TextItem& item : *items_of(track)) {
@@ -126,6 +141,7 @@ void check_items(const Track& track, Ms min_ms, Ids& ids) {
     require(item.duration_ms >= min_ms, "text " + item.id + " is shorter than one frame");
     check_animations(track, "text " + item.id, item.animations.value(),
                      [](const std::string&) { return false; });
+    check_words(item);
     require(item.timeline_start_ms >= previous_start,
             "items on track " + track_id(track) + " are not sorted by start");
     previous_start = item.timeline_start_ms;
@@ -141,6 +157,8 @@ void validate_document(const ProjectDocument& document, const std::vector<AssetI
   for (const Track& track : document.tracks) {
     require(ids.insert(track_id(track)).second, "duplicate track id " + track_id(track));
   }
+  require(std::ranges::count_if(document.tracks, is_caption_track) <= 1,
+          "expected at most one caption track");
   const Ms min_ms = min_duration_ms(document);
   for (const Track& track : document.tracks) {
     if (is_overlay(track)) {

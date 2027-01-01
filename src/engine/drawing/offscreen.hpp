@@ -18,6 +18,8 @@ class Offscreen {
 
   /// The frame's pixels, 4 bytes each (red, green, blue, unused), rows from top to bottom.
   QByteArray draw(const PreviewFrame& frame);
+  /// How many images of texts were made so far.
+  int texts_painted() const;
 
  private:
   struct State;

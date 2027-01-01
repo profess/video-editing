@@ -61,4 +61,6 @@ QByteArray Offscreen::State::draw(const PreviewFrame& frame) {
   return result.data;
 }
 
+int Offscreen::texts_painted() const { return state_->drawer->texts_painted(); }
+
 }  // namespace editor

@@ -193,6 +193,35 @@ class TextStyle(DocumentModel):
     color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$", description="#RRGGBB")
     position: TextPosition = "bottom"
     background: bool = Field(default=False, description="Semi-transparent black box behind text.")
+    # Absent at the usual value (src/document/text_style.cpp).
+    font: str | None = None
+    bold: bool | None = None
+    italic: bool | None = None
+    align: Literal["left", "center", "right"] | None = None
+    x_percent: int | None = None
+    y_percent: int | None = None
+    width_percent: int | None = None
+    rotation_degrees: int | None = None
+    letter_spacing_percent: int | None = None
+    line_spacing_percent: int | None = None
+    uppercase: bool | None = None
+    outline_percent: int | None = None
+    outline_color: str | None = None
+    shadow_percent: int | None = None
+    box_color: str | None = None
+    box_opacity_percent: int | None = None
+    box_corner_percent: int | None = None
+    highlight_color: str | None = None
+    highlight_box_color: str | None = None
+    enter: Literal["none", "fade", "pop", "rise", "type", "words"] | None = None
+    leave: Literal["none", "fade", "pop", "rise"] | None = None
+
+
+class WordTime(DocumentModel):
+    """When a word of a caption is said, from the start of the text."""
+
+    start_ms: Ms
+    end_ms: Ms
 
 
 class TextItem(DocumentModel):
@@ -205,6 +234,7 @@ class TextItem(DocumentModel):
     duration_ms: Ms
     style: TextStyle = Field(default_factory=TextStyle)
     animations: list[Animation] | None = None
+    words: list[WordTime] | None = None
 
     @property
     def timeline_end_ms(self) -> Ms:
@@ -212,11 +242,12 @@ class TextItem(DocumentModel):
 
 
 class OverlayTrack(TrackBase):
-    """Items drawn over the tracks below it: text now; shapes, stickers, captions later."""
+    """Items drawn over the tracks below it: text now; shapes and stickers later."""
 
     kind: Literal["overlay"] = "overlay"
     hidden: bool = Field(default=False, description="Hide the overlays.")
     items: list[TextItem] = Field(default_factory=list)
+    captions: bool | None = Field(default=None, description="This track holds the spoken words.")
 
 
 Track = Annotated[VideoTrack | AudioTrack | OverlayTrack, Field(discriminator="kind")]
@@ -262,8 +293,9 @@ class ProjectDocument(DocumentModel):
 
     @property
     def default_overlay_track(self) -> OverlayTrack | None:
-        """The last (topmost) overlay track: where `add_text` without `track_id` goes."""
-        overlays = self.overlay_tracks
+        """The last (topmost) overlay track but for that of the captions: where `add_text` without
+        `track_id` goes."""
+        overlays = [track for track in self.overlay_tracks if not track.captions]
         return overlays[-1] if overlays else None
 
     def track(self, track_id: str) -> AnyTrack | None:

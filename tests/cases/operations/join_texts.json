@@ -1,0 +1,669 @@
+{
+  "description": "One text of several (plan 23 §4.5).",
+  "cases": [
+    {
+      "id": "overlapping: a word begins after the one before",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "kind": "text",
+                "id": "b",
+                "text": "two",
+                "timeline_start_ms": 500,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 1000
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "b",
+              "a"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "cap": "[a 0s-1.5s \"one two\" bottom]"
+        },
+        "texts": {
+          "a": {
+            "words": [
+              {
+                "start_ms": 0,
+                "end_ms": 900
+              },
+              {
+                "start_ms": 900,
+                "end_ms": 1500
+              }
+            ],
+            "style.bold": true
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "one without times: none",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "kind": "text",
+                "id": "b",
+                "text": "two",
+                "timeline_start_ms": 500,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 1000
+                  }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "c",
+                "text": "three",
+                "timeline_start_ms": 2000,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "b",
+              "c"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "cap": "[a 0s-2.5s \"one two three\" bottom]"
+        },
+        "texts": {
+          "a": {
+            "words": null
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "no time left for a word: none",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "kind": "text",
+                "id": "d",
+                "text": "x y",
+                "timeline_start_ms": 100,
+                "duration_ms": 300,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 100
+                  },
+                  {
+                    "start_ms": 100,
+                    "end_ms": 200
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "d"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "cap": "[a 0s-1s \"one x y\" bottom]"
+        },
+        "texts": {
+          "a": {
+            "words": null
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "rejected: another between them",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "kind": "text",
+                "id": "b",
+                "text": "two",
+                "timeline_start_ms": 500,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 1000
+                  }
+                ]
+              },
+              {
+                "kind": "text",
+                "id": "c",
+                "text": "three",
+                "timeline_start_ms": 2000,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "c"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "texts_between",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: two tracks",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "c",
+                "text": "three",
+                "timeline_start_ms": 2000,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "c"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_kind_mismatch",
+        "field": "text_ids.1"
+      }
+    },
+    {
+      "id": "rejected: unknown",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "z"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "text_not_found",
+        "field": "text_ids.1"
+      }
+    },
+    {
+      "id": "rejected: only one",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: the same twice",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "a"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: too long together",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              },
+              {
+                "kind": "text",
+                "id": "b",
+                "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "timeline_start_ms": 500,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "text_too_long",
+        "field": "text_ids"
+      }
+    },
+    {
+      "id": "rejected: locked",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "locked": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "a",
+                "text": "one",
+                "timeline_start_ms": 0,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 900
+                  }
+                ],
+                "style": {
+                  "bold": true
+                }
+              },
+              {
+                "kind": "text",
+                "id": "b",
+                "text": "two",
+                "timeline_start_ms": 500,
+                "duration_ms": 1000,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 1000
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "join_texts",
+          "params": {
+            "text_ids": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    }
+  ]
+}

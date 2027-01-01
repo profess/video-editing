@@ -8,6 +8,7 @@
 #include "document/text.hpp"
 #include "document/timeline.hpp"
 #include "footage/layer_state.hpp"
+#include "footage/tokens.hpp"
 
 namespace editor {
 namespace {
@@ -59,9 +60,12 @@ void add_silences(const Clip& clip, const SilencesData& data, std::vector<Silenc
 
 /// Keeps the words whose midpoint lies inside the clip, so each belongs to one clip. The times of
 /// a word that a cut runs through end at the cut.
-void add_sentences(const Clip& clip, const TranscriptData& data, std::vector<Sentence>& out) {
+void add_sentences(const Clip& clip, const TranscriptData& data,
+                   std::vector<TimelineSentence>& out) {
+  const bool spaced = is_spaced(data.language);
   for (const Sentence& sentence : data.sentences) {
-    Sentence kept;
+    TimelineSentence kept;
+    kept.spaced = spaced;
     for (const Word& word : sentence.words) {
       const Ms middle = (word.start_ms + word.end_ms) / 2;
       if (middle < clip.source_in_ms || middle >= clip.source_out_ms) continue;

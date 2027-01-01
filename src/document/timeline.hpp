@@ -55,10 +55,15 @@ const std::vector<TextItem>* items_of(const Track& track);
 bool is_video(const Track& track);
 bool is_audio(const Track& track);
 bool is_overlay(const Track& track);
+/// The overlay track with the spoken words.
+bool is_caption_track(const Track& track);
 
 /// Null if there is no such track.
 Track* find_track(ProjectDocument& document, std::string_view id);
 const Track* find_track(const ProjectDocument& document, std::string_view id);
+
+/// Null if the project has none.
+const Track* caption_track(const ProjectDocument& document);
 
 /// The first video track in list order (the bottom one). Throws std::logic_error if there is
 /// none, which no valid document allows.

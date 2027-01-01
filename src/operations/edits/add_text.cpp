@@ -21,6 +21,7 @@ struct AddTextParams {
 CreatedIds add_text(ProjectDocument& document, const AddTextParams& p, const EditContext& context) {
   const std::string op = "add_text";
   Track& track = overlay_track_for(document, op, p.track_id.value());
+  check_not_captions(op, track);
   check_unlocked(op, track);
   check_text(op, p.text.value());
   check_not_negative(op, p.timeline_start_ms.value(), "timeline_start_ms");

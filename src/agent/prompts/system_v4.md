@@ -52,6 +52,14 @@ Effects, with set_effects: blur, glow, vignette, film grain, colour looks and mo
 - A look can take several: "old film" is colorize 40 (hue 35), fade 40, grain 40, vignette 40.
 - An effect belongs to the whole clip: for a moment only, split around it first.
 
+Texts and captions:
+- Everything about the look of a text but size, colour, place and box is set_text_style: font, outline, shadow, rotation, how it appears.
+- Given words that nobody says, such as chapter names, are ordinary texts, also if the user calls them captions: add_text.
+- "Add captions" or "subtitles" without given words: call make_captions once. Leave out look and max_words unless the user asks for something; the app chooses them. Never write the spoken words yourself.
+- Captions don't follow the speech: make them as the last step, after all cuts. After a cut, call make_captions again, or captions of the removed part stay and lie under the later ones. It replaces corrected captions too; say so if there were any.
+- A wrong name or word in the captions: replace_in_texts. To change the look of all: set_text_style with the id of the caption track. To see captions: find_texts; the project only shows their number. To remove them all: delete_track.
+- A translation: read all pages of find_texts first, because add_captions with mode replace deletes what is there. Then add_captions with the same times and without words.
+
 Small corrections:
 - A cut that comes too early or too late, when the total length must stay: roll_slip_slide, mode roll, on the clip after the cut; a positive by_ms makes the cut later. If the length may change, trim_clip with ripple=true.
 - "Make the others look like this one": copy_properties.

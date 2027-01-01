@@ -48,6 +48,17 @@ std::string layout(const editor::ProjectDocument& document) {
   return out;
 }
 
+/// A text as it is saved, or null.
+json stored_text(const editor::ProjectDocument& document, const std::string& id) {
+  const json saved = json::parse(editor::write_document(document));
+  for (const json& track : saved.at("tracks")) {
+    for (const json& item : track.value("items", json::array())) {
+      if (item.at("id") == id) return item;
+    }
+  }
+  return {};
+}
+
 class SharedOperationCase : public testing::TestWithParam<OperationCase> {};
 
 TEST_P(SharedOperationCase, MatchesTheWebApp) {
@@ -90,6 +101,16 @@ TEST_P(SharedOperationCase, MatchesTheWebApp) {
     EXPECT_EQ(layout(document), expect.at("layout").get<std::string>());
   }
   EXPECT_EQ(json(created), expect.at("created_ids"));
+  const json texts = expect.value("texts", json::object());
+  for (const auto& [id, fields] : texts.items()) {
+    const json text = stored_text(document, id);
+    for (const auto& [path, value] : fields.items()) {
+      std::string pointer = "/" + path;
+      std::ranges::replace(pointer, '.', '/');
+      const json::json_pointer at(pointer);
+      EXPECT_EQ(text.contains(at) ? text.at(at) : json(), value) << id << " " << path << timeline;
+    }
+  }
   if (expect.contains("properties")) {
     const json project =
         to_json(editor::run_read_tool(document, "get_project", generic(json::object()), context));

@@ -169,7 +169,7 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 11);  // plan 10: 4, plan 21: set_effects, plan 22: 6
+            expected.size() + 17);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -526,6 +526,72 @@ TEST(Compare, ListsTracksLast) {
   json fewer = before;
   fewer["tracks"].erase(1);
   EXPECT_EQ(changes(before, fewer), Lines{"v2 removed Upper (video)"});
+}
+
+TEST(Compare, CountsCaptions) {
+  const auto captions = [](int count, const char* text) {
+    json items = json::array();
+    for (int i = 0; i < count; ++i) {
+      items.push_back({{"kind", "text"},
+                       {"id", "x" + std::to_string(i)},
+                       {"text", text},
+                       {"timeline_start_ms", i * 100},
+                       {"duration_ms", 100}});
+    }
+    json document = two_clips();
+    document["tracks"].push_back(
+        {{"kind", "overlay"}, {"id", "cap"}, {"name", "C"}, {"captions", true}, {"items", items}});
+    return parse(document);
+  };
+  const auto lines = [](const auto& before, const auto& after) {
+    std::vector<std::string> result;
+    for (const auto& change : editor::compare_documents(before, after)) {
+      if (change.item != editor::DocumentChange::Item::captions) continue;
+      result.push_back(std::to_string(change.count) + " " + rfl::enum_to_string(change.kind));
+    }
+    return result;
+  };
+  using Lines = std::vector<std::string>;
+  EXPECT_EQ(lines(parse(two_clips()), captions(1000, "a")), Lines{"1000 created"});
+  EXPECT_EQ(editor::compare_documents(captions(0, "a"), captions(1000, "a")).size(), 1U);
+  EXPECT_EQ(lines(captions(5, "a"), captions(3, "b")), (Lines{"2 removed", "3 changed"}));
+  EXPECT_EQ(lines(captions(5, "a"), captions(5, "a")), Lines{});
+}
+
+// --- texts (plan 23) ---
+
+TEST(FindTexts, ListsPagesInOrderOfTime) {
+  const auto text = [](const char* id, const char* words, int start) {
+    return json{{"kind", "text"},
+                {"id", id},
+                {"text", words},
+                {"timeline_start_ms", start},
+                {"duration_ms", 1000}};
+  };
+  const auto document = parse(
+      {{"settings", json::object()},
+       {"tracks",
+        {{{"kind", "video"}, {"id", "main"}, {"name", "Main"}},
+         {{"kind", "overlay"},
+          {"id", "a"},
+          {"name", "A"},
+          {"items", {text("1", "Über Anna", 0), text("3", "annas", 2000)}}},
+         {{"kind", "overlay"}, {"id", "b"}, {"name", "B"}, {"items", {text("2", "no", 1000)}}}}}});
+  const auto find = [&](const json& params) {
+    const json got = to_json(editor::run_read_tool(document, "find_texts", generic(params),
+                                                   make_context(json::object())));
+    std::string ids;
+    for (const json& found : got.at("texts")) ids += found.at("text_id").get<std::string>();
+    return ids + "/" + std::to_string(got.at("total").get<int>());
+  };
+  EXPECT_EQ(find(json::object()), "123/3");
+  EXPECT_EQ(find({{"limit", 2}}), "12/3");
+  EXPECT_EQ(find({{"find", "ANNA"}}), "13/2");
+  EXPECT_EQ(find({{"find", "über"}}), "1/1");
+  EXPECT_EQ(find({{"track_id", "b"}}), "2/1");
+  EXPECT_EQ(find({{"start_ms", 1000}, {"end_ms", 2000}}), "2/1");  // only touching the others
+  EXPECT_THROW(find({{"track_id", "main"}}), editor::OperationError);
+  EXPECT_THROW(find({{"track_id", "gone"}}), editor::OperationError);
 }
 
 }  // namespace

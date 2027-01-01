@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "agent/tools/caption_tools.hpp"
 #include "app/background/indexer.hpp"
 #include "app/editor/timeline_controller.hpp"
 #include "export/export_video.hpp"
@@ -36,6 +37,7 @@ struct ProjectReport {
   int speed_percent = 100;
   bool dissolve = false;
   bool effects = false;
+  int captions = 0;
   /// From asking for the project until the window shows it.
   double open_ms = 0;
   int cuts_played = 0;
@@ -142,6 +144,30 @@ bool cut_up(EditorSession& session, const QString& asset, int clips) {
       {"update_track",
        object({{"track_id", track_id(main_track(session.document()))}, {"muted", true}})});
   return session.edit(requests).has_value();
+}
+
+/// As if someone said two words a second in the file.
+bool add_captions(EditorSession& session) {
+  FootageIndexes footage;
+  for (const MediaEntry& entry : session.project().media()) {
+    Sentence said{.start_ms = 0, .end_ms = entry.info.duration_ms, .text = "words", .words = {}};
+    for (Ms at = 0; at + 450 <= entry.info.duration_ms; at += 500) {
+      said.words.push_back({at, at + 450, " words"});
+    }
+    FootageLayers layers;
+    layers.transcript = {.status = LayerStatus::ready,
+                         .data = TranscriptData{.language = "en", .sentences = {said}}};
+    footage[entry.info.id] = {entry.info.original_filename, layers};
+  }
+  const PlannedEdit plan =
+      plan_captions(session.document(), footage,
+                    {.track_id = "", .max_words = 3, .look = "highlight", .position = ""});
+  return !plan.requests.empty() && session.edit(plan.requests).has_value();
+}
+
+int count_captions(const ProjectDocument& document) {
+  const Track* track = caption_track(document);
+  return track ? static_cast<int>(items_of(*track)->size()) : 0;
 }
 
 /// Gives all clips the speed and effects, and dissolves between them.
@@ -256,6 +282,7 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
   if (!wait(30, [&] { return !rows().empty(); })) return fail("can't read the video");
   if (!cut_up(*app->session(), rows().front().id, what.clips)) return fail("can't cut it");
   if (!change(*app->session(), what)) return fail("can't change the clips");
+  if (what.captions && !add_captions(*app->session())) return fail("can't add captions");
   if (!what.while_indexing) {
     std::cerr << "waiting for the index\n";
     wait(1);
@@ -283,7 +310,8 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
                        .while_indexing = what.while_indexing,
                        .speed_percent = what.speed_percent,
                        .dissolve = what.dissolve,
-                       .effects = what.effects};
+                       .effects = what.effects,
+                       .captions = count_captions(app->session()->document())};
 
   std::cerr << "opening\n";
   app->closeProject();

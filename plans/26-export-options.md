@@ -11,7 +11,7 @@ Stage F of the [editing catalog](editing-catalog.md#stages).
 | goldfish | needs-retest |
 | reviewed_revision | git blob `a78ac09631790b1ebbd43083a5b131547375feae` (before the changes from the review) |
 | review_evidence | [Round 1](critiques/26-export-options-goldfish-round-1.md), 2026-12-30: changes needed. All findings are worked in; no round has reviewed that. |
-| blocked_by | The user confirms the proposals in §6. Only step 4 (reading caption files) needs [plan 23](23-rich-text-and-captions.md). |
+| blocked_by | The user confirms the proposals in §6. Step 4 (reading caption files) needs [plan 23](completed/23-rich-text-and-captions.md), which is built. |
 | next_action | Goldfish round 2 on the changed passages |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/engine`, `src/export`, `src/media`, `src/app`, `tests` and `tests/cases`; also [the measurements of export quality](results/13-stage5-export.md). All paths are from the repo root.

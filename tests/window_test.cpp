@@ -360,8 +360,9 @@ TEST_F(Window, EveryMenuEntryOfAClipWorks) {
        {"Duplicate", "Split All Tracks at Playhead", "Trim Start to Playhead",
         "Trim End to Playhead", "Extend to Playhead", "Roll Nearest Cut to Playhead",
         "Slip One Frame Earlier", "Slip One Frame Later", "Slide One Frame Earlier",
-        "Slide One Frame Later", "Join With Clip Before", "Switch Off"}) {
+        "Slide One Frame Later", "Join With the One Before", "Switch Off"}) {
     SCOPED_TRACE(text);
+    session().select(main()[0].id);  // not the title, which S would split
     for (const int at : {2000, 5000}) {
       session().playback()->seek(at);
       session().split();
@@ -451,6 +452,50 @@ TEST_F(Window, SelectsSeveralAndKnowsTheKeys) {
   QTest::keyClick(window, Qt::Key_Left, Qt::AltModifier);
   EXPECT_TRUE(field->property("text").toString().contains("qwerds"));
   EXPECT_EQ(session().history()->rowCount(), edits);
+}
+
+TEST_F(Window, MakesCaptionsWithTheDialog) {
+  open_example();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !app.indexer()->busy(); }, 20'000));
+  auto* button = window->findChild<QQuickItem*>("captionsButton");
+  ASSERT_TRUE(button);
+  EXPECT_FALSE(button->isEnabled());  // no speech yet
+  editor::TranscriptData transcript{"en", {{0, 7000, "x", {}}}};
+  const std::vector<std::string> words = {" Nobody", " expected", " captions", " that", " move"};
+  for (int i = 0; i < 14; ++i) {
+    transcript.sentences[0].words.push_back({i * 500, i * 500 + 400, words[i % words.size()]});
+  }
+  session().library()->put_footage(
+      session().library()->media()->rows()[0].id.toStdString(),
+      {.transcript = {.status = editor::LayerStatus::ready, .data = transcript}});
+  ASSERT_TRUE(button->isEnabled());
+
+  const auto click = [&](const char* name) {
+    QTest::qWait(300);
+    QQuickItem* item = nullptr;  // those of a Repeater aren't children of the window
+    std::function<void(QQuickItem*)> look = [&](QQuickItem* at) {
+      if (at->objectName() == QLatin1String(name)) item = at;
+      for (QQuickItem* child : at->childItems()) look(child);
+    };
+    look(window->contentItem());
+    ASSERT_TRUE(item) << name;
+    QTest::mouseClick(window, Qt::LeftButton, {},
+                      scene(item, {item->width() / 2, item->height() / 2}));
+  };
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  session().playback()->seek(1100);
+  const int steps = session().history()->rowCount();
+  for (const char* look : {"plain", "box", "highlight"}) {
+    click("captionsButton");
+    click((std::string("look_") + look).c_str());
+    screenshot((std::string("captions-dialog-") + look).c_str());
+    click("makeCaptions");
+    QTest::qWait(300);
+    session().select(session().tracks()->rows()[0].items->rows()[0].id);
+    screenshot((std::string("captions-") + look).c_str());
+  }
+  EXPECT_EQ(session().history()->rowCount(), steps + 3);
+  EXPECT_EQ(session().selection()["highlightColor"], "#FFD60A");
 }
 
 }  // namespace

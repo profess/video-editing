@@ -34,6 +34,12 @@ struct Sentence {
   std::vector<Word> words;
 };
 
+/// A sentence on the timeline.
+struct TimelineSentence : Sentence {
+  /// Whether its language puts spaces between words. One track can hold files in several.
+  bool spaced = true;
+};
+
 struct Shot {
   Ms start_ms = 0;
   Ms end_ms = 0;
@@ -144,7 +150,7 @@ struct TimelineFootage {
   };
 
   std::vector<Silence> silences;
-  std::vector<Sentence> sentences;
+  std::vector<TimelineSentence> sentences;
   std::vector<Shot> shots;
   /// Filename to the layers without any data yet, for assets used on the track.
   std::map<std::string, std::vector<std::string>> pending;

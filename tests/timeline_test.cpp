@@ -387,6 +387,15 @@ TEST(Describe, SaysWhatAQuickEditDid) {
       {"add_clip",
        {{"timeline_start_ms", 1000}, {"overwrite", true}},
        "Added a clip at 0:01, overwriting"},
+      {"add_captions", {{"captions", {json::object(), json::object()}}}, "Made captions: 2 texts"},
+      {"set_text_style", {{"text_ids", {"a"}}}, "Changed the look of a text"},
+      {"set_text_style", {{"track_id", "t"}}, "Changed the look of all texts on a track"},
+      {"split_text", {{"at_ms", 2000}}, "Split a text at 0:02"},
+      {"join_texts", {{"text_ids", {"a", "b"}}}, "Joined 2 texts"},
+      {"replace_in_texts",
+       {{"find", "Jon"}, {"replace", "John"}},
+       "Replaced “Jon” with “John” in the texts"},
+      {"replace_in_texts", {{"find", "um"}, {"replace", ""}}, "Removed “um” from the texts"},
       {"set_clip_properties",
        {{"clip_ids", {"a"}}, {"flip_x", true}},
        "Changed horizontal flip of a clip"},
@@ -394,7 +403,8 @@ TEST(Describe, SaysWhatAQuickEditDid) {
   for (const auto& [op, params, sentence] : rows) {
     EXPECT_EQ(editor::describe_operation(op, generic(params)), sentence);
   }
-  for (const char* rule : {"no_neighbours", "cannot_join"}) {
+  for (const char* rule : {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid",
+                           "cannot_split_text", "no_captions", "caption_track", "texts_between"}) {
     const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
     EXPECT_FALSE(message.empty());
     EXPECT_EQ(message.find("internal"), std::string::npos) << rule;
@@ -514,6 +524,61 @@ TEST_F(QuickEdits, JoinOnlyWhatIsSelected) {
   const std::vector halves = {item(clips[1].id.c_str()), item(clips[2].id.c_str())};
   EXPECT_EQ(apply(editor::join_items(document, halves), "main"), whole);
   EXPECT_TRUE(editor::join_items(document, {item("A"), item("C")}).empty());
+}
+
+/// Texts T1 "one two" 0-2 s and T2 "three" 2-3 s on one track, T3 on another.
+struct TextEdits : QuickEdits {
+  void SetUp() override {
+    const auto text = [](const char* id, const char* words, int start, int length) {
+      return json{{"kind", "text"},
+                  {"id", id},
+                  {"text", words},
+                  {"timeline_start_ms", start},
+                  {"duration_ms", length}};
+    };
+    json all = json::parse(editor::write_document(document));
+    json first = text("T1", "one two", 0, 2000);
+    first["style"] = {{"bold", true}, {"font_size", 90}};
+    json second = text("T2", "three", 2000, 1000);
+    second["style"] = {{"highlight_color", "#FFD60A"}, {"width_percent", 80}};
+    all["tracks"].push_back(
+        {{"kind", "overlay"}, {"id", "o1"}, {"name", "O1"}, {"items", {first, second}}});
+    all["tracks"].push_back({{"kind", "overlay"},
+                             {"id", "o2"},
+                             {"name", "O2"},
+                             {"items", {text("T3", "four", 0, 1000)}}});
+    document = parse(all);
+  }
+};
+
+TEST_F(TextEdits, SplitOnlyInsideATextAndJoinAgain) {
+  EXPECT_TRUE(editor::split_text_at(item("T1"), 2000).empty());
+  EXPECT_TRUE(editor::split_text_at(item("A"), 1000).empty());
+  const std::string whole = editor::format_track(*editor::find_track(document, "o1"));
+  EXPECT_EQ(apply(editor::split_text_at(item("T1"), 1000), "o1"),
+            "[T1 0s-1s \"one\" bottom] [n1 1s-2s \"two\" bottom] [T2 2s-3s \"three\" bottom]");
+  EXPECT_EQ(apply(editor::join_items(document, {item("n1")}), "o1"), whole);  // with the one before
+  EXPECT_EQ(apply(editor::join_items(document, {item("T1"), item("T2")}), "o1"),
+            "[T1 0s-3s \"one two three\" bottom]");
+}
+
+TEST_F(TextEdits, JoinOnlyTextsOfOneTrack) {
+  EXPECT_TRUE(editor::join_items(document, {item("T1")}).empty());  // nothing before it
+  EXPECT_TRUE(editor::join_items(document, {item("T1"), item("T3")}).empty());
+  EXPECT_TRUE(editor::join_items(document, {item("A"), item("T1")}).empty());
+  const std::vector<editor::PlacedItem> many(21, item("T1"));
+  EXPECT_TRUE(editor::join_items(document, many).empty());
+}
+
+TEST_F(TextEdits, PasteTheWholeLook) {
+  EXPECT_TRUE(editor::paste_properties(item("A"), {item("T1")}).empty());
+  EXPECT_TRUE(editor::paste_properties(item("T1"), {item("A")}).empty());
+  apply(editor::paste_properties(item("T1"), {item("T2"), item("A"), item("T3")}), "o1");
+  const auto style = [&](const char* id) { return to_json(rfl::to_generic(item(id).text->style)); };
+  EXPECT_EQ(style("T2"), style("T1"));  // nothing is left of its own, as the highlight
+  EXPECT_EQ(style("T3"), style("T1"));
+  const std::vector<std::string> ids(1200, "T1");
+  EXPECT_EQ(editor::style_texts(ids, generic(json{{"bold", true}})).size(), 3U);
 }
 
 }  // namespace

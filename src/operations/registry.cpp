@@ -50,6 +50,12 @@ const std::vector<OperationSpec>& operations() {
       close_gaps_spec(),
       join_clips_spec(),
       copy_properties_spec(),
+      add_captions_spec(),
+      set_text_style_spec(),
+      split_text_spec(),
+      join_texts_spec(),
+      replace_in_texts_spec(),
+      find_texts_spec(),
   };
   return all;
 }

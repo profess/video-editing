@@ -233,6 +233,21 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     return p.get("text") ? "Changed text to “" + p.text("text") + "”" : "Changed a text item";
   }
   if (op == "delete_text") return "Deleted a text item";
+  if (op == "add_captions") {
+    return (p.text("mode") == "add" ? "Added more captions: " : "Made captions: ") +
+           counted(p, "captions", "text");
+  }
+  if (op == "set_text_style") {
+    return "Changed the look of " +
+           (p.get("track_id") ? "all texts on a track" : counted(p, "text_ids", "text"));
+  }
+  if (op == "split_text") return "Split a text at " + p.time("at_ms");
+  if (op == "join_texts") return "Joined " + counted(p, "text_ids", "text");
+  if (op == "replace_in_texts") {
+    return p.text("replace").empty()
+               ? "Removed “" + p.text("find") + "” from the texts"
+               : "Replaced “" + p.text("find") + "” with “" + p.text("replace") + "” in the texts";
+  }
   std::string name = op;
   for (char& c : name) c = c == '_' ? ' ' : c;
   return name;
@@ -278,6 +293,13 @@ std::string plain_message(const OperationError& error) {
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
       {"setting_not_available", "This effect doesn’t have that setting."},
       {"too_many_effects", "A clip can have at most 8 effects."},
+      {"words_mismatch", "The times of the words don’t fit the text."},
+      {"words_invalid", "The times of the words don’t fit the text."},
+      {"cannot_split_text",
+       "Put the playhead inside the text. It needs at least two words to be split."},
+      {"no_captions", "There are no captions yet."},
+      {"caption_track", "Captions have a track of their own. Other texts can’t go there."},
+      {"texts_between", "Another text starts between these."},
       {"property_not_applicable", "That doesn’t fit this kind of clip."},
   };
   const auto found = messages.find(error.rule);

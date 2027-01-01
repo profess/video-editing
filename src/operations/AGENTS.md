@@ -21,6 +21,9 @@ Every edit as a pure function over the project document, registered by name with
   - `copy_items`: copies clips and texts by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
   - `add_text`, `update_text`, `delete_text`: the text operations.
+  - `add_captions`: puts given captions on the caption track, up to 500 at a time.
+  - `set_text_style`: the look of many texts, or of a whole track. `split_text`, `join_texts`: between words, with their times.
+  - `replace_in_texts.cpp`: also `find_texts`, which reads.
   - `tracks.hpp/.cpp`: the track operations, and creating a track while placing a clip.
   - `read_tools.cpp`: the read-only tools the agent calls.
 - **`support/`**: what several operations share.
@@ -30,7 +33,7 @@ Every edit as a pure function over the project document, registered by name with
   - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap, and what `add_clip` and `place_clips` check about a new clip.
   - `cut_range.hpp/.cpp`: takes a range of time out of one track without moving anything, for `overwrite` in `add_clip` and `move_clip`.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
-  - `text_common.hpp/.cpp`: the style patch of the text operations.
+  - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
 ## How it fits in
 Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
@@ -40,6 +43,9 @@ Write one module in `edits/` with a params struct, a function and `<name>_spec()
 
 ## Gotchas
 - Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline.
+- **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request.
+- In the full patch an `outline_color` alone also makes an outline of 8 percent, if there is none. Models often forget the width.
+- Texts don't move on or off the caption track (`caption_track`), and a new text without a track never lands there: the next `add_captions` empties it.
 - `rule` codes and `field` paths (`ranges.0.start_ms`) are a contract with the agent. Don't rename them.
 - Ask `context.new_id()` for ids in the order that the cases expect.
 - Rules that span fields go in the params struct: static `check_item(op, path, item)` for a list item, `check(op)` for the whole. This keeps errors in the web app's order, so both name the same `field` (D-003).

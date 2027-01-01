@@ -38,6 +38,9 @@ class EditorSession : public QObject {
   /// What the inspector shows about the one selected last; empty without one. `clips` and `texts`
   /// say how many are selected, and `animated` has the properties animated on any of them.
   Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
+  /// Whether captions can be made: `{possible, why, exist, tracks: [{value, label}], look, words}`,
+  /// with what is usual for this project.
+  Q_PROPERTY(QVariantMap captions READ captions NOTIFY captionsChanged)
   /// Every type of effect: `{type, label, settings}`, each setting with its limits and usual value.
   Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
@@ -61,7 +64,7 @@ class EditorSession : public QObject {
   Q_INVOKABLE void toggleSelected(const QString& id);
   /// Selects everything on its track between the one selected last and this one.
   Q_INVOKABLE void selectTo(const QString& id);
-  /// Splits the selected clip at the playhead, or else the topmost one there.
+  /// Splits the selected clip or text at the playhead, or else the topmost clip there.
   Q_INVOKABLE void split();
   /// Closing the gaps is only possible if all are on one track.
   Q_INVOKABLE void deleteSelection(bool ripple);
@@ -80,7 +83,8 @@ class EditorSession : public QObject {
   Q_INVOKABLE void slip(int frames);
   Q_INVOKABLE void slide(int frames);
   Q_INVOKABLE void replaceClip(const QString& asset_id);
-  Q_INVOKABLE void joinClips();
+  /// Clips, or texts, with what comes right before them.
+  Q_INVOKABLE void joinItems();
   Q_INVOKABLE void closeGaps();
   /// Switches all selected clips off, or on if the last one is off.
   Q_INVOKABLE void toggleDisabled();
@@ -108,8 +112,13 @@ class EditorSession : public QObject {
   /// Gives a property of the selected clip or text a keyframe at the playhead.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
-  /// Changes the selected text. `changes` has params of `update_text`.
+  /// Changes the selected text. `changes` has params of `update_text`; `style` can have all fields
+  /// of `set_text_style`, and goes to all selected texts.
   Q_INVOKABLE void changeText(const QVariantMap& changes);
+  /// Gives the whole track of the selected text its look.
+  Q_INVOKABLE void styleTrackLikeThis();
+  /// Replaces the captions by new ones of what is said on a track.
+  Q_INVOKABLE void makeCaptions(const QString& track, int words, const QString& look);
 
   static constexpr int kMaxBrief = 1000;
   Q_INVOKABLE void setBrief(const QString& brief);
@@ -131,6 +140,7 @@ class EditorSession : public QObject {
   QString selected_id() const { return QString::fromStdString(last_selected()); }
   QStringList selected_ids() const;
   QVariantMap can() const { return can_; }
+  QVariantMap captions() const { return captions_; }
   QVariantMap selection() const;
   QVariantList effect_kinds() const;
   qint64 duration() const;
@@ -166,6 +176,7 @@ class EditorSession : public QObject {
   void selectionChanged();
   void selectedIdsChanged();
   void canChanged();
+  void captionsChanged();
   void documentChanged();
   void proposedChanged();
   void briefChanged();
@@ -179,6 +190,10 @@ class EditorSession : public QObject {
   std::vector<PlacedItem> selected_items() const { return find_items(document(), selected_); }
   /// The selected clips on tracks of the kind of the last one's.
   std::vector<PlacedItem> alike() const;
+  /// What joining works on: `alike`, or all selected if the last one is a text.
+  std::vector<PlacedItem> to_join() const;
+  /// The first copied one that is still there.
+  std::optional<PlacedItem> copied() const;
   const Clip* selected_clip() const;
   const TextItem* selected_text() const;
   Ms playhead_frame() const;
@@ -186,6 +201,7 @@ class EditorSession : public QObject {
   void run(const Requests& requests);
   void copy_to(const std::vector<std::string>& ids, Ms to);
   void update_can();
+  void update_captions();
   /// Shows `document()` everywhere, after any change.
   void refresh();
   void refresh_lists();
@@ -196,6 +212,7 @@ class EditorSession : public QObject {
   std::vector<std::string> selected_;
   std::vector<std::string> clipboard_;
   QVariantMap can_;
+  QVariantMap captions_;
   std::set<std::string> solo_;
   TrackModel tracks_;
   HistoryModel history_;

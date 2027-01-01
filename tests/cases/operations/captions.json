@@ -1,0 +1,1073 @@
+{
+  "description": "The caption track (plan 23 §4.4, §4.5).",
+  "cases": [
+    {
+      "id": "the first ones make a track on top",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              },
+              {
+                "text": "Hello and",
+                "start_ms": 1000,
+                "duration_ms": 900,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 400
+                  },
+                  {
+                    "start_ms": 450,
+                    "end_ms": 600
+                  }
+                ]
+              }
+            ],
+            "style": {
+              "bold": true
+            }
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "n1": "[n3 1s-1.9s \"Hello and\" bottom] [n2 2s-2.5s \"bye\" bottom]",
+          "text": "[t1 0s-2s \"Title\" bottom]"
+        },
+        "layout": "main:video:Main text:overlay:Text n1:overlay:Captions",
+        "created_ids": [
+          "n1",
+          "n2",
+          "n3"
+        ],
+        "texts": {
+          "n3": {
+            "words": [
+              {
+                "start_ms": 0,
+                "end_ms": 400
+              },
+              {
+                "start_ms": 450,
+                "end_ms": 600
+              }
+            ],
+            "style.bold": true
+          },
+          "n2": {
+            "words": null,
+            "style.bold": true
+          }
+        }
+      }
+    },
+    {
+      "id": "replace empties the present track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "cap": "[n1 2s-2.5s \"bye\" bottom]"
+        },
+        "layout": "main:video:Main cap:overlay:Captions text:overlay:Text",
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "add keeps them",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              }
+            ],
+            "mode": "add"
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "cap": "[c1 0s-0.5s \"old\" bottom] [n1 2s-2.5s \"bye\" bottom]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "usual values aren't stored",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500
+              }
+            ],
+            "style": {
+              "font": "dejavu_sans",
+              "align": "left",
+              "width_percent": 0,
+              "highlight_color": "none",
+              "outline_percent": 8
+            }
+          }
+        }
+      ],
+      "expect": {
+        "texts": {
+          "n2": {
+            "style.font": null,
+            "style.align": null,
+            "style.width_percent": null,
+            "style.highlight_color": null,
+            "style.outline_percent": 8
+          }
+        },
+        "created_ids": [
+          "n1",
+          "n2"
+        ]
+      }
+    },
+    {
+      "id": "rejected: add without a caption track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              }
+            ],
+            "mode": "add"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "no_captions",
+        "field": "mode"
+      }
+    },
+    {
+      "id": "rejected: no captions",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": []
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "params_invalid",
+        "field": "captions"
+      }
+    },
+    {
+      "id": "rejected: other number of words",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 100
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "words_mismatch",
+        "field": "captions.0.words"
+      }
+    },
+    {
+      "id": "rejected: words overlap",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 300
+                  },
+                  {
+                    "start_ms": 200,
+                    "end_ms": 400
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "words_invalid",
+        "field": "captions.0.words.1"
+      }
+    },
+    {
+      "id": "rejected: a word of no length",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500,
+                "words": [
+                  {
+                    "start_ms": 100,
+                    "end_ms": 100
+                  },
+                  {
+                    "start_ms": 200,
+                    "end_ms": 400
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "words_invalid",
+        "field": "captions.0.words.0"
+      }
+    },
+    {
+      "id": "rejected: a word before the text",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500,
+                "words": [
+                  {
+                    "start_ms": -1,
+                    "end_ms": 100
+                  },
+                  {
+                    "start_ms": 200,
+                    "end_ms": 400
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "words_invalid",
+        "field": "captions.0.words.0"
+      }
+    },
+    {
+      "id": "rejected: a word after the end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500,
+                "words": [
+                  {
+                    "start_ms": 0,
+                    "end_ms": 300
+                  },
+                  {
+                    "start_ms": 400,
+                    "end_ms": 600
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "words_invalid",
+        "field": "captions.0.words.1"
+      }
+    },
+    {
+      "id": "rejected: empty text",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              },
+              {
+                "text": " ",
+                "start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "text_empty",
+        "field": "captions.1.text"
+      }
+    },
+    {
+      "id": "rejected: too short",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a",
+                "start_ms": 0,
+                "duration_ms": 5
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "too_short",
+        "field": "captions.0.duration_ms"
+      }
+    },
+    {
+      "id": "rejected: before the start",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a",
+                "start_ms": -1,
+                "duration_ms": 500
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "negative_time",
+        "field": "captions.0.start_ms"
+      }
+    },
+    {
+      "id": "rejected: locked",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "locked": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "bye",
+                "start_ms": 2000,
+                "duration_ms": 500
+              }
+            ]
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "track_locked",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: width below 10",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_captions",
+          "params": {
+            "captions": [
+              {
+                "text": "a b",
+                "start_ms": 0,
+                "duration_ms": 500
+              }
+            ],
+            "style": {
+              "width_percent": 9
+            }
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "value_out_of_range",
+        "field": "style.width_percent"
+      }
+    },
+    {
+      "id": "add_text without a track goes below the captions",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_text",
+          "params": {
+            "text": "x",
+            "timeline_start_ms": 3000,
+            "duration_ms": 500
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "text": "[t1 0s-2s \"Title\" bottom] [n1 3s-3.5s \"x\" bottom]",
+          "cap": "[c1 0s-0.5s \"old\" bottom]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "rejected: add_text with only the caption track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_text",
+          "params": {
+            "text": "x",
+            "timeline_start_ms": 0,
+            "duration_ms": 500
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "no_overlay_track",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: add_text onto the caption track",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "add_text",
+          "params": {
+            "text": "x",
+            "timeline_start_ms": 0,
+            "duration_ms": 500,
+            "track_id": "cap"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "caption_track",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: a text moved onto it",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "update_text",
+          "params": {
+            "text_id": "t1",
+            "track_id": "cap"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "caption_track",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "rejected: a caption moved off it",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "update_text",
+          "params": {
+            "text_id": "c1",
+            "track_id": "text"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "caption_track",
+        "field": "track_id"
+      }
+    },
+    {
+      "id": "it can be deleted without force",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "Main"
+          },
+          {
+            "id": "text",
+            "kind": "overlay",
+            "name": "Text",
+            "items": [
+              {
+                "kind": "text",
+                "id": "t1",
+                "text": "Title",
+                "timeline_start_ms": 0,
+                "duration_ms": 2000
+              }
+            ]
+          },
+          {
+            "id": "cap",
+            "kind": "overlay",
+            "name": "Captions",
+            "captions": true,
+            "items": [
+              {
+                "kind": "text",
+                "id": "c1",
+                "text": "old",
+                "timeline_start_ms": 0,
+                "duration_ms": 500
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {},
+      "operations": [
+        {
+          "name": "delete_track",
+          "params": {
+            "track_id": "cap"
+          }
+        }
+      ],
+      "expect": {
+        "layout": "main:video:Main text:overlay:Text",
+        "created_ids": []
+      }
+    }
+  ]
+}

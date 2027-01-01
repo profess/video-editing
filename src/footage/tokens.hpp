@@ -15,4 +15,7 @@ std::u32string filler_spelling(const std::string& text);
 /// Exactly one filler token, in any spelling ("Umm,", "Hmm.", "ah").
 bool is_filler(const std::string& text);
 
+/// Whether a language ("en", "ja") puts spaces between words.
+bool is_spaced(const std::string& language);
+
 }  // namespace editor

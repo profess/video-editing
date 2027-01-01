@@ -5,7 +5,7 @@ The footage index: what is in each media file (silences, words, shots with capti
 
 ## Contents
 - `footage.hpp/.cpp`: the data of each layer, `Layer<Data>` with its status, `FootageIndex`, and `map_to_timeline`.
-- `tokens.hpp/.cpp`: text as comparable words, and which words are fillers.
+- `tokens.hpp/.cpp`: text as comparable words, which words are fillers, and which languages put spaces between words.
 - `highlights.hpp/.cpp`: the best moments of a file by loudness and motion, with equal weight.
 - `music.hpp/.cpp`: the beats of the timeline's music, and where it gets louder.
 - `search.hpp/.cpp`: finds speech and shots in every file of the project, one file's footage in source times (plan 14 §4.2).
@@ -19,6 +19,7 @@ The footage index: what is in each media file (silences, words, shots with capti
 
 ## Gotchas
 - The layers `loudness`, `motion` and `beats` are `std::optional`: indexes stored before plan 10 lack them, and a plain `Layer` would make the whole index unreadable. Absent means never tried.
+- **Captions here are descriptions of shots.** The spoken words on the picture are texts on the caption track (D-041), and nothing of them is in the index.
 - The index holds **source** ms. Only `map_to_timeline` turns them into timeline ms. `search.hpp` stays with source ms on purpose: a file that isn't on the timeline has no other.
 - A clip with a speed is silent, so `map_to_timeline` gives no words or silences for it, only shots. A muted clip keeps them: the user may still mean what is said there.
 - A layer that is still being made can have data: `available()` gives it, `ready()` only complete ones. `covered_ms` says how far a transcript goes.

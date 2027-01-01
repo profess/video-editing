@@ -1,5 +1,6 @@
 #include "document/notation.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <string_view>
 #include <vector>
@@ -89,6 +90,15 @@ std::string format_items(const std::vector<TextItem>& items) {
   return out;
 }
 
+/// Hundreds of captions as one entry.
+std::string format_captions(const std::vector<TextItem>& items) {
+  if (items.empty()) return "";
+  Ms end = 0;
+  for (const TextItem& item : items) end = std::max(end, end_ms(item));
+  return " [" + std::to_string(items.size()) + (items.size() == 1 ? " caption " : " captions ") +
+         format_time(items.front().timeline_start_ms) + "-" + format_time(end) + "]";
+}
+
 }  // namespace
 
 std::string format_track(const Track& track) {
@@ -102,7 +112,11 @@ std::string format_timeline(const ProjectDocument& document) {
   for (const Track& track : document.tracks) {
     if (!out.empty()) out += "\n";
     out += track_id(track) + ":";
-    if (const std::string items = format_track(track); !items.empty()) out += " " + items;
+    if (is_caption_track(track)) {
+      out += format_captions(*items_of(track));
+    } else if (const std::string items = format_track(track); !items.empty()) {
+      out += " " + items;
+    }
   }
   return out;
 }

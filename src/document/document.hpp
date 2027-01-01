@@ -239,12 +239,87 @@ struct AudioTrack {
   rfl::DefaultVal<std::vector<Clip>> clips;
 };
 
+// How a text looks beyond its size, colour, place and box. Absent means "as usual";
+// `document/text_style.hpp` reads them. `set_text_style` takes the same types.
+using TextFont = rfl::Description<
+    "Default dejavu_sans.",
+    std::optional<rfl::Literal<"dejavu_sans", "helvetica_neue", "avenir_next", "futura", "georgia",
+                               "didot", "american_typewriter", "menlo", "impact", "arial_rounded",
+                               "marker_felt", "chalkboard">>>;
+using TextBold = rfl::Description<"Default false.", std::optional<bool>>;
+using TextItalic = rfl::Description<"Default false.", std::optional<bool>>;
+using TextAlign = rfl::Description<"Of the lines within the block; default left.",
+                                   std::optional<rfl::Literal<"left", "center", "right">>>;
+using TextX = rfl::Description<"Right of `position`, in percent of the video's width.",
+                               std::optional<IntBetween<-100, 100>>>;
+using TextY = rfl::Description<"Below `position`, in percent of the video's height.",
+                               std::optional<IntBetween<-100, 100>>>;
+using TextWidth =
+    rfl::Description<"Lines are broken at this part of the video's width. Absent: never.",
+                     std::optional<IntBetween<10, 100>>>;
+using TextRotation =
+    rfl::Description<"Clockwise; default 0.", std::optional<IntBetween<-360, 360>>>;
+using LetterSpacing =
+    rfl::Description<"Of the font size; default 0.", std::optional<IntBetween<-20, 100>>>;
+using LineSpacing =
+    rfl::Description<"Of the usual distance; default 100.", std::optional<IntBetween<50, 300>>>;
+using TextUppercase = rfl::Description<"Show capitals only.", std::optional<bool>>;
+using OutlinePercent =
+    rfl::Description<"Line around the letters, of the font size; default 0: none. Usually 8.",
+                     std::optional<IntBetween<0, 30>>>;
+using OutlineColor = rfl::Description<"Default #000000.", std::optional<Color>>;
+using ShadowPercent = rfl::Description<"Of the font size; default 0, usually 5 to 10.",
+                                       std::optional<IntBetween<0, 30>>>;
+using BoxColor = rfl::Description<"Of `background`; default #000000.", std::optional<Color>>;
+using BoxOpacity =
+    rfl::Description<"Of `background`; default 50.", std::optional<IntBetween<0, 100>>>;
+using BoxCorner =
+    rfl::Description<"Round corners, of the box's height.", std::optional<IntBetween<0, 50>>>;
+using HighlightColor =
+    rfl::Description<"Colour of the word being said, in captions.", std::optional<Color>>;
+using HighlightBoxColor = rfl::Description<"Box behind the word being said.", std::optional<Color>>;
+using TextEnter =
+    rfl::Description<"How it appears, in a quarter of a second; type and words take longer.",
+                     std::optional<rfl::Literal<"none", "fade", "pop", "rise", "type", "words">>>;
+using TextLeave = rfl::Description<"How it disappears.",
+                                   std::optional<rfl::Literal<"none", "fade", "pop", "rise">>>;
+
 struct TextStyle {
   rfl::DefaultVal<FontSize> font_size = FontSize(IntBetween<8, 400>(64));
   rfl::DefaultVal<TextColor> color = TextColor(Color(std::string("#FFFFFF")));
   rfl::DefaultVal<TextPosition> position = TextPosition::make<"bottom">();
   rfl::DefaultVal<Background> background = Background(false);
+  TextFont font = {};
+  TextBold bold = {};
+  TextItalic italic = {};
+  TextAlign align = {};
+  TextX x_percent = {};
+  TextY y_percent = {};
+  TextWidth width_percent = {};
+  TextRotation rotation_degrees = {};
+  LetterSpacing letter_spacing_percent = {};
+  LineSpacing line_spacing_percent = {};
+  TextUppercase uppercase = {};
+  OutlinePercent outline_percent = {};
+  OutlineColor outline_color = {};
+  ShadowPercent shadow_percent = {};
+  BoxColor box_color = {};
+  BoxOpacity box_opacity_percent = {};
+  BoxCorner box_corner_percent = {};
+  HighlightColor highlight_color = {};
+  HighlightBoxColor highlight_box_color = {};
+  TextEnter enter = {};
+  TextLeave leave = {};
 };
+
+/// When a word of a text is said, from the start of the text.
+struct WordTime {
+  Ms start_ms = 0;
+  Ms end_ms = 0;
+};
+using WordTimes = rfl::Description<
+    "Of captions: when each word of `text` is said, in ms from the start of the text.",
+    std::optional<std::vector<WordTime>>>;
 
 struct TextItem {
   rfl::DefaultVal<rfl::Literal<"text">> kind;
@@ -254,6 +329,7 @@ struct TextItem {
   Ms duration_ms = 0;
   rfl::DefaultVal<TextStyle> style;
   AnimationsField animations = {};
+  WordTimes words = {};
 };
 
 /// Items drawn over the tracks below it.
@@ -265,6 +341,10 @@ struct OverlayTrack {
   rfl::DefaultVal<SyncLock> sync_lock = SyncLock(true);
   rfl::DefaultVal<HiddenOverlay> hidden = HiddenOverlay(false);
   rfl::DefaultVal<std::vector<TextItem>> items;
+  /// Absent instead of false. At most one track has it.
+  rfl::Description<"This track holds the spoken words, made by `add_captions`.",
+                   std::optional<bool>>
+      captions = std::optional<bool>();
 };
 
 using Track = rfl::TaggedUnion<"kind", VideoTrack, AudioTrack, OverlayTrack>;
