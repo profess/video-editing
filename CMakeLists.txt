@@ -256,13 +256,15 @@ include(CTest)
 if(BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
   find_package(nlohmann_json CONFIG REQUIRED)
-  find_package(nlohmann_json_schema_validator CONFIG REQUIRED)
   include(GoogleTest)
 
+  # ctest starts a program for each test of a suite, so that slow ones run side by side. With
+  # ONE_PROGRAM the whole suite is one test: for many short tests, whose start takes longest.
   function(add_suite name source)
+    cmake_parse_arguments(PARSE_ARGV 2 SUITE "ONE_PROGRAM" "" "")
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE agent analysis engine project timeline GTest::gtest_main
-      nlohmann_json::nlohmann_json nlohmann_json_schema_validator::validator)
+      nlohmann_json::nlohmann_json)
     target_compile_definitions(${name} PRIVATE
       CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/operations"
       TIMELINE_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/timeline"
@@ -270,19 +272,23 @@ if(BUILD_TESTING)
       FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
       SCHEMAS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas"
       SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")
-    gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
+    if(SUITE_ONE_PROGRAM)
+      add_test(NAME ${name} COMMAND ${name})
+    else()
+      gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
+    endif()
   endfunction()
 
   add_suite(layers_tests tests/layers_test.cpp)
-  add_suite(document_tests tests/document_json_test.cpp)
-  add_suite(operation_case_tests tests/operation_cases_test.cpp)
-  add_suite(operation_tests tests/operations_test.cpp)
-  add_suite(footage_tests tests/footage_test.cpp)
-  add_suite(agent_tests tests/agent_test.cpp)
+  add_suite(document_tests tests/document_json_test.cpp ONE_PROGRAM)
+  add_suite(operation_case_tests tests/operation_cases_test.cpp ONE_PROGRAM)
+  add_suite(operation_tests tests/operations_test.cpp ONE_PROGRAM)
+  add_suite(footage_tests tests/footage_test.cpp ONE_PROGRAM)
+  add_suite(agent_tests tests/agent_test.cpp ONE_PROGRAM)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
   add_suite(analysis_tests tests/analysis_test.cpp)
-  add_suite(playback_tests tests/playback_test.cpp)
-  add_suite(timeline_tests tests/timeline_test.cpp)
+  add_suite(playback_tests tests/playback_test.cpp ONE_PROGRAM)
+  add_suite(timeline_tests tests/timeline_test.cpp ONE_PROGRAM)
   add_suite(engine_tests tests/engine_test.cpp)
   add_suite(preview_tests tests/preview_test.cpp)
   add_suite(project_tests tests/project_test.cpp)

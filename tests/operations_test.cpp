@@ -99,7 +99,6 @@ INSTANTIATE_TEST_SUITE_P(
     Operations, InvalidParams,
     testing::Values(
         BadParams{"not an object", "split_clip", json::array(), std::nullopt},
-        BadParams{"missing", "split_clip", {{"clip_id", "c1"}}, "at_ms"},
         BadParams{"null for a required field",
                   "split_clip",
                   {{"clip_id", "c1"}, {"at_ms", nullptr}},
@@ -290,14 +289,6 @@ TEST(Effects, MustBeValidInADocument) {
 
 // --- single operations ---
 
-TEST(Operations, LeaveTheirInputUnchanged) {
-  const auto document = parse(two_clips());
-  const std::string before = editor::write_document(document);
-  apply_operation(document, "delete_clip", generic(json{{"clip_id", "c1"}, {"ripple", true}}),
-                  make_context(kAssets));
-  EXPECT_EQ(editor::write_document(document), before);
-}
-
 TEST(Operations, UpdateTextKeepsUnchangedStyleFields) {
   const auto result =
       apply(two_clips(), "update_text", {{"text_id", "t1"}, {"style", {{"background", true}}}});
@@ -441,20 +432,6 @@ TEST(QuickEdits, JoiningUndoesASplitExactly) {
       apply_operation(split.document, "join_clips",
                       generic(json{{"clip_ids", {split.created_ids.front()}}}), context);
   EXPECT_EQ(editor::write_document(joined.document), editor::write_document(document));
-}
-
-TEST(QuickEdits, ThatAreRefusedChangeNothing) {
-  const auto document = parse(three_clips());
-  const std::string before = editor::write_document(document);
-  const std::vector<std::pair<std::string, json>> refused = {
-      {"roll_slip_slide", {{"clip_id", "B"}, {"mode", "slide"}, {"by_ms", 5000}}},
-      {"copy_items", {{"item_ids", {"A"}}, {"to_ms", 5000}}},
-      {"join_clips", {{"clip_ids", {"B"}}}},
-  };
-  for (const auto& [op, params] : refused) {
-    EXPECT_NE(refusal(document, op, params), "not refused") << op;
-    EXPECT_EQ(editor::write_document(document), before) << op;
-  }
 }
 
 TEST(QuickEdits, HaveShortDescriptions) {

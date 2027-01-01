@@ -14,7 +14,7 @@
   "features": {
     "tests": {
       "description": "Unit tests",
-      "dependencies": ["gtest", "json-schema-validator", "nlohmann-json"]
+      "dependencies": ["gtest", "nlohmann-json"]
     }
   }
 }

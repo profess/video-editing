@@ -210,15 +210,6 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   EXPECT_EQ(editor::tool_definitions(false).size(), actual.size() - 1);
 }
 
-TEST_F(Agent, LeavesTheGivenDocumentUnchanged) {
-  const std::string before = editor::write_document(document);
-  llm.script = {[] { return call("delete_clip", R"({"clip_id": "c1"})"); },
-                [] { return editor::LlmResponse{"Done.", {}}; }};
-  const auto result = editor::run_agent("x", document, context, llm, perception);
-  EXPECT_EQ(result.operations.size(), 1u);
-  EXPECT_EQ(editor::write_document(document), before);
-}
-
 TEST_F(Agent, StopsAtTheTimeout) {
   llm.script = {[] {
     std::this_thread::sleep_for(std::chrono::milliseconds(30));

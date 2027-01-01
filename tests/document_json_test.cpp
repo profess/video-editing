@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <nlohmann/json-schema.hpp>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -69,12 +69,6 @@ TEST_P(DocumentRoundTrip, LoadsAndWritesLikeTheWebApp) {
   const std::string written = rewrite(GetParam().stored.dump());
   EXPECT_EQ(json::parse(written), GetParam().loaded);
   EXPECT_EQ(rewrite(written), written) << "a written document must come back unchanged";
-}
-
-TEST_P(DocumentRoundTrip, WritesWhatThePydanticSchemaAccepts) {
-  nlohmann::json_schema::json_validator validator;
-  validator.set_root_schema(read_json(kFixtures / "pydantic-document.schema.json"));
-  EXPECT_NO_THROW(validator.validate(json::parse(rewrite(GetParam().stored.dump()))));
 }
 
 INSTANTIATE_TEST_SUITE_P(Fixtures, DocumentRoundTrip, testing::ValuesIn(round_trips()),

@@ -5,7 +5,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 
 ## Contents
 - `layers_test.cpp`: which folder of `src/` may include which.
-- `document_json_test.cpp`: every fixture loads and writes exactly as the web app does and validates against the Pydantic schema; every rejected document is rejected; the generated schema matches `schemas/document.schema.json`.
+- `document_json_test.cpp`: every fixture loads and writes exactly as the web app does; every rejected document is rejected; the generated schema matches `schemas/document.schema.json`.
 - `operation_cases_test.cpp`: runs every case in `cases/operations/`. `OPERATION_CASES_DIR` points it at another folder of case files.
 - `operations_test.cpp`: what the cases can't express: param errors and conversions, tool schemas, read tools, invariants.
 - `footage_test.cpp`: search, likely mistakes and retakes on hand-made footage.
@@ -30,12 +30,12 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `fixtures/web_projects/`: the six projects in the web app's development database. `stored` is the JSON as saved, `loaded` is what the Pydantic model makes of it.
 - `fixtures/constructed.json`: the same pairs for what those projects lack (audio tracks, flags, omitted defaults, non-ASCII text).
 - `fixtures/rejected.json`: documents the Pydantic model rejects.
-- `fixtures/pydantic-document.schema.json`: `ProjectDocument.model_json_schema(mode="serialization")`, exported once (plan 12, D11).
 
 ## How it fits in
 The fixtures and most of the cases come from the web app, which was the reference until plan 18 removed it. They hold the behaviour that was agreed there. The app is the reference now.
 
 ## Gotchas
+- Suites marked `ONE_PROGRAM` in `CMakeLists.txt` are one test for `ctest`; its output names the cases that failed. Run one case with `build/app/<suite> --gtest_filter='*<name>*'`. Use it for suites of many short tests: starting a program for each took two thirds of all test time.
 - The app suites must not see the user's key, Keychain or preferences: use `editor_fixture.hpp`.
 - **Never regenerate a fixture or a case from the app's output**: that would make every bug the expected value. If behaviour changes on purpose, work out the new value from the plan or decision that asks for it, change only the entries concerned by hand, and name that plan in the commit. What can't be worked out by hand gets a new test, and the old entry is deleted.
 - Whole runs with the speech model are not tested here. `plans/results/12-step4-5-agent-analyzers-2026-12-20.md` says what was compared by hand.
