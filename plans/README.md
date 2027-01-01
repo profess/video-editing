@@ -54,6 +54,7 @@ Nine review rounds of plan 10 were about its version for the web app, plan 12 re
 - [Long-video baseline, plan 15](results/15-long-video-baseline-2026-12-22.md)
 - [Long-video results, plan 15](results/15-long-videos-2026-12-26.md)
 - [Measurements for plan 30](results/30-agent-progress-measurements-2027-01-01.md)
+- [Why a call has 15,000 tokens, and what the tools cost](results/30-tool-definitions.md)
 - [Agent/analyzer port results](results/12-step4-5-agent-analyzers-2026-12-20.md)
 
 ## Tracking convention

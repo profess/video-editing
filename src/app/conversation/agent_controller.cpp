@@ -39,7 +39,7 @@ QString name_of(Conversation::Status status) {
 
 /// "Sent 31,200 (27,000 cached) · Written 940"
 QString describe(const TokenUsage& usage) {
-  if (usage.total() == 0) return {};
+  if (usage.sent + usage.written == 0) return {};
   const QLocale locale;
   QString sent = AgentController::tr("Sent %1").arg(locale.toString(qint64{usage.sent}));
   if (usage.cached > 0) {
@@ -93,7 +93,7 @@ TurnRow AgentController::row(const Turn& turn) const {
   }
   row.state = turn.state == Turn::State::done ? QStringLiteral("done") : QStringLiteral("failed");
   row.reply = turn.state == Turn::State::done ? text(turn.result.reply) : text(turn.error);
-  row.tokens = turn.result.usage.total();
+  row.tokens = turn.result.usage.fresh();
   row.token_details = describe(turn.result.usage);
   if (turn.state == Turn::State::failed) return row;
   for (const AppliedOperation& operation : turn.result.operations) {

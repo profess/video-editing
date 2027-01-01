@@ -1758,7 +1758,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 ## D-047. One number for all tokens, sent and written
 
-**Date:** 2027-01-01
+**Date:** 2027-01-01. What the number counts was changed by D-051.
 
 **Decision:** The window shows the sum of everything a request sent and wrote, while it runs and under the finished turn, also if it failed. What was sent, cached and written is in the hover text.
 
@@ -1811,3 +1811,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** A second form of messages and chunks to maintain. The count is a beta; if it ends, the app goes on without it. The conversation with Claude keeps all frames, because nothing in it may change afterwards.
 
 **Revisit:** If the OpenAI-compatible address gets both.
+
+## D-051. The window counts new tokens
+
+**Date:** 2027-01-01
+
+**Decision:** The number in the window is what the servers had to work through: sent without cached, plus written. What was sent, cached and written in all stays in the hover text. What a call sent is added when it ends. This replaces the sum of D-047.
+
+**Options:** the sum, as before; only what was written.
+
+**Why:** Each call sends the rules, all tools and the conversation again, about 15,000 tokens before the user's request. 83 to 92 % of it came from the cache in the evaluations, so the sum said 31,000 for "trim the first 5 seconds". The user found that odd and chose this.
+
+**Accepted downsides:** The number jumps at the end of a call that wasn't cached, often the first one. A server that doesn't report its cache looks as expensive as before.
+
+**Revisit:** If prices are shown.
+
+## D-052. The model gets optional fields without `anyOf`, and the looks of texts once
+
+**Date:** 2027-01-01
+
+**Decision:** `tool_definitions` turns `anyOf: [T, null]` into T. The `style` of `add_captions` only points to that of `set_text_style`. Checking the params is unchanged: null and all fields of the style are still accepted.
+
+**Options:** changing the schemas themselves; sending only the tools that fit a request; fewer fields.
+
+**Why:** With `gemma4-12b` on NRP, `anyOf` is dropped on the way to the model. A test tool with 2 or 42 allowed values in an optional field had the same 59 tokens, and the model said that no values are listed; without `anyOf` it listed them. The schemas themselves also serve the checks and the comparison with the web app. Choosing tools per request can leave out one that is needed, and a changed list can't be cached.
+
+**Accepted downsides:** The types, limits and values of optional fields now cost tokens that were silently missing before. To style captions in `add_captions`, the model has to read another tool. The model now uses fields it couldn't see before: it put songs on a track made with `new_track`, which can't switch `sync_lock` off, until the prompt said to use `add_track` ([results](plans/results/30-tool-definitions.md)).
+
+**Revisit:** If a server needs `anyOf` to accept null.

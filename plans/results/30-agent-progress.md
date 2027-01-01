@@ -5,7 +5,7 @@ Steps a–e are implemented in the working tree. Live Claude validation is still
 ## Behavior
 
 - Running turns show an activity and a token estimate that rises as streamed output arrives, including NRP reasoning deltas and Claude thinking-token estimates.
-- The total includes tokens sent on each model call and tokens written. Cached input is a subset of sent tokens, not an extra charge in the total. Failed attempts retain estimates; completed calls use server usage when available.
+- *Changed the same day (D-051, [results](30-tool-definitions.md)): the number now leaves out cached tokens.* The total includes tokens sent on each model call and tokens written. Cached input is a subset of sent tokens, not an extra charge in the total. Failed attempts retain estimates; completed calls use server usage when available.
 - Finished, stopped and failed turns retain usage, with the sent/cached/written split on hover. CLI JSON and evaluation logs expose the same usage.
 - The activity comes from tool names. A short unsolicited model sentence can replace it; the prompt does **not** ask for one.
 - The live display uses a high-water mark to avoid decreases during a run. Finished-turn totals use the actual accumulated usage, which can be below the last live estimate. Missing server counts and broken attempts are marked estimated in the usage details.

@@ -127,15 +127,18 @@ std::string description() {
   std::string text =
       "Add, change, reorder or remove effects of clips: things done to the whole picture for the "
       "whole clip, one after another, at most 8. Settings that are left out get their usual value, "
-      "given in brackets below. To have one type twice, or to change the order, use mode "
+      "given in brackets below; they go from 0 to 100, or to 360 for degrees, unless it says "
+      "otherwise. To have one type twice, or to change the order, use mode "
       "replace.\n";
   for (const EffectKind& kind : effect_kinds()) {
     text += kind.type + ": " + kind.about + ".";
     for (const EffectSetting& setting : effect_settings()) {
       const std::optional<SettingRange>& range = kind.*setting.range;
       if (!range) continue;
-      text += " " + setting.name + " " + std::to_string(range->least) + " to " +
-              std::to_string(range->most) + " (" + std::to_string(range->preset) + ")";
+      text += " " + setting.name;
+      const bool usual = range->least == 0 && (range->most == 100 || range->most == 360);
+      if (!usual) text += " " + std::to_string(range->least) + " to " + std::to_string(range->most);
+      text += " (" + std::to_string(range->preset) + ")";
     }
     text += "\n";
   }

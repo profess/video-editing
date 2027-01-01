@@ -8,12 +8,57 @@
 namespace editor {
 namespace {
 
+using rfl::Generic;
+
+const Generic::Object* as_object(const Generic& value) {
+  return std::get_if<Generic::Object>(&value.variant());
+}
+
+/// A schema as the model gets it. An optional field is `anyOf: [T, null]` in our schemas, and some
+/// servers drop `anyOf` before the model sees it, with the type, limits and allowed values. So it
+/// gets T; that the field isn't `required` says the rest. Null is still accepted.
+Generic for_model(const Generic& schema) {
+  if (const auto* array = std::get_if<Generic::Array>(&schema.variant())) {
+    Generic::Array out;
+    for (const Generic& item : *array) out.push_back(for_model(item));
+    return Generic(out);
+  }
+  const Generic::Object* fields = as_object(schema);
+  if (!fields) return schema;
+  const bool optional = fields->count("anyOf") > 0;
+  Generic::Object out;
+  for (const auto& [key, value] : *fields) {
+    if (key == "anyOf") {
+      const Generic given = for_model(std::get<Generic::Array>(value.variant()).front());
+      for (const auto& [name, part] : *as_object(given)) {
+        if (fields->count(name) == 0) out.insert(name, part);
+      }
+    } else if (!optional || key != "default") {
+      out.insert(key, for_model(value));
+    }
+  }
+  return Generic(out);
+}
+
+/// The tools are sent with every call, so the long list of looks is described only once.
+Generic without_style_fields(const Generic& schema) {
+  Generic::Object out = *as_object(schema);
+  Generic::Object properties = *as_object(out.at("properties"));
+  properties["style"] =
+      object({{"type", "object"},
+              {"description", "How they all look: the same fields as `style` of set_text_style."}});
+  out["properties"] = Generic(properties);
+  return Generic(out);
+}
+
 template <class Spec>
 rfl::Generic definition(const Spec& spec) {
+  Generic parameters = for_model(spec.params_schema);
+  if (spec.name == "add_captions") parameters = without_style_fields(parameters);
   return object({{"type", "function"},
                  {"function", object({{"name", spec.name},
                                       {"description", spec.description},
-                                      {"parameters", spec.params_schema}})}});
+                                      {"parameters", parameters}})}});
 }
 
 }  // namespace

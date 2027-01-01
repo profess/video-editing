@@ -285,7 +285,7 @@ TEST_F(Agent, ShowsWhatARunDoesWithoutChangingItsRow) {
   EXPECT_EQ(agent().activity(), "");
   int changed_rows = 0;
   QObject::connect(agent().turns(), &QAbstractItemModel::dataChanged, [&] { ++changed_rows; });
-  ASSERT_TRUE(wait([&] { return agent().tokens() > 1000; }));
+  ASSERT_TRUE(wait([&] { return agent().tokens() >= 1000; }));
   EXPECT_EQ(agent().activity(), "Cutting the pauses");
   EXPECT_EQ(changed_rows, 0);
   EXPECT_EQ(turn(1).tokens, 0);
@@ -299,7 +299,7 @@ TEST_F(Agent, ShowsWhatARunDoesWithoutChangingItsRow) {
   ASSERT_TRUE(agent().send("Again"));
   EXPECT_EQ(agent().tokens(), 0);
   EXPECT_EQ(agent().activity(), "");
-  ASSERT_TRUE(wait([&] { return agent().tokens() > 1000; }));
+  ASSERT_TRUE(wait([&] { return agent().tokens() >= 1000; }));
   agent().stop();
   ASSERT_TRUE(wait([&] { return !agent().busy(); }));
   EXPECT_EQ(turn(2).state, "failed");
@@ -312,7 +312,7 @@ TEST_F(Agent, SaysWhatTheTokensWereFor) {
   reply.usage = {.sent = 31'200, .cached = 27'000, .written = 940};
   answer({reply});
   ask("Hello");
-  EXPECT_EQ(turn(1).tokens, 32'140);
+  EXPECT_EQ(turn(1).tokens, 5140);
   EXPECT_EQ(turn(1).token_details, "Sent 31200 (27000 cached) · Written 940");
 }
 

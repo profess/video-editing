@@ -200,6 +200,37 @@ struct Agent : testing::Test {
   FakeLlm llm;
 };
 
+/// How a schema with optional fields reaches the model.
+json without_null(const json& schema) {
+  if (!schema.is_structured()) return schema;
+  json out = schema;
+  for (auto& part : out) part = without_null(part);
+  if (!out.is_object() || !out.contains("anyOf")) return out;
+  json given = out["anyOf"][0];
+  out.erase("anyOf");
+  out.erase("default");
+  given.update(out);
+  return given;
+}
+
+TEST_F(Agent, ShowsTheModelTheValuesOfOptionalFields) {
+  std::map<std::string, json> properties;
+  for (const auto& tool : editor::tool_definitions(true)) {
+    const json function = to_json(tool).at("function");
+    EXPECT_EQ(function.dump().find("anyOf"), std::string::npos) << function.at("name");
+    properties[function.at("name")] = function.at("parameters").value("properties", json());
+  }
+  const json& style = properties["set_text_style"]["style"]["properties"];
+  EXPECT_EQ(style["enter"]["enum"], json({"none", "fade", "pop", "rise", "type", "words"}));
+  EXPECT_EQ(style["shadow_percent"],
+            json({{"description", "Of the font size; default 0, usually 5 to 10."},
+                  {"type", "integer"},
+                  {"minimum", 0},
+                  {"maximum", 30}}));
+  // The looks are described once.
+  EXPECT_EQ(properties["add_captions"]["style"].count("properties"), 0U);
+}
+
 TEST_F(Agent, OffersTheWebAppsTools) {
   const auto expected = read_json(std::filesystem::path(FIXTURES_DIR) / "agent_tools.json");
   std::map<std::string, json> actual;
@@ -216,6 +247,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
     if (name == "get_silences" || name == "find_fillers") {
       tool["function"]["description"] = got.at("function").at("description");
     }
+    tool = without_null(tool);
     EXPECT_EQ(got, tool) << json::diff(tool, got);
   }
   EXPECT_EQ(editor::tool_definitions(false).size(), actual.size() - 1);
@@ -462,17 +494,24 @@ struct Progress : testing::Test {
 TEST_F(Progress, CountsDuringACallAndNeverGoesBack) {
   const auto nothing = answer("", {});
   tracker.writing({.so_far = nothing, .bytes = 900});
-  EXPECT_EQ(reports.back().tokens, 10'200);
+  EXPECT_EQ(reports.back().tokens, 200);
   tracker.writing({.so_far = nothing, .bytes = 900, .thinking_tokens = 300});
-  EXPECT_EQ(reports.back().tokens, 10'500);
+  EXPECT_EQ(reports.back().tokens, 500);
   EXPECT_EQ(tracker.answered(editor::TokenUsage{.sent = 11'000, .cached = 9000, .written = 400}),
             (editor::TokenUsage{.sent = 11'000, .cached = 9000, .written = 400}));
-  EXPECT_EQ(reports.back().tokens, 11'400);
+  EXPECT_EQ(reports.back().tokens, 2400);  // without the cached ones
+  tracker.writing({.so_far = nothing, .bytes = 4500});
+  EXPECT_EQ(reports.back().tokens, 3400);
+  // Less was written than it seemed: the sum is exact, the number waits.
+  EXPECT_EQ(
+      tracker.answered(editor::TokenUsage{.sent = 12'000, .cached = 11'900, .written = 90}).fresh(),
+      2590);
+  EXPECT_EQ(reports.back().tokens, 3400);
+  // A call that breaks off counts as much as the one before.
   tracker.writing({.so_far = nothing, .bytes = 450});
-  EXPECT_EQ(reports.back().tokens, 11'400 + 11'000 + 100);
-  // Less was sent than before: the sum is exact, the number waits.
-  EXPECT_EQ(tracker.answered(editor::TokenUsage{.sent = 5000, .written = 90}).total(), 16'490);
-  EXPECT_EQ(reports.back().tokens, 22'500);
+  EXPECT_EQ(
+      tracker.broke_off(),
+      (editor::TokenUsage{.sent = 35'000, .cached = 32'800, .written = 590, .estimated = true}));
 }
 
 TEST_F(Progress, KeepsWhatBrokenAttemptsUsed) {
@@ -480,7 +519,7 @@ TEST_F(Progress, KeepsWhatBrokenAttemptsUsed) {
   tracker.writing({.so_far = half, .bytes = 450});
   const auto nothing = answer("", {});
   tracker.writing({.so_far = nothing, .bytes = 45, .attempt = 1});
-  EXPECT_EQ(reports.back().tokens, 2 * 10'000 + 110);
+  EXPECT_EQ(reports.back().tokens, 10'000 + 110);
   const auto all = tracker.answered(editor::TokenUsage{.sent = 11'000, .written = 50});
   EXPECT_EQ(all, (editor::TokenUsage{.sent = 21'000, .written = 150, .estimated = true}));
 }
@@ -538,7 +577,7 @@ TEST_F(Agent, ReportsProgressAndUsage) {
   llm.script = {with_usage(does("get_project", "{}")), with_usage(says("Nothing to do."))};
   const auto result = editor::run_agent("x", document, context, llm, perception, options);
   EXPECT_EQ(result.usage, (editor::TokenUsage{.sent = 40'000, .cached = 30'000, .written = 200}));
-  EXPECT_EQ(reports.back(), (editor::AgentProgress{"Looking at the timeline", 40'200}));
+  EXPECT_EQ(reports.back(), (editor::AgentProgress{"Looking at the timeline", 10'200}));
   EXPECT_TRUE(std::ranges::is_sorted(reports, {}, &editor::AgentProgress::tokens));
 
   const auto failed_after = [&](std::deque<std::function<editor::LlmResponse()>> script) {
@@ -546,12 +585,12 @@ TEST_F(Agent, ReportsProgressAndUsage) {
     try {
       editor::run_agent("x", document, context, llm, perception);
     } catch (const editor::AgentFailed& failed) {
-      return failed.so_far.usage.total();
+      return failed.so_far.usage.fresh();
     }
     return std::int64_t{-1};
   };
   EXPECT_EQ(failed_after({fails()}), 0);
-  EXPECT_EQ(failed_after({with_usage(does("get_project", "{}")), fails()}), 20'100);
+  EXPECT_EQ(failed_after({with_usage(does("get_project", "{}")), fails()}), 5100);
 }
 
 TEST_F(Agent, KeepsOldFramesIfTheServerChecksTheConversation) {

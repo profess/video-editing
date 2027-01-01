@@ -73,6 +73,8 @@ server ─chunks─▶ StreamParser ─▶ ChatClient ─on_writing─▶ Progre
 
 ## 4. Detailed implementation
 
+**Changed afterwards:** the number counts new tokens, without cached ones (D-051), and the tools are described differently (D-052). §2 point 5, §4.2 and P2 describe the sum from before.
+
 **Built differently in five places:**
 
 - `post`, the retries and the list of refused parts are a base class of both clients, `StreamingClient` in `src/model/streaming_client.hpp/.cpp`, not `http_stream`. It also holds `ChatEndpoint`.

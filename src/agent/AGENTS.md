@@ -18,7 +18,7 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `library_summary.hpp/.cpp`: one line about each file, for the system prompt.
   - `revise_prompt.hpp/.cpp`: the prompt for changing an earlier proposal.
 - **`tools/`**: what the model can call.
-  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, planned edit and perception tool.
+  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, planned edit and perception tool. Their schemas differ from `params_schema`: optional fields without `anyOf`, and the looks of texts only in `set_text_style` (D-052).
   - `perception.hpp/.cpp`: the list of tools that look at footage. The model gets them in this order.
   - `transcript_tools.cpp`: `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`.
   - `project_tools.cpp`: `get_clips`, for a part of a large project.
@@ -46,7 +46,7 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.
 - No code or prompt may depend on which model is used.
 - A new tool needs its words in `activity_of` (`progress.cpp`); a test says so. A model's own sentence replaces them, but small models don't write one, so never rely on it. Asking for it in the prompt made results worse (D-049).
-- `AgentResult::usage` is exact unless `estimated`. The number in `AgentProgress` is only for show: partly an estimate, and it never goes back.
+- `AgentResult::usage` is exact unless `estimated`. The number in `AgentProgress` is only for show: new tokens without cached ones (D-051), partly an estimate, and it never goes back.
 - A streamed tool's id can arrive before its name. Recheck its activity when the name arrives, even if the number of calls hasn't changed.
 - Old frames leave the conversation, except with a server that checks it (`LlmResponse::blocks`).
 - One deliberate difference: placeholders in the prompt are replaced in one pass. Python replaces them one after another, so a project that contains the text `{footage}` gets the log inserted there too.

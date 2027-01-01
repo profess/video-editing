@@ -36,14 +36,14 @@ Every edit as a pure function over the project document, registered by name with
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
 ## How it fits in
-Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`. A spec's `params_schema` is the agent's tool definition.
+Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`. The agent's tool definition is made from a spec's `params_schema` (`src/agent/tools/tools.cpp`).
 
 ## Adding an operation
 Write one module in `edits/` with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `tests/cases/operations/`.
 
 ## Gotchas
 - Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline.
-- **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request.
+- **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request. The model sees its fields only in `set_text_style` (D-052).
 - In the full patch an `outline_color` alone also makes an outline of 8 percent, if there is none. Models often forget the width.
 - Texts don't move on or off the caption track (`caption_track`), and a new text without a track never lands there: the next `add_captions` empties it.
 - `rule` codes and `field` paths (`ranges.0.start_ms`) are a contract with the agent. Don't rename them.

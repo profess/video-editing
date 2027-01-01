@@ -37,7 +37,8 @@ struct TokenUsage {
   /// At least a part is an estimate.
   bool estimated = false;
 
-  std::int64_t total() const { return sent + written; }
+  /// What the server had to work through: without what it had in its cache.
+  std::int64_t fresh() const { return sent - cached + written; }
   TokenUsage& operator+=(const TokenUsage& other);
   bool operator==(const TokenUsage&) const = default;
 };

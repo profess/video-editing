@@ -93,7 +93,7 @@ std::string activity_of(const std::string& tool) {
 }
 
 ProgressTracker::ProgressTracker(std::size_t first_request_bytes, OnProgress on_progress)
-    : on_progress_(std::move(on_progress)), sent_per_call_(tokens_of(first_request_bytes)) {}
+    : on_progress_(std::move(on_progress)), last_call_{.sent = tokens_of(first_request_bytes)} {}
 
 void ProgressTracker::writing(const Writing& writing) {
   if (call_ && call_->attempt != writing.attempt) broke_off();
@@ -119,7 +119,7 @@ void ProgressTracker::writing(const Writing& writing) {
 }
 
 TokenUsage ProgressTracker::answered(const std::optional<TokenUsage>& usage) {
-  if (usage) sent_per_call_ = usage->sent;
+  if (usage) last_call_ = *usage;
   spent_ += usage ? *usage : estimate();
   call_.reset();
   report();
@@ -139,11 +139,14 @@ void ProgressTracker::working_on(std::string activity) {
 }
 
 TokenUsage ProgressTracker::estimate() const {
-  return {.sent = sent_per_call_, .written = call_ ? call_->written : 0, .estimated = true};
+  return {.sent = last_call_.sent,
+          .cached = last_call_.cached,
+          .written = call_ ? call_->written : 0,
+          .estimated = true};
 }
 
 void ProgressTracker::report() {
-  const std::int64_t total = spent_.total() + (call_ ? estimate().total() : 0);
+  const std::int64_t total = spent_.fresh() + (call_ ? call_->written : 0);
   progress_.tokens = std::max(progress_.tokens, total);
   if (on_progress_) on_progress_(progress_);
 }

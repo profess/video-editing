@@ -15,7 +15,7 @@ namespace editor {
 struct AgentProgress {
   /// What it is working on, for the user: "Cutting out parts". Empty until that is known.
   std::string activity;
-  /// Used so far, partly estimated. Never less than in the report before.
+  /// New ones so far (`TokenUsage::fresh`), partly estimated. Never less than in the report before.
   std::int64_t tokens = 0;
 
   bool operator==(const AgentProgress&) const = default;
@@ -27,8 +27,10 @@ std::string activity_of(const std::string& tool);
 
 /// Adds up the tokens of a run and says what it is working on. Every call is reported.
 ///
-/// The exact counts come at the end of a model call. Until then it estimates, a little low: that
-/// the call sent what the one before it sent, and what it has written by its size.
+/// The exact counts come at the end of a model call. Until then it adds what the call has written,
+/// estimated by its size and a little low. What the call sent is added at its end, because only
+/// then is known how much of it was cached. If the end never comes, it counts as much as in the
+/// call before.
 class ProgressTracker {
  public:
   /// `first_request_bytes` is the size of the first request as JSON. `on_progress` may be empty.
@@ -56,8 +58,8 @@ class ProgressTracker {
 
   OnProgress on_progress_;
   AgentProgress progress_;
-  TokenUsage spent_;  // in calls that ended
-  std::int64_t sent_per_call_;
+  TokenUsage spent_;      // in calls that ended
+  TokenUsage last_call_;  // the last exact one; before that, an estimate of the first request
   std::optional<Call> call_;
 };
 
