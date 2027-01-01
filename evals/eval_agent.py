@@ -1,9 +1,9 @@
-"""Agent evaluation: 22 requests on made-up projects, N runs each, against the real model.
+"""Agent evaluation: 22 requests on made-up projects, against the real model.
 
-Checks the resulting document, not the exact tool calls. Needs no media files. Pass bar: every
-case succeeds in at least 4 of 5 runs. From the repo root:
+Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
+twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
 
-    uv run --project evals python -m evals.eval_agent --model gemma4-12b --runs 5
+    uv run --project evals python -m evals.eval_agent --model gemma4-12b
 """
 
 import argparse
@@ -350,6 +350,11 @@ CASES = [
 ]
 
 
+PASS_BAR = 0.8
+FIRST_RUNS = 2
+MOST_RUNS = 5
+
+
 @dataclass
 class Outcome:
     passed: bool
@@ -362,71 +367,88 @@ class CaseReport:
     case: Case
     outcomes: list[Outcome] = field(default_factory=list)
 
+    @property
+    def passes(self) -> int:
+        return sum(outcome.passed for outcome in self.outcomes)
 
-async def run_once(case: Case, model: str, gate: asyncio.Semaphore, log: RunLog) -> Outcome:
-    async with gate:
-        doc, assets = start_project(case.with_title, case.long_first).build()
-        if case.extra_media:
-            assets |= {BROLL.id: BROLL, MUSIC.id: MUSIC}
-        name = f"A{CASES.index(case) + 1}"
-        started = time.monotonic()
-        try:
-            result = await run_agent(
-                case.prompt,
-                doc,
-                assets,
-                model,
-                footage=case.footage,
-                max_llm_calls=10,
-                timeout_s=180,
-            )
-        except AgentFailed as err:
-            log.save(name, case.prompt, err)
-            return Outcome(False, time.monotonic() - started, f"{err.code}: {err.message}")
-        log.save(name, case.prompt, result)
-        problem = case.check(result.document, len(result.operations))
-        note = problem or ""
-        if problem:
-            note += f" | timeline: {format_timeline(result.document).replace(chr(10), ' / ')}"
-        return Outcome(problem is None, time.monotonic() - started, note)
+    @property
+    def unclear(self) -> bool:
+        return 0 < self.passes < len(self.outcomes)
+
+    @property
+    def passed(self) -> bool:
+        return self.passes >= PASS_BAR * len(self.outcomes)
+
+
+async def run_once(case: Case, model: str, log: RunLog) -> Outcome:
+    doc, assets = start_project(case.with_title, case.long_first).build()
+    if case.extra_media:
+        assets |= {BROLL.id: BROLL, MUSIC.id: MUSIC}
+    name = f"A{CASES.index(case) + 1}"
+    started = time.monotonic()
+    try:
+        result = await run_agent(
+            case.prompt,
+            doc,
+            assets,
+            model,
+            footage=case.footage,
+            max_llm_calls=10,
+            timeout_s=180,
+        )
+    except AgentFailed as err:
+        log.save(name, case.prompt, err)
+        return Outcome(False, time.monotonic() - started, f"{err.code}: {err.message}")
+    log.save(name, case.prompt, result)
+    problem = case.check(result.document, len(result.operations))
+    note = problem or ""
+    if problem:
+        note += f" | timeline: {format_timeline(result.document).replace(chr(10), ' / ')}"
+    return Outcome(problem is None, time.monotonic() - started, note)
 
 
 async def evaluate(
-    cases: list[Case], model: str, runs: int, parallel: int, log: RunLog
+    cases: list[Case], model: str, runs: int | None, parallel: int, log: RunLog
 ) -> list[CaseReport]:
+    """Without `runs`, each case runs until its result is clear. Nearly all cases give the same
+    result every time, so two that agree are enough."""
     gate = asyncio.Semaphore(parallel)
     reports = [CaseReport(case) for case in cases]
 
     async def one(report: CaseReport) -> None:
-        report.outcomes.append(await run_once(report.case, model, gate, log))
-        last = report.outcomes[-1]
-        mark = "pass" if last.passed else "FAIL"
-        print(f"[{mark}] {report.case.prompt} ({last.seconds:.0f}s) {last.note}")
+        async with gate:
+            outcome = await run_once(report.case, model, log)
+        report.outcomes.append(outcome)
+        mark = "pass" if outcome.passed else "FAIL"
+        print(f"[{mark}] {report.case.prompt} ({outcome.seconds:.0f}s) {outcome.note}", flush=True)
 
-    await asyncio.gather(*(one(r) for r in reports for _ in range(runs)))
+    async def judge(report: CaseReport) -> None:
+        await asyncio.gather(*(one(report) for _ in range(runs or FIRST_RUNS)))
+        if runs is None and report.unclear:
+            await asyncio.gather(*(one(report) for _ in range(MOST_RUNS - FIRST_RUNS)))
+
+    await asyncio.gather(*(judge(report) for report in reports))
     return reports
 
 
-def write_report(model: str, runs: int, reports: list[CaseReport], log: RunLog) -> Path:
+def write_report(model: str, reports: list[CaseReport], log: RunLog) -> Path:
     today = datetime.date.today().isoformat()
     path = RESULTS_DIR / f"agent-eval-{today}-{model}.md"
-    all_pass = all(sum(o.passed for o in r.outcomes) >= max(1, round(runs * 0.8)) for r in reports)
     lines = [
         f"# Agent evaluation: {model} ({today})",
         "",
-        f"{runs} runs per case; pass bar: at least {max(1, round(runs * 0.8))}/{runs}. "
-        f"Overall: **{'PASS' if all_pass else 'FAIL'}**.",
+        f"{FIRST_RUNS} runs per case, {MOST_RUNS} if they disagree; then the bar is 4 of 5. "
+        f"Overall: **{'PASS' if all(report.passed for report in reports) else 'FAIL'}**.",
         "",
         "| # | Request | Passed | Median time | Failure notes |",
         "|---|---|---|---|---|",
     ]
     for i, report in enumerate(reports, 1):
-        passed = sum(o.passed for o in report.outcomes)
         times = sorted(o.seconds for o in report.outcomes)
         notes = "; ".join(sorted({o.note.split(" | ")[0] for o in report.outcomes if not o.passed}))
         lines.append(
-            f"| {i} | {report.case.prompt} | {passed}/{runs} | {times[len(times) // 2]:.0f} s | "
-            f"{notes.replace('|', '/')} |"
+            f"| {i} | {report.case.prompt} | {report.passes}/{len(times)} | "
+            f"{times[len(times) // 2]:.0f} s | {notes.replace('|', '/')} |"
         )
     lines += log.summary()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -437,21 +459,26 @@ def write_report(model: str, runs: int, reports: list[CaseReport], log: RunLog) 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default=get_settings().llm_agent_model)
-    parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--parallel", type=int, default=5)
     parser.add_argument("--cases", help="only these, such as 9,22; writes no report")
+    parser.add_argument("--runs", type=int, help="exactly this many per case; writes no report")
+    parser.add_argument("--parallel", type=int, default=5)
     args = parser.parse_args()
     numbers = [int(n) for n in args.cases.split(",")] if args.cases else range(1, len(CASES) + 1)
     if unknown := [n for n in numbers if not 1 <= n <= len(CASES)]:
         parser.error(f"no such cases: {unknown}")
+    if args.runs is not None and args.runs < 1:
+        parser.error("--runs must be at least 1")
     log = RunLog(get_settings().eval_dir)
-    reports = asyncio.run(
-        evaluate([CASES[n - 1] for n in numbers], args.model, args.runs, args.parallel, log)
-    )
-    if args.cases:
+    cases = [CASES[n - 1] for n in numbers]
+    started = time.monotonic()
+    reports = asyncio.run(evaluate(cases, args.model, args.runs, args.parallel, log))
+    print(f"\n{log.runs} runs in {time.monotonic() - started:.0f} s")
+    if args.cases or args.runs:
+        for report in reports:
+            print(f"{report.passes}/{len(report.outcomes)} {report.case.prompt}")
         return
-    path = write_report(args.model, args.runs, reports, log)
-    print(f"\nreport: {path}\n" + path.read_text())
+    path = write_report(args.model, reports, log)
+    print(f"report: {path}\n" + path.read_text())
 
 
 if __name__ == "__main__":

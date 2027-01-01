@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <future>
 #include <mutex>
 #include <vector>
@@ -16,6 +17,8 @@ constexpr std::size_t kOldMaxShots = 200;  // in version 1
 /// Failed requests in a row after which the model counts as gone.
 constexpr int kGiveUpAfter = 8;
 constexpr std::size_t kAtOnce = 4;
+/// For one shot. Without it a lost answer would stop a worker for good.
+constexpr std::chrono::seconds kAnswerTime{90};
 constexpr Ms kFramesPerShot = 4;
 constexpr std::size_t kMaxCaptionCharacters = 300;
 
@@ -105,7 +108,8 @@ CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& s
     while (const auto shot = take()) {
       try {
         const Message asked = question(path, shots.items[*shot]);
-        const LlmResponse reply = vision.complete({asked}, {}, Deadline::max());
+        const LlmResponse reply =
+            vision.complete({asked}, {}, std::chrono::steady_clock::now() + kAnswerTime);
         auto caption = clean_caption(reply.content.value_or(""));
         const std::scoped_lock lock(mutex);
         if (!caption) {

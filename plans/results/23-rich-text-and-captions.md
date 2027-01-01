@@ -12,7 +12,7 @@
 | 12: music underneath | 5/5 | 5/5 | 5/5 | 3/5 |
 | 22: yellow title with a black outline | – | 0/5 | 2/5 | 5/5 |
 
-**Case 9** always fails by the time limit of 180 s. Where a run ends, its edits are right. The request names two texts for three clips, and the model goes round in circles about that for up to 3,000 tokens (about 110 s at 27 tokens per second) before its first edit. What was tried on the saved request:
+**Case 9** always fails by the time limit of 180 s. Where a run ends, its edits are right. *Found later the same day:* much of it was a bug of the app, which threw away every answer over 90 s and asked again. It is fixed (D-045). The request names two texts for three clips, and the model goes round in circles about that for up to 3,000 tokens (about 110 s at 27 tokens per second) before its first edit. What was tried on the saved request:
 
 - Without the new tools and the new part of the prompt it also circles, but less: 1,030 to 1,450 tokens in four answers.
 - Without `split_text` and `join_texts` only, 3 answers were shorter, but 6 more were as long as with them (1,464 tokens up to the time limit). So §5 of the plan (offer these two only to the window) was **not** done: nothing shows that it helps.
@@ -24,7 +24,7 @@ Whether the tools or the prompt part cost more is not known; that comparison was
 
 **Case 22** failed because the model gave an outline its colour but no width, so nothing was seen. Saying so in the prompt helped only in part. Now a colour alone makes an outline of 8 percent if there is none, and the prompt needs no line about it.
 
-Three full runs were too many. `eval_agent` now has `--cases`, and [evals/AGENTS.md](../../evals/AGENTS.md) asks for one full run per plan.
+Three full runs were too many. See D-044 for how the evaluations run now.
 
 ## Size of the tools
 

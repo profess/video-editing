@@ -5,16 +5,16 @@
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | implementing |
 | goldfish | not-run |
 | reviewed_revision | none |
 | review_evidence | none |
 | blocked_by | Steps c and d have to be reworked (§6) |
-| next_action | Rework steps c and d, then a goldfish review |
+| next_action | Step a is built. Rework steps c and d, then a goldfish review |
 
 | Step | Content | Status | Depends on |
 |---|---|---|---|
-| a | Slow answers are kept | draft | nothing |
+| a | Slow answers are kept | completed (2027-01-01, D-045; [as built](#as-built)) | nothing |
 | b | `set_keyframes` for many clips | draft | nothing |
 | c | The drop | draft | nothing |
 | d | `plan_cuts`: sections on beats | draft | c |
@@ -69,6 +69,8 @@ On 2026-12-29 the user asked the agent for a 30-second montage of a Minecraft cl
 **The run keeps its 5 minutes** (decided by the user, 2026-12-29).
 
 **Tests** (`tests/chat_client_test.cpp`): an answer that comes after a delay longer than a former attempt is returned, and the server saw one request; an attempt over an explicit `timeout` fails after one request; the existing tests for retries, the deadline and stopping stay as they are.
+
+<a id="as-built"></a>**As built,** simpler than above: `ChatEndpoint::timeout` is gone, and `caption_shots` gives each request a deadline of 90 s. So neither `timed_out` nor a setting per client is needed: an answer that takes too long has no time left to be asked for again. Afterwards `eval_agent` ran [once](results/20-agent-eval-2027-01-01.md): case 9 passes 2 of 5 instead of 0, because some answers take over 180 s; 11 and 12 (B-roll, music) are below the bar too, and no cause of that was looked for.
 
 ### 4.2 Step b: `set_keyframes` for many clips
 

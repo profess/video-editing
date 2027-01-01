@@ -1713,3 +1713,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** `app` now includes `agent/tools/` for something that isn't the agent.
 
 **Revisit:** If a planned edit needs a choice by the model in the middle.
+
+## D-044. Evaluations repeat only what is unclear
+
+**Date:** 2027-01-01
+
+**Decision:** `eval_agent` runs each case twice, and three times more only if the two disagree; then the bar is 4 of 5. While working, only the affected cases run. One full run per plan, at the end.
+
+**Options:** five runs of everything, as before; one run per case; more runs side by side; a faster model or no thinking for the evaluations.
+
+**Why:** The user found several full runs of 10 to 13 minutes unacceptable. At temperature 0, 17 to 18 of 22 cases made the same edits in all five runs. Replayed with the times of two full runs of plan 23, the new rule takes about 6 minutes and 46 to 48 runs instead of 110. The first real one took 7.2 minutes and 50 runs, and found both unstable cases ([report](plans/results/20-agent-eval-2027-01-01.md)). One run per case is faster still, but hid an unstable case in both. More side by side is against NRP's rules. Another model or no thinking would judge something that isn't the app.
+
+**Accepted downside:** A case that passes only most of the time can pass twice and look stable. In the replay that gave at most one wrong verdict in four full runs.
+
+**Revisit:** If a case that passed turns out to be unstable in use. Two wordings of a request would say more than repeating one.
+
+## D-045. A slow answer of the model is kept
+
+**Date:** 2027-01-01
+
+**Decision:** A request to the model may take until its deadline: that of the run, or 90 s for the caption of a shot. Only reaching the server has a limit of its own, 10 s (plan 20, step a).
+
+**Options:** a higher limit per answer; streaming, and giving up when nothing comes for a while.
+
+**Why:** After 90 s the app threw the answer away and asked the same again, which took as long again. A model that thinks for 3,000 tokens at 27 per second needs 110 s, so such a run could never end. A higher limit would do the same later. Streaming is better and comes with plan 30.
+
+**Accepted downside:** If a server takes the request and is then gone, the run waits until its 5 minutes are over.
+
+**Revisit:** With plan 30.

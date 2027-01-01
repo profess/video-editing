@@ -42,6 +42,8 @@ using std::chrono::milliseconds;
 using std::chrono::steady_clock;
 
 constexpr int kMaxRetries = 2;
+/// What curl is given if the deadline is never.
+constexpr milliseconds kLongest = std::chrono::hours(24);
 constexpr std::size_t kMaxReplyBytes = std::size_t{16} * 1024 * 1024;
 constexpr std::size_t kMaxErrorCharacters = 300;
 
@@ -96,6 +98,8 @@ Reply post(const ChatEndpoint& endpoint, const std::string& body, milliseconds t
   curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, collect);
   curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &reply.body);
   curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, static_cast<long>(timeout.count()));
+  curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT_MS,
+                   static_cast<long>(endpoint.connect_timeout.count()));
   curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, check_stop);
   curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, stop);
   curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
@@ -164,7 +168,7 @@ LlmResponse ChatClient::complete(const std::vector<Message>& messages,
     }
     const auto left = duration_cast<milliseconds>(deadline - steady_clock::now());
     if (left <= milliseconds(0) || is_stopped(stop_)) break;
-    reply = post(endpoint_, body(), std::min(left, endpoint_.timeout), stop_);
+    reply = post(endpoint_, body(), std::min(left, kLongest), stop_);
     if (reply.status == 400 && reply.body.find("temperature") != std::string::npos &&
         takes_temperature_.exchange(false)) {
       --attempt;  // asked again at once, without it

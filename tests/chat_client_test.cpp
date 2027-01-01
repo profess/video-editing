@@ -185,8 +185,9 @@ TEST(ChatClient, StopsAtTheDeadline) {
   Server server({""});
   editor::ChatClient client(server.endpoint());
   const auto started = std::chrono::steady_clock::now();
-  EXPECT_NE(error_of(client, started + 100ms), "no error");
-  EXPECT_LT(std::chrono::steady_clock::now() - started, 2s);
+  EXPECT_NE(error_of(client, started + 1s), "no error");
+  EXPECT_LT(std::chrono::steady_clock::now() - started, 3s);
+  EXPECT_EQ(server.requests.size(), 1U);  // a slow answer isn't asked for again
 }
 
 TEST(ChatClient, ReportsAnUnreachableServer) {

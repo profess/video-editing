@@ -13,4 +13,5 @@ The agent and the caption analyzer use it. Depends only on `src/document/`, for 
 
 ## Gotchas
 - To stop an agent run, give the same `StopFlag` to `AgentOptions` and to `ChatClient`: the first ends it between steps, the second during a request.
+- An answer may take until the deadline and is never asked for again because it is slow. So give every request a deadline that fits: captions have 90 s each.
 - `ChatClient` never puts the token in an error message. Keep it that way.

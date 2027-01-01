@@ -18,8 +18,9 @@ struct ChatEndpoint {
   /// Sent as a bearer token. Never logged or put in an error message.
   std::string token;
   std::string model;
-  /// For one attempt.
-  std::chrono::milliseconds timeout{90'000};
+  /// For reaching the server. Its answer may take until the deadline: a model can think for
+  /// minutes, and asking again would only begin the same answer anew.
+  std::chrono::milliseconds connect_timeout{10'000};
   /// Wait before the first retry; doubles for the next one.
   std::chrono::milliseconds retry_delay{500};
 };
