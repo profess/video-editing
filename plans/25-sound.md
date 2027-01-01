@@ -7,12 +7,12 @@ Stage E of the [editing catalog](editing-catalog.md#stages).
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
-| goldfish | needs-retest |
-| reviewed_revision | git blob `3637a0645e5047f82ee80f64d7ece2b251344206` (before the changes from the review) |
-| review_evidence | [Round 1](critiques/25-sound-goldfish-round-1.md), 2026-12-30: changes needed. All findings are worked in; no round has reviewed that. |
-| blocked_by | The user confirms proposals 2 to 4 in §6. No other plan. |
-| next_action | Goldfish round 2 on the changed passages |
+| status | ready |
+| goldfish | passed |
+| reviewed_revision | git blob `76e3c0b7a63ab9eafd3188facd97738577c2af35` (round 3 and its follow-up check; after it only this block and where one test puts its burst changed) |
+| review_evidence | [Round 1](critiques/25-sound-goldfish-round-1.md), 2026-12-30: changes needed, all worked in. [Round 2](critiques/25-sound-goldfish-round-2.md), 2027-01-01: changes needed (two places that weren't named), all worked in. [Round 3](critiques/25-sound-goldfish-round-3.md), 2027-01-01, on what had changed: changes needed (two sentences), worked in and confirmed by the same reviewer in a follow-up check. |
+| blocked_by | none |
+| next_action | Build step 1 |
 
 **Read first:** [plan 21](completed/21-effect-list.md) §4.2, §4.4 and §4.6, whose pattern this plan repeats; the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/footage`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 
@@ -65,28 +65,29 @@ A clip has a volume, fades and volume keyframes. The mixer adds all clips up and
 
 | Type | Label | Settings | Chain | Delay |
 |---|---|---|---|---|
-| `reduce_noise` | Reduce noise | a 1..100 (50) | `afftdn=nr={1 + 0.29a}:nf=-50:tn=1` | 1200 |
-| `remove_hum` | Remove hum | a 1..100 (80), f 45..65 (50) | for k = 1 to 4: `equalizer=f={f·k}:t=q:w=8:g={-0.4a}` | 0 |
+| `reduce_noise` | Reduce noise | a 0..100 (50) | `afftdn=nr={1 + 0.29a}:nf=-50:tn=1` | 1200 |
+| `remove_hum` | Remove hum | a 0..100 (80), f 45..65 (50) | for k = 1 to 4: `equalizer=f={f·k}:t=q:w=8:g={-0.4a}` | 0 |
 | `high_pass` | Low cut | f 20..2000 (80) | `highpass=f={f}` | 0 |
 | `low_pass` | High cut | f 200..20000 (8000) | `lowpass=f={f}` | 0 |
 | `bass` | Bass | a -100..100 (30) | `bass=g={0.15a}:f=120` | 0 |
 | `presence` | Presence | a -100..100 (30) | `equalizer=f=3000:t=q:w=1:g={0.12a}` | 0 |
 | `treble` | Treble | a -100..100 (30) | `treble=g={0.15a}:f=6000` | 0 |
-| `deess` | Soften "s" | a 1..100 (40) | `deesser=i={a/100}` | 0 |
-| `compress` | Compressor | a 1..100 (40) | `acompressor=threshold={10^(-(6 + 0.24a)/20)}:ratio={1 + 0.05a}:attack=10:release=200:makeup={10^(0.08a/20)}` | 0 |
-| `gate` | Gate | a 1..100 (30) | `agate=threshold={10^((-70 + 0.4a)/20)}:ratio=4:range=0.06` | 0 |
-| `echo` | Echo | a 1..100 (30), t 50..1000 (250) | `aecho=1:1:{t}\|{2t}:{0.006a}\|{0.003a}` | 0 |
-| `room` | Room | a 1..100 (30) | `aecho=1:1:23\|41\|67\|97:{0.0035a}\|{0.0028a}\|{0.002a}\|{0.0014a}` | 0 |
+| `deess` | Soften "s" | a 0..100 (40) | `deesser=i={a/100}` | 0 |
+| `compress` | Compressor | a 0..100 (40) | `acompressor=threshold={10^(-(6 + 0.24a)/20)}:ratio={1 + 0.05a}:attack=10:release=200:makeup={10^(0.08a/20)}` | 0 |
+| `gate` | Gate | a 0..100 (30) | `agate=threshold={10^((-70 + 0.4a)/20)}:ratio=4:range=0.06` | 0 |
+| `echo` | Echo | a 0..100 (30), t 50..1000 (250) | `aecho=1:1:{t}\|{2t}:{0.006a}\|{0.003a}` | 0 |
+| `room` | Room | a 0..100 (30) | `aecho=1:1:23\|41\|67\|97:{0.0035a}\|{0.0028a}\|{0.002a}\|{0.0014a}` | 0 |
 | `telephone` | Telephone | – | `highpass=f=300,lowpass=f=3400` | 0 |
 | `pitch` | Pitch | n -12..12 (4) | `r = 2^(n/12)`: `asetrate={round(48000r)},aresample=48000,atempo={1/r}` | 0 |
 
 - `\|` in this table stands for a plain `|`.
-- Every number is written with a fixed point and 6 digits, independent of the system's language (`std::format`).
-- All chains were run on 2026-12-30 with our FFmpeg build. Measured: the delay of `afftdn` is 1200 samples and it doesn't correct its times; `bass` at 100 gives +14.7 dB at 40 Hz and 0 at 1 kHz; `remove_hum` at 80 gives -33 dB at 50 Hz and -1.4 dB at 440 Hz; `telephone` -19 dB at 100 Hz and 0 at 1 kHz; `pitch` keeps the length but is up to 25 ms early. That is accepted.
-- `pitch` 0 and `amount_percent` 0 do nothing. `amount_percent` 0 is allowed for all with an amount.
-- An echo or room ends with the clip.
+- Every number is written with a fixed point and 6 digits, independent of the system's language, because a decimal comma would end the filter. Not with `std::format`, which needs macOS 13.3, and not with `std::to_string` or `snprintf`, which follow the language: round to millionths and write the whole and the fractional part as integers, with the sign in front (-0.5 has the whole part 0).
+- **FFmpeg also reads numbers in the process's language,** and Qt sets that from `LANG`: with a decimal comma there, it refuses `bass=g=4.500000`. So `SoundFilter` builds its graph while its thread uses the number format of the "C" locale: `newlocale(LC_NUMERIC_MASK, "C", …)` and `uselocale`, put back afterwards, also if building fails.
+- All chains were run on 2026-12-30 with our FFmpeg build. Measured: the delay of `afftdn` is 1200 samples and it doesn't correct its times; `bass` at 100 gives +14.7 dB at 40 Hz and 0 at 1 kHz; `remove_hum` at 80 gives -33 dB at 50 Hz and -1.4 dB at 440 Hz; `telephone` -19 dB at 100 Hz and 0 at 1 kHz; `pitch` keeps the length but is up to 40 ms early (at 12). That is accepted.
+- `pitch` 0 and `amount_percent` 0 do nothing (`does_nothing`), so no chain is made for them.
+- An echo or room ends with the clip. `aecho` cuts off at ±1 inside the chain, before the limiter, so a very loud voice with an echo can still crackle; accepted.
 
-New `src/document/sound_effects.hpp/.cpp`, built like `effects.*` in plan 21 (§4.2 there): `SoundEffectType` (a literal of the 14), `struct SoundEffect { type, enabled, amount_percent, frequency_hz, time_ms, semitones }` with optional fields absent at their usual value, the table `sound_effect_kinds()`, `values_of`, `normal`, `does_nothing`, `sound_effects_of(clip)`, `kMaxSoundEffects = 8`. If plan 21 is built, share what is equal (`SettingRange`, the check of settings against the table) instead of copying it. The chains are not here but in the engine (§4.2); a test checks that every type has one.
+New `src/document/sound_effects.hpp/.cpp`, built like `effects.*` in plan 21 (§4.2 there): `SoundEffectType` (a literal of the 14), `struct SoundEffect { type, enabled, amount_percent, frequency_hz, time_ms, semitones }` with optional fields absent at their usual value, the table `sound_effect_kinds()`, `values_of`, `normal`, `does_nothing`, `sound_effects_of(clip)`, `kMaxSoundEffects = 8`. Plan 21 is built: share what is equal (`SettingRange`, and the check of settings against the table, `check_settings` in `set_effects.cpp`) instead of copying it. The chains are not here but in the engine (§4.2); a test checks that every type has one.
 
 `Clip.sound_effects`: optional list, before `transition_in`; allowed on both track kinds. `validate_document` as in plan 21.
 
@@ -113,28 +114,29 @@ class SoundFilter {
 
 - A graph with one `abuffer` (48 kHz, `flt`, stereo) and one `abuffersink`, the chain, then `aformat=sample_fmts=flt:channel_layouts=stereo:sample_rates=48000`. `run_filters` in `media/` can't be used: it reads whole files. Use the owners in `media/libav.hpp`.
 - **A jump** (`from` isn't where the last read ended): a new graph; feed from source sample `round((from − run_in) · rate)` and throw away what comes out before `from`, plus `delay` samples.
-- **`run_in`** is half a second, or with `echo` its longest repeat, `2t`, if that is more.
-- **Nothing that was cut out may be heard again.** With `echo` or `room` in the chain, the source is silent before the clip's in point; otherwise a filler word cut away just before would echo in the next clip. Exception: if the clip before it on the track touches it, comes from the same file and ends where this one begins (a split), the source goes on before it. `AudioPlanEntry` gets `bool continues` for this.
+- **`run_in`** is half a second plus `2t` for each `echo` and 97 ms for each `room`: along a chain the repeats add up.
+- **Nothing that was cut out may be heard again.** With `echo` or `room` in the chain, the source is silent before the entry's `source_start_sample` (with a crossfade that lies before the in point, and that part must be heard); otherwise a filler word cut away just before would echo in the next clip. Exception: a clip that was only split goes on sounding. If the clip before it on the track touches it, comes from the same file, ends there where this one begins, has the same speed and is heard itself (not muted, switched off or at volume 0), the two belong together, and so on backwards: the source is open back to the start of this unbroken row of clips, and silent before that. `AudioPlanEntry` gets `std::int64_t source_from_sample`: the `source_start_sample` of the first clip of the row, or the entry's own if nothing continues into it. Looking at one clip only isn't enough: an echo reaches back up to 2 s, past a short piece to a word that was cut out or muted before it.
 - Feed blocks of 1024 until enough has come out. Filters that hold sound back need nothing special, because the source never ends: outside the file it is silence.
-- Speed: `atempo` in the chain, first of all effects. Under 50 %: `atempo=0.5,atempo={rate / 0.5}`. Up to 400 % one is enough. A short sound can begin up to 60 ms early at 50 % and up to 150 ms at 25 %, while its middle is at most 30 ms and 75 ms off; accepted.
+- Speed: `atempo` in the chain, first of all effects. Under 50 %: `atempo=0.5,atempo={rate / 0.5}`. Up to 400 % one is enough. A short sound can begin up to 60 ms early at 50 % and up to 150 ms at 25 %, while its middle is a little early too: for a sound of 50 ms up to 24 ms at 50 % and 57 ms at 25 %, for shorter ones more (39 ms and 95 ms for 20 ms). For the same reason up to 53 ms (50 %) or 137 ms (25 %) of a word that begins right after the out point can be heard at the end of the clip. Accepted.
 - Errors: the clip is silent, like an unreadable file today; the export names the file: `check_sound` (`src/export/export_video.cpp`) only opens a `SoundReader` today and must also build each entry's chain.
 
 ### 4.3 Mixer, plan and limiter
 
-- **`AudioPlanEntry`** gets `double rate = 1`, `std::vector<SoundEffect> effects`, `double left = 1, right = 1` (pan), `Channels channels`, `int track` (index into `AudioPlan::tracks`). `is_unchanged` is false if any is set. **`AudioPlan`** gets `std::vector<TrackMix> tracks` (volume, pan, duck) and `double master`.
-- **Speed:** `is_silent` (`properties.cpp`) is now: muted, volume 0, or a speed under 25 or over 400 %. `audio_plan`: with a rate, `source_start_sample` stays the source's in point, `length_samples` that of the timeline. `gain_at` looks up volume keyframes at source times: multiply the position in the entry by `rate`.
+- **`AudioPlanEntry`** gets `double rate = 1`, `std::vector<SoundEffect> effects`, `double left = 1, right = 1` (pan), `Channels channels`, `int track` (index into `AudioPlan::tracks`). `is_unchanged` is false if any is set. **`AudioPlan`** gets `std::vector<TrackMix> tracks` (volume, pan, duck) and `double master = 1`. An entry whose track isn't in `tracks` is mixed as if its track had the usual values: the present mixer tests make plans with entries only.
+- **Speed:** `is_silent` (`properties.cpp`) is now: muted, volume 0, or a speed under 25 or over 400 %. That last rule is a function of its own, `is_speed_heard(clip)` in `properties.*`, because three places need it. `audio_plan`: with a rate, `source_start_sample` is worked out as today (speeds exist only on video tracks and crossfades only on audio tracks, so then it is the in point), `length_samples` that of the timeline. `gain_at` looks up volume keyframes at source times: multiply the position in the entry by `rate`.
 - **`Mixer::Voice`** gets an optional `SoundFilter` whose source is its `SoundReader`. Clips without effects and speed go the way they go today.
 - **Order for one clip:** reader, channels, speed, effects, volume with fades and keyframes, pan. Then into its track, track volume, ducking, track pan, into the sum; master volume; limiter.
 - **Pan** `p` from -1 to 1: left `min(1, 1 − p)`, right `min(1, 1 + p)`. The middle doesn't change anything. **Channels:** `stereo`, `left` (the left one on both sides), `right`, `mono` (half of both on both sides), `swapped`.
 - **Limiter:** the sum goes through a `SoundFilter` with `alimiter=limit=1:level=0:latency=1`, whose source is the present sum. The `clamp` stays as the last guard. Measured on 2026-12-30: below the limit every sample stays exactly the same, so tests that compare samples stay valid. `latency=1` matters: without it the sound comes 239 samples late.
-- `Mixer::render` is called in order; a jump works as in `SoundFilter`. `mixed_sound` makes a new `Mixer` for each start, so the half second of running in is spent there: measure that starting to play takes at most 50 ms longer with five clips that have effects, and also with a ducked track (1.5 s of key, §4.5) over twenty short clips. The times add up.
+- `Mixer::render` is called in order; a jump works as in `SoundFilter`. `mixed_sound` makes a new `Mixer` for each start, so the running in (§4.2) is spent there: measure that starting to play takes at most 50 ms longer with five clips that have effects, one of them an `echo` at 1000 ms, and also with a ducked track (1.5 s of key, §4.5) over twenty short clips. The times add up.
 
-**Words of clips with a speed:** `map_to_timeline` (`footage.cpp`) leaves out silences and words of every clip whose speed isn't 100 %. Now only of those that are silent because of their speed. Check that `add_silences` and `add_sentences` convert with `timeline_at`; then cutting silences works there too. **`find_issues` doesn't use it:** `find_cut_words` (`src/footage/edit_issues.cpp`) moves the word's source times by a plain offset, and skipped clips with a speed because they were silent. Now it must convert them: `timeline_start_ms + (word time − source_in_ms) · 100 / speed`, without limiting them to the clip, because a cut word reaches past it.
+**Words of clips with a speed:** `map_to_timeline` (`footage.cpp`) leaves out silences and words of every clip whose speed isn't 100 %. Now only of those for which `is_speed_heard` is false. **`speech_on`** (`src/agent/tools/caption_tools.cpp`) repeats this rule to tell the window whether captions can be made, and must use the same function; otherwise the window says that no speech was found on a talking clip at 125 %. Check that `add_silences` and `add_sentences` convert with `timeline_at`; then cutting silences works there too. **`find_issues` doesn't use it:** `find_cut_words` (`src/footage/edit_issues.cpp`) moves the word's source times by a plain offset, and skipped clips with a speed because they were silent. Now it must convert them: `timeline_start_ms + (word time − source_in_ms) · 100 / speed`, without limiting them to the clip, because a cut word reaches past it.
 
 ### 4.4 Operations for clips
 
-- **`set_sound_effects`**: the same as `set_effects` in plan 21 (§4.4 there), with the same params (`clip_ids`, `effects`, `mode` `add`, `replace`, `remove`), rules (`setting_not_available`, `value_out_of_range`, `too_many_effects`, `nothing_to_change`) and texts, for clips on both kinds of tracks. If plan 21 isn't built yet, build the shared part here. A clip whose file has no sound: `no_sound` (new), field `clip_ids.<i>`.
+- **`set_sound_effects`**: the same as `set_effects` in plan 21 (§4.4 there), with the same params (`clip_ids`, `effects`, `mode` `add`, `replace`, `remove`), rules (`setting_not_available`, `value_out_of_range`, `too_many_effects`, `nothing_to_change`) and texts, for clips on both kinds of tracks. A clip whose file has no sound: `no_sound` (new), field `clip_ids.<i>`.
 - **`set_clip_properties`** gets `pan_percent` (-100..100, usual 0) and `channels` (literal of the five, usual `stereo`), absent at the usual value, for both kinds of tracks. The text of `speed_percent` changes: "from 25 to 400 the sound keeps its pitch; outside it is silent".
+- **`copy_properties`:** the part `sound` also copies `sound_effects`, `pan_percent` and `channels`, on both kinds of tracks, and its description names them. The part `effects` stays for the picture. A target whose file has no sound gets them too, without an error, or pasting onto mixed clips would fail; they have no effect there. "Paste properties" in the window uses this operation and needs nothing more.
 - `properties_view.cpp`, `describe.cpp` and `plain_message` as usual.
 
 ### 4.5 Tracks and master
@@ -156,7 +158,7 @@ std::optional<int> loudness_of(const LoudnessData&, Ms source_in, Ms source_out)
 std::optional<int> mix_loudness(const ProjectDocument&, const FootageIndexes&);
 ```
 
-Each window of the layer is a block of 400 ms, one every 100 ms: just what ITU-R BS.1770 uses. Power of a block `10^(L/10)`. Gating: leave out blocks under -70; take the mean power; leave out those more than 10 LU under it; the mean of the rest. For the mix, the powers of all heard clips at a timeline window are added, each times its gain squared (clip, track, master).
+Each window of the layer is a block of 400 ms, one every 100 ms: just what ITU-R BS.1770 uses. **Window `i` is about the 400 ms around `i · 100` ms**, from `i · 100 − 200` to `i · 100 + 200`. `loudness_of` counts the windows that lie wholly inside the range; if there are none, the one nearest to its middle. Otherwise loud sound that was cut off would count. For the mix, a clip at timeline time `T` has the window nearest to its source time there. Power of a block `10^(L/10)`. Gating: leave out blocks under -70; take the mean power; leave out those more than 10 LU under it; the mean of the rest. For the mix, the powers of all heard clips at a timeline window are added, each times its gain squared (clip, track, master).
 
 Two agent tools in the new `src/agent/tools/loudness_tools.cpp`, planned edits like `cut_silences`:
 
@@ -167,7 +169,12 @@ Two agent tools in the new `src/agent/tools/loudness_tools.cpp`, planned edits l
 
 A clip "with speech" has words in `map_to_timeline`; without a transcript: no requests, and a note. If 400 % isn't enough, a note says how loud it gets. If clips have sound effects, `channels` or pan, or a track ducks, a note says that the result can be 2 LU or more off: "clean up" (§4.7) alone made speech 2 LU louder.
 
-`ToolRunner::cut` always answers with `ranges` and `removed_ms`. [Plan 23](completed/23-rich-text-and-captions.md) §4.6 made `BulkCut` a general `PlannedEdit`. Without the loudness layer: no requests, and a note which files are missing.
+**What they answer.** `ToolRunner::planned_edit` puts every planned edit that isn't a cut under the key `captions`. `PlannedEdit` gets `std::string made = "captions"`, the key to use; `removed_ms` still means a cut. The two tools set it to `loudness`:
+
+- `level_clips`: `loudness: {count, target_lufs}`;
+- `set_loudness`: `loudness: {before_lufs, target_lufs, volume_percent}`, with `before_lufs` from `mix_loudness` in LUFS with one decimal. It has no `count`: `PlannedEdit::count` becomes optional, still 0 unless set otherwise (captions without words answer 0), and `set_loudness` leaves it empty.
+
+Without the loudness layer: no requests, and a note which files are missing.
 
 ### 4.7 The agent
 
@@ -182,27 +189,32 @@ Take out what is no longer true: in `system_v4.md` the line "Make the music quie
 
 ### 4.8 The window
 
-- New `ClipSound.qml` in the inspector, for clips with sound: volume and fades move here from `ClipProperties.qml`, then pan, channels, and the list of effects with the same controls as `ClipEffects.qml` of plan 21 (switch, order, sliders, "Add effect"). If plan 21 is built, make one component for both lists.
+- New `ClipSound.qml` in the inspector, for clips with sound: volume and fades move here from `ClipProperties.qml`, then pan, channels, and the list of effects with the same controls as `ClipEffects.qml` of plan 21 (switch, order, sliders, "Add effect"). Plan 21 is built: make one component for both lists.
 - Track header: a click on the speaker icon still mutes; a new button opens a small popover with volume, pan and "Quieter while others are heard" (`duck_percent`).
 - Menu Clip: "Match loudness" (`level_clips` for the selected clip or the main track). Menu File, above Export: "Loudness…", a dialog with the estimate now, three targets and "Apply". `app` may not include `footage/`, so `src/agent/tools/loudness_tools.hpp` offers `std::optional<int> loudness_now(const ProjectDocument&, const FootageIndexes&)` and `plan_loudness(…, target)`, which the tool uses too.
 - Sliders apply when let go. While playing, the sound then starts anew from the same place, as today with the volume.
 
 ### 4.9 Tests
 
+"Burst" below means 50 ms of 1 kHz with soft edges of 5 ms. The length matters: `atempo` moves shorter sounds further.
+
 | Test | Expected |
 |---|---|
-| each type of the table | has a chain that FFmpeg accepts at its least, usual and greatest values; usual values within limits |
+| numbers in chains with a system language that writes a decimal comma (`de_DE`) | still a point; -0.5 is `-0.500000`; and `SoundFilter` builds `bass` 30 at a speed of 125 % and gives sound. Set the language with `setlocale` and put it back; skip if the Mac doesn't have it. |
+| each type of the table | has a chain that FFmpeg accepts at its least, usual and greatest values (for an amount from 0 on: at 1 instead of 0); usual values within limits |
 | tone of 40 Hz, `bass` 100 | +14.7 dB ±0.5; 1 kHz: 0 ±0.2 |
 | 100 Hz and 1 kHz with `telephone` | -19 dB ±1; 0 ±0.3 |
 | a short burst through each effect with a delay, `pitch` excepted | its middle moves by at most 48 samples |
 | `pitch` 12 on 440 Hz | 880 Hz ±5, counted by zero crossings |
 | `SoundFilter::read` in one go, and in pieces of 1000 | equal samples |
-| a jump to 5 s against playing from 0, steady tone | equal within 0.001 for all but `pitch`, `reduce_noise` and a speed; also for `echo` at 1000 ms |
+| a jump to 5 s against playing from 0, steady tone | equal within 0.001 for all but `pitch`, `reduce_noise` and a speed; also for `echo` at 1000 ms, twice in one chain, and together with `room` |
 | the same for `pitch` and speeds, with a burst | the burst's middle within 30 ms: `atempo` aligns itself anew after each start, so samples can't be equal |
-| `echo`, a burst just before the clip's in point | not heard; heard again if the clip before continues into it |
+| `echo`, a burst just before the clip's in point | not heard; heard again if the clip before continues into it, but not if that one is muted |
+| three clips from two splits: the first muted, the second 200 ms long, the third with an echo of 400 ms; a burst in the last 200 ms of the first | not heard in the third; with the first not muted it is |
+| `echo` with a crossfade of 1 s | the 500 ms before the in point are heard |
 | speed 200 on a burst at source 2.0 s | its middle at 1.0 s ±30 ms; at 50: at 4.0 s ±30 ms |
 | two clips at 0.8 each, the same tone of 440 Hz | no sample above 1 and no flat tops: at most 2 equal neighbours at the peak |
-| the present mixer tests | unchanged, except those that expect clips with a speed to be silent: `c3` in `tests/cases/playback/audio_plan.json`, two in `tests/footage_test.cpp`. Look at the 200 % clip in `tests/export_test.cpp` too. |
+| the present mixer tests | unchanged, also with plans that have no `tracks`, except those that expect clips with a speed to be silent: `c3` in `tests/cases/playback/audio_plan.json`, two in `tests/footage_test.cpp`. Look at the 200 % clip in `tests/export_test.cpp` too. |
 | a word cut at the end of a clip at 200 % | `cut_in_word` at the right timeline time |
 | pan 50 on (0.4, 0.4) | (0.2, 0.4) |
 | `channels` `left` on (0.4, 0) | (0.4, 0.4) |
@@ -216,10 +228,11 @@ The ducking times: 0.75 of the way takes 0.75 · 150 = 113 ms down and 450 ms up
 | two tracks with such files | the mix -17.0; `set_loudness` -14 gives 141 |
 | half of it at -20, half silence | -20.0 (gating) |
 | volume 50 | -26.0 |
+| a passage at -26 from 3 s to 6 s between loud ones at -10, made with `ebur128` from a real tone | `loudness_of` 3000-6000 is -26.0 ±0.3 |
 
 **Against the real thing:** export `tests/fixtures/media` with two sounds, measure the file with `ebur128` through `measure_loudness`: at most 1.5 LU from the estimate.
 
-Also: cases for the operations and rules; `words` of a clip at 200 % at half their times; a project from before with a clip at 50 % opens and is now heard; window test for the effect list. **By ear:** each effect at its usual value on real speech; ducking on a talking video with a song; slow and fast speech.
+Also: cases for the operations and rules, with `copy_properties` from a clip with an effect and pan to a clip on each kind of track; captions are possible for a clip at 200 % and not for one at 500 %; the answers of `level_clips` and `set_loudness` have `loudness` and not `captions`; `words` of a clip at 200 % at half their times; a project from before with a clip at 50 % opens and is now heard; window test for the effect list. **By ear:** a word cut off right behind a slow clip; each effect at its usual value on real speech; ducking on a talking video with a song; slow and fast speech.
 
 ### 4.10 Documents
 
@@ -229,15 +242,17 @@ Also: cases for the operations and rules; `words` of a clip at 200 % at half the
 
 | Risk | What to do |
 |---|---|
-| Old projects sound different: clips with a speed are heard | The user decides (proposal 1). Whoever doesn't want it mutes the clip. |
+| Old projects sound different: clips with a speed are heard | Confirmed by the user (§6). Whoever doesn't want it mutes the clip. |
 | Noise from B-roll ducks the music | The threshold, the prompt; a choice of the key tracks can come later |
-| `reduce_noise` learns the noise while it plays, so a jump sounds a little different from playing through | The half second of running in. If it is audible: 2 s for this effect. |
+| `reduce_noise` learns the noise while it plays, so a jump sounds a little different from playing through | The running in. If it is audible: 2 s for this effect. |
 | Effects cost so much that playback stutters | 14 effects at once need under 5 % of one core by the measurements; the mixer has its own thread |
 | Four more tools for the agent | `set_master_volume` is only useful with `set_loudness`; if the old evaluation cases suffer, offer it to the window only |
 
-## 6. Proposals to confirm
+## 6. Decisions
 
-1. **Confirmed by the user on 2026-12-30: clips between 25 and 400 % speed are heard,** also in present projects.
+Confirmed by the user, the first on 2026-12-30, the others on 2027-01-01:
+
+1. **Clips between 25 and 400 % speed are heard,** also in present projects.
 2. **Ducking by level,** not by recognised speech: any sound on the other tracks counts.
 3. **These 14 effects.**
 4. **The limiter is always on** and has no setting.

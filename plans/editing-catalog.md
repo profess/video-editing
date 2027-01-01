@@ -69,7 +69,7 @@ Nine plans, one per stage. Each can be reviewed and built on its own as far as "
 | E | [25: Sound](25-sound.md) | 14 sound effects, pan, ducking, loudness, limiter, sound at other speeds | – |
 | F | [26: Export options](26-export-options.md) | HEVC, ProRes, GIF, ranges, sizes, caption files, vertical copies | C for reading caption files |
 | G | [27: Transitions and time](27-transitions-and-time.md) | 17 transitions; ramps, reverse, freeze, loops | A for the transitions |
-| H | [28: Masks and tracking](28-masks-and-tracking.md) | crop, effects on a part, moving effects, green screen, faces, cut-out persons | A; I for persons |
+| H | [28: Masks and tracking](28-masks-and-tracking.md) | crop, effects on a part, moving effects, green screen, faces; then [31: Cut out persons](31-cut-out-persons.md) | A; I for persons |
 | I | [29: Files made from originals](29-files-from-originals.md) | stabilising, voice isolation, picture noise, smooth slow motion | – |
 
 Several plans change the same files (`document.hpp`, `describe.cpp`, `properties_view.cpp`, `system_v4.md`, `ClipProperties.qml`, `eval_agent.py`), so build them one after the other, not at the same time. Whoever comes second adapts. **Edits that no stage covers yet:** links and markers, nested timelines, presets, more analysis (speakers, sync), models that make media, 3D, colour management; and what each plan lists as "Not included".
