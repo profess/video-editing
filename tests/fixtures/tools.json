@@ -76,7 +76,7 @@
     }
   },
   "update_track": {
-    "description": "Rename a track, lock or unlock it, or turn its sync-lock on or off. Only the given fields change. Works on locked tracks (that is how they are unlocked).",
+    "description": "Rename a track, lock or unlock it, turn its sync-lock on or off, or change its sound: volume, left and right, or quieter while others are heard. Only the given fields change. Works on locked tracks (that is how they are unlocked).",
     "mutates": true,
     "agent": true,
     "parameters": {
@@ -145,6 +145,48 @@
           ],
           "default": null,
           "description": "Move with ripple edits made on other tracks."
+        },
+        "volume_percent": {
+          "anyOf": [
+            {
+              "maximum": 400,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Volume in percent; default 100."
+        },
+        "pan_percent": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": -100,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Further left below 0, further right above, -100 and 100 only one side; default 0."
+        },
+        "duck_percent": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "This track gets quieter by this much while other tracks are heard, as music under speech; default 0."
         }
       },
       "required": [

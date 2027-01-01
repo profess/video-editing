@@ -19,6 +19,7 @@ add_library(document STATIC
   src/document/properties.cpp
   src/document/text.cpp
   src/document/shapes.cpp
+  src/document/sound_effects.cpp
   src/document/text_style.cpp
   src/document/timeline.cpp src/document/transitions.cpp
   src/document/animation.cpp)
@@ -46,6 +47,8 @@ add_library(operations STATIC
   src/operations/edits/remove_ranges.cpp
   src/operations/edits/set_clip_properties.cpp src/operations/edits/set_transition.cpp
   src/operations/edits/set_effects.cpp
+  src/operations/edits/set_master_volume.cpp
+  src/operations/edits/set_sound_effects.cpp
   src/operations/edits/set_keyframes.cpp
   src/operations/edits/split_clip.cpp
   src/operations/edits/roll_slip_slide.cpp
@@ -85,6 +88,7 @@ add_library(footage STATIC
   src/footage/footage.cpp
   src/footage/highlights.cpp
   src/footage/layer_state.cpp
+  src/footage/mix_loudness.cpp
   src/footage/music.cpp
   src/footage/retakes.cpp
   src/footage/search.cpp
@@ -122,6 +126,7 @@ add_library(agent STATIC
   src/agent/prompts/library_summary.cpp
   src/agent/tools/highlight_tools.cpp
   src/agent/tools/library_tools.cpp
+  src/agent/tools/loudness_tools.cpp
   src/agent/tools/music_tools.cpp
   src/agent/tools/perception.cpp
   src/agent/tools/project_tools.cpp
@@ -170,6 +175,8 @@ add_library(engine STATIC
   src/engine/drawing/colour.cpp
   src/engine/video/frame_times.cpp
   src/engine/sound/mixer.cpp
+  src/engine/sound/sound_chain.cpp
+  src/engine/sound/sound_filter.cpp
   src/engine/video/picture_store.cpp
   src/engine/playback_test/player.cpp
   src/engine/preview.cpp
@@ -311,6 +318,7 @@ if(BUILD_TESTING)
   add_suite(timeline_tests tests/timeline_test.cpp ONE_PROGRAM)
   add_suite(engine_tests tests/engine_test.cpp)
   add_suite(preview_tests tests/preview_test.cpp)
+  add_suite(sound_tests tests/sound_test.cpp)
   add_suite(project_tests tests/project_test.cpp)
   if(EDITOR_APP)
     add_suite(drawing_tests tests/drawing_test.cpp)

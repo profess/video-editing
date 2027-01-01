@@ -7,10 +7,12 @@
 #include <cmath>
 #include <thread>
 
+#include "analysis/loudness.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/preview.hpp"
 #include "engine/video/video_decoder.hpp"
 #include "export/export_video.hpp"
+#include "footage/mix_loudness.hpp"
 #include "media/media_file.hpp"
 #include "media/sound_reader.hpp"
 #include "support.hpp"
@@ -221,7 +223,8 @@ TEST_F(Export, FollowsSpeedVolumeAndMute) {
     "tracks": [
       {"kind": "video", "id": "main", "name": "Main", "clips": [
         {"id": "c1", "asset_id": "footage.mkv", "timeline_start_ms": 0, "source_in_ms": 1000,
-         "source_out_ms": 3000, "retime": {"speed_percent": 200, "duration_ms": 1000}}]},
+         "source_out_ms": 3000, "muted": true,
+         "retime": {"speed_percent": 200, "duration_ms": 1000}}]},
       {"kind": "audio", "id": "audio", "name": "Audio", "clips": [
         {"id": "c2", "asset_id": "sound.m4a", "timeline_start_ms": 0,
          "source_in_ms": 0, "source_out_ms": 1000, "volume_percent": 50}]}]})"));
@@ -260,6 +263,28 @@ TEST_F(Export, FollowsSpeedVolumeAndMute) {
   }
   EXPECT_GT(loudness, 0);
   EXPECT_LT(error, loudness * 0.02);
+}
+
+TEST_F(Export, IsAsLoudAsEstimated) {
+  request.document = parse(json::parse(R"({
+    "settings": {"width": 320, "height": 180, "fps": 30},
+    "sound": {"volume_percent": 80},
+    "tracks": [
+      {"kind": "video", "id": "main", "name": "Main", "clips": [
+        {"id": "c1", "asset_id": "footage.mkv", "timeline_start_ms": 0,
+         "source_in_ms": 0, "source_out_ms": 7000}]},
+      {"kind": "audio", "id": "audio", "name": "Audio", "volume_percent": 50, "clips": [
+        {"id": "c2", "asset_id": "sound.m4a", "timeline_start_ms": 2000,
+         "source_in_ms": 0, "source_out_ms": 3000}]}]})"));
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::FootageIndexes indexes;
+  for (const char* name : {"footage.mkv", "sound.m4a"}) {
+    indexes[name].layers.loudness = editor::Layer<editor::LoudnessData>{
+        .status = editor::LayerStatus::ready, .data = editor::measure_loudness(kMedia / name)};
+  }
+  const auto estimate = editor::mix_loudness(request.document, indexes);
+  ASSERT_TRUE(estimate);
+  EXPECT_NEAR(*estimate, editor::measure_loudness(request.output).whole_db10, 15);
 }
 
 TEST_F(Export, StopsWhenToldAndLeavesTheOldFile) {

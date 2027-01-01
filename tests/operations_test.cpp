@@ -10,9 +10,9 @@
 #include <set>
 #include <string>
 
-#include "document/effects.hpp"
 #include "document/invariants.hpp"
 #include "document/shapes.hpp"
+#include "document/sound_effects.hpp"
 #include "document/timeline.hpp"
 #include "operations/compare.hpp"
 #include "support.hpp"
@@ -201,8 +201,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 20);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
-                                    // plan 24: 3
+            expected.size() + 22);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                                    // plan 24: 3, plan 25: 2
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -403,6 +403,38 @@ TEST(Operations, OutputFlagsCanBeSet) {
   EXPECT_EQ(track.at("muted"), true);
 }
 
+TEST(Operations, TracksAndTheWholeVideoHaveASound) {
+  const auto written = [](const editor::OperationResult& result) {
+    return json::parse(editor::write_document(result.document));
+  };
+  const auto set = [&](const json& document, json params) {
+    params["track_id"] = "video";
+    return written(apply(document, "update_track", params));
+  };
+  const json changed =
+      set(two_clips(), {{"volume_percent", 60}, {"pan_percent", -30}, {"duck_percent", 70}});
+  EXPECT_EQ(changed.at("tracks")[0].at("volume_percent"), 60);
+  EXPECT_EQ(changed.at("tracks")[0].at("pan_percent"), -30);
+  EXPECT_EQ(changed.at("tracks")[0].at("duck_percent"), 70);
+  const json back =
+      set(changed, {{"volume_percent", 100}, {"pan_percent", 0}, {"duck_percent", 0}});
+  for (const char* field : {"volume_percent", "pan_percent", "duck_percent"}) {
+    EXPECT_FALSE(back.at("tracks")[0].contains(field)) << field;
+    try {
+      apply(two_clips(), "update_track", {{"track_id", "text"}, {field, 50}});
+      ADD_FAILURE() << field;
+    } catch (const editor::OperationError& error) {
+      EXPECT_EQ(error.rule, "track_kind_mismatch");
+      EXPECT_EQ(error.field, field);
+    }
+  }
+  const json loud = written(apply(two_clips(), "set_master_volume", {{"volume_percent", 140}}));
+  EXPECT_EQ(loud.at("sound"), json({{"volume_percent", 140}}));
+  EXPECT_FALSE(
+      written(apply(loud, "set_master_volume", {{"volume_percent", 100}})).contains("sound"));
+  EXPECT_THROW(apply(loud, "set_master_volume", {{"volume_percent", 140}}), editor::OperationError);
+}
+
 TEST(Operations, TheAgentCannotForceDeleteATrack) {
   auto context = make_context(kAssets);
   context.actor = editor::Actor::agent;
@@ -582,6 +614,13 @@ TEST(Compare, ListsTracksLast) {
   json fewer = before;
   fewer["tracks"].erase(1);
   EXPECT_EQ(changes(before, fewer), Lines{"v2 removed Upper (video)"});
+  for (const char* field : {"volume_percent", "pan_percent", "duck_percent"}) {
+    json louder = before;
+    louder["tracks"][0][field] = 50;
+    EXPECT_EQ(changes(before, louder), Lines{"video changed Main (video)"}) << field;
+    louder["sound"] = {{"volume_percent", 50}};
+    EXPECT_EQ(changes(before, louder), (Lines{"video changed Main (video)", "project changed "}));
+  }
 }
 
 TEST(Compare, CountsCaptions) {
@@ -612,6 +651,46 @@ TEST(Compare, CountsCaptions) {
   EXPECT_EQ(editor::compare_documents(captions(0, "a"), captions(1000, "a")).size(), 1U);
   EXPECT_EQ(lines(captions(5, "a"), captions(3, "b")), (Lines{"2 removed", "3 changed"}));
   EXPECT_EQ(lines(captions(5, "a"), captions(5, "a")), Lines{});
+}
+
+// --- sound effects (plan 25) ---
+
+TEST(SoundEffects, HaveASoundTable) {
+  std::set<std::string> types;
+  const auto description =
+      std::ranges::find(editor::operations(), "set_sound_effects", &editor::OperationSpec::name)
+          ->description;
+  // As the struct in document.hpp has them.
+  const std::map<std::string, std::pair<int, int>> limits = {{"amount_percent", {-100, 100}},
+                                                             {"frequency_hz", {20, 20000}},
+                                                             {"time_ms", {50, 1000}},
+                                                             {"semitones", {-12, 12}}};
+  for (const editor::SoundEffectKind& kind : editor::sound_effect_kinds()) {
+    SCOPED_TRACE(kind.type);
+    EXPECT_TRUE(editor::SoundEffectType::from_string(kind.type));
+    EXPECT_TRUE(types.insert(kind.type).second);
+    EXPECT_NE(description.find("\n" + kind.type + ": "), std::string::npos);
+    for (const editor::SoundEffectSetting& setting : editor::sound_effect_settings()) {
+      const auto& range = kind.*setting.range;
+      if (!range) continue;
+      EXPECT_GE(range->least, limits.at(setting.name).first);
+      EXPECT_LE(range->most, limits.at(setting.name).second);
+    }
+  }
+  EXPECT_EQ(types.size(), editor::SoundEffectType::size());
+}
+
+TEST(SoundEffects, MustBeValidInADocument) {
+  for (const json& effects : {json::array(), json(9, {{"type", "bass"}}),
+                              json::array({{{"type", "bass"}, {"time_ms", 90}}}),
+                              json::array({{{"type", "bass"}, {"amount_percent", 30}}}),
+                              json::array({{{"type", "high_pass"}, {"frequency_hz", 3000}}})}) {
+    json document = two_clips();
+    document["tracks"][0]["clips"][0]["sound_effects"] = effects;
+    EXPECT_THROW(editor::validate_document(parse(document), make_context(kAssets).assets),
+                 editor::InvariantViolation)
+        << effects;
+  }
 }
 
 // --- texts (plan 23) ---

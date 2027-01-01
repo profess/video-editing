@@ -66,11 +66,17 @@ void find_cut_words(const std::vector<Clip>& clips, const FootageIndexes& indexe
     const auto check = [&](Ms edge, const char* side, const char* verb) {
       const Word* word = cut_word(index->second.layers, edge);
       if (!word) return;
-      const Ms offset = clip.timeline_start_ms - clip.source_in_ms;
+      // Not `timeline_at`, which ends at the clip: a cut word reaches past it.
+      const auto on_timeline = [&](Ms source) {
+        const Ms from_in = (source - clip.source_in_ms) * 100;
+        const Ms speed = speed_percent(clip);
+        return clip.timeline_start_ms +
+               (from_in < 0 ? -divide(-from_in, speed) : divide(from_in, speed));
+      };
       issues.push_back({.rule = "cut_in_word",
                         .item_id = clip.id,
-                        .start_ms = std::max<Ms>(word->start_ms + offset, 0),
-                        .end_ms = word->end_ms + offset,
+                        .start_ms = std::max<Ms>(on_timeline(word->start_ms), 0),
+                        .end_ms = on_timeline(word->end_ms),
                         .message = "Clip " + clip.id + " " + verb + " inside the word \"" +
                                    strip(word->text) + "\" (source " + number(edge) +
                                    " ms; the word is at " + number(word->start_ms) + "-" +

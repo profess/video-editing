@@ -14,6 +14,7 @@
 #include "document/generic.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/sound/mixer.hpp"
+#include "engine/sound/sound_filter.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/movie_writer.hpp"
@@ -110,13 +111,16 @@ class ExactPictures {
   std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by clip id; closed first
 };
 
-/// The mixer plays unreadable files as silence, which must not happen unnoticed here.
+/// The mixer plays unreadable files and impossible effects as silence, which must not happen
+/// unnoticed here.
 void check_sound(const ExportRequest& request, const AudioPlan& plan) {
   std::set<std::string> seen;
   for (const AudioPlanEntry& entry : plan.entries) {
-    if (!seen.insert(entry.asset_id).second) continue;
+    const SoundChain chain = chain_of(entry);
+    if (chain.filters.empty() && !seen.insert(entry.asset_id).second) continue;
     try {
       const SoundReader reader(request.files.at(entry.asset_id));
+      if (!chain.filters.empty()) const SoundFilter filter(chain, entry.rate, {});
     } catch (const std::exception& error) {
       throw std::runtime_error(find_asset(request.assets, entry.asset_id)->original_filename +
                                ": " + error.what());

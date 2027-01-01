@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "document/properties.hpp"
 #include "document/timeline.hpp"
 #include "operations/support/params.hpp"
 
@@ -110,12 +111,14 @@ DocumentChange with(DocumentChange change, ChangeKind kind, bool also_moved = fa
 }
 
 auto settings_of(const Track& track) {
-  return track.visit([](const auto& t) {
+  const TrackSound sound = sound_of(track);
+  return track.visit([&](const auto& t) {
     bool hidden = false;
     bool muted = false;
     if constexpr (requires { t.hidden; }) hidden = raw(t.hidden);
     if constexpr (requires { t.muted; }) muted = raw(t.muted);
-    return std::tuple(raw(t.name), raw(t.locked), raw(t.sync_lock), hidden, muted);
+    return std::tuple(raw(t.name), raw(t.locked), raw(t.sync_lock), hidden, muted,
+                      sound.volume_percent, sound.pan_percent, sound.duck_percent);
   });
 }
 
@@ -188,6 +191,10 @@ std::vector<DocumentChange> compare_documents(const ProjectDocument& before,
   }
   changes = count_captions(changes);
   compare_tracks(before, after, changes);
+  if (master_volume_percent(before) != master_volume_percent(after)) {
+    changes.push_back(
+        {.id = "project", .item = DocumentChange::Item::project, .text = "Volume of the video"});
+  }
   return changes;
 }
 

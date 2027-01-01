@@ -10,8 +10,13 @@ namespace editor {
 int speed_percent(const Clip& clip);
 int volume_percent(const Clip& clip);
 bool is_muted(const Clip& clip);
-/// Muted, at volume 0, or at a speed other than 100 % (DECISIONS 050).
+/// The sound of a clip is heard at speeds from 25 to 400 percent, with its pitch kept (plan 25).
+bool is_speed_heard(const Clip& clip);
+/// Muted, at volume 0, or at a speed that isn't heard.
 bool is_silent(const Clip& clip);
+/// From -100, left, to 100, right.
+int pan_percent(const Clip& clip);
+Channels channels_of(const Clip& clip);
 int opacity_percent(const Clip& clip);
 int scale_percent(const Clip& clip);
 int x_percent(const Clip& clip);
@@ -30,6 +35,17 @@ bool is_flipped_y(const Clip& clip);
 bool is_disabled(const Clip& clip);
 /// Whether it has any property that only a clip on a video track can have.
 bool has_video_properties(const Clip& clip);
+
+struct TrackSound {
+  int volume_percent = 100;
+  int pan_percent = 0;
+  int duck_percent = 0;
+  bool operator==(const TrackSound&) const = default;
+};
+/// The usual values for an overlay track.
+TrackSound sound_of(const Track& track);
+/// Of the whole video.
+int master_volume_percent(const ProjectDocument& document);
 
 /// How long `source_ms` of a file last on the timeline.
 constexpr Ms timeline_length(Ms source_ms, int speed_percent) {

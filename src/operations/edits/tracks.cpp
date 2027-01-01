@@ -87,13 +87,23 @@ struct UpdateTrackParams {
   Description<"Silence track audio.", std::optional<bool>> muted;
   Description<"Locked tracks cannot be edited.", std::optional<bool>> locked;
   Description<"Move with ripple edits made on other tracks.", std::optional<bool>> sync_lock;
+  VolumePercent volume_percent;
+  PanPercent pan_percent;
+  DuckPercent duck_percent;
 };
+
+/// Sets a given value; the usual one removes the field.
+template <class Field>
+void set_sound(const Field& given, int usual, Field& field) {
+  if (given.value()) field = raw(*given.value()) == usual ? Field{} : given;
+}
 
 CreatedIds update_track(ProjectDocument& document, const UpdateTrackParams& p, const EditContext&) {
   const std::string op = "update_track";
   Track& track = require_track(document, op, p.track_id.value());
   if (!p.name && !p.hidden.value() && !p.muted.value() && !p.locked.value() &&
-      !p.sync_lock.value()) {
+      !p.sync_lock.value() && !p.volume_percent.value() && !p.pan_percent.value() &&
+      !p.duck_percent.value()) {
     throw OperationError(op, "nothing_to_change", "give at least one field to change");
   }
   track.visit([&](auto& t) {
@@ -110,6 +120,16 @@ CreatedIds update_track(ProjectDocument& document, const UpdateTrackParams& p, c
       } else {
         throw OperationError(op, "track_kind_mismatch", "overlay tracks cannot be muted", "muted");
       }
+    }
+    if constexpr (requires { t.duck_percent; }) {
+      set_sound(p.volume_percent, 100, t.volume_percent);
+      set_sound(p.pan_percent, 0, t.pan_percent);
+      set_sound(p.duck_percent, 0, t.duck_percent);
+    } else if (p.volume_percent.value() || p.pan_percent.value() || p.duck_percent.value()) {
+      throw OperationError(op, "track_kind_mismatch", "overlay tracks have no sound",
+                           p.volume_percent.value() ? "volume_percent"
+                           : p.pan_percent.value()  ? "pan_percent"
+                                                    : "duck_percent");
     }
     if (p.name) t.name = *p.name;
     if (const auto& locked = p.locked.value()) t.locked = Locked(*locked);
@@ -200,7 +220,8 @@ OperationSpec delete_track_spec() {
 OperationSpec update_track_spec() {
   return edit_spec<UpdateTrackParams>(
       "update_track",
-      "Rename a track, lock or unlock it, or turn its sync-lock on or off. Only the given fields "
+      "Rename a track, lock or unlock it, turn its sync-lock on or off, or change its sound: "
+      "volume, left and right, or quieter while others are heard. Only the given fields "
       "change. Works on locked tracks (that is how they are unlocked).",
       update_track);
 }

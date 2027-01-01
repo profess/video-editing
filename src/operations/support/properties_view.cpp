@@ -7,6 +7,7 @@
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/sound_effects.hpp"
 
 namespace editor {
 
@@ -43,14 +44,15 @@ void add_animations(const std::optional<Animations>& animations, Ms start, Ms en
 }
 
 /// With usual values, so that the agent need not know them.
-rfl::Generic effects_view(const std::vector<Effect>& effects) {
+template <class Effect>
+rfl::Generic effects_view(const std::vector<Effect>& effects, const auto& settings) {
   rfl::Generic::Array all;
   for (const Effect& effect : effects) {
     rfl::Generic::Object one;
     one["type"] = rfl::Generic(effect.type.name());
-    const EffectKind& kind = kind_of(effect);
-    const EffectValues values = values_of(effect);
-    for (const EffectSetting& setting : effect_settings()) {
+    const auto& kind = kind_of(effect);
+    const auto values = values_of(effect);
+    for (const auto& setting : settings) {
       if (kind.*setting.range) one[setting.name] = rfl::Generic(values.*setting.value);
     }
     if (!is_enabled(effect)) one["enabled"] = rfl::Generic(false);
@@ -94,6 +96,8 @@ std::optional<rfl::Generic::Object> properties_view(
   const Fades fades = fades_of(clip);
   if (fades.in > 0) view["fade_in_ms"] = rfl::Generic(fades.in);
   if (fades.out > 0) view["fade_out_ms"] = rfl::Generic(fades.out);
+  add("pan_percent", clip.pan_percent);
+  if (clip.channels.value()) view["channels"] = rfl::Generic(channels_of(clip).name());
   add("opacity_percent", clip.opacity_percent);
   add("scale_percent", clip.scale_percent);
   add("x_percent", clip.x_percent);
@@ -108,7 +112,12 @@ std::optional<rfl::Generic::Object> properties_view(
   add("flip_x", clip.flip_x);
   add("flip_y", clip.flip_y);
   add("disabled", clip.disabled);
-  if (!effects_of(clip).empty()) view["effects"] = effects_view(effects_of(clip));
+  if (!effects_of(clip).empty()) {
+    view["effects"] = effects_view(effects_of(clip), effect_settings());
+  }
+  if (!sound_effects_of(clip).empty()) {
+    view["sound_effects"] = effects_view(sound_effects_of(clip), sound_effect_settings());
+  }
   if (transition) {
     rfl::Generic::Object shown;
     shown["type"] = rfl::Generic(transition->type.name());

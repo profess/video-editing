@@ -79,6 +79,8 @@ struct ShapeView {
 
 struct ProjectView {
   ProjectSettings settings;
+  /// Only if it is set.
+  std::optional<ProjectSound> sound;
   Ms duration_ms;
   std::string timeline;
   std::vector<rfl::Generic> tracks;
@@ -120,6 +122,7 @@ struct GetProjectParams {};
 rfl::Generic get_project(const ProjectDocument& document, const GetProjectParams&,
                          const EditContext&) {
   ProjectView view{.settings = document.settings,
+                   .sound = document.sound.value(),
                    .duration_ms = duration_ms(document),
                    .timeline = format_timeline(document)};
   const Track* main = &main_track(document);

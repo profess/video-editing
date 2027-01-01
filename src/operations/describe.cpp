@@ -9,7 +9,7 @@
 #include <map>
 #include <regex>
 
-#include "document/effects.hpp"
+#include "document/sound_effects.hpp"
 
 namespace editor {
 namespace {
@@ -61,6 +61,8 @@ const std::vector<std::pair<std::string, std::string>>& property_names() {
       {"muted", "mute"},
       {"fade_in_ms", "fade in"},
       {"fade_out_ms", "fade out"},
+      {"pan_percent", "left/right balance"},
+      {"channels", "channels"},
       {"opacity_percent", "opacity"},
       {"scale_percent", "scale"},
       {"x_percent", "horizontal position"},
@@ -110,28 +112,32 @@ std::string describe_properties(const Params& p) {
   return "Changed " + listed(given) + " of " + clips;
 }
 
-/// The label of a type in lower case.
-std::string effect_name(const std::string& type) {
-  const auto kind = std::ranges::find(effect_kinds(), type, &EffectKind::type);
-  std::string name = kind == effect_kinds().end() ? type : kind->label;
+/// The label of a type in lower case. `kinds` is the table of the picture's or sound's effects.
+template <class Kind>
+std::string effect_name(const std::vector<Kind>& kinds, const std::string& type) {
+  const auto kind = std::ranges::find(kinds, type, &Kind::type);
+  std::string name = kind == kinds.end() ? type : kind->label;
   for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return name;
 }
 
-std::string describe_effects(const Params& p) {
+/// `sort`: "" or "sound ".
+template <class Kind>
+std::string describe_effects(const Params& p, const std::vector<Kind>& kinds,
+                             const std::string& sort) {
   const auto given = p.get("effects");
   std::vector<std::string> names;
   for (const Generic& effect :
        given ? given->to_array().value_or(Generic::Array()) : Generic::Array()) {
-    names.push_back(effect_name(Params(effect).text("type")));
+    names.push_back(effect_name(kinds, Params(effect).text("type")));
   }
   const std::string clips = counted(p, "clip_ids", "clip");
   const std::string mode = p.text("mode");
   if (mode == "replace") {
-    return (names.empty() ? "Removed all effects of " : "Changed the effects of ") + clips;
+    return (names.empty() ? "Removed all " : "Changed the ") + sort + "effects of " + clips;
   }
   const std::string what =
-      names.size() > 3 ? std::to_string(names.size()) + " effects" : listed(names);
+      names.size() > 3 ? std::to_string(names.size()) + " " + sort + "effects" : listed(names);
   return mode == "remove" ? "Removed " + what + " of " + clips : "Added " + what + " to " + clips;
 }
 
@@ -176,7 +182,9 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   const Params p(params);
   if (op == "add_track") return "Added a " + p.text("kind") + " track";
   if (op == "update_track") {
-    return p.get("name") ? "Renamed a track to " + p.text("name") : "Changed track settings";
+    if (p.get("name")) return "Renamed a track to " + p.text("name");
+    const bool sound = p.get("volume_percent") || p.get("pan_percent") || p.get("duck_percent");
+    return sound ? "Changed the sound of a track" : "Changed track settings";
   }
   if (op == "move_track") return "Reordered a track";
   if (op == "delete_track") return "Deleted a track";
@@ -202,7 +210,13 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     return "Trimmed a clip (" + parts + ")" + (p.flag("ripple") ? ", ripple" : "");
   }
   if (op == "set_clip_properties") return describe_properties(p);
-  if (op == "set_effects") return describe_effects(p);
+  if (op == "set_effects") return describe_effects(p, effect_kinds(), "");
+  if (op == "set_sound_effects") return describe_effects(p, sound_effect_kinds(), "sound ");
+  if (op == "set_master_volume") {
+    const auto volume = p.get("volume_percent");
+    return "Changed the volume of the video to " +
+           std::to_string(volume ? volume->to_int64().value_or(100) : 100) + " %";
+  }
   if (op == "set_transition") return describe_transition(p);
   if (op == "set_keyframes") {
     const auto keyframes = p.get("keyframes");
@@ -301,6 +315,7 @@ std::string plain_message(const OperationError& error) {
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
       {"setting_not_available", "This effect doesn’t have that setting."},
+      {"no_sound", "This file has no sound."},
       {"too_many_effects", "A clip can have at most 8 effects."},
       {"words_mismatch", "The times of the words don’t fit the text."},
       {"words_invalid", "The times of the words don’t fit the text."},

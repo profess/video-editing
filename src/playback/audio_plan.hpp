@@ -16,7 +16,7 @@ struct AudioPlanEntry {
   std::string asset_id;
   /// In the project; on a frame, as the pictures.
   std::int64_t start_sample = 0;
-  /// In the file.
+  /// In the file, where the entry begins.
   std::int64_t source_start_sample = 0;
   std::int64_t length_samples = 0;
   double gain = 1;
@@ -27,6 +27,27 @@ struct AudioPlanEntry {
   std::int64_t crossfade_out_samples = 0;
   /// Of the animated volume, in percent at times of the file. `gain` is 1 then.
   std::vector<Keyframe> volume = {};
+  /// Samples of the file for each one that is heard: 2 at 200 % speed.
+  double rate = 1;
+  std::vector<SoundEffect> effects = {};
+  /// Nothing earlier in the file may come back in an echo: where the unbroken row of clips that
+  /// this one goes on from begins (plan 25 §4.2).
+  std::int64_t source_from_sample = 0;
+  /// From the pan: how loud each side is.
+  double left = 1;
+  double right = 1;
+  Channels channels = Channels::make<"stereo">();
+  /// In `AudioPlan::tracks`. One that isn't there has the usual values.
+  int track = 0;
+};
+
+/// The sound of a whole track, on top of that of its clips.
+struct TrackMix {
+  double volume = 1;
+  double left = 1;
+  double right = 1;
+  /// How loud it still is while other tracks are heard; 1 if it doesn't duck.
+  double ducked = 1;
 };
 
 /// How loud sample `at` of the entry is, `at` counted from its start.
@@ -37,6 +58,9 @@ bool is_unchanged(const AudioPlanEntry& entry);
 struct AudioPlan {
   std::vector<AudioPlanEntry> entries;
   std::int64_t total_samples = 0;
+  /// One for each track of the document.
+  std::vector<TrackMix> tracks = {};
+  double master = 1;
 };
 
 /// Every clip that makes sound: on a video track if its file has sound, and on audio tracks.

@@ -1,6 +1,7 @@
 #include "engine/sound/mixer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <utility>
 
@@ -21,15 +22,64 @@ double heard_gain(const AudioPlanEntry& entry, std::int64_t at) {
                     static_cast<double>(after - before);
 }
 
+/// Which channel of the file is heard on which side.
+void route(const Channels& channels, float* samples, std::int64_t frames) {
+  const std::string name = channels.name();
+  if (name == "stereo") return;
+  for (std::int64_t i = 0; i < frames; ++i) {
+    float& left = samples[i * kChannels];
+    float& right = samples[i * kChannels + 1];
+    if (name == "left") {
+      right = left;
+    } else if (name == "right") {
+      left = right;
+    } else if (name == "mono") {
+      left = right = (left + right) / 2;
+    } else {
+      std::swap(left, right);
+    }
+  }
+}
+
+/// Of a file, from any sample on; silent before `least`.
+void read_from(SoundReader& reader, const Channels& channels, std::int64_t least, std::int64_t from,
+               float* out, std::int64_t frames) {
+  const std::int64_t silent = std::clamp<std::int64_t>(least - from, 0, frames);
+  std::fill_n(out, silent * kChannels, 0.0F);
+  if (silent == frames) return;
+  reader.read(from + silent, out + silent * kChannels, frames - silent);
+  route(channels, out + silent * kChannels, frames - silent);
+}
+
+// Ducking (plan 25 §4.5), in steps of 10 ms.
+constexpr double kHeard = 0.01;  // -40 dBFS
+constexpr std::int64_t kHold = 50;
+constexpr double kDown = 1.0 / 15;  // the whole way in 150 ms
+constexpr double kUp = 1.0 / 60;    // and back in 600 ms
+/// After a jump: longer than waiting and going back up take together.
+constexpr std::int64_t kRunIn = 150;
+
 }  // namespace
 
+SoundChain chain_of(const AudioPlanEntry& entry) {
+  return chain_of(entry.effects, static_cast<int>(std::lround(entry.rate * 100)));
+}
+
 Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
-    : plan_(std::move(plan)), files_(std::move(files)) {}
+    : plan_(std::move(plan)),
+      files_(std::move(files)),
+      ducks_(std::ranges::any_of(plan_.tracks,
+                                 [](const TrackMix& track) { return track.ducked < 1; })),
+      step_(static_cast<std::size_t>(kStep * kChannels)),
+      limiter_(std::make_unique<SoundFilter>(
+          SoundChain{.filters = "alimiter=limit=1:level=0:latency=1"}, 1,
+          [this](std::int64_t from, float* out, std::int64_t frames) { sum(from, out, frames); })) {
+}
 
 Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
   const auto found = voices_.find(entry.clip_id);
   if (found != voices_.end()) return found->second;
-  Voice voice{.asset_id = entry.asset_id, .reader = nullptr};
+  Voice voice{.asset_id = entry.asset_id, .reader = nullptr, .filter = nullptr};
   // Cuts often continue with the same file: then its reader only has to seek.
   if (const auto idle = idle_.find(entry.asset_id); idle != idle_.end()) {
     voice.reader = std::move(idle->second);
@@ -41,40 +91,118 @@ Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
       // Silent.
     }
   }
+  if (const SoundChain chain = chain_of(entry); voice.reader && !chain.filters.empty()) {
+    const std::int64_t least =
+        repeats_sound(entry.effects) ? std::max<std::int64_t>(entry.source_from_sample, 0) : 0;
+    try {
+      voice.filter = std::make_unique<SoundFilter>(
+          chain, entry.rate,
+          [reader = voice.reader.get(), start = entry.source_start_sample, least,
+           channels = entry.channels](std::int64_t from, float* out, std::int64_t frames) {
+            read_from(*reader, channels, least, start + from, out, frames);
+          });
+    } catch (const std::exception&) {
+      voice.reader.reset();  // silent
+    }
+  }
   return voices_.emplace(entry.clip_id, std::move(voice)).first->second;
 }
 
-void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
-  std::fill(out, out + frames * kChannels, 0.0F);
+TrackMix Mixer::track_of(const AudioPlanEntry& entry) const {
+  const auto track = static_cast<std::size_t>(entry.track);
+  return track < plan_.tracks.size() ? plan_.tracks[track] : TrackMix{};
+}
+
+void Mixer::add_tracks(bool ducked, std::int64_t from, float* out, std::int64_t frames) {
   block_.resize(static_cast<std::size_t>(frames * kChannels));
   for (const AudioPlanEntry& entry : plan_.entries) {
     const std::int64_t first = std::max(from, entry.start_sample);
     const std::int64_t last = std::min(from + frames, entry.start_sample + entry.length_samples);
     if (first >= last) continue;
+    const TrackMix track = track_of(entry);
+    if ((track.ducked < 1) != ducked) continue;
+    const Duck duck = ducked ? ducking_[static_cast<std::size_t>(entry.track)] : Duck{};
     Voice& voice = voice_for(entry);
     if (voice.reader) {
       try {
-        voice.reader->read(entry.source_start_sample + first - entry.start_sample, block_.data(),
-                           last - first);
+        const std::int64_t at = first - entry.start_sample;
+        if (voice.filter) {
+          voice.filter->read(at, block_.data(), last - first);
+        } else {
+          read_from(*voice.reader, entry.channels, 0, entry.source_start_sample + at, block_.data(),
+                    last - first);
+        }
         float* to = out + (first - from) * kChannels;
         const bool unchanged = is_unchanged(entry);
+        const double left = entry.left * track.volume * track.left;
+        const double right = entry.right * track.volume * track.right;
         for (std::int64_t i = 0; i < last - first; ++i) {
-          const auto gain =
-              unchanged ? 1.0F
-                        : static_cast<float>(heard_gain(entry, first + i - entry.start_sample));
-          for (std::int64_t c = 0; c < kChannels; ++c) {
-            to[i * kChannels + c] += gain * block_[static_cast<std::size_t>(i * kChannels + c)];
-          }
+          const double heard = unchanged ? 1 : heard_gain(entry, at + i);
+          const double gain =
+              heard * (duck.from + (duck.to - duck.from) * static_cast<double>(first - from + i) /
+                                       static_cast<double>(frames));
+          const float* sample = &block_[static_cast<std::size_t>(i * kChannels)];
+          to[i * kChannels] += static_cast<float>(gain * left) * sample[0];
+          to[i * kChannels + 1] += static_cast<float>(gain * right) * sample[1];
         }
       } catch (const std::exception&) {
+        voice.filter.reset();
         voice.reader.reset();  // damaged: silent from here on
       }
     }
     if (last == entry.start_sample + entry.length_samples) {
+      voice.filter.reset();
       if (voice.reader) idle_.emplace(entry.asset_id, std::move(voice.reader));
       voices_.erase(entry.clip_id);
     }
   }
+}
+
+void Mixer::hear_key(std::int64_t number) {
+  std::ranges::fill(step_, 0.0F);
+  add_tracks(false, number * kStep, step_.data(), kStep);
+  if (!ducks_) return;
+  double power = 0;
+  for (const float sample : step_) power += static_cast<double>(sample) * sample;
+  if (std::sqrt(power / static_cast<double>(step_.size())) > kHeard) last_heard_ = number;
+  const bool quiet = number - last_heard_ <= kHold;
+  for (std::size_t i = 0; i < ducking_.size(); ++i) {
+    Duck& duck = ducking_[i];
+    duck.from = duck.to;
+    duck.to = quiet ? std::max(plan_.tracks[i].ducked, duck.from - kDown)
+                    : std::min(1.0, duck.from + kUp);
+  }
+}
+
+void Mixer::make_step(std::int64_t number) {
+  if (ducks_ && (!stepped_ || number != step_number_ + 1)) {
+    ducking_.assign(plan_.tracks.size(), Duck{});
+    last_heard_ = number - kRunIn - kHold - 1;
+    for (std::int64_t before = number - kRunIn; before < number; ++before) hear_key(before);
+  }
+  hear_key(number);
+  if (ducks_) add_tracks(true, number * kStep, step_.data(), kStep);
+  step_number_ = number;
+  stepped_ = true;
+}
+
+void Mixer::sum(std::int64_t from, float* out, std::int64_t frames) {
+  for (std::int64_t done = 0; done < frames;) {
+    const std::int64_t at = from + done;
+    const std::int64_t number = at >= 0 ? at / kStep : -((-at + kStep - 1) / kStep);
+    if (!stepped_ || number != step_number_) make_step(number);
+    const std::int64_t inside = at - number * kStep;
+    const std::int64_t count = std::min(kStep - inside, frames - done);
+    for (std::int64_t i = 0; i < count * kChannels; ++i) {
+      out[done * kChannels + i] = static_cast<float>(plan_.master) *
+                                  step_[static_cast<std::size_t>(inside * kChannels + i)];
+    }
+    done += count;
+  }
+}
+
+void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
+  limiter_->read(from, out, frames);
   std::for_each(out, out + frames * kChannels,
                 [](float& sample) { sample = std::clamp(sample, -1.0F, 1.0F); });
 }

@@ -21,8 +21,10 @@
 #include "agent/prompts/outline.hpp"
 #include "agent/prompts/revise_prompt.hpp"
 #include "agent/prompts/system_prompt.hpp"
+#include "agent/tools/caption_tools.hpp"
 #include "agent/tools/tools.hpp"
 #include "document/generic.hpp"
+#include "document/properties.hpp"
 #include "document/text.hpp"
 #include "document/text_style.hpp"
 #include "document/timeline.hpp"
@@ -242,7 +244,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 29);
+  EXPECT_EQ(actual.size(), expected.size() + 33);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -1330,6 +1332,23 @@ TEST_F(Captions, GroupTheWords) {
   EXPECT_EQ(editor::font_name(style), "helvetica_neue");
 }
 
+TEST_F(Captions, FollowTheSpeedOfAClipAsLongAsItIsHeard) {
+  auto& clip = editor::clips_of(editor::main_track(document))->front();
+  clip.retime = std::optional(
+      editor::Retime{.speed_percent = editor::SpeedPercent(200), .duration_ms = 2500});
+  use("make_captions", R"({"look": "plain", "max_words": 4})");
+  EXPECT_EQ(shown(),
+            (Lines{"Hello and welcome back 0-675: 0-200 225-300 300-500 525-650",
+                   "to the show. 675-1300: 0-50 50-100 100-325", "Today 1450-1900: 0-150"}));
+  clip.retime = std::optional(
+      editor::Retime{.speed_percent = editor::SpeedPercent(500), .duration_ms = 1000});
+  EXPECT_EQ(use("make_captions", "{}").at("captions").at("count"), 0);
+  const auto layers_of = [&](const std::string&) -> const editor::FootageLayers& {
+    return layers();
+  };
+  EXPECT_EQ(editor::speech_on(editor::main_track(document), layers_of), editor::Speech::none);
+}
+
 TEST_F(Captions, EndWithTheTrackAndHaveAtLeastOneFrame) {
   say({{0, 300, "one."}, {300, 305, "two."}, {305, 900, "three."}}, 1000);
   use("make_captions", "{}");  // 60 fps: 5 ms are less than a frame
@@ -1437,6 +1456,68 @@ TEST_F(Captions, WithWrongTimesDoNotEndTheRun) {
       "duration_ms": 500, "words": [{"start_ms": 400, "end_ms": 600}]}]})");
   EXPECT_EQ(seen.at("error").at("rule"), "words_invalid");
   EXPECT_EQ(result.reply, "Done.");
+}
+
+// --- loudness (plan 25 §4.6) ---
+
+/// One clip of 60 s at -20 LUFS, in which something is said.
+class LoudnessTools : public LongTimeline {
+ protected:
+  void SetUp() override {
+    make(60);
+    layers().loudness = even_loudness(600, -200);
+  }
+  int volume() const {
+    return editor::volume_percent(editor::clips_of(editor::main_track(result.document))->front());
+  }
+  /// The same clip again, on an audio track.
+  void add_track() {
+    editor::AudioTrack track;
+    track.id = "more";
+    std::vector<editor::Clip> clips = *editor::clips_of(editor::main_track(document));
+    clips.front().id = "m1";
+    track.clips = clips;
+    document.tracks.emplace_back(track);
+  }
+};
+
+TEST_F(LoudnessTools, LevelClipsSetsTheirVolumes) {
+  const json seen = use("level_clips", "{}");  // 4 LU more, 10^(4/20)
+  EXPECT_EQ(volume(), 158);
+  EXPECT_EQ(seen.at("loudness").at("count"), 1);
+  EXPECT_FALSE(seen.contains("captions"));
+  document = result.document;  // it starts from the file, not from the present volume
+  use("level_clips", R"({"clip_ids": ["c1"], "target_lufs": -26})");
+  EXPECT_EQ(volume(), 50);
+  add_track();
+  use("level_clips", R"({"track_id": "more", "target_lufs": -20})");
+  EXPECT_EQ(editor::volume_percent(editor::clips_of(result.document.tracks.back())->front()), 100);
+}
+
+TEST_F(LoudnessTools, LevelClipsSaysWhatItCannotDo) {
+  layers().loudness = even_loudness(600, -350);
+  EXPECT_NE(use("level_clips", "{}").dump().find("-23.0 LUFS"), std::string::npos);
+  EXPECT_EQ(volume(), 400);  // +12 LU
+  layers().loudness = std::nullopt;
+  EXPECT_NE(use("level_clips", "{}").dump().find("isn't measured yet: a.mp4"), std::string::npos);
+  EXPECT_TRUE(result.operations.empty());
+  EXPECT_EQ(use("level_clips", R"({"clip_ids": ["nope"]})").at("error").at("field"), "clip_ids.0");
+}
+
+TEST_F(LoudnessTools, SetLoudnessSetsTheVolumeOfTheVideo) {
+  const json seen = use("set_loudness", "{}").at("loudness");  // 6 LU more
+  EXPECT_EQ(editor::master_volume_percent(result.document), 200);
+  EXPECT_EQ(seen.at("volume_percent"), 200);
+  EXPECT_EQ(seen.at("before_lufs"), -20);
+  EXPECT_FALSE(seen.contains("count"));
+  add_track();  // the mix has -17
+  use("set_loudness", R"({"target_lufs": -14})");
+  EXPECT_EQ(editor::master_volume_percent(result.document), 141);
+  document = result.document;
+  EXPECT_NE(use("set_loudness", "{}").dump().find("already"), std::string::npos);
+  layers().loudness = std::nullopt;
+  EXPECT_NE(use("set_loudness", "{}").dump().find("isn't measured yet: a.mp4"), std::string::npos);
+  EXPECT_TRUE(result.operations.empty());
 }
 
 }  // namespace

@@ -8,6 +8,7 @@
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/properties.hpp"
+#include "document/sound_effects.hpp"
 #include "document/text.hpp"
 
 namespace editor {
@@ -60,15 +61,17 @@ void check_animations(const Track& track, ItemKind kind, const std::string& id,
   }
 }
 
-void check_effects(const Clip& clip) {
-  const std::optional<std::vector<Effect>>& effects = clip.effects.value();
+/// Of the picture or of the sound; `settings` is the table of theirs.
+template <class Effect>
+void check_effects(const Clip& clip, const std::optional<std::vector<Effect>>& effects,
+                   std::size_t most, const auto& settings) {
   if (!effects) return;
-  require(!effects->empty() && effects->size() <= kMaxEffects,
+  require(!effects->empty() && effects->size() <= most,
           "clip " + clip.id + " has an impossible number of effects");
   for (const Effect& effect : *effects) {
     const std::string name = "clip " + clip.id + ": " + effect.type.name();
     require(!effect.enabled.value().value_or(false), name + " stores that it is on");
-    for (const EffectSetting& setting : effect_settings()) {
+    for (const auto& setting : settings) {
       const std::optional<int> given = setting.given(effect);
       if (!given) continue;
       const std::optional<SettingRange>& range = kind_of(effect).*setting.range;
@@ -96,7 +99,8 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     require(clip.timeline_start_ms >= 0, "clip " + clip.id + " has a negative time");
     require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
     check_properties(track, clip);
-    check_effects(clip);
+    check_effects(clip, clip.effects.value(), kMaxEffects, effect_settings());
+    check_effects(clip, clip.sound_effects.value(), kMaxSoundEffects, sound_effect_settings());
     check_animations(track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
                      [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");

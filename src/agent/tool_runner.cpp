@@ -107,12 +107,12 @@ rfl::Generic ToolRunner::planned_edit(const PlannedEditTool& tool, const Generic
   Object answer;
   answer["ok"] = Generic(true);
   if (edit.removed_ms) {
-    answer["cut"] = object({{"ranges", edit.count}, {"removed_ms", *edit.removed_ms}});
+    answer["cut"] = object({{"ranges", edit.count.value_or(0)}, {"removed_ms", *edit.removed_ms}});
   } else {
     Object made;
-    made["count"] = Generic(edit.count);
+    if (edit.count) made["count"] = Generic(*edit.count);
     for (const auto& [name, detail] : edit.details) made[name] = detail;
-    answer["captions"] = Generic(made);
+    answer[edit.made] = Generic(made);
   }
   for (const auto& [name, note] : edit.notes) answer[name] = note;
   if (edit.requests.empty()) return Generic(answer);

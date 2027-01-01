@@ -41,6 +41,11 @@ std::vector<ViewedItem> items_of_view(const Object& project) {
   return items;
 }
 
+/// The volume of the whole video, if it is set.
+void add_sound(const Object& project, Object& view) {
+  if (project.count("sound") > 0) view["sound"] = project.at("sound");
+}
+
 std::size_t item_count(const Track& track) {
   if (const auto* clips = clips_of(track)) return clips->size();
   return items_of(track)->size() + shapes_of(track).size();
@@ -78,12 +83,16 @@ Generic outline_of(const ProjectDocument& document) {
     }
     tracks.emplace_back(track);
   }
-  return object(
-      {{"settings", view.at("settings")},
-       {"duration_ms", view.at("duration_ms")},
-       {"tracks", tracks},
-       {"note", std::to_string(items.size()) +
-                    " clips, texts and shapes. Use get_clips to see those in a time range."}});
+  Object outline = object({{"settings", view.at("settings")},
+                           {"duration_ms", view.at("duration_ms")},
+                           {"tracks", tracks},
+                           {"note", std::to_string(items.size()) +
+                                        " clips, texts and shapes. Use get_clips to see those in "
+                                        "a time range."}})
+                       .to_object()
+                       .value();
+  add_sound(view, outline);
+  return Generic(outline);
 }
 
 }  // namespace
@@ -140,6 +149,7 @@ Generic changes_view(const ProjectDocument& before, const ProjectDocument& after
               {"more_removed", static_cast<std::int64_t>(removed_count - removed.size())}})
           .to_object()
           .value();
+  add_sound(view, changes);
   if (const std::int64_t captions = changed_captions(before, after); captions > 0) {
     changes["changed_captions"] = Generic(captions);
   }
