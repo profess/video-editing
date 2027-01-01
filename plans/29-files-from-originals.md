@@ -10,9 +10,9 @@ Stage I of the [editing catalog](editing-catalog.md#stages).
 | status | draft |
 | goldfish | changes-needed |
 | reviewed_revision | git blob `180323b0f49a3c519ad0b934bcba98159880724d` (round 2; before tracking update) |
-| review_evidence | [Round 1](critiques/29-files-from-originals-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md), 2027-01-01: changes needed; four findings remain, not yet worked in. |
+| review_evidence | [Round 1](critiques/29-files-from-originals-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md), 2027-01-01: changes needed; four findings. R2-2 is decided by the user and worked in; R2-1, R2-3 and R2-4 are open. §4.8a came from plan 31 afterwards and passed its own review there ([round 2](critiques/31-cut-out-persons-goldfish-round-2.md), blob `26be4e0854f58457771908101a21bb165e0ec299`). |
 | blocked_by | none |
-| next_action | Resolve round 2 findings R2-1 through R2-4, then scoped review |
+| next_action | The user wants no further review round now; R2-1, R2-3 and R2-4 must be settled before the steps they touch are built |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/project`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 
@@ -60,7 +60,7 @@ by the user and the agent; the work runs in the background, editing goes on, the
 | 2 | Voice (§4.5) |
 | 3 | Stabilising (§4.6) |
 | 4 | Video noise, smooth slow motion (§4.7) |
-| 5 | Operation, agent, window (§4.8), documents (§4.10) |
+| 5 | Operation, agent, window (§4.8), masks on a stabilised clip (§4.8a, if part 1 of plan 28 is built), documents (§4.10) |
 
 ### 4.1 Document
 
@@ -141,7 +141,8 @@ New `src/app/background/maker.hpp/.cpp`, `MadeFilesMaker`, built like `Indexer`:
 - When a recipe or range changes while its file is being made, the work is stopped if no clip needs the old one.
 - When a file is ready: `EditorSession` shows the document again with the new map, at the same playhead. If it is playing, wait until it pauses, so that playback doesn't jump.
 - A failure is remembered per name until the app is started again; the clip shows why.
-- **Export:** `ExportController::blocker` says "Still preparing 2 clips…"; the button starts by itself when they are ready, if it was pressed. After a failure: "One clip could not be stabilised: …", with "Export with the original", which puts the clip into `use_original`.
+- **Export:** `ExportController::blocker` says "Still preparing 2 clips…"; if Export is pressed, it starts by itself when they are ready. After a failure: "One clip could not be stabilised: …", with "Export with the original", which puts the clip into `use_original`.
+- **A waiting export exports the project as it was at the click** (decided by the user). The click captures the whole `ExportRequest`: document, destination and `use_original`. Later edits and undo change neither the export nor what it waits for. Until it ends, the clips of the captured document count as needed: `MadeFilesMaker` makes their files even if the open project no longer needs them, and the cache doesn't delete them. Its map is made from the captured document when it starts. While it waits, the button is "Cancel", so there is never a second one; cancelling, opening another project or quitting drops it, and it never starts later.
 - **Smooth slow motion on a Mac that can't make it** (a project from another Mac; decided by the user): the export does **not** go ahead with ordinary slow motion. `blocker` says "Smooth slow motion needs macOS 15.4. Switch it off for 2 clips to export", without "Export with the original", and a click selects these clips. Nothing waits. The preview shows the ordinary pictures with everything else from the recipe, such as stabilising, and the clip has a note.
 
 ### 4.5 Voice
@@ -188,6 +189,28 @@ A split, a copy and a trim keep the field. `properties_view.cpp` shows it. **Oth
 
 **Window:** in `ClipProperties.qml` a block "Improve": Stabilise, Reduce picture noise, Isolate the voice (slider each, 0 = off), Deinterlace, Smooth slow motion (switches; the last only under 100 %). While it is being made: a thin progress bar on the clip block and "Preparing, 40 %" in the panel. Settings: how much the cache holds, its limit (5, 10, 20, 50 or 100 GB; usually 20) and "Empty now", which leaves the files of the open project and of a running export, and says so.
 
+### 4.8a Masks on a stabilised clip
+
+Masks and faces (plan 28) are measured in the original, and stabilising moves the picture. A blur would lie beside its face. Agreed with the user: a clip has either stabilising or masks that move, never both.
+
+**When to build it:** as soon as part 1 of [plan 28](28-masks-and-tracking.md) and `set_processing` are both there; whichever comes second builds it, with its tests. What concerns `blur_faces` and `follow_face` comes with the second of part 4 and `set_processing`.
+
+- **What moves:** `bool moves(const Mask&)` in `src/document/masks.*`: an area with more than one place, or `searched`.
+- **The check:** `check_steady(op, field, clips)` in `src/operations/support/`, called at the end of `set_processing` (field `stabilise_percent`), `set_mask` (`mask`) and `copy_properties` (`parts`) with the clips they changed. It refuses if one of them has `stabilise_percent` and a mask that moves, its own or that of an effect, **also a switched-off one**, because `set_effects` can switch it on. Only the result counts, so the order of the parts in `copy_properties` doesn't matter.
+- **Rule `mask_moves_when_stabilised`** (new). The whole operation is refused, and the message names all clips concerned and the way out. From `set_processing`: "c1, c4 have masks that move; remove them first (blurred faces: blur_faces with remove), or leave these clips out". From `set_mask`: "c1 is stabilised; set stabilise_percent to 0 first". From `copy_properties`: "c1 would be stabilised and have a mask that moves". A sentence in `describe.cpp`.
+- Not in `validate_document`, whose error ends the agent's whole run. No other operation can make the pair: `split_clip`, `trim_clip`, `copy_items`, `join_clips` and `set_effects` only keep what a clip has, and `replace_clip` turns moving areas into still ones.
+- **`blur_faces`:** stabilised clips get nothing, all others are done, and the answer names the ones left out: "c4 is stabilised, its faces can still be seen". If all are stabilised, there is no edit.
+- **`follow_face`** works on a stabilised clip, because its keyframes are ordinary ones that can't be told from others. But the face can be off: see below. The answer gets the note "c1 is stabilised, so the face may stand beside its place; please check".
+- **Masks that stand still are allowed.** For a crop that is right. But an area over something in the picture, such as a number plate, can lie beside it.
+
+**By how much:** the picture is `z = 1 + 0.25·a` times as large, and is shifted by up to `(z − 1)/2` of its width. Together a thing moves by about `stabilise_percent / 4` percent of the picture's width or height at most: 12.5 at 50, 25 at 100. Corrections of angle and size can add a little. In a vertical crop of a wide video, drawn 3.16 times as wide as the canvas, the shift alone is up to 20 % of the canvas at 50.
+
+**Prompt:** these sentences: "Stabilising moves things in the picture by up to about a quarter of its strength, in percent of the picture. On a stabilised clip make the area of an effect over something in the picture larger by that much on each side, also if you stabilise afterwards, and ask the user to check it; view_frames shows the original." And: "Blurred faces and stabilising don't go together; ask which one matters more if the user wants both. If a clip follows a face and is stabilised afterwards, say that the face may stand beside its place."
+
+**Window:** the slider "Stabilise" is disabled if a selected clip has a mask that moves: "Not together with blurred faces or moving masks". If an effect has an area that stands still (not a person, [plan 31](31-cut-out-persons.md), whose outline fits), the line under the slider says "Check the areas of effects: the picture moves". "Blur faces" and "Follow the face" show the notes above.
+
+**Tests** (`tests/cases/operations/`): a mask with two places, and one with `searched`, each before and after stabilising: refused; one place: allowed; a switched-off effect with two places: refused; `copy_properties` from a stabilised clip with `look` to one with blurred faces: refused; from a stabilised clip with a still mask with `look` and `effects` to one with blurred faces: works, because both are replaced; 40 clips in `set_processing`, of which one has blurred faces: refused, and named; the same 40 without it: works; after `stabilise_percent` 0, or after `blur_faces` with `remove`, it works. `blur_faces` on 40 clips, one stabilised: 39 are done, one is named; on one stabilised clip: no edit. `follow_face` on a stabilised clip: the note.
+
 ### 4.9 Tests
 
 | Test | Expected |
@@ -205,6 +228,8 @@ A split, a copy and a trim keep the field. `properties_view.cpp` shows it. **Oth
 | `trim` | the longest unused goes first, those in use stay |
 | voice on a short spoken sentence (a new fixture; say where it comes from) | as many samples as the range asked for; its loudest place is where it was, ±2 ms (skipped where the unit is missing, as on GitHub's machines). Not with a click: the unit removes it. |
 | export without a made file | an error that names the clip; with `use_original` it goes ahead; a switched-off clip doesn't matter |
+| export pressed while files are prepared, then the strength changed or the clip deleted | the document of the click is exported, with its files |
+| a waiting export is cancelled, or another project opened | it never starts |
 | export with `smooth_motion` where it can't be made | refused, also with `use_original`; after switching it off it goes ahead |
 | `camera_path` with a still camera, `a` 0.5 | no correction, `z` = 1.125 |
 | one failed pair; 21 of 100 failed | one part; an error |
@@ -228,7 +253,7 @@ A split, a copy and a trim keep the field. `properties_view.cpp` shows it. **Oth
 
 | Risk | What to do |
 |---|---|
-| Stabilising moves the picture away under masks and faces (plan 28) | [Plan 31](31-cut-out-persons.md) §4.3; if part 4 of plan 28 is built first, that rule belongs to step 3 |
+| Stabilising moves the picture away under masks and faces (plan 28) | Masks that move are refused on such a clip (§4.8a) |
 | Vision's registration fails on dark or blurred pictures | Such pairs count as no movement; if over a fifth fail, the clip says that it can't be stabilised (§4.6) |
 | The fixed enlargement cuts off picture that a calm clip needn't lose | Said in the window; a lower strength cuts off less |
 | Making files makes the Mac hot and the preview stutter | The thread has the quality of service "utility"; pause while playing if `falling_behind()` |
@@ -241,7 +266,9 @@ A split, a copy and a trim keep the field. `properties_view.cpp` shows it. **Oth
 
 - **Stabilising uses one fixed enlargement** that depends only on the strength (§4.6).
 - **No export with ordinary slow motion instead of smooth** on a Mac that can't make it: the export is refused until the user switches it off (§4.4).
+- **A waiting export uses the project as it was when Export was clicked,** not as it is when the files are ready (§4.4). From [round 2](critiques/29-files-from-originals-goldfish-round-2.md), R2-2.
 - **A cache of 20 GB,** which can be changed in the settings (§4.2, §4.8).
 - **Smooth slow motion only on macOS 15.4 or later,** and only if the first test is good.
+- **Stabilising and masks that move, so also blurred faces, exclude each other** in the first version. `blur_faces` leaves stabilised clips out and names them; following a face only gets a note (§4.8a). From [round 1 of plan 31](critiques/31-cut-out-persons-goldfish-round-1.md), accepted by the user.
 - **The export waits** for files that aren't ready.
 - **Changing people's voices or faces isn't part of this.** The catalog asks for a rule about consent first.
