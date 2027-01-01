@@ -40,6 +40,10 @@ const std::vector<Keyframe>* keyframes_of(const TextItem& item, const std::strin
   return find(item.animations.value(), property);
 }
 
+const std::vector<Keyframe>* keyframes_of(const ShapeItem& item, const std::string& property) {
+  return find(item.animations.value(), property);
+}
+
 double value_at(const std::vector<Keyframe>& keyframes, double at_ms) {
   const auto after = std::ranges::find_if(
       keyframes, [&](const Keyframe& k) { return static_cast<double>(k.at_ms) > at_ms; });
@@ -56,7 +60,10 @@ double value_at(const Clip& clip, const std::string& property, double source_ms,
   return keyframes ? value_at(*keyframes, source_ms) : constant;
 }
 
-Limits limits_of(const std::string& property) {
+Limits limits_of(ItemKind kind, const std::string& property) {
+  if (kind == ItemKind::shape && (property == "x_percent" || property == "y_percent")) {
+    return {-200, 200};
+  }
   if (property == "opacity_percent") return limits(OpacityPercent().value());
   if (property == "scale_percent") return limits(ScalePercent().value());
   if (property == "x_percent") return limits(XPercent().value());
@@ -65,10 +72,10 @@ Limits limits_of(const std::string& property) {
   throw std::logic_error("no property " + property);
 }
 
-bool can_animate(const Track& track, const std::string& property) {
+bool can_animate(const Track& track, ItemKind kind, const std::string& property) {
   if (is_audio(track)) return property == "volume_percent";
-  if (is_overlay(track)) return property == "opacity_percent" || property == "scale_percent";
-  return true;
+  if (kind == ItemKind::text) return property == "opacity_percent" || property == "scale_percent";
+  return kind == ItemKind::clip || property != "volume_percent";
 }
 
 void set_keyframes(AnimationsField& field, const std::string& property,

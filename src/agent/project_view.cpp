@@ -6,7 +6,6 @@
 
 #include "agent/json_text.hpp"
 #include "document/generic.hpp"
-#include "document/timeline.hpp"
 #include "operations/compare.hpp"
 #include "operations/registry.hpp"
 
@@ -25,13 +24,17 @@ Object full_view(const ProjectDocument& document) {
 
 std::vector<ViewedItem> items_of_view(const Object& project) {
   std::vector<ViewedItem> items;
-  for (const auto& [list, id] : {std::pair("clips", "clip_id"), std::pair("texts", "text_id")}) {
+  const auto add = [&](const char* list, const char* id, ItemKind kind) {
+    if (project.count(list) == 0) return;  // `shapes` is only there if there are any
     const Array entries = project.at(list).to_array().value();
     for (const Generic& entry : entries) {
       const Object item = entry.to_object().value();
-      items.push_back({item.at(id).to_string().value(), std::string(id) == "text_id", item});
+      items.push_back({item.at(id).to_string().value(), kind, item});
     }
-  }
+  };
+  add("clips", "clip_id", ItemKind::clip);
+  add("texts", "text_id", ItemKind::text);
+  add("shapes", "shape_id", ItemKind::shape);
   std::ranges::stable_sort(items, {}, [](const ViewedItem& item) {
     return item.fields.at("timeline_start_ms").to_int64().value();
   });
@@ -40,7 +43,7 @@ std::vector<ViewedItem> items_of_view(const Object& project) {
 
 std::size_t item_count(const Track& track) {
   if (const auto* clips = clips_of(track)) return clips->size();
-  return items_of(track)->size();
+  return items_of(track)->size() + shapes_of(track).size();
 }
 
 std::size_t item_count(const ProjectDocument& document) {
@@ -51,7 +54,7 @@ std::size_t item_count(const ProjectDocument& document) {
   return count;
 }
 
-/// The project without its clips and texts. A track says how many it has, and shows two.
+/// The project without its clips, texts and shapes. A track says how many it has, and shows two.
 Generic outline_of(const ProjectDocument& document) {
   Object view = full_view(document);
   const std::vector<ViewedItem> items = items_of_view(view);
@@ -75,11 +78,12 @@ Generic outline_of(const ProjectDocument& document) {
     }
     tracks.emplace_back(track);
   }
-  return object({{"settings", view.at("settings")},
-                 {"duration_ms", view.at("duration_ms")},
-                 {"tracks", tracks},
-                 {"note", std::to_string(items.size()) +
-                              " clips and texts. Use get_clips to see those in a time range."}});
+  return object(
+      {{"settings", view.at("settings")},
+       {"duration_ms", view.at("duration_ms")},
+       {"tracks", tracks},
+       {"note", std::to_string(items.size()) +
+                    " clips, texts and shapes. Use get_clips to see those in a time range."}});
 }
 
 }  // namespace

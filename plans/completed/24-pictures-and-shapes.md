@@ -1,20 +1,20 @@
 # 24: Pictures and shapes
 
-Stage D of the [editing catalog](editing-catalog.md#stages).
+Stage D of the [editing catalog](../editing-catalog.md#stages).
 
 ## Plan tracking
 
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | ready |
+| status | completed |
 | goldfish | passed |
 | reviewed_revision | git blob `aeac3ffbc6eaccad5cf81a6bd1f5d1a820c315f5` (round 4, before its two minor findings were worked in) |
-| review_evidence | [Round 1](critiques/24-pictures-and-shapes-goldfish-round-1.md), 2026-12-30: changes needed, all worked in. [Round 2](critiques/24-pictures-and-shapes-goldfish-round-2.md), 2027-01-01: changes needed, all worked in. [Round 3](critiques/24-pictures-and-shapes-goldfish-round-3.md), 2027-01-01: changes needed (two findings about shapes in the window), all worked in. [Round 4](critiques/24-pictures-and-shapes-goldfish-round-4.md), 2027-01-01, on what had changed since, with the new length of stills: passed. |
+| review_evidence | [Round 1](../critiques/24-pictures-and-shapes-goldfish-round-1.md), 2026-12-30: changes needed, all worked in. [Round 2](../critiques/24-pictures-and-shapes-goldfish-round-2.md), 2027-01-01: changes needed, all worked in. [Round 3](../critiques/24-pictures-and-shapes-goldfish-round-3.md), 2027-01-01: changes needed (two findings about shapes in the window), all worked in. [Round 4](../critiques/24-pictures-and-shapes-goldfish-round-4.md), 2027-01-01, on what had changed since, with the new length of stills: passed. |
 | blocked_by | none |
-| next_action | Build step 1 |
+| next_action | None. [Results](../results/24-pictures-and-shapes.md) |
 
-**Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/project`, `src/engine`, `src/export`, `src/analysis`, `src/agent`, `src/timeline`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
+**Read first:** the root [AGENTS.md](../../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/project`, `src/engine`, `src/export`, `src/analysis`, `src/agent`, `src/timeline`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 
 ## 1. Problem
 
@@ -116,7 +116,7 @@ std::shared_ptr<__CVBuffer> read_still(const std::filesystem::path& path, int lo
 - The look and the soft edges are then needed twice: move them to `src/engine/drawing/shaders/look.glsl` and include it in `video.frag` and `still.frag` (`#extension GL_GOOGLE_include_directive : enable`). Tried on 2026-12-30: `qsb` of Qt 6.10.3 accepts this. The `.glsl` isn't listed in `qt_add_shaders`; check that changing it rebuilds both.
 - **Texture and draw are apart,** as for images (`ImageDraw`): one still can be drawn several times in a frame, for example in a dissolve between two clips of it. The texture is found again by its pixel buffer and kept as long as the last frame used it; each place has a block and bindings of its own.
 - **Uploading:** a video needs no upload, a still does, and effects are drawn before the main pass. So the upload and `generateMips` don't go into `updates`, which only runs with the main pass. They go into a batch of their own that is handed over at once with `commands->resourceUpdate(batch)` in `prepare`, where no pass is open.
-- **Effects** ([plan 21](completed/21-effect-list.md)): a still with effects is drawn into a work picture first, like a video. `with_effects` takes a `VideoPart` today: give it the block buffer, the bindings and the pipeline instead. Next to `work_pipeline` there is a second one for the still shader.
+- **Effects** ([plan 21](21-effect-list.md)): a still with effects is drawn into a work picture first, like a video. `with_effects` takes a `VideoPart` today: give it the block buffer, the bindings and the pipeline instead. Next to `work_pipeline` there is a second one for the still shader.
 
 ### 4.4 Stills in the window and for the agent
 
@@ -286,7 +286,7 @@ New `shape.vert/.frag`: the quad is the shape's rectangle plus 2 **drawn** pixel
 
 ### 4.10 Documents
 
-`plans/results/24-pictures-and-shapes.md`; `DECISIONS.md` ("Pictures are read with ImageIO; their clips have no edges", "Shapes are a second list on overlay tracks"), next free numbers; AGENTS.md of the changed folders; README.md of the repo if it lists file types; the catalog's "Now" column and stage table; [README.md](README.md). Then this file moves to `plans/completed/`.
+`plans/results/24-pictures-and-shapes.md`; `DECISIONS.md` ("Pictures are read with ImageIO; their clips have no edges", "Shapes are a second list on overlay tracks"), next free numbers; AGENTS.md of the changed folders; README.md of the repo if it lists file types; the catalog's "Now" column and stage table; [README.md](../README.md). Then this file moves to `plans/completed/`.
 
 ## 5. Risks
 

@@ -40,13 +40,11 @@ Generic for_model(const Generic& schema) {
   return Generic(out);
 }
 
-/// The tools are sent with every call, so the long list of looks is described only once.
-Generic without_style_fields(const Generic& schema) {
+/// The tools are sent with every call, so the long lists of looks are described only once.
+Generic with_style_as_in(const Generic& schema, const std::string& description) {
   Generic::Object out = *as_object(schema);
   Generic::Object properties = *as_object(out.at("properties"));
-  properties["style"] =
-      object({{"type", "object"},
-              {"description", "How they all look: the same fields as `style` of set_text_style."}});
+  properties["style"] = object({{"type", "object"}, {"description", description}});
   out["properties"] = Generic(properties);
   return Generic(out);
 }
@@ -54,7 +52,13 @@ Generic without_style_fields(const Generic& schema) {
 template <class Spec>
 rfl::Generic definition(const Spec& spec) {
   Generic parameters = for_model(spec.params_schema);
-  if (spec.name == "add_captions") parameters = without_style_fields(parameters);
+  if (spec.name == "add_captions") {
+    parameters = with_style_as_in(
+        parameters, "How they all look: the same fields as `style` of set_text_style.");
+  } else if (spec.name == "update_shape") {
+    parameters =
+        with_style_as_in(parameters, "Only what changes: the same fields as `style` of add_shape.");
+  }
   return object({{"type", "function"},
                  {"function", object({{"name", spec.name},
                                       {"description", spec.description},

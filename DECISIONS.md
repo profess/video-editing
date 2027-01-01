@@ -1839,3 +1839,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** The types, limits and values of optional fields now cost tokens that were silently missing before. To style captions in `add_captions`, the model has to read another tool. The model now uses fields it couldn't see before: it put songs on a track made with `new_track`, which can't switch `sync_lock` off, until the prompt said to use `add_track` ([results](plans/results/30-tool-definitions.md)).
 
 **Revisit:** If a server needs `anyOf` to accept null.
+
+## D-053. Pictures are read with ImageIO; their clips have no edges
+
+**Date:** 2027-01-01
+
+**Decision:** PNG, JPEG, HEIC, WebP, TIFF and BMP files are media like videos, read with macOS's ImageIO. A picture's natural length is 5 s, but its clips can be pulled out on both sides without a limit: their source range may begin below 0 and go past 5000. `source_limits` says what is allowed for a file.
+
+**Options:** turning each picture into a video file; FFmpeg with zlib for PNG; a pretended length of hours with clips that start in its middle; a clip type of its own, without a source range.
+
+**Why:** Our FFmpeg has no PNG decoder, and doesn't put the tiles of a phone's HEIC together. A video file would lose transparency and sharpness. With a source range like any other, splitting, rolling, joining, keyframes and transitions work on pictures without a second version of each. A pretended length of hours needed a rule in every place that shows or searches source times.
+
+**Accepted downsides:** The agent can see negative source times, if the start of a picture was pulled out. Code that took 0 and `duration_ms` for a file's edges is wrong for pictures, and nothing but the rule says so. ImageIO exists only on macOS.
+
+**Revisit:** If animated pictures, SVG or transparent videos are added.
+
+## D-054. Shapes are a second list on overlay tracks
+
+**Date:** 2027-01-01
+
+**Decision:** `OverlayTrack.shapes` is a list next to `items`, which stays the list of texts. Shapes lie below the texts of their track and may overlap. They are drawn from a formula on the GPU. Their places and sizes are decimals in percent of the canvas, the first decimals in the document.
+
+**Options:** one list of texts or shapes; shapes as clips with made-up media; shapes as texts without letters; painting them like texts.
+
+**Why:** More than 30 files use `items` as a list of texts, and a second list leaves them alone. Made-up media would need exceptions in adding, finding and indexing files. A painted shape that grows would be a new image at each size. A progress bar is 1.5 percent high, and a cinema bar 12.81, which whole percents can't say.
+
+**Accepted downsides:** Whoever goes through an overlay track must think of both lists, and the compiler doesn't help. A shape can't lie over a text of its own track; it needs a track above.
+
+**Revisit:** If a third kind of item comes (stickers, drawings): then one list with a kind for each may cost less.

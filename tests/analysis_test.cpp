@@ -1,5 +1,6 @@
 // The media layer and the analyzers. Expected values in fixtures/media/expected.json come from
 // the web app's analyzers on the same files.
+#include <CoreVideo/CoreVideo.h>
 #include <gtest/gtest.h>
 #include <unistd.h>
 
@@ -24,6 +25,7 @@
 #include "analysis/sound_parts.hpp"
 #include "analysis/transcript.hpp"
 #include "media/frames.hpp"
+#include "media/still.hpp"
 #include "support.hpp"
 
 extern "C" {
@@ -103,6 +105,48 @@ TEST(Probe, UnreadableFilesAreErrorsWithoutTheirPath) {
   }
 }
 
+// --- stills ---
+
+// Their files are small: `half_red.png` is 4 x 2, white, with a red pixel of opacity 128 at the top
+// left; `opaque.png` is 4 x 2, white, with a channel for opacity; `turned.jpg` is 40 x 20, blue,
+// with EXIF orientation 6; `photo.heic` is the same without one, made by `sips`.
+TEST(Probe, KnowsPictures) {
+  struct Row {
+    const char* name;
+    int width, height, transparent_permille;
+  };
+  for (const Row& row : {Row{"half_red.png", 4, 2, 125},
+                         {"opaque.png", 4, 2, 0},
+                         {"turned.jpg", 20, 40, 0},
+                         {"photo.heic", 40, 20, 0}}) {
+    const editor::MediaFacts facts = editor::probe(kMedia / row.name);
+    EXPECT_TRUE(facts.is_still && facts.has_video && !facts.has_audio) << row.name;
+    EXPECT_EQ(facts.width, row.width) << row.name;
+    EXPECT_EQ(facts.height, row.height) << row.name;
+    EXPECT_EQ(facts.transparent_permille, row.transparent_permille) << row.name;
+    EXPECT_EQ(facts.duration_ms, 5000) << row.name;
+    EXPECT_EQ(facts.fps_num, 1) << row.name;
+    EXPECT_EQ(facts.fps_den, 1) << row.name;
+  }
+  try {
+    editor::probe(kMedia / "not_a_picture.png");
+    FAIL() << "read a text";
+  } catch (const editor::MediaError& error) {
+    EXPECT_EQ(std::string(error.what()).find(kMedia.string()), std::string::npos);
+  }
+}
+
+TEST(Stills, AreReadWithColoursMultipliedByOpacity) {
+  const auto pixels = editor::read_still(kMedia / "half_red.png", 4096);
+  ASSERT_EQ(CVPixelBufferGetPixelFormatType(pixels.get()), kCVPixelFormatType_32BGRA);
+  ASSERT_EQ(CVPixelBufferGetWidth(pixels.get()), 4U);
+  CVPixelBufferLockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+  const auto* bytes = static_cast<const unsigned char*>(CVPixelBufferGetBaseAddress(pixels.get()));
+  const std::vector<int> expected = {0, 0, 128, 128, 255, 255, 255, 255};
+  for (std::size_t i = 0; i < expected.size(); ++i) EXPECT_NEAR(bytes[i], expected[i], 2) << i;
+  CVPixelBufferUnlockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+}
+
 // --- frames ---
 
 /// The average red, green and blue of the left or right half (or top or bottom) of a JPEG.
@@ -137,6 +181,19 @@ TEST(Frames, AreUpright) {
   const std::string jpeg = editor::grab_frame(kMedia / "rotated.mp4", 0);
   EXPECT_GT(average_color(jpeg, "iw:ih/2:0:ih/2").at(0), 200);
   EXPECT_GT(average_color(jpeg, "iw:ih/2:0:0").at(2), 200);
+}
+
+TEST(Frames, OfAPictureAreItsPictureAtAnyTime) {
+  for (const editor::Ms at : {-5000, 0, 90'000}) {
+    const auto blue = average_color(editor::grab_frame(kMedia / "turned.jpg", at), "iw:ih:0:0");
+    EXPECT_NEAR(blue.at(0), 0, 6);
+    EXPECT_NEAR(blue.at(1), 0, 6);
+    EXPECT_NEAR(blue.at(2), 255, 6);
+  }
+  // 384 wide and 192 high: the middle of the first pixel is at 48, 48. Half red on grey.
+  const auto corner = average_color(editor::grab_frame(kMedia / "half_red.png", 0), "4:4:46:46");
+  EXPECT_NEAR(corner.at(0), 192, 12);
+  EXPECT_NEAR(corner.at(1), 64, 12);
 }
 
 TEST(Frames, AreUnavailablePastTheEndAndForUnknownAssets) {
@@ -617,6 +674,20 @@ TEST(Analyze, SkipsWhatTheFileLacksAndWaitsForMissingModels) {
   EXPECT_EQ(status("sound.m4a"), "ready pending skipped skipped ready skipped ready ");
   EXPECT_EQ(status("rotated.mp4"), "skipped skipped ready pending skipped ready skipped ");
   EXPECT_EQ(status("footage.mkv"), "ready pending ready pending ready ready skipped ");
+  EXPECT_EQ(status("photo.heic"), "skipped skipped ready pending skipped skipped skipped ");
+}
+
+TEST(Analyze, DescribesAPictureOnceForEveryClipOfIt) {
+  FakeVision vision;
+  vision.reply = [](int) { return editor::LlmResponse{"A photo.", {}}; };
+  const fs::path file = kMedia / "photo.heic";
+  const auto layers = editor::analyze(file, editor::probe(file), {.vision = &vision});
+  ASSERT_TRUE(layers.shots.ready() && layers.captions.ready());
+  EXPECT_EQ(spans(layers.shots.ready()->items), (Spans{{-86'400'000'000, 86'400'000'000}}));
+  EXPECT_EQ(layers.captions.ready()->captions,
+            (std::vector{std::optional<std::string>("A photo.")}));
+  EXPECT_EQ(vision.images, 1);
+  EXPECT_FALSE(editor::has_work(layers, true, true));
 }
 
 TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {

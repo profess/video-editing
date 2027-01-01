@@ -26,6 +26,24 @@ TEST_F(Editor, RefusesFilesThatAreNoMedia) {
   EXPECT_EQ(session().library()->media()->rowCount(), 3);
 }
 
+TEST_F(Editor, ShowsPicturesForAnyLength) {
+  session().library()->addFiles({url(kMedia / "turned.jpg")});
+  const auto* media = session().library()->media();
+  ASSERT_TRUE(wait([&] { return media->rowCount() == 4; }));
+  EXPECT_EQ(media->rows()[3].detail, QStringLiteral("Picture · 20 × 40"));
+  EXPECT_TRUE(media->rows()[3].is_still);
+  EXPECT_FALSE(media->rows()[3].silent);
+
+  session().addToTimeline(media->rows()[3].id);
+  EXPECT_EQ(places(1), (Places{{0, 5000}}));
+  EXPECT_EQ(rows()[1].items->rows()[0].detail, "");
+  EXPECT_TRUE(session().selection()["still"].toBool());
+  session().trimClip("source_out_ms", 20'000, true);
+  EXPECT_EQ(places(1), (Places{{0, 20'000}}));
+  session().addToTimeline(footage);
+  EXPECT_FALSE(session().selection()["still"].toBool());
+}
+
 TEST_F(Editor, AddsSplitsDeletesAndUndoes) {
   session().addToTimeline(footage);
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
@@ -561,6 +579,132 @@ TEST_F(Editor, ChangesTheLookOfSeveralTexts) {
   EXPECT_EQ(session().selection()["text"], "two");
   session().joinItems();
   EXPECT_EQ(rows()[0].items->rowCount(), 2);
+}
+
+// --- shapes (plan 24 §4.8) ---
+
+TEST_F(Editor, AddsShapes) {
+  session().addToTimeline(footage);
+  session().playback()->seek(2000);
+  session().addShape("star");
+  EXPECT_EQ(places(0), (Places{{2000, 3000}}));
+  EXPECT_EQ(rows()[0].items->rows()[0].kind, "shape");
+  EXPECT_EQ(rows()[0].items->rows()[0].label, "Star");
+  EXPECT_EQ(session().selection()["shape"], "star");
+  EXPECT_EQ(session().selection()["shapes"], 1);
+
+  session().addShape("background");
+  ASSERT_EQ(rows().size(), 3);
+  EXPECT_EQ(places(2), (Places{{0, kLength}}));
+  EXPECT_EQ(session().selection()["heightPercent"], 100.0);
+  EXPECT_EQ(session().selected_ids(), QStringList{rows()[2].items->rows()[0].id});
+
+  // 16:9 in 2.39:1: 12.81 percent at the top and at the bottom.
+  session().addShape("bars");
+  EXPECT_EQ(places(0), (Places{{0, kLength}, {0, kLength}, {2000, 3000}}));
+  EXPECT_EQ(session().selection()["shapes"], 2);
+  EXPECT_EQ(session().selection()["heightPercent"], 12.81);
+  EXPECT_EQ(session().selection()["yPercent"], 43.6);
+  EXPECT_EQ(session().selection()["widthPercent"], 100.0);
+  EXPECT_EQ(session().selection()["color"], "#000000");
+  session().undo();  // both at once
+  EXPECT_EQ(places(0), (Places{{2000, 3000}}));
+}
+
+TEST_F(Editor, MakesBarsForAnyCanvas) {
+  const auto bars = [&](const char* name, int width, int height) {
+    timeline.set_session(nullptr);
+    app.closeProject();
+    EXPECT_TRUE(app.create(url(folder / name), width, height, 30));
+    listen();
+    session().addShape("bars");
+    const QVariantMap shape = session().selection();
+    return std::vector{shape["xPercent"].toDouble(), shape["yPercent"].toDouble(),
+                       shape["widthPercent"].toDouble(), shape["heightPercent"].toDouble(),
+                       shape["durationMs"].toDouble()};
+  };
+  // 3:1: (100 - 100 * 2.39 / 3) / 2 = 10.17 at the left and right.
+  EXPECT_EQ(bars("Wide", 1500, 500), (std::vector{44.92, 0.0, 10.17, 100.0, 5000.0}));
+  EXPECT_TRUE(said.isEmpty());
+  bars("Cinema", 2390, 1000);
+  EXPECT_EQ(said, QStringList{"This picture already has the shape of cinema."});
+  EXPECT_FALSE(session().can_undo());
+}
+
+TEST_F(Editor, MakesAnOverlayTrackAboveTheVideo) {
+  session().addToTimeline(footage);
+  session().moveTrack(rows()[0].id, false);  // the only overlay track goes below
+  ASSERT_TRUE(rows()[0].is_main);
+  session().addShape("arrow");
+  EXPECT_EQ(rows().size(), 3);
+  EXPECT_EQ(rows()[0].kind, "overlay");
+  session().undo();
+  session().addText();
+  EXPECT_EQ(rows().size(), 3);
+  EXPECT_EQ(session().selection()["kind"], "text");
+  EXPECT_TRUE(said.isEmpty());
+}
+
+TEST_F(Editor, ChangesShapesWithTheInspector) {
+  session().addShape("rectangle");
+  const QString first = session().selected_id();
+  session().addShape("star");
+  session().toggleSelected(first);
+  // Like QML, where every number is a double.
+  session().changeShape({{"timeline_start_ms", 1000.0},
+                         {"shape", "arrow"},
+                         {"style", QVariantMap{{"height_percent", 1.5}, {"width_percent", 40.0}}}});
+  EXPECT_EQ(places(0), (Places{{0, 3000}, {1000, 3000}}));
+  EXPECT_EQ(session().history()->rowCount(), 3);  // one step
+  EXPECT_EQ(session().selection()["shape"], "arrow");
+  EXPECT_EQ(session().selection()["heightPercent"], 1.5);
+  session().toggleSelected(first);
+  EXPECT_EQ(session().selection()["shape"], "star");
+  EXPECT_EQ(session().selection()["heightPercent"], 1.5);
+  EXPECT_EQ(session().selection()["widthPercent"], 40.0);
+
+  session().split();
+  EXPECT_EQ(said, QStringList{"A shape can't be split."});
+
+  session().setKeyframe("x_percent", 0);
+  session().playback()->seek(2000);
+  session().setKeyframe("x_percent", 50);
+  EXPECT_EQ(session().selection()["animated"], QStringList("x_percent"));
+  session().playback()->seek(1000);
+  EXPECT_EQ(session().selection()["xPercent"], 25.0);
+  session().removeAnimation("x_percent");
+  EXPECT_EQ(session().selection()["animated"], QStringList());
+
+  session().duplicate();
+  EXPECT_EQ(places(0), (Places{{0, 3000}, {1000, 3000}, {3000, 3000}}));
+}
+
+TEST_F(Editor, ASecondClickReachesTheShapeBelow) {
+  session().addToTimeline(footage);
+  session().addShape("bars");
+  const QString lower = rows()[0].items->rows()[0].id;
+  const QString upper = rows()[0].items->rows()[1].id;
+  const auto click = [&] {
+    timeline.press(100, y(0));
+    timeline.release();
+    return session().selected_id();
+  };
+  session().select("");
+  EXPECT_EQ(click(), upper);
+  EXPECT_EQ(click(), lower);
+  EXPECT_EQ(click(), upper);
+  EXPECT_EQ(click(), lower);
+  drag(100, y(0), 140, y(0));
+  EXPECT_EQ(session().selected_id(), lower);
+  for (const ItemRow& item : rows()[0].items->rows()) {
+    EXPECT_EQ(item.start_ms, item.id == lower ? 1000 : 0);
+  }
+  // Clips touch but never lie over each other: a click on the selected one changes nothing.
+  for (int i = 0; i < 2; ++i) {
+    timeline.press(100, y(1));
+    timeline.release();
+    EXPECT_EQ(session().selection()["kind"], "clip");
+  }
 }
 
 }  // namespace

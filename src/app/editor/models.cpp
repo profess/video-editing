@@ -86,13 +86,16 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
       const auto transition = active_transition(*clips, i, min_ms);
       const auto entry =
           std::ranges::find(media, clip.asset_id, [](const MediaEntry& m) { return m.info.id; });
+      const bool is_still = entry != media.end() && entry->info.is_still;
+      const std::string source =
+          format_short(clip.source_in_ms) + "–" + format_short(clip.source_out_ms);
       rows.push_back({.id = text(clip.id),
+                      .kind = QStringLiteral("clip"),
                       .start_ms = clip.timeline_start_ms,
                       .duration_ms = duration_ms(clip),
                       .label = entry == media.end() ? QStringLiteral("clip")
                                                     : text(entry->info.original_filename),
-                      .detail = badge(clip) + text(format_short(clip.source_in_ms) + "–" +
-                                                   format_short(clip.source_out_ms)),
+                      .detail = badge(clip) + (is_still ? QString() : text(source)),
                       .hue = hue_of(clip.asset_id),
                       .missing = entry != media.end() && entry->missing,
                       .disabled = is_disabled(clip),
@@ -103,9 +106,19 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
                       .keyframes = keyframe_places(clip)});
     }
   } else {
+    for (const ShapeItem* shape : shapes_back_to_front(track)) {
+      QString name = text(shape->shape.name());
+      name[0] = name[0].toUpper();
+      rows.push_back({.id = text(shape->id),
+                      .kind = QStringLiteral("shape"),
+                      .start_ms = shape->timeline_start_ms,
+                      .duration_ms = shape->duration_ms,
+                      .label = name,
+                      .keyframes = keyframe_places(*shape)});
+    }
     for (const TextItem& item : *items_of(track)) {
       rows.push_back({.id = text(item.id),
-                      .is_text = true,
+                      .kind = QStringLiteral("text"),
                       .start_ms = item.timeline_start_ms,
                       .duration_ms = item.duration_ms,
                       .label = text("“" + item.text + "”"),
@@ -170,12 +183,12 @@ void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) 
 
 }  // namespace
 
-// --- clips and texts ---
+// --- clips, texts and shapes ---
 
 const std::vector<Role<ItemRow>>& ItemRow::roles() {
   static const std::vector<Role<ItemRow>> all = {
       {"itemId", field<&ItemRow::id>},
-      {"isText", field<&ItemRow::is_text>},
+      {"kind", field<&ItemRow::kind>},
       {"startMs", field<&ItemRow::start_ms>},
       {"durationMs", field<&ItemRow::duration_ms>},
       {"label", field<&ItemRow::label>},
@@ -262,6 +275,7 @@ const std::vector<Role<MediaRow>>& MediaRow::roles() {
       {"name", field<&MediaRow::name>},
       {"detail", field<&MediaRow::detail>},
       {"hasVideo", field<&MediaRow::has_video>},
+      {"isStill", field<&MediaRow::is_still>},
       {"silent", field<&MediaRow::silent>},
       {"missing", field<&MediaRow::missing>},
       {"indexState", field<&MediaRow::index_state>},
@@ -277,7 +291,9 @@ void MediaModel::show(const Project& project, const Indexing& indexing) {
   for (const MediaEntry& entry : project.media()) {
     const AssetInfo& info = entry.info;
     QString detail = text(format_short(info.duration_ms));
-    if (info.has_video) {
+    if (info.is_still) {
+      detail = QStringLiteral("Picture · %1 × %2").arg(info.width).arg(info.height);
+    } else if (info.has_video) {
       detail += QStringLiteral(" · %1×%2 · %3 fps")
                     .arg(info.width)
                     .arg(info.height)
@@ -289,7 +305,8 @@ void MediaModel::show(const Project& project, const Indexing& indexing) {
                  .name = text(info.original_filename),
                  .detail = detail,
                  .has_video = info.has_video,
-                 .silent = !info.has_audio,
+                 .is_still = info.is_still,
+                 .silent = !info.has_audio && !info.is_still,
                  .missing = entry.missing};
     describe_index(project.footage(info.id), info.duration_ms, row);
     if (info.id == indexing.asset_id) {

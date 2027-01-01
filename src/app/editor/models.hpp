@@ -1,4 +1,4 @@
-// The lists that the window shows: tracks with their clips and texts, media, and history.
+// The lists that the window shows: tracks with their items, media, and history.
 #pragma once
 
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -14,10 +14,10 @@
 
 namespace editor {
 
-/// A clip or text on the timeline.
+/// A clip, text or shape on the timeline.
 struct ItemRow {
   QString id;
-  bool is_text = false;
+  QString kind;  // "clip", "text" or "shape"
   qint64 start_ms = 0;
   qint64 duration_ms = 0;
   QString label;
@@ -40,7 +40,7 @@ struct ItemRow {
   bool operator==(const ItemRow&) const = default;
 };
 
-/// The clips or texts of one track.
+/// The items of one track, from back to front.
 class ItemModel : public RowModel<ItemRow> {
   Q_OBJECT
   QML_ELEMENT
@@ -88,6 +88,7 @@ struct MediaRow {
   QString name;
   QString detail;
   bool has_video = false;
+  bool is_still = false;
   bool silent = false;
   bool missing = false;
   /// Of the footage index: "", "busy", "ready", "waiting" or "failed".

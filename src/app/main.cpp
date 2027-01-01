@@ -6,7 +6,11 @@
 //   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--dissolve]
 //          [--effects] [--captions] [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
+//   editor --measure-stills [--export] [--effects] <folder>
+//                                      the same for a slideshow of the pictures of a folder, 3 s
+//                                      each, with a dissolve at every cut (plan 24 §4.9)
 #include <QCommandLineParser>
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -88,6 +92,7 @@ int main(int count, char** arguments) {
   const QCommandLineOption testing("playback-test", "Open the window of the playback test.");
   const QCommandLineOption measuring("measure", "Measure playback, print JSON and quit.");
   const QCommandLineOption cuts("measure-cuts", "Measure a project with this many cuts.", "n");
+  const QCommandLineOption stills("measure-stills", "Measure a slideshow of a folder's pictures.");
   const QCommandLineOption indexing("while-indexing", "Measure while the video is indexed.");
   const QCommandLineOption exporting("export", "Measure only how long the export takes.");
   const QCommandLineOption speed("speed", "Give all clips this speed.", "percent", "100");
@@ -95,17 +100,30 @@ int main(int count, char** arguments) {
   const QCommandLineOption captions("captions", "Show captions, two words a second.");
   const QCommandLineOption effects("effects", "Give all clips a blur, a glow and film grain.");
   const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
-  parser.addOptions(
-      {testing, measuring, cuts, indexing, exporting, speed, dissolve, effects, captions, seconds});
+  parser.addOptions({testing, measuring, cuts, stills, indexing, exporting, speed, dissolve,
+                     effects, captions, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
   if (parser.isSet(measuring) || parser.isSet(testing)) {
     return run_playback_test(files, parser.isSet(measuring));
   }
+  if (parser.isSet(stills)) {
+    const QDir folder(files.value(0));
+    QStringList pictures;
+    for (const QString& name : folder.entryList(QDir::Files, QDir::Name)) {
+      pictures << folder.filePath(name);
+    }
+    if (files.isEmpty() || pictures.isEmpty()) parser.showHelp(2);
+    return run_project_measurement({.files = pictures,
+                                    .stills = true,
+                                    .only_export = parser.isSet(exporting),
+                                    .dissolve = true,
+                                    .effects = parser.isSet(effects)});
+  }
   if (parser.isSet(cuts)) {
     if (files.isEmpty()) parser.showHelp(2);
-    return run_project_measurement({.video = files.first(),
+    return run_project_measurement({.files = {files.first()},
                                     .clips = parser.value(cuts).toInt() + 1,
                                     .while_indexing = parser.isSet(indexing),
                                     .only_export = parser.isSet(exporting),

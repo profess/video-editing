@@ -16,6 +16,7 @@
 #include "engine/sound/sound_output.hpp"
 #include "engine/video/picture.hpp"
 #include "engine/video/source_pool.hpp"
+#include "engine/video/still_store.hpp"
 #include "playback/scene.hpp"
 
 namespace editor {
@@ -37,7 +38,7 @@ struct LayerPicture {
 struct PreviewFrame {
   int width = 0;
   int height = 0;
-  std::vector<std::variant<LayerPicture, SolidLayer, TextLayer>> layers;
+  std::vector<std::variant<LayerPicture, SolidLayer, ShapeLayer, TextLayer>> layers;
   /// Every picture is the right one, not only a near one.
   bool exact = false;
   /// Nothing is still being opened. Until then the frame before should stay on the screen.
@@ -90,6 +91,7 @@ class Preview {
   std::unique_ptr<SoundOutput> sound_;
   std::function<void(std::int64_t, bool)> on_frame_;
   SourcePool pool_;
+  StillStore stills_;
 };
 
 }  // namespace editor

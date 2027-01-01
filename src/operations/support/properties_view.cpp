@@ -59,9 +59,8 @@ rfl::Generic effects_view(const std::vector<Effect>& effects) {
   return rfl::Generic(all);
 }
 
-}  // namespace
-
-std::optional<rfl::Generic::Object> properties_view(const TextItem& item) {
+/// Of a text or shape.
+std::optional<rfl::Generic::Object> animations_view(const auto& item) {
   rfl::Generic::Object view;
   const Ms start = item.timeline_start_ms;
   add_animations(
@@ -69,6 +68,16 @@ std::optional<rfl::Generic::Object> properties_view(const TextItem& item) {
       [&](Ms at) { return at + start; }, view);
   if (view.empty()) return std::nullopt;
   return view;
+}
+
+}  // namespace
+
+std::optional<rfl::Generic::Object> properties_view(const TextItem& item) {
+  return animations_view(item);
+}
+
+std::optional<rfl::Generic::Object> properties_view(const ShapeItem& item) {
+  return animations_view(item);
 }
 
 std::optional<rfl::Generic::Object> properties_view(

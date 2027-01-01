@@ -45,7 +45,9 @@ editor::AssetInfo info(const std::string& name) {
           .fps_den = std::max(facts.fps_den, 1),
           .has_audio = facts.has_audio,
           .original_filename = name,
-          .has_video = facts.has_video};
+          .has_video = facts.has_video,
+          .is_still = facts.is_still,
+          .transparent_permille = facts.transparent_permille};
 }
 
 class Export : public testing::Test {
@@ -154,6 +156,62 @@ TEST_F(Export, MatchesThePreview) {
   std::vector<float> before(static_cast<std::size_t>(kStart));
   written.read(0, before.data(), kStart / 2);
   EXPECT_TRUE(std::ranges::all_of(before, [](float s) { return std::abs(s) < 0.001F; }));
+}
+
+TEST_F(Export, ShowsPicturesLikeThePreview) {
+  for (const char* name : {"half_red.png", "turned.jpg"}) {
+    request.assets.push_back(info(name));
+    request.files[name] = kMedia / name;
+  }
+  request.document = parse(json::parse(R"({
+    "settings": {"width": 320, "height": 180, "fps": 30},
+    "tracks": [
+      {"kind": "video", "id": "main", "name": "Main", "clips": [
+        {"id": "c1", "asset_id": "turned.jpg", "timeline_start_ms": 0, "fit": "cover",
+         "source_in_ms": -2000, "source_out_ms": -1000}]},
+      {"kind": "video", "id": "upper", "name": "Upper", "clips": [
+        {"id": "c2", "asset_id": "half_red.png", "timeline_start_ms": 0, "fit": "stretch",
+         "source_in_ms": 0, "source_out_ms": 500}]},
+      {"kind": "overlay", "id": "shapes", "name": "Shapes", "shapes": [
+        {"id": "s1", "shape": "rectangle", "timeline_start_ms": 0, "duration_ms": 1000,
+         "style": {"y_percent": 40, "width_percent": 100, "height_percent": 20,
+                   "color": "#00FF00", "reveal": "right"}}]}]})"));
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  ASSERT_EQ(editor::VideoDecoder::all_times(request.output).size(), 30U);
+  editor::Offscreen screen(kWidth, kHeight);
+  editor::Preview preview([] {});
+  preview.set_project(request.document, request.assets, request.files);
+  editor::VideoDecoder film(request.output);
+  const auto pixel = [](const QByteArray& bytes, int x, int y) {
+    const auto* p =
+        reinterpret_cast<const unsigned char*>(bytes.constData()) + 4 * (y * kWidth + x);
+    return std::array<int, 3>{p[0], p[1], p[2]};
+  };
+  for (int number = 0; number < 30; ++number) {
+    const auto picture = film.next();
+    ASSERT_TRUE(picture);
+    preview.show(number * 1000 / 30 + (number % 3 ? 1 : 0));
+    editor::PreviewFrame shown = preview.current();
+    while (!shown.exact) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      shown = preview.current();
+    }
+    const QByteArray written = screen.draw(
+        {.width = kWidth,
+         .height = kHeight,
+         .layers = {editor::LayerPicture{editor::placed({0, 0, kWidth, kHeight}), 0, *picture}}});
+    const QByteArray expected = screen.draw(shown);
+    EXPECT_LT(difference(expected, written), 4) << "frame " << number;
+    if (number == 5) {  // red over blue, and white
+      const auto corner = pixel(expected, 10, 10);
+      EXPECT_NEAR(corner[0], 128, 3);
+      EXPECT_NEAR(corner[2], 127, 3);
+      EXPECT_NEAR(pixel(expected, 300, 130)[0], 255, 1);
+      EXPECT_EQ(pixel(expected, 20, 170), (std::array{0, 255, 0}));  // 6 of 30: to 64
+      EXPECT_NEAR(pixel(expected, 70, 170)[0], 255, 1);
+    }
+    if (number == 20) EXPECT_NEAR(pixel(expected, 10, 10)[2], 254, 3);
+  }
 }
 
 TEST_F(Export, FollowsSpeedVolumeAndMute) {

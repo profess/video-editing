@@ -17,7 +17,9 @@ inline constexpr int kCaptionsVersion = 2;
 /// Version 1 described only the first 200 shots but was called ready.
 bool was_cut_off(const Layer<CaptionsData>& captions);
 
-struct CaptionOptions {
+struct ShotCaptionOptions {
+  /// The file is a picture: its one shot is described from one frame.
+  bool is_still = false;
   /// Gets all captions so far after each new one. Never called by two threads at once.
   std::function<void(const CaptionsData&)> on_some = nullptr;
   /// Called on each thread that is started, before it works.
@@ -30,7 +32,7 @@ struct CaptionOptions {
 /// answering; what `on_some` got stays valid.
 CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& shots,
                            CaptionsData so_far, LlmClient& vision,
-                           const CaptionOptions& options = {});
+                           const ShotCaptionOptions& options = {});
 
 /// 0 to count - 1, so that every beginning of it is spread evenly: 0, 4, 2, 6, 1, 5, 3, 7.
 std::vector<std::size_t> spread_order(std::size_t count);

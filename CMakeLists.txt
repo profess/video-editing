@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(video_editor_desktop VERSION 0.1.0 LANGUAGES CXX)
+project(video_editor_desktop VERSION 0.1.0 LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,7 @@ add_library(document STATIC
   src/document/notation.cpp
   src/document/properties.cpp
   src/document/text.cpp
+  src/document/shapes.cpp
   src/document/text_style.cpp
   src/document/timeline.cpp src/document/transitions.cpp
   src/document/animation.cpp)
@@ -60,6 +61,7 @@ add_library(operations STATIC
   src/operations/edits/join_texts.cpp
   src/operations/edits/replace_in_texts.cpp
   src/operations/support/text_common.cpp
+  src/operations/edits/shapes.cpp
   src/operations/edits/tracks.cpp
   src/operations/edits/trim_clip.cpp
   src/operations/edits/update_text.cpp)
@@ -68,6 +70,7 @@ target_link_libraries(operations PUBLIC document)
 # What belongs on the screen and in the sound at each frame.
 add_library(playback STATIC
   src/playback/audio_plan.cpp src/playback/placement.cpp src/playback/scene.cpp src/playback/shake.cpp
+  src/playback/shape_place.cpp
   src/playback/text_layout.cpp src/playback/text_motion.cpp)
 target_link_libraries(playback PUBLIC document)
 
@@ -133,10 +136,12 @@ target_link_libraries(agent PUBLIC footage model operations)
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
 add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/media_file.cpp
-  src/media/sound_reader.cpp)
+  src/media/sound_reader.cpp src/media/still.mm)
+set_source_files_properties(src/media/still.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
-target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES})
+target_link_libraries(media PUBLIC footage ${FFMPEG_LIBRARIES}
+  "-framework CoreGraphics" "-framework CoreVideo" "-framework ImageIO")
 
 # The open project and its file: SQLite from macOS, as curl above.
 add_library(project STATIC src/project/media_files.cpp src/project/project.cpp
@@ -170,6 +175,7 @@ add_library(engine STATIC
   src/engine/preview.cpp
   src/engine/sound/sound_output.cpp
   src/engine/video/source_pool.cpp
+  src/engine/video/still_store.cpp
   src/engine/video/video_decoder.cpp
   src/engine/video/video_source.cpp)
 target_link_libraries(engine PUBLIC media playback
@@ -180,7 +186,6 @@ option(EDITOR_APP "Build the app; needs Qt 6.10" OFF)
 # For us only: the app also reads the repo's .env, whose path is built in (never its contents).
 option(EDITOR_DEV_ENV "Read the model settings from the repo's .env" OFF)
 if(EDITOR_APP)
-  enable_language(OBJCXX)
   set(QT_NO_PRIVATE_MODULE_WARNING ON)  # RHI counts as private; the Qt version is pinned (D-009)
   find_package(Qt6 6.10 REQUIRED COMPONENTS Gui GuiPrivate Network Quick QuickControls2 ShaderTools)
   qt_standard_project_setup(REQUIRES 6.10)
@@ -194,6 +199,8 @@ if(EDITOR_APP)
   qt_add_shaders(drawing shaders NOGLSL NOHLSL PREFIX /engine/shaders BASE src/engine/drawing/shaders
     FILES src/engine/drawing/shaders/effect.frag src/engine/drawing/shaders/effect.vert
       src/engine/drawing/shaders/image.frag src/engine/drawing/shaders/image.vert
+      src/engine/drawing/shaders/shape.frag src/engine/drawing/shaders/shape.vert
+      src/engine/drawing/shaders/still.frag
       src/engine/drawing/shaders/video.frag src/engine/drawing/shaders/video.vert)
   # Bundled, so that texts look the same on every Mac.
   qt_add_resources(drawing fonts PREFIX /engine/fonts BASE src/engine/drawing/fonts

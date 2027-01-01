@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 // How the selected texts look and move. Shows the values of the one selected last.
@@ -58,51 +57,13 @@ ColumnLayout {
         }
     }
 
-    /// A colour; with `removable` it may also be absent, which is an empty value.
-    component Colour: RowLayout {
-        id: colour
-
-        property string label
+    component Colour: ColorRow {
         property string field
-        property string value
-        property bool removable: false
 
-        Caption {
-            Layout.fillWidth: true
-            text: colour.label
-            color: Theme.text
-        }
-
-        AppButton {
-            visible: colour.removable && colour.value !== ""
-            implicitHeight: 22
-            implicitWidth: 22
-            iconName: "x"
-            tip: qsTr("None")
-            enabled: !panel.readOnly
-            onClicked: panel.change({
-                [colour.field]: "none"
+        readOnly: panel.readOnly
+        onChosen: color => panel.change({
+                [field]: color
             })
-        }
-
-        Rectangle {
-            Layout.preferredWidth: 46
-            Layout.preferredHeight: 24
-            radius: 5
-            color: colour.value || "transparent"
-            border.color: Theme.input
-            Accessible.role: Accessible.Button
-            Accessible.name: colour.label
-
-            TapHandler {
-                enabled: !panel.readOnly
-                onTapped: {
-                    chooser.field = colour.field;
-                    chooser.selectedColor = colour.value || "#FFD60A";
-                    chooser.open();
-                }
-            }
-        }
     }
 
     component Choice: RowLayout {
@@ -506,15 +467,5 @@ ColumnLayout {
         highest: 1000
         value: panel.item.scalePercent ?? 100
         readOnly: panel.readOnly
-    }
-
-    ColorDialog {
-        id: chooser
-
-        property string field
-
-        onAccepted: panel.change({
-            [field]: selectedColor.toString().toUpperCase()
-        })
     }
 }

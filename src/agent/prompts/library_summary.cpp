@@ -60,6 +60,14 @@ std::string shots_part(const FootageLayers& layers) {
   return text;
 }
 
+std::string picture_part(const FootageLayers& layers) {
+  const CaptionsData* captions = layers.captions.ready();
+  if (!captions || captions->captions.empty() || !captions->captions.front()) {
+    return "picture, description: " + describe(layers.captions) + ".";
+  }
+  return "picture: " + excerpt(*captions->captions.front(), kMaxCaption);
+}
+
 }  // namespace
 
 std::string library_summary(const std::vector<AssetInfo>& assets, const FootageIndexes& indexes) {
@@ -68,9 +76,11 @@ std::string library_summary(const std::vector<AssetInfo>& assets, const FootageI
   std::size_t used = 0;
   for (std::size_t i = 0; i < assets.size(); ++i) {
     const FootageLayers& layers = layers_of(indexes, assets[i].id);
-    const std::string line = std::string(i > 0 ? "\n" : "") + "- " + assets[i].original_filename +
-                             " (asset " + assets[i].id + "): " + speech_part(layers.transcript) +
-                             " " + shots_part(layers);
+    const std::string line =
+        std::string(i > 0 ? "\n" : "") + "- " + assets[i].original_filename + " (asset " +
+        assets[i].id + "): " +
+        (assets[i].is_still ? picture_part(layers)
+                            : speech_part(layers.transcript) + " " + shots_part(layers));
     used += character_count(line);
     if (used + (i + 1 < assets.size() ? kMoreFiles : 0) > kMaxCharacters) {
       return summary + (i > 0 ? "\n" : "") + "…and " + std::to_string(assets.size() - i) +

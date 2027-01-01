@@ -9,7 +9,7 @@ The editing agent: it gives the model the project, the footage log and the tools
 - `progress.hpp/.cpp`: `ProgressTracker` adds up the tokens of a run and says what it is working on, for the window (plan 30). `activity_of` has the words for every tool.
 - `edit_review.hpp/.cpp`: what the model is told in the review round, and whether the result got worse.
 - `agent_result.hpp`: what a run leads to.
-- `project_view.hpp/.cpp`: the project as the model gets it: whole, as an outline from 61 clips and texts on, or only what an edit changed.
+- `project_view.hpp/.cpp`: the project as the model gets it: whole, as an outline from 61 items on, or only what an edit changed.
 - `json_text.hpp/.cpp`: writes JSON exactly as Python's `json.dumps`.
 - **`prompts/`**: text the model reads.
   - `system_prompt.hpp/.cpp`: fills in the prompt. CMake embeds its text from `system_v4.md` through `system_prompt_text.hpp.in`.
@@ -18,7 +18,7 @@ The editing agent: it gives the model the project, the footage log and the tools
   - `library_summary.hpp/.cpp`: one line about each file, for the system prompt.
   - `revise_prompt.hpp/.cpp`: the prompt for changing an earlier proposal.
 - **`tools/`**: what the model can call.
-  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, planned edit and perception tool. Their schemas differ from `params_schema`: optional fields without `anyOf`, and the looks of texts only in `set_text_style` (D-052).
+  - `tools.hpp/.cpp`: the tool definitions the model gets: every operation, read tool, planned edit and perception tool. Their schemas differ from `params_schema`: optional fields without `anyOf`, the looks of texts only in `set_text_style` and those of shapes only in `add_shape` (D-052).
   - `perception.hpp/.cpp`: the list of tools that look at footage. The model gets them in this order.
   - `transcript_tools.cpp`: `get_transcript`, `find_in_transcript`, `get_silences`, `find_fillers`.
   - `project_tools.cpp`: `get_clips`, for a part of a large project.
@@ -38,9 +38,10 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - `run_agent` blocks. Call it off the UI thread, with a copy of the document.
 - The prompt and tools are no longer the web app's. The web app's own tools and their answers must still match it, down to the JSON text (`json_text`); `tests/agent_test.cpp` checks that.
 - Times are timeline ms everywhere except in `search_footage`, `get_asset_footage`, `find_highlights` and the library summary, whose fields are called `source_…`.
-- Projects with more than 60 clips and texts are never sent whole: `get_project` gives an outline, and edits answer with `changes` instead of `project`.
+- Projects with more than 60 clips, texts and shapes are never sent whole: `get_project` gives an outline, and edits answer with `changes` instead of `project`.
 - **Captions never reach the model one by one.** The project shows their number and look, an edit counts the changed ones, and the prompt to revise shortens `add_captions`. `find_texts` lists them in pages. A new view of the project must leave them out too.
 - The planned edits (`cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`) are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the places, and the document gets ordinary operations (D-023, D-040, D-043).
+- The views have `shapes` only if there are any, so that projects without them look as before.
 - `get_silences` and `find_fillers` differ from the web app's: at most 100 ranges, and always a `total`.
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.
 - Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.

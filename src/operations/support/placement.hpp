@@ -8,7 +8,8 @@
 
 namespace editor {
 
-/// The part of a file to place. Its end is the file's end if it isn't given.
+/// The part of a file to place. Without an end it goes to the file's end, and a still lasts its
+/// natural length.
 struct SourceRange {
   const std::string& asset_id;
   Ms in_ms = 0;
@@ -19,6 +20,10 @@ struct SourceRange {
 const AssetInfo& usable_asset(const std::string& op, const Track& track,
                               const std::string& asset_id, const EditContext& context,
                               const std::string& path = "");
+
+/// Rejects a range that isn't in the file.
+void check_source_range(const std::string& op, const AssetInfo& asset, Ms in, Ms out,
+                        const std::string& field);
 
 /// A clip for `track`, still without an id and at time 0. Rejects unknown files, files of the
 /// wrong kind, and impossible or too short ranges. `path` goes in front of the fields' names.

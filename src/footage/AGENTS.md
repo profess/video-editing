@@ -18,6 +18,8 @@ The footage index: what is in each media file (silences, words, shots with capti
 `src/analysis/` makes the index and `src/agent/` reads it. Depends on `src/document/` only.
 
 ## Gotchas
+- A still has one shot that is longer than any clip of it (`kStillReachMs` on both sides), so its description counts for every part of a clip. What the agent is told has the natural 0-5000 instead.
+- For `no_picture`, a still that isn't opaque (a logo) is no picture on a track above, and neither is a shape unless it is a plain rectangle over the whole canvas.
 - The layers `loudness`, `motion` and `beats` are `std::optional`: indexes stored before plan 10 lack them, and a plain `Layer` would make the whole index unreadable. Absent means never tried.
 - **Captions here are descriptions of shots.** The spoken words on the picture are texts on the caption track (D-041), and nothing of them is in the index.
 - The index holds **source** ms. Only `map_to_timeline` turns them into timeline ms. `search.hpp` stays with source ms on purpose: a file that isn't on the timeline has no other.

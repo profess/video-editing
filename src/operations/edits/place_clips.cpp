@@ -89,7 +89,9 @@ OperationSpec place_clips_spec() {
       "place_clips",
       "Place up to 200 clips on one track in one step, each at an exact time, for example with "
       "every cut on a beat. Nothing that is already there moves: it fails if a clip would overlap "
-      "another one. Returns the new clips' ids in the given order.",
+      "another one. Returns the new clips' ids in the given order. "
+      "A picture can be shown for any length: source_in_ms 0 and source_out_ms 20000 show it for "
+      "20 seconds.",
       place_clips);
 }
 

@@ -104,6 +104,58 @@ Item {
             }
 
             AppButton {
+                objectName: "shapeButton"
+                iconName: "shapes"
+                tip: qsTr("Add a shape at the playhead")
+                enabled: !panel.session.proposed
+                onClicked: shapeMenu.open()
+
+                AppMenu {
+                    id: shapeMenu
+                    objectName: "shapeMenu"
+
+                    y: parent.height
+
+                    Action {
+                        text: qsTr("Rectangle")
+                        onTriggered: panel.session.addShape("rectangle")
+                    }
+
+                    Action {
+                        text: qsTr("Ellipse")
+                        onTriggered: panel.session.addShape("ellipse")
+                    }
+
+                    Action {
+                        text: qsTr("Triangle")
+                        onTriggered: panel.session.addShape("triangle")
+                    }
+
+                    Action {
+                        text: qsTr("Star")
+                        onTriggered: panel.session.addShape("star")
+                    }
+
+                    Action {
+                        text: qsTr("Arrow")
+                        onTriggered: panel.session.addShape("arrow")
+                    }
+
+                    MenuSeparator {}
+
+                    Action {
+                        text: qsTr("Background")
+                        onTriggered: panel.session.addShape("background")
+                    }
+
+                    Action {
+                        text: qsTr("Cinema bars")
+                        onTriggered: panel.session.addShape("bars")
+                    }
+                }
+            }
+
+            AppButton {
                 objectName: "captionsButton"
                 iconName: "captions"
                 tip: panel.session.captions.why || qsTr("Captions…")

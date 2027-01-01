@@ -9,7 +9,8 @@
 
 namespace editor {
 
-/// The first frame at or after `source_ms`, 384 pixels wide. Throws FrameUnavailable.
+/// The first frame at or after `source_ms`, 384 pixels wide. Of a still it is the picture at any
+/// time, its transparent parts on grey. Throws FrameUnavailable.
 std::string grab_frame(const std::filesystem::path& path, Ms source_ms);
 
 /// Frames of the project's assets from their files.

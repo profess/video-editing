@@ -12,6 +12,11 @@ const AssetInfo* find_asset(const std::vector<AssetInfo>& assets, std::string_vi
   return found == assets.end() ? nullptr : &*found;
 }
 
+SourceLimits source_limits(const AssetInfo& asset) {
+  if (asset.is_still) return {-kStillReachMs, kStillReachMs};
+  return {0, asset.duration_ms};
+}
+
 const std::string& track_id(const Track& track) {
   return track.visit([](const auto& t) -> const std::string& { return t.id; });
 }
@@ -67,6 +72,24 @@ const std::vector<TextItem>* items_of(const Track& track) {
   return items_of(const_cast<Track&>(track));
 }
 
+std::span<ShapeItem> shapes_of(Track& track) {
+  auto* overlay = rfl::get_if<OverlayTrack>(&track.variant());
+  if (!overlay || !overlay->shapes.value()) return {};
+  return *overlay->shapes.value();
+}
+
+std::span<const ShapeItem> shapes_of(const Track& track) {
+  return shapes_of(const_cast<Track&>(track));
+}
+
+std::vector<ShapeItem>& shape_list(Track& track) {
+  auto* overlay = rfl::get_if<OverlayTrack>(&track.variant());
+  if (!overlay) throw std::logic_error("only overlay tracks have shapes");
+  auto& shapes = overlay->shapes.value();
+  if (!shapes) shapes.emplace();
+  return *shapes;
+}
+
 bool is_video(const Track& track) { return rfl::holds_alternative<VideoTrack>(track.variant()); }
 
 bool is_audio(const Track& track) { return rfl::holds_alternative<AudioTrack>(track.variant()); }
@@ -83,6 +106,15 @@ bool is_caption_track(const Track& track) {
 const Track* caption_track(const ProjectDocument& document) {
   const auto found = std::ranges::find_if(document.tracks, is_caption_track);
   return found == document.tracks.end() ? nullptr : &*found;
+}
+
+const Track* usual_overlay_track(const ProjectDocument& document) {
+  const Track* main = &main_track(document);
+  for (auto track = document.tracks.rbegin(); track != document.tracks.rend(); ++track) {
+    if (&*track == main) return nullptr;
+    if (is_overlay(*track) && !is_caption_track(*track)) return &*track;
+  }
+  return nullptr;
 }
 
 Track* find_track(ProjectDocument& document, std::string_view id) {
@@ -117,6 +149,7 @@ Ms duration_ms(const ProjectDocument& document) {
       for (const Clip& clip : *clips) end = std::max(end, end_ms(clip));
     } else {
       for (const TextItem& item : *items_of(track)) end = std::max(end, end_ms(item));
+      for (const ShapeItem& shape : shapes_of(track)) end = std::max(end, end_ms(shape));
     }
   }
   return end;
@@ -132,6 +165,10 @@ void sort_items(ProjectDocument& document) {
     } else {
       auto* items = items_of(track);
       std::stable_sort(items->begin(), items->end(), by_start);
+      auto& shapes = rfl::get_if<OverlayTrack>(&track.variant())->shapes.value();
+      if (!shapes) continue;
+      std::stable_sort(shapes->begin(), shapes->end(), by_start);
+      if (shapes->empty()) shapes.reset();
     }
   }
 }

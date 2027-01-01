@@ -63,8 +63,10 @@ class Steps {
 void yield_to_the_user() { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }
 
 MediaFacts facts_of(const AssetInfo& info) {
-  return {
-      .duration_ms = info.duration_ms, .has_audio = info.has_audio, .has_video = info.has_video};
+  return {.duration_ms = info.duration_ms,
+          .has_audio = info.has_audio,
+          .has_video = info.has_video,
+          .is_still = info.is_still};
 }
 
 }  // namespace

@@ -9,16 +9,17 @@
 #include <vector>
 
 #include "document/document.hpp"
+#include "document/timeline.hpp"
 
 namespace editor {
 
-/// Projects with more clips and texts than this are never sent whole.
+/// Projects with more clips, texts and shapes than this are never sent whole.
 inline constexpr std::size_t kMaxListedItems = 60;
 
-/// Whether the project has more than `kMaxListedItems` clips and texts.
+/// Whether the project has more than `kMaxListedItems` clips, texts and shapes.
 bool is_large(const ProjectDocument& document);
 
-/// What `get_project` answers: for a large project, an outline without its clips and texts.
+/// What `get_project` answers: for a large project, an outline without its items.
 rfl::Generic project_view(const ProjectDocument& document);
 
 /// What an edit changed.
@@ -26,11 +27,11 @@ rfl::Generic changes_view(const ProjectDocument& before, const ProjectDocument& 
 
 struct ViewedItem {
   std::string id;
-  bool is_text = false;
-  /// As in the `clips` or `texts` of the project.
+  ItemKind kind = ItemKind::clip;
+  /// As in the `clips`, `texts` or `shapes` of the project.
   rfl::Generic::Object fields;
 };
-/// All clips and texts, in timeline order.
+/// All clips, texts and shapes, in timeline order.
 std::vector<ViewedItem> items_view(const ProjectDocument& document);
 
 }  // namespace editor

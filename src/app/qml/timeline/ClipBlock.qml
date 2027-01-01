@@ -1,11 +1,11 @@
 import QtQuick
 
-// A clip or text on the timeline. It only shows: the track area handles the pointer.
+// A clip, text or shape on the timeline. It only shows: the track area handles the pointer.
 Rectangle {
     id: block
 
     required property string itemId
-    required property bool isText
+    required property string kind
     required property double startMs
     required property double durationMs
     required property string label
@@ -17,6 +17,9 @@ Rectangle {
     required property bool disabled
     required property bool hasSound
     required property bool silent
+
+    /// Its fill and edge, if all of its kind have the same.
+    readonly property var colours: kind === "text" ? ["#4d8b5cf6", "#99a78bfa"] : kind === "shape" ? ["#4df59e0b", "#99fbbf24"] : null
 
     property double pxPerSecond: 40
     property EditorSession session: null
@@ -34,9 +37,9 @@ Rectangle {
     radius: Theme.radius
     clip: true
     opacity: dragged ? 0.8 : 1
-    color: ghost ? "#1a34d399" : isText ? "#4d8b5cf6" : missing ? "#3f1d1d" : Qt.hsla(hue / 360, 0.55, 0.32, 1)
+    color: ghost ? "#1a34d399" : colours ? colours[0] : missing ? "#3f1d1d" : Qt.hsla(hue / 360, 0.55, 0.32, 1)
     border.width: selected ? 2 : 1
-    border.color: ghost ? Theme.ready : selected ? Theme.primary : isText ? "#99a78bfa" : missing ? Theme.destructive : Qt.hsla(hue / 360, 0.6, 0.45, 1)
+    border.color: ghost ? Theme.ready : selected ? Theme.primary : colours ? colours[1] : missing ? Theme.destructive : Qt.hsla(hue / 360, 0.6, 0.45, 1)
     Accessible.role: Accessible.ListItem
     Accessible.name: label
     Accessible.selected: selected
@@ -61,7 +64,7 @@ Rectangle {
     }
 
     WaveformItem {
-        visible: block.hasSound && !block.isText && viewTo > viewFrom
+        visible: block.hasSound && viewTo > viewFrom
         session: block.session
         clipId: block.itemId
         startMs: block.startMs

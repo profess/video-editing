@@ -80,16 +80,17 @@ Ms longest(const Clip& clip, Ms source_ms) {
   return clip.retime.value() ? (100 * source_ms + 49) / speed_percent(clip) : source_ms;
 }
 
-void limit_start(const Clip& clip, Ms min_ms, Range& range) {
+void limit_start(const Clip& clip, const SourceLimits& file, Ms min_ms, Range& range) {
   const Ms length = duration_ms(clip);
-  range.limit_by_source(length - longest(clip, clip.source_out_ms), std::numeric_limits<Ms>::max());
+  range.limit_by_source(length - longest(clip, clip.source_out_ms - file.least),
+                        std::numeric_limits<Ms>::max());
   range.limit_by_length(std::numeric_limits<Ms>::min(), length - min_ms);
 }
 
-void limit_end(const Clip& clip, Ms file_ms, Ms min_ms, Range& range) {
+void limit_end(const Clip& clip, const SourceLimits& file, Ms min_ms, Range& range) {
   const Ms length = duration_ms(clip);
   range.limit_by_source(std::numeric_limits<Ms>::min(),
-                        longest(clip, file_ms - clip.source_in_ms) - length);
+                        longest(clip, file.most - clip.source_in_ms) - length);
   range.limit_by_length(min_ms - length, std::numeric_limits<Ms>::max());
 }
 
@@ -110,14 +111,17 @@ void move_start(Clip& clip, Ms by) {
 
 void move_end(Clip& clip, Ms by) { clip.source_out_ms = clip.source_in_ms + resize(clip, by); }
 
-Ms file_length(const Clip& clip, const EditContext& context) {
-  if (const AssetInfo* asset = find_asset(context.assets, clip.asset_id)) return asset->duration_ms;
+SourceLimits limits_of(const Clip& clip, const EditContext& context) {
+  if (const AssetInfo* asset = find_asset(context.assets, clip.asset_id)) {
+    return source_limits(*asset);
+  }
   throw OperationError(kOp, "asset_not_found", "asset " + clip.asset_id + " is missing");
 }
 
 void slip(Clip& clip, Ms by, const EditContext& context) {
   Range range;
-  range.limit_by_source(-clip.source_in_ms, file_length(clip, context) - clip.source_out_ms);
+  const SourceLimits file = limits_of(clip, context);
+  range.limit_by_source(file.least - clip.source_in_ms, file.most - clip.source_out_ms);
   range.check(by);
   clip.source_in_ms += by;
   clip.source_out_ms += by;
@@ -140,13 +144,13 @@ CreatedIds roll_slip_slide(ProjectDocument& document, const RollSlipSlideParams&
   const Ms min_ms = min_duration_ms(document);
   Clip* before = clip_before(clips, i, min_ms) ? &clips[i - 1] : nullptr;
   Range range;
-  if (before) limit_end(*before, file_length(*before, context), min_ms, range);
+  if (before) limit_end(*before, limits_of(*before, context), min_ms, range);
   if (mode == "roll") {
     if (!before) {
       throw OperationError(kOp, "no_clip_before",
                            "no clip ends right before clip " + clip.id + " starts", "clip_id");
     }
-    limit_start(clip, min_ms, range);
+    limit_start(clip, limits_of(clip, context), min_ms, range);
     range.check(by);
     move_end(*before, by);
     move_start(clip, by);
@@ -161,7 +165,7 @@ CreatedIds roll_slip_slide(ProjectDocument& document, const RollSlipSlideParams&
                              "move_clip",
                          "clip_id");
   }
-  if (after) limit_start(*after, min_ms, range);
+  if (after) limit_start(*after, limits_of(*after, context), min_ms, range);
   range.check(by, clip.timeline_start_ms);
   if (before) move_end(*before, by);
   if (after) move_start(*after, by);

@@ -12,6 +12,8 @@
 
 #include "document/effects.hpp"
 #include "document/invariants.hpp"
+#include "document/shapes.hpp"
+#include "document/timeline.hpp"
 #include "operations/compare.hpp"
 #include "support.hpp"
 
@@ -148,6 +150,36 @@ TEST(Params, LenientValuesAreConvertedLikeTheWebApp) {
   EXPECT_EQ(editor::duration_ms(result.document), 10000);
 }
 
+TEST(Params, TakeDecimalsWhereTheyAreAllowed) {
+  const auto stored = [](const json& width) -> json {
+    try {
+      const auto result = apply(two_clips(), "add_shape",
+                                {{"shape", "star"},
+                                 {"timeline_start_ms", 0},
+                                 {"duration_ms", 1000},
+                                 {"style", {{"width_percent", width}}}});
+      for (const editor::Track& track : result.document.tracks) {
+        for (const editor::ShapeItem& shape : editor::shapes_of(track)) {
+          return editor::width_percent(shape.style);
+        }
+      }
+      return "no shape";
+    } catch (const editor::OperationError& error) {
+      return error.what();
+    }
+  };
+  EXPECT_EQ(stored(1.25), 1.25);
+  EXPECT_EQ(stored(2), 2.0);
+  EXPECT_EQ(stored(" 1.5 "), 1.5);
+  EXPECT_EQ(stored("2"), 2.0);
+  EXPECT_EQ(stored(0.1), 0.1);
+  EXPECT_EQ(stored(0.09), "Input should be greater than or equal to 0.1");
+  EXPECT_EQ(stored(300.5), "Input should be less than or equal to 300");
+  for (const char* text : {"", "1.5x", "nan", "inf", "1,5", "0x10"}) {
+    EXPECT_EQ(stored(text), "Input should be a valid number") << text;
+  }
+}
+
 TEST(Params, NullMeansOmittedForOptionalFields) {
   const auto result = apply(two_clips(), "add_clip", {{"asset_id", "a"}, {"track_id", nullptr}});
   EXPECT_EQ(editor::duration_ms(result.document), 40000);
@@ -169,7 +201,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 17);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each
+            expected.size() + 20);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                                    // plan 24: 3
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -181,6 +214,29 @@ TEST(ReadTools, ReturnWhatTheWebAppReturns) {
     const json actual = to_json(editor::run_read_tool(document, name, generic(params), context));
     EXPECT_EQ(actual, json::parse(expected.dump())) << name;
   }
+}
+
+TEST(ReadTools, TellOnlyWhatAPictureHas) {
+  const auto context = make_context(json{{"logo",
+                                          {{"duration_ms", 5000},
+                                           {"width", 400},
+                                           {"height", 300},
+                                           {"fps_num", 1},
+                                           {"fps_den", 1},
+                                           {"has_audio", false},
+                                           {"is_still", true}}}});
+  const auto read = [&](const char* tool, const json& params) {
+    return to_json(editor::run_read_tool(parse(two_clips()), tool, generic(params), context));
+  };
+  json expected = {{"asset_id", "logo"},
+                   {"filename", context.assets.at(0).original_filename},
+                   {"kind", "picture"},
+                   {"width", 400},
+                   {"height", 300}};
+  EXPECT_EQ(read("list_assets", json::object()), json::array({expected}));
+  expected["note"] =
+      "A picture has no start or end: source times may be below 0 or as large as needed.";
+  EXPECT_EQ(read("get_media_info", {{"asset_id", "logo"}}), expected);
 }
 
 TEST(ReadTools, RejectEditsAndUnknownAssets) {

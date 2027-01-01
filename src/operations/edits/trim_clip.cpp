@@ -2,6 +2,7 @@
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/placement.hpp"
 
 namespace editor {
 namespace {
@@ -30,12 +31,8 @@ CreatedIds trim_clip(ProjectDocument& document, const TrimClipParams& p,
   if (!asset) {
     throw OperationError(op, "asset_not_found", "asset " + clip.asset_id + " is missing");
   }
-  if (new_in < 0 || new_out > asset->duration_ms || new_in >= new_out) {
-    throw OperationError(
-        op, "source_range_invalid",
-        "source range must satisfy 0 <= in < out <= " + std::to_string(asset->duration_ms) + " ms",
-        p.source_in_ms.value() ? "source_in_ms" : "source_out_ms");
-  }
+  check_source_range(op, *asset, new_in, new_out,
+                     p.source_in_ms.value() ? "source_in_ms" : "source_out_ms");
   Clip trimmed = clip;
   set_source_range(trimmed, new_in, new_out);
   check_min_duration(document, op, duration_ms(trimmed), "source_out_ms");

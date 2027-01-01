@@ -25,8 +25,12 @@ Facts facts_of(const std::vector<AssetInfo>& assets) {
                        .width = asset.width,
                        .height = asset.height,
                        .has_video = asset.has_video,
-                       .has_audio = asset.has_audio};
-    if (asset.has_video) {
+                       .has_audio = asset.has_audio,
+                       .is_still = asset.is_still,
+                       .transparent_permille = asset.transparent_permille};
+    if (asset.is_still) {
+      source.frame_count = 1;
+    } else if (asset.has_video) {
       source.frame_count = std::max<std::int64_t>(
           1, divide(asset.duration_ms * asset.fps_num, std::int64_t{1000} * asset.fps_den));
     }
@@ -124,7 +128,8 @@ class TrackScene {
         .place = placement_of(clip, source.width, source.height, width_, height_, source_ms),
         .speed_percent = speed_percent(clip),
         .look = look_of(clip),
-        .source_ms = source_ms};
+        .source_ms = source_ms,
+        .transparent_permille = source.transparent_permille};
     std::ranges::copy_if(effects_of(clip), std::back_inserter(result.effects),
                          [](const Effect& effect) { return !does_nothing(effect); });
     shake(result.place, clip, source_ms, width_, height_);
@@ -137,7 +142,9 @@ class TrackScene {
       VideoLayer out = layer(*transition.before);
       VideoLayer in = layer(clip);
       // What sticks out behind the new picture fades instead of vanishing at the end.
-      if (!covers(in.place, width_, height_)) out.place.opacity *= 1 - progress;
+      const bool hides =
+          in.transparent_permille <= kOpaquePermille && covers(in.place, width_, height_);
+      if (!hides) out.place.opacity *= 1 - progress;
       in.place.opacity *= progress;
       layers.emplace_back(std::move(out));
       layers.emplace_back(std::move(in));
@@ -191,6 +198,11 @@ std::vector<SceneLayer> scene_at(const ProjectDocument& document, std::int64_t f
         if constexpr (requires { t.clips; }) {
           track_scene.add(raw(t.clips), layers);
         } else {
+          for (const ShapeItem& shape : shapes_of(track)) {
+            if (!visible(shape)) continue;
+            layers.emplace_back(shape_layer(shape, frame, fps, raw(document.settings.width),
+                                            raw(document.settings.height)));
+          }
           for (const TextItem& item : raw(t.items)) {
             if (visible(item)) layers.emplace_back(text_layer(item, frame, fps));
           }

@@ -4,9 +4,11 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <locale>
 #include <optional>
 #include <regex>
 #include <rfl/json.hpp>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -133,6 +135,36 @@ std::optional<std::int64_t> to_integer(const Generic& value) {
   return std::nullopt;
 }
 
+/// A number, or a value that plainly means one: "1.5", true.
+std::optional<double> to_number(const Generic& value) {
+  if (const auto* number = get<double>(value)) {
+    return std::isfinite(*number) ? std::optional(*number) : std::nullopt;
+  }
+  if (const auto whole = to_integer(value)) return static_cast<double>(*whole);
+  const auto* text = get<std::string>(value);
+  if (!text) return std::nullopt;
+  const std::string digits = lower_trimmed(*text);
+  // Nothing like "inf", "nan" or "0x1" either.
+  if (digits.empty() || digits.find_first_not_of("+-.e0123456789") != std::string::npos) {
+    return std::nullopt;
+  }
+  std::istringstream stream(digits);
+  stream.imbue(std::locale::classic());
+  double number = 0;
+  if (!(stream >> number) || stream.peek() != std::istringstream::traits_type::eof()) {
+    return std::nullopt;
+  }
+  return number;
+}
+
+/// 0.1 and not 0.100000.
+std::string number_text(double number) {
+  std::ostringstream stream;
+  stream.imbue(std::locale::classic());
+  stream << number;
+  return stream.str();
+}
+
 /// A boolean, or a value that plainly means one: 0, 1, "true", "no".
 std::optional<bool> to_boolean(const Generic& value) {
   if (const auto* flag = get<bool>(value)) return *flag;
@@ -183,6 +215,7 @@ struct Checker {
     if (type == "array") return check_array(schema, value, path);
     if (type == "string") return check_string(schema, value, path);
     if (type == "integer") return check_integer(schema, value, path);
+    if (type == "number") return check_number(schema, value, path);
     if (type == "boolean") {
       const auto flag = to_boolean(value);
       if (!flag) fail(path, "Input should be a valid boolean");
@@ -261,6 +294,22 @@ struct Checker {
       }
     }
     return value;
+  }
+
+  Generic check_number(const Object& schema, const Generic& value, const std::string& path) const {
+    const auto number = to_number(value);
+    if (!number) fail(path, "Input should be a valid number");
+    const auto decimal = [&](std::string_view key) {
+      const Generic* given = find(schema, key);
+      return given ? to_number(*given) : std::nullopt;
+    };
+    if (const auto min = decimal("minimum"); min && *number < *min) {
+      fail(path, "Input should be greater than or equal to " + number_text(*min));
+    }
+    if (const auto max = decimal("maximum"); max && *number > *max) {
+      fail(path, "Input should be less than or equal to " + number_text(*max));
+    }
+    return Generic(*number);
   }
 
   Generic check_integer(const Object& schema, const Generic& value, const std::string& path) const {

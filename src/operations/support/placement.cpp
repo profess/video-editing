@@ -22,19 +22,25 @@ const AssetInfo& usable_asset(const std::string& op, const Track& track,
   return *asset;
 }
 
+void check_source_range(const std::string& op, const AssetInfo& asset, Ms in, Ms out,
+                        const std::string& field) {
+  const SourceLimits limits = source_limits(asset);
+  if (limits.least <= in && in < out && out <= limits.most) return;
+  throw OperationError(op, "source_range_invalid",
+                       asset.is_still ? "source_in_ms must be before source_out_ms"
+                                      : "source range must satisfy 0 <= in < out <= " +
+                                            std::to_string(asset.duration_ms) + " ms",
+                       field);
+}
+
 Clip new_clip(const ProjectDocument& document, const std::string& op, const Track& track,
               const SourceRange& range, const EditContext& context, const std::string& path) {
   const AssetInfo* asset = &usable_asset(op, track, range.asset_id, context, path);
   Clip clip{.asset_id = asset->id,
             .source_in_ms = range.in_ms,
-            .source_out_ms = range.out_ms.value_or(asset->duration_ms)};
-  if (clip.source_in_ms < 0 || clip.source_out_ms > asset->duration_ms ||
-      clip.source_in_ms >= clip.source_out_ms) {
-    throw OperationError(
-        op, "source_range_invalid",
-        "source range must satisfy 0 <= in < out <= " + std::to_string(asset->duration_ms) + " ms",
-        path + "source_in_ms");
-  }
+            .source_out_ms = range.out_ms.value_or(asset->is_still ? range.in_ms + kStillLengthMs
+                                                                   : asset->duration_ms)};
+  check_source_range(op, *asset, clip.source_in_ms, clip.source_out_ms, path + "source_in_ms");
   check_min_duration(document, op, duration_ms(clip), path + "source_out_ms");
   return clip;
 }

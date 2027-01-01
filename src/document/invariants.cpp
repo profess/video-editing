@@ -37,8 +37,8 @@ void check_properties(const Track& track, const Clip& clip) {
   require(std::abs(off) <= 100 + speed, "clip " + clip.id + " has a length unlike its speed");
 }
 
-/// The animations of a clip or text; `constant` says whether a property also has a constant value.
-void check_animations(const Track& track, const std::string& id,
+/// The animations of an item; `constant` says whether a property also has a constant value.
+void check_animations(const Track& track, ItemKind kind, const std::string& id,
                       const std::optional<std::vector<Animation>>& animations,
                       const auto& constant) {
   if (!animations) return;
@@ -46,10 +46,10 @@ void check_animations(const Track& track, const std::string& id,
   for (const Animation& animation : *animations) {
     const std::string property = animation.property.name();
     require(properties.insert(property).second, id + " animates " + property + " twice");
-    require(can_animate(track, property), id + " can't animate " + property);
+    require(can_animate(track, kind, property), id + " can't animate " + property);
     require(!constant(property), id + " animates " + property + " and has a constant value");
     require(!animation.keyframes.empty(), id + " has an animation without keyframes");
-    const Limits limits = limits_of(property);
+    const Limits limits = limits_of(kind, property);
     for (std::size_t i = 0; i < animation.keyframes.size(); ++i) {
       const Keyframe& keyframe = animation.keyframes[i];
       require(i == 0 || keyframe.at_ms > animation.keyframes[i - 1].at_ms,
@@ -93,12 +93,11 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
   Ms previous_start = -1;
   for (const Clip& clip : *clips_of(track)) {
     require(ids.insert(clip.id).second, "duplicate id " + clip.id);
-    require(clip.timeline_start_ms >= 0 && clip.source_in_ms >= 0,
-            "clip " + clip.id + " has a negative time");
+    require(clip.timeline_start_ms >= 0, "clip " + clip.id + " has a negative time");
     require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
     check_properties(track, clip);
     check_effects(clip);
-    check_animations(track, "clip " + clip.id, clip.animations.value(),
+    check_animations(track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
                      [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");
     require(clip.timeline_start_ms >= previous_start,
@@ -107,7 +106,8 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
             "clip " + clip.id + " overlaps the previous clip");
     const AssetInfo* asset = find_asset(assets, clip.asset_id);
     require(asset != nullptr, "clip " + clip.id + " references unknown asset " + clip.asset_id);
-    require(clip.source_out_ms <= asset->duration_ms,
+    const SourceLimits limits = source_limits(*asset);
+    require(clip.source_in_ms >= limits.least && clip.source_out_ms <= limits.most,
             "clip " + clip.id + " source range exceeds asset duration");
     if (is_audio(track)) {
       require(asset->has_audio, "clip " + clip.id + " on an audio track has no audio");
@@ -139,12 +139,34 @@ void check_items(const Track& track, Ms min_ms, Ids& ids) {
     require(ids.insert(item.id).second, "duplicate id " + item.id);
     require(item.timeline_start_ms >= 0, "text " + item.id + " has a negative time");
     require(item.duration_ms >= min_ms, "text " + item.id + " is shorter than one frame");
-    check_animations(track, "text " + item.id, item.animations.value(),
+    check_animations(track, ItemKind::text, "text " + item.id, item.animations.value(),
                      [](const std::string&) { return false; });
     check_words(item);
     require(item.timeline_start_ms >= previous_start,
             "items on track " + track_id(track) + " are not sorted by start");
     previous_start = item.timeline_start_ms;
+  }
+}
+
+bool has_constant(const ShapeStyle& style, const std::string& property) {
+  if (property == "opacity_percent") return style.opacity_percent.value().has_value();
+  if (property == "x_percent") return style.x_percent.value().has_value();
+  if (property == "y_percent") return style.y_percent.value().has_value();
+  return false;
+}
+
+void check_shapes(const Track& track, Ms min_ms, Ids& ids) {
+  Ms previous_start = -1;
+  for (const ShapeItem& shape : shapes_of(track)) {
+    require(ids.insert(shape.id).second, "duplicate id " + shape.id);
+    require(shape.timeline_start_ms >= 0, "shape " + shape.id + " has a negative time");
+    require(shape.duration_ms >= min_ms, "shape " + shape.id + " is shorter than one frame");
+    check_animations(
+        track, ItemKind::shape, "shape " + shape.id, shape.animations.value(),
+        [&](const std::string& property) { return has_constant(shape.style, property); });
+    require(shape.timeline_start_ms >= previous_start,
+            "shapes on track " + track_id(track) + " are not sorted by start");
+    previous_start = shape.timeline_start_ms;
   }
 }
 
@@ -163,6 +185,7 @@ void validate_document(const ProjectDocument& document, const std::vector<AssetI
   for (const Track& track : document.tracks) {
     if (is_overlay(track)) {
       check_items(track, min_ms, ids);
+      check_shapes(track, min_ms, ids);
     } else {
       check_clips(track, min_ms, ids, assets);
     }

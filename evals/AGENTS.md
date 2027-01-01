@@ -4,7 +4,7 @@
 Judges the agent and the analyzers with real models. Python, because it only starts `editor-cli` and compares JSON; nothing of it ships with the app (plan 18).
 
 ## Contents
-- `eval_agent.py`: 22 requests on made-up projects, without media files. `--cases 9,22` runs only some, `--runs 1` every case exactly once; neither writes a report.
+- `eval_agent.py`: 25 requests on made-up projects, without media files. `--cases 9,22` runs only some, `--runs 1` every case exactly once; neither writes a report.
 - `eval_footage.py`: F1 to F7 edit one generated file (F7 proposes and revises), L1 and L2 take footage from the library, B1 follows a brief, R1 and R2 check the review round. G1 to G6 edit an hour of footage, if `data/eval/long.mp4` was made (plan 15 §4.9); G2 leaves out fillers that Whisper did not hear. H1 to H7 make and change an edit to music, if `action` was made (plan 10 §5); their captions come from `truth.json`, because the pictures show no crash. `--cases L1,R1` runs only some, `--no-vision` gives no frames (F4, F5 and G4 then don't count). `--demo` runs the demo chain instead: cleanup, B-roll, title, each on the result before it.
 - `compare_beats.py`: the beat tracker against the known beats of real songs, in `data/eval/beats/` (`<name>.mp3` and `<name>.txt`, one beat in ms per line). The songs are for private tests and never go into git.
 - `desktop_agent.py`: runs `editor-cli` ([src/cli/AGENTS.md](../src/cli/AGENTS.md)) and saves every run. Reports end with the tokens per run (plan 30).

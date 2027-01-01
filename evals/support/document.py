@@ -63,7 +63,7 @@ class Retime(DocumentModel):
 
 
 class Keyframe(DocumentModel):
-    """Clips: source time. Texts: from the text's start."""
+    """Clips: source time. Texts and shapes: from their start."""
 
     at_ms: Ms
     value: int
@@ -92,7 +92,7 @@ class Animation(DocumentModel):
         return before.value + (after.value - before.value) * eased
 
 
-def animated(item: "MediaClip | TextItem", name: str) -> Animation | None:
+def animated(item: "MediaClip | TextItem | ShapeItem", name: str) -> Animation | None:
     return next((a for a in item.animations or [] if a.property == name), None)
 
 
@@ -241,12 +241,45 @@ class TextItem(DocumentModel):
         return Ms(self.timeline_start_ms + self.duration_ms)
 
 
+class ShapeStyle(DocumentModel):
+    """Absent at the usual value (src/document/shapes.cpp)."""
+
+    x_percent: float | None = None
+    y_percent: float | None = None
+    width_percent: float | None = None
+    height_percent: float | None = None
+    rotation_degrees: int | None = None
+    opacity_percent: int | None = None
+    color: str | None = None
+    second_color: str | None = None
+    gradient_degrees: int | None = None
+    corner_percent: int | None = None
+    outline_percent: float | None = None
+    outline_color: str | None = None
+    filled: bool | None = None
+    reveal: Literal["none", "right", "left", "down", "up"] | None = None
+
+
+class ShapeItem(DocumentModel):
+    id: str
+    shape: Literal["rectangle", "ellipse", "triangle", "star", "arrow"]
+    timeline_start_ms: Ms
+    duration_ms: Ms
+    style: ShapeStyle = Field(default_factory=ShapeStyle)
+    animations: list[Animation] | None = None
+
+    @property
+    def timeline_end_ms(self) -> Ms:
+        return Ms(self.timeline_start_ms + self.duration_ms)
+
+
 class OverlayTrack(TrackBase):
-    """Items drawn over the tracks below it: text now; shapes and stickers later."""
+    """Items drawn over the tracks below it. The shapes lie below the texts."""
 
     kind: Literal["overlay"] = "overlay"
     hidden: bool = Field(default=False, description="Hide the overlays.")
     items: list[TextItem] = Field(default_factory=list)
+    shapes: list[ShapeItem] | None = None
     captions: bool | None = Field(default=None, description="This track holds the spoken words.")
 
 
@@ -317,7 +350,7 @@ class ProjectDocument(DocumentModel):
 
     @property
     def min_duration_ms(self) -> Ms:
-        """One frame at the project rate, rounded up: the shortest allowed clip or text."""
+        """One frame at the project rate, rounded up: the shortest allowed item."""
         return Ms(math.ceil(1000 / self.settings.fps))
 
     @property
@@ -325,6 +358,7 @@ class ProjectDocument(DocumentModel):
         """End of the last clip or item on any track; 0 for an empty project."""
         ends = [c.timeline_end_ms for t in self.clip_tracks for c in t.clips]
         ends += [i.timeline_end_ms for t in self.overlay_tracks for i in t.items]
+        ends += [i.timeline_end_ms for t in self.overlay_tracks for i in t.shapes or []]
         return Ms(max(ends, default=0))
 
     def sort(self) -> None:
@@ -332,6 +366,8 @@ class ProjectDocument(DocumentModel):
         for track in self.tracks:
             if isinstance(track, OverlayTrack):
                 track.items.sort(key=lambda t: (t.timeline_start_ms, t.id))
+                if track.shapes:
+                    track.shapes.sort(key=lambda t: (t.timeline_start_ms, t.id))
             else:
                 track.clips.sort(key=lambda c: (c.timeline_start_ms, c.id))
 
@@ -363,6 +399,9 @@ class AssetInfo:
     original_filename: str = ""
     has_video: bool = True
     """False for audio-only assets (plans/07-a2): they may only go on audio tracks."""
+    is_still: bool = False
+    """A picture. Its clips can be longer than `duration_ms` and begin before 0."""
+    transparent_permille: int = 0
 
     @property
     def fps(self) -> float:

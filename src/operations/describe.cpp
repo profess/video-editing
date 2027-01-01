@@ -208,7 +208,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     const auto keyframes = p.get("keyframes");
     const bool none = !keyframes || keyframes->to_array().value_or(Generic::Array()).empty();
     if (none) return "Removed an animation";
-    return "Animated the " + property_name(p.text("property")) + " of a clip or text";
+    return "Animated the " + property_name(p.text("property")) + " of an item";
   }
   if (op == "roll_slip_slide") return describe_roll_slip_slide(p);
   if (op == "copy_items") {
@@ -233,6 +233,14 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     return p.get("text") ? "Changed text to “" + p.text("text") + "”" : "Changed a text item";
   }
   if (op == "delete_text") return "Deleted a text item";
+  if (op == "add_shape") {
+    const std::string shape = p.text("shape");
+    const bool vowel = shape == "ellipse" || shape == "arrow";
+    return (p.flag("new_track_below") ? "Added a background of " : "Added ") +
+           std::string(vowel ? "an " : "a ") + shape + " at " + p.time("timeline_start_ms");
+  }
+  if (op == "update_shape") return "Changed a shape";
+  if (op == "delete_shape") return "Deleted a shape";
   if (op == "add_captions") {
     return (p.text("mode") == "add" ? "Added more captions: " : "Made captions: ") +
            counted(p, "captions", "text");
@@ -259,13 +267,14 @@ std::string plain_message(const OperationError& error) {
       {"clips_overlap", "Two of the new clips overlap."},
       {"track_locked", "This track is locked."},
       {"ripple_blocked", "Clips on another track are in the way. Turn off its Sync, or move them."},
-      {"too_short", "A clip or text can’t be shorter than one frame."},
+      {"too_short", "Nothing can be shorter than one frame."},
       {"negative_time", "Nothing can start before 0:00."},
       {"source_range_invalid", "The file has nothing there. Choose times within its length."},
       {"outside_clip", "Move the playhead inside a clip to split it."},
       {"last_video_track", "A project needs at least one video track."},
       {"clip_not_found", "The clip is gone."},
       {"text_not_found", "The text is gone."},
+      {"shape_not_found", "The shape is gone."},
       {"track_not_found", "The track is gone."},
       {"asset_not_found", "The file is not part of the project."},
       {"no_overlay_track", "Add an overlay track first."},
@@ -286,8 +295,8 @@ std::string plain_message(const OperationError& error) {
       {"transition_kind_mismatch", "That transition doesn’t fit this kind of track."},
       {"transition_too_long", "The transition is longer than one of its clips."},
       {"transition_too_short", "The transition is too short to be seen."},
-      {"item_not_found", "The clip or text is gone."},
-      {"keyframe_outside_item", "The keyframe lies outside the clip or text."},
+      {"item_not_found", "The item is gone."},
+      {"keyframe_outside_item", "The keyframe lies outside the item."},
       {"keyframes_not_increasing", "Two keyframes are at the same time."},
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
@@ -300,7 +309,7 @@ std::string plain_message(const OperationError& error) {
       {"no_captions", "There are no captions yet."},
       {"caption_track", "Captions have a track of their own. Other texts can’t go there."},
       {"texts_between", "Another text starts between these."},
-      {"property_not_applicable", "That doesn’t fit this kind of clip."},
+      {"property_not_applicable", "That doesn’t fit this kind of item."},
   };
   const auto found = messages.find(error.rule);
   return found == messages.end() ? "This edit isn’t possible: " + std::string(error.what()) + "."

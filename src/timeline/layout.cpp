@@ -1,6 +1,8 @@
 #include "timeline/layout.hpp"
 
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace editor {
 namespace {
@@ -35,37 +37,57 @@ Destination destination_at(const ProjectDocument& document, double y) {
   return {};
 }
 
-std::optional<Hit> hit_test(const ProjectDocument& document, double x, double y,
-                            double px_per_second) {
+std::vector<const ShapeItem*> shapes_back_to_front(const Track& track) {
+  std::vector<const ShapeItem*> shapes;
+  for (const ShapeItem& shape : shapes_of(track)) shapes.push_back(&shape);
+  std::ranges::stable_sort(shapes, std::ranges::greater(),
+                           [](const ShapeItem* shape) { return shape->duration_ms; });
+  return shapes;
+}
+
+std::vector<Hit> hits_at(const ProjectDocument& document, double x, double y,
+                         double px_per_second) {
   const Destination place = destination_at(document, y);
   const auto* on = std::get_if<OnTrack>(&place);
-  if (!on) return std::nullopt;
+  if (!on) return {};
   const Track* track = find_track(document, on->id);
-  std::optional<Hit> found;
-  double nearest = 0;
-  const auto look = [&](const std::string& id, Ms start, Ms end, bool is_text) {
-    const double left = to_px(start, px_per_second);
-    const double right = std::max(to_px(end, px_per_second), left + 2);
+  struct Found {
+    Hit hit;
+    double inside = 0;
+  };
+  std::vector<Found> found;
+  const auto look = [&](const auto& item, ItemKind kind) {
+    const double left = to_px(item.timeline_start_ms, px_per_second);
+    const double right = std::max(to_px(end_ms(item), px_per_second), left + 2);
     if (x < left || x > right) return;
     // Short clips keep a middle to grab.
     const double edge = std::min(kEdgePx, (right - left) / 4);
-    const double inside = std::min(x - left, right - x);
-    if (found && inside <= nearest)
-      return;  // where two clips touch, the one more under the pointer
-    nearest = inside;
-    DragKind kind = DragKind::move;
-    if (x - left < edge) kind = DragKind::trim_start;
-    if (right - x < edge) kind = DragKind::trim_end;
-    found = Hit{.id = id, .is_text = is_text, .kind = kind};
+    DragKind drag = DragKind::move;
+    if (x - left < edge) drag = DragKind::trim_start;
+    if (right - x < edge) drag = DragKind::trim_end;
+    found.push_back({{.id = item.id, .kind = kind, .drag = drag}, std::min(x - left, right - x)});
   };
   if (const std::vector<Clip>* clips = clips_of(*track)) {
-    for (const Clip& clip : *clips) look(clip.id, clip.timeline_start_ms, end_ms(clip), false);
+    for (const Clip& clip : *clips) look(clip, ItemKind::clip);
   } else {
-    for (const TextItem& item : *items_of(*track)) {
-      look(item.id, item.timeline_start_ms, end_ms(item), true);
-    }
+    for (const TextItem& item : *items_of(*track)) look(item, ItemKind::text);
   }
-  return found;
+  // Where two clips touch, the one more under the pointer.
+  std::ranges::stable_sort(found, std::ranges::greater(), &Found::inside);
+  const std::vector<const ShapeItem*> shapes = shapes_back_to_front(*track);
+  for (auto shape = shapes.rbegin(); shape != shapes.rend(); ++shape) {
+    look(**shape, ItemKind::shape);
+  }
+  std::vector<Hit> hits;
+  hits.reserve(found.size());
+  for (Found& item : found) hits.push_back(std::move(item.hit));
+  return hits;
+}
+
+std::optional<Hit> hit_test(const ProjectDocument& document, double x, double y,
+                            double px_per_second) {
+  std::vector<Hit> hits = hits_at(document, x, y, px_per_second);
+  return hits.empty() ? std::nullopt : std::optional(std::move(hits.front()));
 }
 
 }  // namespace editor

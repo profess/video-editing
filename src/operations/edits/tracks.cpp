@@ -25,7 +25,7 @@ Track named_track(const std::string& id, const std::string& name, bool sync_lock
 }
 
 struct AddTrackParams {
-  Description<"video (clips), audio (sound only), or overlay (text).",
+  Description<"video (clips), audio (sound only), or overlay (text, shapes).",
               rfl::Literal<"video", "audio", "overlay">>
       kind;
   Description<R"(Defaults to "Video N", "Audio N" or "Overlay N".)", std::optional<TrackName>> name;
@@ -67,7 +67,8 @@ CreatedIds delete_track(ProjectDocument& document, const DeleteTrackParams& p,
                          "track_id");
   }
   const auto* clips = clips_of(track);
-  const std::size_t count = clips ? clips->size() : items_of(track)->size();
+  const std::size_t count =
+      clips ? clips->size() : items_of(track)->size() + shapes_of(track).size();
   if (count > 0 && !force) {
     throw OperationError(
         op, "track_not_empty",

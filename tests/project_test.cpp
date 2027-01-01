@@ -283,6 +283,72 @@ TEST_F(ProjectTest, DuplicatesWithPathsThatFitTheNewPlace) {
   EXPECT_FALSE(copy.media().front().missing);
 }
 
+// --- pictures ---
+
+const MediaFacts kPicture{.duration_ms = 5000,
+                          .width = 4,
+                          .height = 2,
+                          .fps_num = 1,
+                          .fps_den = 1,
+                          .has_video = true,
+                          .is_still = true,
+                          .transparent_permille = 125};
+
+TEST_F(ProjectTest, KeepsWhatIsKnownAboutPictures) {
+  {
+    Project project = Project::create(file(), {});
+    project.add_media(media("logo.png"), kPicture);
+    project.add_media(media("talk.mp4"), kTalk);
+  }
+  const Project project = Project::open(file());
+  EXPECT_TRUE(project.assets().at(0).is_still);
+  EXPECT_EQ(project.assets().at(0).transparent_permille, 125);
+  EXPECT_FALSE(project.assets().at(1).is_still);
+}
+
+TEST_F(ProjectTest, LocatesAPictureByItsSize) {
+  Project project = Project::create(file(), {});
+  const std::string picture = project.add_media(media("logo.png"), kPicture);
+  const std::string talk = project.add_media(media("talk.mp4"), kTalk);
+  MediaFacts other = kPicture;
+  other.width = 5;
+  EXPECT_TRUE(project.locate(picture, media("other.png"), other));
+  MediaFacts video = kTalk;
+  video.duration_ms = 5000;
+  EXPECT_TRUE(project.locate(picture, media("other.mp4"), video));
+  MediaFacts long_picture = kPicture;
+  long_picture.duration_ms = kTalk.duration_ms;
+  EXPECT_TRUE(project.locate(talk, media("other.png"), long_picture));
+  other = kPicture;
+  other.transparent_permille = 0;
+  EXPECT_EQ(project.locate(picture, media("other.png"), other), std::nullopt);
+  EXPECT_EQ(project.assets().at(0).transparent_permille, 0);
+}
+
+TEST_F(ProjectTest, UpgradesFilesFromBeforePictures) {
+  {
+    Project project = Project::create(file(), {});
+    add_clip(project, project.add_media(media("talk.mp4"), kTalk));
+    project.set_brief("Short.");
+  }
+  sqlite3* database = nullptr;
+  sqlite3_open(file().c_str(), &database);
+  EXPECT_EQ(sqlite3_exec(database,
+                         "ALTER TABLE media DROP COLUMN is_still; ALTER TABLE media DROP COLUMN "
+                         "transparent_permille; PRAGMA user_version = 2",
+                         nullptr, nullptr, nullptr),
+            SQLITE_OK);
+  sqlite3_close(database);
+  {
+    Project project = Project::open(file());
+    EXPECT_EQ(project.brief(), "Short.");
+    EXPECT_EQ(clip_count(project), 1);
+    EXPECT_FALSE(project.assets().at(0).is_still);
+    project.add_media(media("logo.png"), kPicture);
+  }
+  EXPECT_TRUE(Project::open(file()).assets().at(1).is_still);
+}
+
 // --- the brief ---
 
 TEST_F(ProjectTest, KeepsTheBriefOutsideTheHistory) {
@@ -312,7 +378,9 @@ TEST_F(ProjectTest, UpgradesFilesFromBeforeTheBrief) {
     EXPECT_EQ(sqlite3_exec(database, sql, nullptr, nullptr, nullptr), SQLITE_OK);
     sqlite3_close(database);
   };
-  change("ALTER TABLE project DROP COLUMN brief; PRAGMA user_version = 1");
+  change(
+      "ALTER TABLE project DROP COLUMN brief; ALTER TABLE media DROP COLUMN is_still; ALTER TABLE "
+      "media DROP COLUMN transparent_permille; PRAGMA user_version = 1");
   {
     Project project = Project::open(file());
     EXPECT_EQ(project.brief(), "");

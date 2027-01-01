@@ -13,15 +13,20 @@ namespace editor {
 
 using Requests = std::vector<OperationRequest>;
 
-/// A clip or text and its track. One of `clip` and `text` is null.
+/// An item and its track. Exactly one of `clip`, `text` and `shape` is set.
 struct PlacedItem {
   const Track* track = nullptr;
   const Clip* clip = nullptr;
   const TextItem* text = nullptr;
+  const ShapeItem* shape = nullptr;
 
-  const std::string& id() const { return clip ? clip->id : text->id; }
-  Ms start() const { return clip ? clip->timeline_start_ms : text->timeline_start_ms; }
-  Ms end() const { return clip ? end_ms(*clip) : end_ms(*text); }
+  const std::string& id() const { return clip ? clip->id : text ? text->id : shape->id; }
+  Ms start() const {
+    return clip   ? clip->timeline_start_ms
+           : text ? text->timeline_start_ms
+                  : shape->timeline_start_ms;
+  }
+  Ms end() const { return clip ? end_ms(*clip) : text ? end_ms(*text) : end_ms(*shape); }
 };
 /// Null if there is none with this id.
 std::optional<PlacedItem> find_item(const ProjectDocument& document, const std::string& id);
@@ -61,7 +66,8 @@ std::vector<std::string> with_clip_before(const ProjectDocument& document,
 /// The same for texts, which must all be on one track, at most 20.
 Requests join_items(const ProjectDocument& document, const std::vector<PlacedItem>& items);
 
-/// All properties that each target can have. From a text to texts: how it looks.
+/// All properties that each target can have. From a text to texts, and from a shape to shapes: how
+/// it looks.
 Requests paste_properties(const PlacedItem& from, const std::vector<PlacedItem>& targets);
 
 /// `set_text_style` for any number of texts.

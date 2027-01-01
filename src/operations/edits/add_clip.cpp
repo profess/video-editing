@@ -85,7 +85,9 @@ OperationSpec add_clip_spec() {
       "an existing clip. With make_room=true it never fails on overlap: placed inside a clip, it "
       "is inserted at that clip's nearest edge and everything after moves right (on this track "
       "and every sync-locked track); placed in a gap that is too short, later clips move right "
-      "just enough.",
+      "just enough. "
+      "A picture can be shown for any length: source_in_ms 0 and source_out_ms 20000 show it for "
+      "20 seconds.",
       add_clip);
 }
 

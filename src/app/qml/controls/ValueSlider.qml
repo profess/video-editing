@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// A whole number with a slider for usual values and a field for all allowed ones. One change when
+// A number with a slider for usual values and a field for all allowed ones. One change when
 // the slider is let go, or the field is left. Esc brings back the old number.
 ColumnLayout {
     id: control
@@ -16,6 +16,8 @@ ColumnLayout {
     property double lowest: from
     property double highest: to
     property double stepSize: 1
+    /// How many decimals the field takes. Keyframes are whole numbers all the same.
+    property int decimals: 0
     property bool readOnly: false
     /// The property to animate, if this one can be. Then there are buttons for keyframes.
     property string animates
@@ -26,7 +28,7 @@ ColumnLayout {
     readonly property var item: session ? session.selection : ({})
     readonly property bool animated: animates !== "" && (item.animated ?? []).includes(animates)
     /// A keyframe belongs to one item, so there are none while several are selected.
-    readonly property bool several: (item.clips ?? 0) + (item.texts ?? 0) > 1
+    readonly property bool several: (item.clips ?? 0) + (item.texts ?? 0) + (item.shapes ?? 0) > 1
     readonly property bool atPlayhead: {
         if (!session || animates === "")
             return false;
@@ -37,10 +39,16 @@ ColumnLayout {
 
     signal committed(double value)
 
+    /// As the field shows it.
+    function rounded(number) {
+        const factor = Math.pow(10, decimals);
+        return Math.round(number * factor) / factor;
+    }
+
     function commit(wanted) {
         if (wanted !== value) {
             if (animated || onlyKeyframes)
-                session.setKeyframe(animates, wanted);
+                session.setKeyframe(animates, Math.round(wanted));
             else
                 committed(wanted);
         }
@@ -86,11 +94,12 @@ ColumnLayout {
 
         TextField {
             id: field
+            objectName: "valueField"
 
             property bool invalid: false
 
             function show() {
-                text = Math.round(control.value);
+                text = control.rounded(control.value);
                 invalid = false;
             }
 
@@ -107,8 +116,11 @@ ColumnLayout {
             Accessible.name: control.label
             Component.onCompleted: show()
             onEditingFinished: {
+                // Or Return would store the value as it is shown, which can be rounded.
+                if (text.trim() === String(control.rounded(control.value)))
+                    return show();
                 const wanted = Number(text.trim().replace(/\s*(%|px|°)$/, ""));
-                invalid = text.trim() === "" || !Number.isInteger(wanted) || wanted < control.lowest || wanted > control.highest;
+                invalid = text.trim() === "" || wanted !== control.rounded(wanted) || wanted < control.lowest || wanted > control.highest;
                 if (!invalid)
                     control.commit(wanted);
             }
@@ -145,10 +157,10 @@ ColumnLayout {
         palette.dark: Theme.primary
         palette.midlight: Theme.input
         Accessible.name: control.label
-        onMoved: field.text = Math.round(value)
+        onMoved: field.text = control.rounded(value)
         onPressedChanged: {
             if (!pressed)
-                control.commit(Math.round(value));
+                control.commit(control.rounded(value));
         }
 
         handle: Rectangle {

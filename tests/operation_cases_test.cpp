@@ -48,12 +48,14 @@ std::string layout(const editor::ProjectDocument& document) {
   return out;
 }
 
-/// A text as it is saved, or null.
+/// A text or shape as it is saved, or null.
 json stored_text(const editor::ProjectDocument& document, const std::string& id) {
   const json saved = json::parse(editor::write_document(document));
   for (const json& track : saved.at("tracks")) {
-    for (const json& item : track.value("items", json::array())) {
-      if (item.at("id") == id) return item;
+    for (const char* list : {"items", "shapes"}) {
+      for (const json& item : track.value(list, json::array())) {
+        if (item.at("id") == id) return item;
+      }
     }
   }
   return {};
@@ -120,6 +122,9 @@ TEST_P(SharedOperationCase, MatchesTheWebApp) {
     }
     for (const json& text : project.at("texts")) {
       if (text.contains("properties")) shown[text.at("text_id")] = text.at("properties");
+    }
+    for (const json& shape : project.value("shapes", json::array())) {
+      if (shape.contains("properties")) shown[shape.at("shape_id")] = shape.at("properties");
     }
     for (const auto& [id, properties] : expect.at("properties").items()) {
       EXPECT_EQ(shown.contains(id) ? shown[id] : json::object(), properties) << id << timeline;

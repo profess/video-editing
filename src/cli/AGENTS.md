@@ -14,7 +14,7 @@ Runs the agent on a project and prints the edited project. It saves nothing.
 | `document` | the project document (required) |
 | `prompt` | what the user asks for |
 | `revise` | instead of `prompt`, to change an earlier proposal: `{root_prompt, feedback[], previous_reply, previous_operations[], stale}` |
-| `assets` | list of `{id, duration_ms, width, height, fps_num, fps_den, has_audio, has_video, original_filename}` |
+| `assets` | list of `{id, duration_ms, width, height, fps_num, fps_den, has_audio, has_video, original_filename}`, for a picture also `is_still` and `transparent_permille` |
 | `footage` | asset id to its `layers`, as `analyze` prints them |
 | `media` | asset id to its file. If given, the agent may look at frames |
 | `mode` | `apply` (default) or `propose` (Plan mode) |

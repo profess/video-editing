@@ -68,7 +68,9 @@ editor::EditContext make_context(const Json& assets) {
                               .fps_den = facts.at("fps_den"),
                               .has_audio = facts.at("has_audio"),
                               .original_filename = facts.value("original_filename", ""),
-                              .has_video = facts.value("has_video", true)});
+                              .has_video = facts.value("has_video", true),
+                              .is_still = facts.value("is_still", false),
+                              .transparent_permille = facts.value("transparent_permille", 0)});
   }
   context.new_id = [count = std::make_shared<int>(0)] { return "n" + std::to_string(++*count); };
   return context;

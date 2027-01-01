@@ -14,6 +14,7 @@
 #include "analysis/motion.hpp"
 #include "analysis/shots.hpp"
 #include "analysis/silences.hpp"
+#include "document/timeline.hpp"
 
 namespace editor {
 namespace {
@@ -35,6 +36,7 @@ class Analysis {
 
   FootageLayers run() {
     throw_if_stopped(analyzers_.stop);
+    if (facts_.is_still) return describe_still();
     if (facts_.has_audio) {
       if (!layers_.silences.ready()) make_silences();
     } else {
@@ -81,6 +83,26 @@ class Analysis {
   }
 
  private:
+  /// A still is one shot that covers every clip of it, and has nothing else but its description.
+  FootageLayers describe_still() {
+    layers_.silences = skipped<SilencesData>(kSilencesVersion, "no audio");
+    layers_.transcript = skipped<TranscriptData>(kTranscriptVersion, "no audio");
+    layers_.loudness = skipped<LoudnessData>(kLoudnessVersion, "no audio");
+    layers_.beats = skipped<BeatsData>(kBeatsVersion, "no audio");
+    layers_.motion = skipped<MotionData>(kMotionVersion, "a picture");
+    if (!layers_.shots.ready()) {
+      layers_.shots = {
+          .status = LayerStatus::ready,
+          .data =
+              ShotsData{
+                  .items = {{.start_ms = -kStillReachMs, .end_ms = kStillReachMs, .caption = {}}}},
+          .version = kShotsVersion};
+      layers_.captions = {};
+    }
+    make_captions();
+    return std::move(layers_);
+  }
+
   /// Changes a layer and reports the change.
   template <class Data, class Change>
   void change(Layer<Data>& layer, const Change& how) {
@@ -221,9 +243,11 @@ class Analysis {
     try {
       make(LayerName::captions, layer, kCaptionsVersion, [&] {
         CaptionsData known = layer.data.value_or(CaptionsData{});
-        CaptionsData all = caption_shots(
-            path_, shots, std::move(known), *analyzers_.vision,
-            {.on_some = on_some, .on_thread = analyzers_.on_thread, .stop = analyzers_.stop});
+        CaptionsData all = caption_shots(path_, shots, std::move(known), *analyzers_.vision,
+                                         {.is_still = facts_.is_still,
+                                          .on_some = on_some,
+                                          .on_thread = analyzers_.on_thread,
+                                          .stop = analyzers_.stop});
         const std::scoped_lock lock(mutex_);
         layer.data = std::move(all);
       });

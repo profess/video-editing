@@ -48,6 +48,9 @@ DragResult clip_drag(const ProjectDocument& document, const EditContext& context
 DragResult text_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& text_id, DragKind kind, Ms delta,
                      const Destination& destination, const SnapContext& snap);
+DragResult shape_drag(const ProjectDocument& document, const EditContext& context,
+                      const std::string& shape_id, DragKind kind, Ms delta,
+                      const Destination& destination, const SnapContext& snap);
 
 /// A file from the library, dropped with its start at `at`.
 DragResult media_drop(const ProjectDocument& document, const EditContext& context,

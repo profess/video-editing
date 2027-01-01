@@ -74,7 +74,14 @@ std::vector<std::string> picture_properties(const SetClipPropertiesParams& p) {
   return names;
 }
 
-void check_kind(const Target& target, const SetClipPropertiesParams& p) {
+void check_kind(const Target& target, const SetClipPropertiesParams& p,
+                const EditContext& context) {
+  const AssetInfo* asset = find_asset(context.assets, target.clip->asset_id);
+  if (const auto& speed = p.speed_percent.value();
+      asset && asset->is_still && speed && speed->value() != 100) {
+    throw OperationError(kOp, "property_not_applicable",
+                         "a picture has no speed (clip " + target.clip->id + ")", "speed_percent");
+  }
   if (!is_audio(*target.track)) return;
   if (const auto names = picture_properties(p); !names.empty()) {
     throw OperationError(kOp, "property_not_applicable",
@@ -195,14 +202,14 @@ void change_speed(ProjectDocument& document, const std::vector<Target>& targets,
 }
 
 CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertiesParams& p,
-                               const EditContext&) {
+                               const EditContext& context) {
   const auto& speed = p.speed_percent.value();
   if (!speed && !p.volume_percent.value() && !p.muted.value() && !p.fade_in_ms.value() &&
       !p.fade_out_ms.value() && !p.disabled.value() && picture_properties(p).empty()) {
     throw OperationError(kOp, "nothing_to_change", "give at least one property to change");
   }
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
-  for (const Target& target : targets) check_kind(target, p);
+  for (const Target& target : targets) check_kind(target, p, context);
   if (speed) change_speed(document, targets, speed->value(), raw(p.ripple));
   for (const Target& target : targets) {
     Clip& clip = *target.clip;

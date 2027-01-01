@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <span>
 #include <utility>
 
 #include "document/document_json.hpp"
@@ -33,10 +34,9 @@ template <class Item, class ItemsOf>
 std::pair<const Track*, const Item*> find(const ProjectDocument& document, const std::string& id,
                                           const ItemsOf& items_on) {
   for (const Track& track : document.tracks) {
-    const std::vector<Item>* items = items_on(track);
-    if (!items) continue;
-    const auto found = std::ranges::find(*items, id, &Item::id);
-    if (found != items->end()) return {&track, &*found};
+    const std::span<const Item> items = items_on(track);
+    const auto found = std::ranges::find(items, id, &Item::id);
+    if (found != items.end()) return {&track, &*found};
   }
   return {nullptr, nullptr};
 }
@@ -67,6 +67,52 @@ DragResult move(const ProjectDocument& document, const EditContext& context, con
   return preview(document, context, {std::move(move)});
 }
 
+/// How the texts and the shapes of overlay tracks are called.
+struct OverlayWords {
+  const char* gone;
+  const char* wrong_track;
+  /// The operation that changes one, and its field for the id.
+  const char* operation;
+  const char* id;
+};
+
+template <class Item>
+DragResult overlay_drag(const ProjectDocument& document, const EditContext& context,
+                        const std::pair<const Track*, const Item*>& place,
+                        const OverlayWords& words, DragKind kind, Ms delta,
+                        const Destination& destination, const SnapContext& snap) {
+  const auto [track, item] = place;
+  if (!item) return rejected(words.gone);
+  if (is_locked(*track)) return rejected("This track is locked.");
+  const Ms shortest = min_duration_ms(document);
+  Ms start = item->timeline_start_ms;
+  Ms duration = item->duration_ms;
+  if (kind == DragKind::move) {
+    start = std::max<Ms>(0, snap_block(start + delta, duration, snap));
+  } else if (kind == DragKind::trim_start) {
+    start = std::min(std::max<Ms>(snap_edge(start + delta, snap), 0), end_ms(*item) - shortest);
+    duration = end_ms(*item) - start;
+  } else {
+    duration = std::max(shortest, snap_edge(end_ms(*item) + delta, snap) - start);
+  }
+  const Track* target = track;
+  if (kind == DragKind::move) {
+    const auto* on = std::get_if<OnTrack>(&destination);
+    target = on ? find_track(document, on->id) : nullptr;
+    if (!target || !is_overlay(*target)) return rejected(words.wrong_track);
+    if (is_locked(*target)) return rejected("The destination track is locked.");
+  }
+  if (start == item->timeline_start_ms && duration == item->duration_ms && target == track) {
+    return {.preview = document};
+  }
+  rfl::Generic::Object params;
+  params[words.id] = rfl::Generic(item->id);
+  if (target != track) params["track_id"] = rfl::Generic(track_id(*target));
+  if (start != item->timeline_start_ms) params["timeline_start_ms"] = rfl::Generic(start);
+  if (duration != item->duration_ms) params["duration_ms"] = rfl::Generic(duration);
+  return preview(document, context, {{words.operation, rfl::Generic(std::move(params))}});
+}
+
 }  // namespace
 
 std::vector<OperationRequest> trim_to(const ProjectDocument& document, const EditContext& context,
@@ -77,15 +123,15 @@ std::vector<OperationRequest> trim_to(const ProjectDocument& document, const Edi
   const auto span = [&](Ms length) { return std::max(least, length * speed / 100); };
   // Checked first: `span` of an unchanged length can differ by a few ms.
   if (to == (edge == DragKind::trim_end ? end_ms(clip) : clip.timeline_start_ms)) return {};
+  const AssetInfo* asset = find_asset(context.assets, clip.asset_id);
+  const SourceLimits file = asset ? source_limits(*asset) : SourceLimits{0, clip.source_out_ms};
   if (edge == DragKind::trim_end) {
-    const AssetInfo* asset = find_asset(context.assets, clip.asset_id);
-    const Ms longest = asset ? asset->duration_ms : clip.source_out_ms;
-    const Ms out = std::min(clip.source_in_ms + span(to - clip.timeline_start_ms), longest);
+    const Ms out = std::min(clip.source_in_ms + span(to - clip.timeline_start_ms), file.most);
     if (out == clip.source_out_ms) return {};
     return {
         request("trim_clip", {{"clip_id", clip.id}, {"source_out_ms", out}, {"ripple", ripple}})};
   }
-  const Ms in = std::max<Ms>(0, clip.source_out_ms - span(end_ms(clip) - to));
+  const Ms in = std::max(file.least, clip.source_out_ms - span(end_ms(clip) - to));
   if (in == clip.source_in_ms) return {};
   if (ripple) {
     return {request("trim_clip", {{"clip_id", clip.id}, {"source_in_ms", in}, {"ripple", true}})};
@@ -102,8 +148,10 @@ std::vector<OperationRequest> trim_to(const ProjectDocument& document, const Edi
 DragResult clip_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& clip_id, DragKind kind, Ms delta, bool ripple,
                      const Destination& destination, const SnapContext& snap, bool overwrite) {
-  const auto [track, clip] =
-      find<Clip>(document, clip_id, [](const Track& t) { return clips_of(t); });
+  const auto [track, clip] = find<Clip>(document, clip_id, [](const Track& t) {
+    const auto* clips = clips_of(t);
+    return clips ? std::span(*clips) : std::span<const Clip>();
+  });
   if (!clip) return rejected("The clip is gone.");
   if (is_locked(*track)) return rejected("This track is locked.");
   if (kind == DragKind::move) {
@@ -124,37 +172,26 @@ DragResult clip_drag(const ProjectDocument& document, const EditContext& context
 DragResult text_drag(const ProjectDocument& document, const EditContext& context,
                      const std::string& text_id, DragKind kind, Ms delta,
                      const Destination& destination, const SnapContext& snap) {
-  const auto [track, item] =
-      find<TextItem>(document, text_id, [](const Track& t) { return items_of(t); });
-  if (!item) return rejected("The text is gone.");
-  if (is_locked(*track)) return rejected("This track is locked.");
-  const Ms shortest = min_duration_ms(document);
-  Ms start = item->timeline_start_ms;
-  Ms duration = item->duration_ms;
-  if (kind == DragKind::move) {
-    start = std::max<Ms>(0, snap_block(start + delta, duration, snap));
-  } else if (kind == DragKind::trim_start) {
-    start = std::min(std::max<Ms>(snap_edge(start + delta, snap), 0), end_ms(*item) - shortest);
-    duration = end_ms(*item) - start;
-  } else {
-    duration = std::max(shortest, snap_edge(end_ms(*item) + delta, snap) - start);
-  }
-  const Track* target = track;
-  if (kind == DragKind::move) {
-    const auto* on = std::get_if<OnTrack>(&destination);
-    target = on ? find_track(document, on->id) : nullptr;
-    if (!target || !is_overlay(*target)) return rejected("Text can only move to an overlay track.");
-    if (is_locked(*target)) return rejected("The destination track is locked.");
-  }
-  if (start == item->timeline_start_ms && duration == item->duration_ms && target == track) {
-    return {.preview = document};
-  }
-  rfl::Generic::Object params;
-  params["text_id"] = rfl::Generic(item->id);
-  if (target != track) params["track_id"] = rfl::Generic(track_id(*target));
-  if (start != item->timeline_start_ms) params["timeline_start_ms"] = rfl::Generic(start);
-  if (duration != item->duration_ms) params["duration_ms"] = rfl::Generic(duration);
-  return preview(document, context, {{"update_text", rfl::Generic(std::move(params))}});
+  return overlay_drag(
+      document, context,
+      find<TextItem>(document, text_id,
+                     [](const Track& t) {
+                       const auto* items = items_of(t);
+                       return items ? std::span(*items) : std::span<const TextItem>();
+                     }),
+      {"The text is gone.", "Text can only move to an overlay track.", "update_text", "text_id"},
+      kind, delta, destination, snap);
+}
+
+DragResult shape_drag(const ProjectDocument& document, const EditContext& context,
+                      const std::string& shape_id, DragKind kind, Ms delta,
+                      const Destination& destination, const SnapContext& snap) {
+  return overlay_drag(
+      document, context,
+      find<ShapeItem>(document, shape_id, [](const Track& t) { return shapes_of(t); }),
+      {"The shape is gone.", "Shapes can only move to an overlay track.", "update_shape",
+       "shape_id"},
+      kind, delta, destination, snap);
 }
 
 DragResult media_drop(const ProjectDocument& document, const EditContext& context,

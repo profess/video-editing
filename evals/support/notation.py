@@ -37,10 +37,18 @@ def _format_clips(track: ClipTrack) -> str:
 
 
 def _format_items(track: OverlayTrack) -> str:
+    """The shapes, and then the texts that lie over them."""
+    shapes = [
+        f"[{t.id} {format_time(t.timeline_start_ms)}-{format_time(t.timeline_end_ms)} {t.shape}]"
+        for t in track.shapes or []
+    ]
     return " ".join(
-        f"[{t.id} {format_time(t.timeline_start_ms)}-{format_time(t.timeline_end_ms)}"
-        f" {json.dumps(t.text, ensure_ascii=False)} {t.style.position}]"
-        for t in track.items
+        shapes
+        + [
+            f"[{t.id} {format_time(t.timeline_start_ms)}-{format_time(t.timeline_end_ms)}"
+            f" {json.dumps(t.text, ensure_ascii=False)} {t.style.position}]"
+            for t in track.items
+        ]
     )
 
 

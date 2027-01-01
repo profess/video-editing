@@ -1,0 +1,1510 @@
+{
+  "description": "Clips of pictures, which have no edges (plan 24 \u00a74.2).",
+  "cases": [
+    {
+      "id": "a range is stored as given",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "pic",
+            "timeline_start_ms": 0,
+            "source_in_ms": 0,
+            "source_out_ms": 3000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[n1 0s-3s pic@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "without an end it lasts 5 seconds",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "pic",
+            "timeline_start_ms": 0
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[n1 0s-5s pic@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "without an end it lasts 5 seconds from any start",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "pic",
+            "timeline_start_ms": 0,
+            "source_in_ms": 7000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[n1 0s-5s pic@7s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "it can be shown for longer than its natural length",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "pic",
+            "timeline_start_ms": 0,
+            "source_out_ms": 20000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[n1 0s-20s pic@0s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "its start can be pulled out below 0",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "A",
+            "source_in_ms": -2000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[gap 0s-5s] [A 5s-12s pic@-2s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "its end can be pulled out",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "A",
+            "source_out_ms": 9000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[gap 0s-5s] [A 5s-14s pic@0s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "an empty range is refused",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "add_clip",
+          "params": {
+            "asset_id": "pic",
+            "timeline_start_ms": 0,
+            "source_in_ms": 3000,
+            "source_out_ms": 3000
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "source_range_invalid",
+        "field": "source_in_ms"
+      }
+    },
+    {
+      "id": "a trim to an empty range is refused",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "A",
+            "source_in_ms": 6000
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "source_range_invalid",
+        "field": "source_in_ms"
+      }
+    },
+    {
+      "id": "a video can't start below 0",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "A",
+            "source_in_ms": -1
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "source_range_invalid",
+        "field": "source_in_ms"
+      }
+    },
+    {
+      "id": "a video can't go past its end",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "trim_clip",
+          "params": {
+            "clip_id": "A",
+            "source_out_ms": 10001
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "source_range_invalid",
+        "field": "source_out_ms"
+      }
+    },
+    {
+      "id": "split below 0",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": -2000,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "split_clip",
+          "params": {
+            "clip_id": "A",
+            "at_ms": 3500
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-3.5s pic@-2s] [n1 3.5s-7s pic@1.5s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "split and join again",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": -2000,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "split_clip",
+          "params": {
+            "clip_id": "A",
+            "at_ms": 3500
+          }
+        },
+        {
+          "name": "join_clips",
+          "params": {
+            "clip_ids": [
+              "n1"
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-7s pic@-2s]"
+        },
+        "created_ids": [
+          "n1"
+        ]
+      }
+    },
+    {
+      "id": "the cut between two can be rolled past the natural length",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "pic2",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "roll_slip_slide",
+          "params": {
+            "clip_id": "B",
+            "mode": "roll",
+            "by_ms": 3000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-8s pic@0s] [B 8s-10s pic2@3s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "the cut between two can be rolled below 0",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              },
+              {
+                "id": "B",
+                "asset_id": "pic2",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "roll_slip_slide",
+          "params": {
+            "clip_id": "B",
+            "mode": "roll",
+            "by_ms": -3000
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-2s pic@0s] [B 2s-10s pic2@-3s]"
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "it has no speed",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "set_clip_properties",
+          "params": {
+            "clip_ids": [
+              "A"
+            ],
+            "speed_percent": 200
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "property_not_applicable",
+        "field": "speed_percent"
+      }
+    },
+    {
+      "id": "other properties work, also with the usual speed",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 5000,
+                "source_in_ms": 0,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "set_clip_properties",
+          "params": {
+            "clip_ids": [
+              "A"
+            ],
+            "speed_percent": 100,
+            "scale_percent": 12
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[gap 0s-5s] [A 5s-10s pic@0s]"
+        },
+        "properties": {
+          "A": {
+            "scale_percent": 12
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "a slideshow",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": []
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "place_clips",
+          "params": {
+            "clips": [
+              {
+                "asset_id": "pic",
+                "source_in_ms": 0,
+                "source_out_ms": 3000,
+                "timeline_start_ms": 0
+              },
+              {
+                "asset_id": "pic2",
+                "source_in_ms": 0,
+                "source_out_ms": 3000,
+                "timeline_start_ms": 3000
+              },
+              {
+                "asset_id": "pic",
+                "source_in_ms": 0,
+                "source_out_ms": 3000,
+                "timeline_start_ms": 6000
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[n1 0s-3s pic@0s] [n2 3s-6s pic2@0s] [n3 6s-9s pic@0s]"
+        },
+        "created_ids": [
+          "n1",
+          "n2",
+          "n3"
+        ]
+      }
+    },
+    {
+      "id": "replacing a clip with a speed keeps its length and the place of its keyframes",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "a1",
+                "timeline_start_ms": 0,
+                "source_in_ms": 1000,
+                "source_out_ms": 5000,
+                "retime": {
+                  "speed_percent": 200,
+                  "duration_ms": 2000
+                },
+                "animations": [
+                  {
+                    "property": "scale_percent",
+                    "keyframes": [
+                      {
+                        "at_ms": 3000,
+                        "value": 120,
+                        "easing": "linear"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "replace_clip",
+          "params": {
+            "clip_id": "A",
+            "asset_id": "pic"
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-2s pic@0s]"
+        },
+        "properties": {
+          "A": {
+            "keyframes": {
+              "scale_percent": {
+                "keyframes": [
+                  {
+                    "at_ms": 1000,
+                    "value": 120,
+                    "easing": "linear"
+                  }
+                ],
+                "value_at_start": 120.0,
+                "value_at_end": 120.0
+              }
+            }
+          }
+        },
+        "created_ids": []
+      }
+    },
+    {
+      "id": "replacing a picture with a video needs enough of the file",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": 0,
+                "source_out_ms": 12000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "replace_clip",
+          "params": {
+            "clip_id": "A",
+            "asset_id": "a1"
+          }
+        }
+      ],
+      "reject": {
+        "op_index": 0,
+        "rule": "source_range_invalid",
+        "field": "source_in_ms"
+      }
+    },
+    {
+      "id": "keyframes below 0",
+      "document": {
+        "settings": {},
+        "tracks": [
+          {
+            "id": "main",
+            "kind": "video",
+            "name": "main",
+            "clips": [
+              {
+                "id": "A",
+                "asset_id": "pic",
+                "timeline_start_ms": 0,
+                "source_in_ms": -2000,
+                "source_out_ms": 5000
+              }
+            ]
+          }
+        ]
+      },
+      "assets": {
+        "a1": {
+          "duration_ms": 10000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 30,
+          "fps_den": 1,
+          "has_audio": true,
+          "original_filename": "f.mp4",
+          "has_video": true
+        },
+        "pic": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        },
+        "pic2": {
+          "duration_ms": 5000,
+          "width": 1920,
+          "height": 1080,
+          "fps_num": 1,
+          "fps_den": 1,
+          "has_audio": false,
+          "original_filename": "p.png",
+          "has_video": true,
+          "is_still": true
+        }
+      },
+      "operations": [
+        {
+          "name": "set_keyframes",
+          "params": {
+            "item_id": "A",
+            "property": "scale_percent",
+            "keyframes": [
+              {
+                "at_ms": 1000,
+                "value": 100
+              },
+              {
+                "at_ms": 6000,
+                "value": 110
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "tracks": {
+          "main": "[A 0s-7s pic@-2s]"
+        },
+        "properties": {
+          "A": {
+            "keyframes": {
+              "scale_percent": {
+                "keyframes": [
+                  {
+                    "at_ms": 1000,
+                    "value": 100,
+                    "easing": "linear"
+                  },
+                  {
+                    "at_ms": 6000,
+                    "value": 110,
+                    "easing": "linear"
+                  }
+                ],
+                "value_at_start": 100.0,
+                "value_at_end": 110.0
+              }
+            }
+          }
+        },
+        "created_ids": []
+      }
+    }
+  ]
+}

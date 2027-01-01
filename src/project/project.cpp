@@ -21,6 +21,8 @@ void set_facts(AssetInfo& info, const MediaFacts& facts) {
   info.fps_den = facts.fps_den;
   info.has_audio = facts.has_audio;
   info.has_video = facts.has_video;
+  info.is_still = facts.is_still;
+  info.transparent_permille = facts.transparent_permille;
 }
 
 std::int64_t now_ms() {
@@ -153,11 +155,19 @@ std::optional<std::string> Project::locate(const std::string& asset_id, const fs
   const auto found =
       std::ranges::find(media_, asset_id, [](const MediaEntry& entry) { return entry.info.id; });
   if (found == media_.end()) return "This file is not part of the project.";
-  if (std::abs(facts.duration_ms - found->info.duration_ms) > kTolerance) {
-    return "This file has a different length than " + found->info.original_filename + ".";
+  const AssetInfo& known = found->info;
+  if (facts.is_still != known.is_still) {
+    return known.original_filename + (known.is_still ? " is a picture, and this file isn't."
+                                                     : " isn't a picture, and this file is.");
   }
-  if (found->info.has_video && !facts.has_video) return "This file has no picture.";
-  if (found->info.has_audio && !facts.has_audio) return "This file has no sound.";
+  if (known.is_still && (facts.width != known.width || facts.height != known.height)) {
+    return "This picture has a different size than " + known.original_filename + ".";
+  }
+  if (std::abs(facts.duration_ms - known.duration_ms) > kTolerance) {
+    return "This file has a different length than " + known.original_filename + ".";
+  }
+  if (known.has_video && !facts.has_video) return "This file has no picture.";
+  if (known.has_audio && !facts.has_audio) return "This file has no sound.";
   MediaEntry entry = *found;
   set_facts(entry.info, facts);  // keeps the duration, so that existing edits stay valid
   set_file(entry, absolute_path(path), file_.path());

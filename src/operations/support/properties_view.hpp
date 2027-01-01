@@ -14,5 +14,7 @@ namespace editor {
 std::optional<rfl::Generic::Object> properties_view(
     const Clip& clip, const std::optional<ActiveTransition>& transition);
 std::optional<rfl::Generic::Object> properties_view(const TextItem& item);
+/// Only the animations: its style is shown whole.
+std::optional<rfl::Generic::Object> properties_view(const ShapeItem& item);
 
 }  // namespace editor

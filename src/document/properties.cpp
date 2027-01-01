@@ -63,8 +63,9 @@ Ms source_at(const Clip& clip, Ms t) {
   const Ms in = clip.source_in_ms;
   const Ms out = clip.source_out_ms;
   const Ms from_middle = 2 * (t - clip.timeline_start_ms) - duration_ms(clip);
-  const Ms doubled = (in + out) * 100 + from_middle * speed_percent(clip);
-  return std::clamp(divide(std::max<Ms>(0, doubled), 200), in, out);
+  // Counted from the in point, which is below 0 if the start of a still was pulled out.
+  const Ms doubled = (out - in) * 100 + from_middle * speed_percent(clip);
+  return std::clamp(in + divide(std::max<Ms>(0, doubled), 200), in, out);
 }
 
 Ms timeline_at(const Clip& clip, Ms s) {

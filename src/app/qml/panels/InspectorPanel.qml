@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Facts and fields for the selected clip or text. Each change is one step to undo.
+// Facts and fields for the selected clip, text or shape. Each change is one step to undo.
 Flickable {
     id: inspector
 
@@ -13,7 +13,10 @@ Flickable {
     readonly property bool readOnly: session.proposed
     readonly property int clips: item.clips ?? 0
     readonly property int texts: item.texts ?? 0
-    readonly property bool several: clips + texts > 1
+    readonly property int shapes: item.shapes ?? 0
+    readonly property bool several: clips + texts + shapes > 1
+    /// All that are selected are of the kind of the last one.
+    readonly property bool alike: (clips > 0) + (texts > 0) + (shapes > 0) === 1
 
     contentHeight: column.implicitHeight + 32
     clip: true
@@ -77,25 +80,31 @@ Flickable {
             Layout.fillWidth: true
             visible: !inspector.item.kind
             wrapMode: Text.Wrap
-            text: qsTr("Select a clip or text to edit its properties.")
+            text: qsTr("Select a clip, text or shape to edit its properties.")
         }
 
         // --- several ---
         Title {
             objectName: "severalSelected"
             visible: inspector.several
-            text: inspector.texts === 0 ? qsTr("%1 clips").arg(inspector.clips) : inspector.clips === 0 ? qsTr("%1 texts").arg(inspector.texts) : qsTr("%1 items").arg(inspector.clips + inspector.texts)
+            text: {
+                if (!inspector.alike)
+                    return qsTr("%1 items").arg(inspector.clips + inspector.texts + inspector.shapes);
+                if (inspector.clips > 0)
+                    return qsTr("%1 clips").arg(inspector.clips);
+                return inspector.texts > 0 ? qsTr("%1 texts").arg(inspector.texts) : qsTr("%1 shapes").arg(inspector.shapes);
+            }
         }
 
         Caption {
             Layout.fillWidth: true
-            visible: inspector.several && (inspector.texts === 0 || inspector.clips === 0)
+            visible: inspector.several && inspector.alike
             wrapMode: Text.Wrap
-            text: inspector.texts === 0 ? qsTr("Shows the values of the clip selected last. A change applies to all of its kind.") : qsTr("Shows the look of the text selected last. A change applies to all.")
+            text: inspector.clips > 0 ? qsTr("Shows the values of the clip selected last. A change applies to all of its kind.") : inspector.texts > 0 ? qsTr("Shows the look of the text selected last. A change applies to all.") : qsTr("Shows the look of the shape selected last. A change applies to all.")
         }
 
         AppButton {
-            visible: inspector.several && inspector.texts > 0
+            visible: inspector.several && inspector.texts + inspector.shapes > 0
             text: qsTr("Delete")
             iconName: "trash-2"
             outlined: true
@@ -106,7 +115,7 @@ Flickable {
         // --- a clip, or clips ---
         ColumnLayout {
             Layout.fillWidth: true
-            visible: inspector.item.kind === "clip" && inspector.texts === 0
+            visible: inspector.item.kind === "clip" && inspector.alike
             spacing: 14
 
             Title {
@@ -137,7 +146,7 @@ Flickable {
             }
 
             RowLayout {
-                visible: !inspector.several
+                visible: !inspector.several && !(inspector.item.still ?? false)
                 spacing: 12
                 uniformCellSizes: true
 
@@ -282,7 +291,66 @@ Flickable {
         // --- the look of a text, or of several ---
         TextProperties {
             Layout.fillWidth: true
-            visible: inspector.item.kind === "text" && inspector.clips === 0
+            visible: inspector.item.kind === "text" && inspector.alike
+            session: inspector.session
+        }
+
+        // --- a shape ---
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: inspector.item.kind === "shape" && !inspector.several
+            spacing: 14
+
+            Title {
+                text: qsTr("Shape")
+            }
+
+            AppComboBox {
+                Layout.fillWidth: true
+                enabled: !inspector.readOnly
+                Accessible.name: qsTr("Shape")
+                current: inspector.item.shape
+                options: [["rectangle", qsTr("Rectangle")], ["ellipse", qsTr("Ellipse")], ["triangle", qsTr("Triangle")], ["star", qsTr("Star")], ["arrow", qsTr("Arrow")]].map(shape => ({
+                            value: shape[0],
+                            label: shape[1]
+                        }))
+                onChosen: value => inspector.session.changeShape({
+                        shape: value
+                    })
+            }
+
+            RowLayout {
+                spacing: 12
+                uniformCellSizes: true
+
+                TimeField {
+                    Layout.fillWidth: true
+                    session: inspector.session
+                    label: qsTr("Start")
+                    value: inspector.item.startMs ?? 0
+                    readOnly: inspector.readOnly
+                    onCommitted: ms => inspector.session.changeShape({
+                            timeline_start_ms: ms
+                        })
+                }
+
+                TimeField {
+                    Layout.fillWidth: true
+                    session: inspector.session
+                    label: qsTr("Duration")
+                    value: inspector.item.durationMs ?? 0
+                    readOnly: inspector.readOnly
+                    onCommitted: ms => inspector.session.changeShape({
+                            duration_ms: ms
+                        })
+                }
+            }
+        }
+
+        // --- the look of a shape, or of several ---
+        ShapeProperties {
+            Layout.fillWidth: true
+            visible: inspector.item.kind === "shape" && inspector.alike
             session: inspector.session
         }
     }

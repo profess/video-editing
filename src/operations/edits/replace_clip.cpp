@@ -1,3 +1,5 @@
+#include <map>
+
 #include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
@@ -16,6 +18,32 @@ struct ReplaceClipParams {
   DefaultVal<Description<"Where to start within the new asset (ms).", Ms>> source_in_ms;
 };
 
+/// Shows a still from `in` on. A still has no speed, so the clip keeps its length on the timeline
+/// and each keyframe its place there.
+void show_still(Clip& clip, Ms in) {
+  const Ms speed = speed_percent(clip);
+  const Ms length = duration_ms(clip);
+  const auto moved = [&](Ms at) {
+    const Ms from_in = (at - clip.source_in_ms) * 100;
+    return in + (from_in < 0 ? -divide(-from_in, speed) : divide(from_in, speed));
+  };
+  if (std::optional<std::vector<Animation>> animations = clip.animations.value()) {
+    for (Animation& animation : *animations) {
+      std::map<Ms, Keyframe> kept;  // of two that meet, the later one
+      for (Keyframe keyframe : animation.keyframes) {
+        keyframe.at_ms = moved(keyframe.at_ms);
+        kept.insert_or_assign(keyframe.at_ms, keyframe);
+      }
+      animation.keyframes.clear();
+      for (const auto& [at, keyframe] : kept) animation.keyframes.push_back(keyframe);
+    }
+    clip.animations = std::move(animations);
+  }
+  clip.retime = std::optional<Retime>();
+  clip.source_in_ms = in;
+  clip.source_out_ms = in + length;
+}
+
 CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
                         const EditContext& context) {
   const std::string op = "replace_clip";
@@ -25,6 +53,12 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
   const Ms in = raw(p.source_in_ms);
   if (asset.id == clip.asset_id && in == clip.source_in_ms) {
     throw OperationError(op, "nothing_to_change", "the clip shows exactly this already");
+  }
+  if (asset.is_still) {
+    check_source_range(op, asset, in, in + duration_ms(clip), "source_in_ms");
+    show_still(clip, in);
+    clip.asset_id = asset.id;
+    return {};
   }
   const Ms length = clip.source_out_ms - clip.source_in_ms;
   if (in < 0 || in + length > asset.duration_ms) {

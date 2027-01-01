@@ -47,6 +47,7 @@ std::vector<Ms> snap_targets(const ProjectDocument& document, std::optional<Ms> 
   for (const Track& track : document.tracks) {
     if (const auto* clips = clips_of(track)) add(*clips);
     if (const auto* items = items_of(track)) add(*items);
+    add(shapes_of(track));
   }
   std::ranges::sort(targets);
   targets.erase(std::ranges::unique(targets).begin(), targets.end());

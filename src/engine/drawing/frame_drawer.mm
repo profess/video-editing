@@ -4,6 +4,7 @@
 #include <Metal/Metal.h>
 #include <rhi/qrhi.h>
 
+#include <QColor>
 #include <QMatrix4x4>
 #include <algorithm>
 #include <array>
@@ -14,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "document/shapes.hpp"
 #include "document/text_style.hpp"
 #include "engine/drawing/colour.hpp"
 #include "engine/drawing/effect_chain.hpp"
@@ -23,7 +25,7 @@
 namespace editor {
 namespace {
 
-/// Layout of `Block` in video.vert and video.frag (std140).
+/// Layout of `Block` in video.vert, video.frag and still.frag (std140).
 struct VideoBlock {
   std::array<float, 16> correction;
   std::array<float, 16> to_rgb;
@@ -42,6 +44,20 @@ struct ImageBlock {
   std::array<float, 4> place;
   std::array<float, 4> more;
   std::array<float, 4> turn;
+};
+
+/// Layout of `Block` in shape.vert and shape.frag.
+struct ShapeBlock {
+  std::array<float, 16> correction;
+  std::array<float, 4> canvas;
+  std::array<float, 4> place;
+  std::array<float, 4> colour;
+  std::array<float, 4> second_colour;
+  std::array<float, 4> outline_colour;
+  std::array<float, 4> more;
+  std::array<float, 4> directions;
+  std::array<std::int32_t, 4> options;
+  std::array<std::array<float, 4>, 10> corners;
 };
 
 /// A rotation of an image about a point, all in project pixels.
@@ -68,6 +84,47 @@ bool is_10_bit(CVPixelBufferRef buffer) {
          type == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
 }
 
+/// `pixels`: drawn pixels per canvas pixel.
+ShapeBlock shape_block(const ShapeLayer& layer, const PreviewFrame& frame,
+                       const std::array<float, 16>& correction, double pixels) {
+  const ShapeStyle& style = layer.style;
+  const Placement& at = layer.place;
+  const double angle = at.rotation * std::numbers::pi / 180;
+  const double gradient = gradient_degrees(style) * std::numbers::pi / 180;
+  const auto colour = [](const std::string& name, double opacity = 1) {
+    const QColor value(QString::fromStdString(name));
+    return floats(value.redF(), value.greenF(), value.blueF(), opacity);
+  };
+  const std::string reveal = reveal_of(style);
+  const double reveal_x = reveal == "right" ? 1 : reveal == "left" ? -1 : 0;
+  const double reveal_y = reveal == "down" ? 1 : reveal == "up" ? -1 : 0;
+  const auto corners = shape_corners(layer.shape);
+  ShapeBlock block{
+      .correction = correction,
+      .canvas = floats(frame.width, frame.height, std::cos(angle), std::sin(angle)),
+      .place = floats(at.centre_x, at.centre_y, at.width / 2, at.height / 2),
+      .colour = colour(color_of(style), at.opacity),
+      .second_colour = colour(second_color(style).value_or("#000000")),
+      .outline_colour = colour(outline_color(style)),
+      .more = floats(corner_percent(style) / 100.0 * std::min(at.width, at.height),
+                     outline_percent(style) / 100 * frame.height, pixels, layer.revealed),
+      .directions = floats(std::cos(gradient), std::sin(gradient), reveal_x, reveal_y),
+      .options = {layer.shape == "rectangle" ? 0
+                  : layer.shape == "ellipse" ? 1
+                                             : 2,
+                  static_cast<std::int32_t>(corners.size()), is_filled(style) ? 1 : 0,
+                  second_color(style) ? 1 : 0},
+      .corners = {}};
+  for (std::size_t i = 0; i < corners.size(); ++i) {
+    block.corners[i] = floats(corners[i][0] * at.width / 2, corners[i][1] * at.height / 2, 0, 0);
+  }
+  return block;
+}
+
+bool is_still(const Picture& picture) {
+  return CVPixelBufferGetPixelFormatType(picture.pixels.get()) == kCVPixelFormatType_32BGRA;
+}
+
 using Binding = QRhiShaderResourceBinding;
 constexpr auto kBothStages = Binding::VertexStage | Binding::FragmentStage;
 
@@ -90,6 +147,13 @@ struct VideoPart {
       if (plane) CFRelease(plane);
     }
   }
+};
+
+/// The picture of a still on the GPU, with smaller versions of it: one that is shown small would
+/// flicker without them.
+struct StillPart {
+  std::shared_ptr<__CVBuffer> pixels;
+  std::unique_ptr<QRhiTexture> texture;
 };
 
 /// A text on the GPU.
@@ -117,6 +181,12 @@ struct ImageDraw {
   std::unique_ptr<QRhiShaderResourceBindings> bindings;
 };
 
+/// One place of a frame at which a shape is drawn, which needs no texture.
+struct ShapeDraw {
+  std::unique_ptr<QRhiBuffer> block;
+  std::unique_ptr<QRhiShaderResourceBindings> bindings;
+};
+
 /// Whether both are the same image, at any place, opacity and scale.
 bool same_text(const TextLayer& a, const TextLayer& b) {
   return a.text == b.text && a.word == b.word && a.motion.letters == b.motion.letters &&
@@ -129,20 +199,24 @@ bool same_text(const TextLayer& a, const TextLayer& b) {
 struct FrameDrawer::State {
   QRhi* rhi;
   CVMetalTextureCacheRef cache = nullptr;
-  std::unique_ptr<QRhiSampler> sampler;
-  std::unique_ptr<QRhiGraphicsPipeline> video_pipeline, image_pipeline;
+  std::unique_ptr<QRhiSampler> sampler, still_sampler;
+  std::unique_ptr<QRhiGraphicsPipeline> video_pipeline, still_pipeline, image_pipeline,
+      shape_pipeline;
   EffectChain effects;
-  /// Draws a video into a work picture of `effects`.
-  std::unique_ptr<QRhiGraphicsPipeline> work_pipeline;
-  /// What the first two pipelines were made for.
+  /// Draw a video and a still into a work picture of `effects`.
+  std::unique_ptr<QRhiGraphicsPipeline> work_pipeline, still_work_pipeline;
+  /// What the first four pipelines were made for.
   QVector<quint32> target_format;
   int samples = 0;
 
   std::vector<std::shared_ptr<VideoPart>> videos;
+  std::vector<std::shared_ptr<StillPart>> stills;       // of the last frame
+  std::vector<std::shared_ptr<ImageDraw>> still_draws;  // in the order they are drawn
   int texts_painted = 0;
   std::list<std::shared_ptr<TextPart>> texts;        // most recently used first
   std::array<std::shared_ptr<SolidPart>, 2> solids;  // black, white
   std::vector<std::shared_ptr<ImageDraw>> images;    // in the order they are drawn
+  std::vector<std::shared_ptr<ShapeDraw>> shapes;    // also
   /// Everything used by the last frames, until the GPU is certainly done with them.
   std::deque<std::vector<std::shared_ptr<void>>> in_use;
 
@@ -159,14 +233,21 @@ struct FrameDrawer::State {
     sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
                                   QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
     sampler->create();
+    still_sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear,
+                                        QRhiSampler::Linear, QRhiSampler::ClampToEdge,
+                                        QRhiSampler::ClampToEdge));
+    still_sampler->create();
   }
   State(const State&) = delete;
   State& operator=(const State&) = delete;
   ~State() {
     draws.clear();
     videos.clear();
+    still_draws.clear();
+    stills.clear();
     texts.clear();
     images.clear();
+    shapes.clear();
     solids = {};
     in_use.clear();
     if (cache) CFRelease(cache);
@@ -223,6 +304,40 @@ struct FrameDrawer::State {
     return part;
   }
 
+  /// The still on the GPU; the same as before if it was in the last frame or is in this one
+  /// already.
+  std::shared_ptr<StillPart> still_part(const Picture& picture,
+                                        std::vector<std::shared_ptr<StillPart>>& now,
+                                        QRhiCommandBuffer* commands) const {
+    const auto is_it = [&](const auto& part) { return part->pixels == picture.pixels; };
+    if (const auto same = std::ranges::find_if(now, is_it); same != now.end()) return *same;
+    if (const auto same = std::ranges::find_if(stills, is_it); same != stills.end()) {
+      now.push_back(*same);
+      return *same;
+    }
+    CVPixelBufferRef buffer = picture.pixels.get();
+    const QSize size(static_cast<int>(CVPixelBufferGetWidth(buffer)),
+                     static_cast<int>(CVPixelBufferGetHeight(buffer)));
+    auto part = std::make_shared<StillPart>();
+    part->pixels = picture.pixels;
+    part->texture.reset(rhi->newTexture(
+        QRhiTexture::BGRA8, size, 1, QRhiTexture::MipMapped | QRhiTexture::UsedWithGenerateMips));
+    if (!part->texture->create()) return nullptr;
+    CVPixelBufferLockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
+    const auto row = static_cast<qsizetype>(CVPixelBufferGetBytesPerRow(buffer));
+    QRhiTextureSubresourceUploadDescription pixels(QByteArray::fromRawData(
+        static_cast<const char*>(CVPixelBufferGetBaseAddress(buffer)), row * size.height()));
+    pixels.setDataStride(static_cast<quint32>(row));
+    // Now, and not with the main pass: effects are drawn before it.
+    QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
+    updates->uploadTexture(part->texture.get(), QRhiTextureUploadEntry(0, 0, pixels));
+    updates->generateMips(part->texture.get());
+    commands->resourceUpdate(updates);
+    CVPixelBufferUnlockBaseAddress(buffer, kCVPixelBufferLock_ReadOnly);
+    now.push_back(part);
+    return part;
+  }
+
   std::shared_ptr<TextPart> text_part(const TextLayer& layer, const PreviewFrame& frame,
                                       double scale, QRhiResourceUpdateBatch* updates) {
     const QSizeF canvas(frame.width, frame.height);
@@ -265,34 +380,48 @@ struct FrameDrawer::State {
     return part;
   }
 
-  /// The frame's image number `index`, with the texture of `part`.
-  std::shared_ptr<ImageDraw> image_draw(std::size_t index, const auto& part) {
-    if (index >= images.size()) images.resize(index + 1);
-    std::shared_ptr<ImageDraw>& image = images[index];
+  /// The frame's image number `index` of `all`, with the texture of `part`.
+  std::shared_ptr<ImageDraw> image_draw(std::vector<std::shared_ptr<ImageDraw>>& all,
+                                        std::size_t index, const auto& part,
+                                        std::size_t block_bytes, QRhiSampler* with) const {
+    if (index >= all.size()) all.resize(index + 1);
+    std::shared_ptr<ImageDraw>& image = all[index];
     if (image && image->texture == part->texture.get()) return image;
     image = std::make_shared<ImageDraw>();
     image->owner = part;
     image->texture = part->texture.get();
-    image->block = new_block(sizeof(ImageBlock));
+    image->block = new_block(block_bytes);
     image->bindings.reset(rhi->newShaderResourceBindings());
     image->bindings->setBindings(
         {Binding::uniformBuffer(0, kBothStages, image->block.get()),
-         Binding::sampledTexture(1, Binding::FragmentStage, image->texture, sampler.get())});
+         Binding::sampledTexture(1, Binding::FragmentStage, image->texture, with)});
     image->bindings->create();
     return image;
   }
 
+  /// The frame's shape number `index`.
+  std::shared_ptr<ShapeDraw> shape_draw(std::size_t index) {
+    if (index < shapes.size()) return shapes[index];
+    auto shape = std::make_shared<ShapeDraw>();
+    shape->block = new_block(sizeof(ShapeBlock));
+    shape->bindings.reset(rhi->newShaderResourceBindings());
+    shape->bindings->setBindings({Binding::uniformBuffer(0, kBothStages, shape->block.get())});
+    shape->bindings->create();
+    shapes.push_back(shape);
+    return shape;
+  }
+
   /// Pipelines depend on the target's format, and on the shape of the bindings, which is always the
   /// same.
-  std::unique_ptr<QRhiGraphicsPipeline> new_pipeline(const QString& shader,
+  std::unique_ptr<QRhiGraphicsPipeline> new_pipeline(const QString& vertex, const QString& fragment,
                                                      QRhiShaderResourceBindings* bindings,
                                                      QRhiRenderPassDescriptor* pass,
                                                      int sample_count) const {
     std::unique_ptr<QRhiGraphicsPipeline> pipeline(rhi->newGraphicsPipeline());
     pipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
     pipeline->setShaderStages(
-        {{QRhiShaderStage::Vertex, load_shader(shader + QStringLiteral(".vert.qsb"))},
-         {QRhiShaderStage::Fragment, load_shader(shader + QStringLiteral(".frag.qsb"))}});
+        {{QRhiShaderStage::Vertex, load_shader(vertex + QStringLiteral(".vert.qsb"))},
+         {QRhiShaderStage::Fragment, load_shader(fragment + QStringLiteral(".frag.qsb"))}});
     QRhiGraphicsPipeline::TargetBlend over;  // the defaults are for multiplied colours
     over.enable = true;
     pipeline->setTargetBlends({over});
@@ -304,20 +433,23 @@ struct FrameDrawer::State {
     return pipeline;
   }
 
-  /// The layer's picture with its effects, on a transparent canvas. `block` is that of the video
-  /// shaders.
-  std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const VideoPart& part,
-                                            VideoBlock block, const PreviewFrame& frame,
+  /// The layer's picture with its effects, on a transparent canvas. `part` is a VideoPart or the
+  /// ImageDraw of a still, and `pipeline` the one of these two that draws it into a work picture.
+  std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const auto& part,
+                                            std::unique_ptr<QRhiGraphicsPipeline>& pipeline,
+                                            const QString& fragment, VideoBlock block,
+                                            const PreviewFrame& frame,
                                             QRhiCommandBuffer* commands) {
     std::shared_ptr<WorkPicture> picture = effects.take();
     block.more[0] = 1;  // the result gets the opacity
     QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
     updates->updateDynamicBuffer(part.block.get(), 0, sizeof block, &block);
-    if (!work_pipeline) {
-      work_pipeline = new_pipeline(QStringLiteral("video"), part.bindings.get(), effects.pass(), 1);
+    if (!pipeline) {
+      pipeline =
+          new_pipeline(QStringLiteral("video"), fragment, part.bindings.get(), effects.pass(), 1);
     }
     commands->beginPass(picture->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
-    record(commands, {work_pipeline.get(), part.bindings.get()});
+    record(commands, {pipeline.get(), part.bindings.get()});
     commands->endPass();
     return effects.apply(std::move(picture), layer, frame, commands);
   }
@@ -343,7 +475,9 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   const QVector<quint32> format = target->renderPassDescriptor()->serializedFormat();
   if (format != s.target_format || target->sampleCount() != s.samples) {
     s.video_pipeline.reset();
+    s.still_pipeline.reset();
     s.image_pipeline.reset();
+    s.shape_pipeline.reset();
     s.target_format = format;
     s.samples = target->sampleCount();
   }
@@ -356,10 +490,14 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   };
   std::vector<std::shared_ptr<VideoPart>> videos;
   std::vector<std::shared_ptr<void>> used;
+  std::vector<std::shared_ptr<StillPart>> stills;
   std::size_t images = 0;
+  std::size_t still_draws = 0;
+  std::size_t shapes = 0;
+  const double pixels = static_cast<double>(s.size.width()) / frame.width;
   const auto draw_image = [&](const auto& part, const std::array<float, 4>& place, double opacity,
                               const Turn& turn = {}) {
-    const auto image = s.image_draw(images++, part);
+    const auto image = s.image_draw(s.images, images++, part, sizeof(ImageBlock), s.sampler.get());
     const double angle = turn.degrees * std::numbers::pi / 180;
     // Without a turn all is multiplied by 1, so the place stays exact.
     const bool turned = turn.degrees != 0;
@@ -372,21 +510,20 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
                        : floats(1, 0, 0, 0)};
     updates->updateDynamicBuffer(image->block.get(), 0, sizeof block, &block);
     if (!s.image_pipeline) {
-      s.image_pipeline = s.new_pipeline(QStringLiteral("image"), image->bindings.get(),
-                                        target->renderPassDescriptor(), target->sampleCount());
+      s.image_pipeline =
+          s.new_pipeline(QStringLiteral("image"), QStringLiteral("image"), image->bindings.get(),
+                         target->renderPassDescriptor(), target->sampleCount());
     }
     s.draws.push_back({s.image_pipeline.get(), image->bindings.get()});
     used.push_back(image);
   };
   for (const auto& layer : frame.layers) {
     if (const auto* shown = std::get_if<LayerPicture>(&layer)) {
-      const auto part = s.video_part(shown->picture, s.videos);
-      if (!part) continue;
       const Placement& at = shown->place;
       const double angle = at.rotation * std::numbers::pi / 180;
-      const VideoBlock block{
+      VideoBlock block{
           .correction = correction,
-          .to_rgb = yuv_to_rgb(part->picture.colour, part->bits),
+          .to_rgb = {},
           .turn = values(turn_back(shown->rotation)),
           .place = floats(at.centre_x, at.centre_y, at.width, at.height),
           .source = floats(at.left, at.top, at.across, at.down),
@@ -394,25 +531,53 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
           .more = floats(at.opacity, at.rotation == 0 ? 0 : 1, 0, 0),
           .look = floats(shown->look.brightness, shown->look.contrast, shown->look.saturation,
                          shown->look.warmth),
-          .options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0}};
-      videos.push_back(part);
-      used.push_back(part);
-      if (!shown->effects.empty()) {
-        draw_image(s.with_effects(*shown, *part, block, frame, commands), {0, 0, 1, 1}, at.opacity);
+          .options = {}};
+      // Draws `part`, a VideoPart or the ImageDraw of a still, with one of these two pipelines.
+      const auto draw_picture = [&](const auto& part, const QString& fragment, auto& pipeline,
+                                    auto& work_pipeline) {
+        used.push_back(part);
+        if (!shown->effects.empty()) {
+          draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands),
+                     {0, 0, 1, 1}, at.opacity);
+          return;
+        }
+        updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
+        if (!pipeline) {
+          pipeline = s.new_pipeline(QStringLiteral("video"), fragment, part->bindings.get(),
+                                    target->renderPassDescriptor(), target->sampleCount());
+        }
+        s.draws.push_back({pipeline.get(), part->bindings.get()});
+      };
+      if (is_still(shown->picture)) {
+        const auto still = s.still_part(shown->picture, stills, commands);
+        if (!still) continue;
+        draw_picture(s.image_draw(s.still_draws, still_draws++, still, sizeof(VideoBlock),
+                                  s.still_sampler.get()),
+                     QStringLiteral("still"), s.still_pipeline, s.still_work_pipeline);
         continue;
       }
-      updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
-      if (!s.video_pipeline) {
-        s.video_pipeline = s.new_pipeline(QStringLiteral("video"), part->bindings.get(),
-                                          target->renderPassDescriptor(), target->sampleCount());
-      }
-      s.draws.push_back({s.video_pipeline.get(), part->bindings.get()});
+      const auto part = s.video_part(shown->picture, s.videos);
+      if (!part) continue;
+      block.to_rgb = yuv_to_rgb(part->picture.colour, part->bits);
+      block.options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0};
+      videos.push_back(part);
+      draw_picture(part, QStringLiteral("video"), s.video_pipeline, s.work_pipeline);
     } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
       draw_image(s.solid_part(solid->white, updates), {0, 0, 1, 1}, solid->opacity);
+    } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
+      const auto part = s.shape_draw(shapes++);
+      const ShapeBlock block = shape_block(*shape, frame, correction, pixels);
+      updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
+      if (!s.shape_pipeline) {
+        s.shape_pipeline =
+            s.new_pipeline(QStringLiteral("shape"), QStringLiteral("shape"), part->bindings.get(),
+                           target->renderPassDescriptor(), target->sampleCount());
+      }
+      s.draws.push_back({s.shape_pipeline.get(), part->bindings.get()});
+      used.push_back(part);
     } else {
       const auto& text = std::get<TextLayer>(layer);
-      const auto part =
-          s.text_part(text, frame, static_cast<double>(s.size.width()) / frame.width, updates);
+      const auto part = s.text_part(text, frame, pixels, updates);
       if (!part->texture) continue;
       const double scale = text.scale.value_or(1) * text.motion.scale;
       const QPointF middle = part->middle + QPointF(0, text.motion.rise * frame.height);
@@ -424,7 +589,10 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
     }
   }
   s.images.resize(images);
+  s.shapes.resize(shapes);
   s.videos = std::move(videos);
+  s.still_draws.resize(still_draws);
+  s.stills = std::move(stills);
   while (s.texts.size() > kSpareTexts) s.texts.pop_back();
   s.in_use.push_back(std::move(used));
   while (s.in_use.size() >

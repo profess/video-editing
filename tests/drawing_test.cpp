@@ -206,6 +206,255 @@ TEST(Drawing, ChangesTheLook) {
   }
 }
 
+// --- stills (plan 24) ---
+
+/// A still of one colour, which is already multiplied by the opacity.
+editor::Picture still(int width, int height, int b, int g, int r, int a) {
+  const void* keys[] = {kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey};
+  CFDictionaryRef empty =
+      CFDictionaryCreate(nullptr, nullptr, nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
+                         &kCFTypeDictionaryValueCallBacks);
+  const void* values[] = {empty, kCFBooleanTrue};
+  CFDictionaryRef options = CFDictionaryCreate(
+      nullptr, keys, values, 2, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+  CVPixelBufferRef buffer = nullptr;
+  CVPixelBufferCreate(nullptr, static_cast<std::size_t>(width), static_cast<std::size_t>(height),
+                      kCVPixelFormatType_32BGRA, options, &buffer);
+  CFRelease(options);
+  CFRelease(empty);
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  auto* bytes = static_cast<unsigned char*>(CVPixelBufferGetBaseAddress(buffer));
+  const std::size_t count = CVPixelBufferGetBytesPerRow(buffer) * CVPixelBufferGetHeight(buffer);
+  const int pixel[] = {b, g, r, a};
+  for (std::size_t i = 0; i < count; ++i) bytes[i] = static_cast<unsigned char>(pixel[i % 4]);
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  return {.us = 0, .pixels = {buffer, CFRelease}, .colour = {}};
+}
+
+TEST(Still, MixesByItsOwnOpacityAndTheClips) {
+  Offscreen target(64, 64);
+  const LayerPicture red{.place = placed({0, 0, 64, 64}), .picture = plain(88, 113, 195)};
+  LayerPicture blue{.place = placed({0, 0, 32, 64}), .picture = still(8, 8, 128, 0, 0, 128)};
+  const auto draw = [&] {
+    return Pixels(target.draw({.width = 64, .height = 64, .layers = {red, blue}}), 64);
+  };
+  // 204, 51, 51 and blue, each by half.
+  EXPECT_NEAR(draw().at(16, 32).r, 102, 2);
+  EXPECT_NEAR(draw().at(16, 32).g, 25, 2);
+  EXPECT_NEAR(draw().at(16, 32).b, 153, 2);
+  EXPECT_NEAR(draw().at(48, 32).r, 204, 2);  // beside it
+  blue.place.opacity = 0.5;
+  EXPECT_NEAR(draw().at(16, 32).r, 153, 2);
+  EXPECT_NEAR(draw().at(16, 32).b, 102, 2);
+}
+
+TEST(Still, ChangesItsLookLikeAVideo) {
+  Offscreen target(64, 64);
+  const auto draw = [&](const editor::Picture& picture, const editor::Look& look) {
+    const LayerPicture layer{.place = placed({0, 0, 64, 64}), .picture = picture, .look = look};
+    return Pixels(target.draw({.width = 64, .height = 64, .layers = {layer}}), 64).at(32, 32);
+  };
+  const editor::Picture red = still(8, 8, 51, 51, 204, 255);
+  const auto expect = [](const Colour& got, const Colour& expected) {
+    EXPECT_NEAR(got.r, expected.r, 2);
+    EXPECT_NEAR(got.g, expected.g, 2);
+    EXPECT_NEAR(got.b, expected.b, 2);
+  };
+  expect(draw(red, {}), {204, 51, 51});
+  expect(draw(red, {.saturation = -1}), {84, 84, 84});
+  expect(draw(red, {.brightness = 0.5}), {255, 77, 77});
+  // The look is of the colour without the opacity: 245, 51, 41, then a half of it over black.
+  expect(draw(still(8, 8, 26, 26, 102, 128), {.warmth = 1}), {123, 26, 20});
+}
+
+/// The first frame has everything: the picture is made smaller and blurred before it is drawn.
+TEST(Still, GetsItsEffectsInTheFirstFrame) {
+  Offscreen target(64, 64);
+  editor::Effect blur{.type = editor::EffectType::make<"blur">()};
+  const LayerPicture layer{.place = placed({16, 16, 32, 32}),
+                           .picture = still(512, 512, 255, 255, 255, 255),
+                           .effects = {blur}};
+  const auto draw = [&] { return target.draw({.width = 64, .height = 64, .layers = {layer}}); };
+  const QByteArray first = draw();
+  const Pixels pixels(first, 64);
+  EXPECT_NEAR(pixels.at(32, 32).g, 255, 2);
+  EXPECT_TRUE(pixels.is_black(4, 32));
+  EXPECT_EQ(draw(), first);
+}
+
+/// The picture is found again by its pixels, and its two layers keep their own place and look.
+TEST(Still, IsDrawnTwiceInOneFrame) {
+  Offscreen target(64, 64);
+  const editor::Picture red = still(8, 8, 0, 0, 255, 255);
+  const LayerPicture left{.place = placed({0, 0, 32, 64}), .picture = red};
+  const LayerPicture right{
+      .place = placed({32, 0, 32, 64}), .picture = red, .look = {.saturation = -1}};
+  const Pixels pixels(target.draw({.width = 64, .height = 64, .layers = {left, right}}), 64);
+  EXPECT_NEAR(pixels.at(16, 32).r, 255, 1);
+  EXPECT_NEAR(pixels.at(16, 32).g, 0, 1);
+  EXPECT_NEAR(pixels.at(48, 32).r, pixels.at(48, 32).g, 1);
+  EXPECT_NEAR(pixels.at(48, 32).g, 54, 2);  // 0.2126 of 255
+}
+
+/// Every pixel of the file counts: lines of one pixel become grey, not black or white.
+TEST(Still, IsMadeSmallerSmoothly) {
+  editor::Picture lines = still(512, 512, 0, 0, 0, 255);
+  CVPixelBufferRef buffer = lines.pixels.get();
+  CVPixelBufferLockBaseAddress(buffer, 0);
+  auto* bytes = static_cast<unsigned char*>(CVPixelBufferGetBaseAddress(buffer));
+  const std::size_t stride = CVPixelBufferGetBytesPerRow(buffer);
+  for (std::size_t y = 0; y < 512; ++y) {
+    for (std::size_t x = 0; x < 512; x += 2) {
+      for (std::size_t c = 0; c < 3; ++c) bytes[y * stride + 4 * x + c] = 255;
+    }
+  }
+  CVPixelBufferUnlockBaseAddress(buffer, 0);
+  Offscreen target(64, 64);
+  const LayerPicture layer{.place = placed({0, 0, 64, 64}), .picture = lines};
+  const Pixels pixels(target.draw({.width = 64, .height = 64, .layers = {layer}}), 64);
+  for (int x = 4; x < 60; x += 7) EXPECT_NEAR(pixels.at(x, 32).g, 128, 3);
+}
+
+// --- shapes (plan 24) ---
+
+using Size = editor::DecimalBetween<0.1, 300>;
+
+/// At one second of two, as the project has it, over the whole canvas.
+editor::ShapeItem shape(const std::string& kind, double width = 100, double height = 100) {
+  editor::ShapeItem item{.id = "s",
+                         .shape = editor::ShapeKind::from_string(kind).value(),
+                         .timeline_start_ms = 0,
+                         .duration_ms = 2000,
+                         .style = {}};
+  item.style.width_percent = std::optional(Size(width));
+  item.style.height_percent = std::optional(Size(height));
+  return item;
+}
+editor::ShapeColor colour(const std::string& name) { return std::optional(editor::Color(name)); }
+Pixels draw_shape(const editor::ShapeItem& item, std::int64_t frame = 30, int width = 64,
+                  int height = 64, int scale = 1) {
+  Offscreen target(width * scale, height * scale);
+  PreviewFrame shown{.width = width, .height = height};
+  shown.layers.emplace_back(editor::shape_layer(item, frame, 30, width, height));
+  return {target.draw(shown), width * scale};
+}
+void expect_colour(const Colour& got, const Colour& expected) {
+  EXPECT_NEAR(got.r, expected.r, 3);
+  EXPECT_NEAR(got.g, expected.g, 3);
+  EXPECT_NEAR(got.b, expected.b, 3);
+}
+constexpr Colour kWhite{255, 255, 255};
+constexpr Colour kBlack{0, 0, 0};
+constexpr Colour kRed{255, 0, 0};
+
+TEST(Shapes, ARectangleFillsItsPixelsExactly) {
+  editor::ShapeItem item = shape("rectangle", 50, 50);
+  item.style.color = colour("#FF0000");
+  const Pixels pixels = draw_shape(item);
+  for (int at = 0; at < 64; ++at) {
+    const Colour expected = at >= 16 && at < 48 ? kRed : kBlack;
+    expect_colour(pixels.at(at, 32), expected);
+    expect_colour(pixels.at(32, at), expected);
+  }
+  item.style.x_percent = std::optional(editor::DecimalBetween<-200, 200>(25.0));
+  const Pixels moved = draw_shape(item);
+  expect_colour(moved.at(31, 32), kBlack);
+  expect_colour(moved.at(32, 32), kRed);
+  expect_colour(moved.at(63, 32), kRed);
+}
+
+TEST(Shapes, HaveTheirForms) {
+  const Pixels ellipse = draw_shape(shape("ellipse"));
+  expect_colour(ellipse.at(32, 32), kWhite);
+  expect_colour(ellipse.at(0, 32), kWhite);
+  for (const auto& [x, y] : {std::pair(0, 0), {63, 0}, {0, 63}, {63, 63}}) {
+    expect_colour(ellipse.at(x, y), kBlack);
+  }
+  const Pixels triangle = draw_shape(shape("triangle"));
+  expect_colour(triangle.at(32, 60), kWhite);
+  expect_colour(triangle.at(2, 2), kBlack);
+  const Pixels arrow = draw_shape(shape("arrow"));
+  expect_colour(arrow.at(10, 32), kWhite);
+  expect_colour(arrow.at(10, 10), kBlack);
+  expect_colour(arrow.at(62, 32), kWhite);
+  const Pixels star = draw_shape(shape("star"));
+  expect_colour(star.at(32, 32), kWhite);
+  expect_colour(star.at(32, 4), kWhite);
+  expect_colour(star.at(16, 4), kBlack);  // between two points
+  editor::ShapeItem round = shape("rectangle");
+  round.style.corner_percent = std::optional(editor::IntBetween<0, 50>(50));
+  expect_colour(draw_shape(round).at(1, 1), kBlack);
+  expect_colour(draw_shape(round).at(32, 0), kWhite);
+}
+
+/// The distance to its edge jumps there.
+TEST(Shapes, AFlatEllipseHasNoLineInItsMiddle) {
+  const Pixels pixels = draw_shape(shape("ellipse", 100, 5), 30, 640, 360);
+  for (int x = 20; x < 620; x += 3) {
+    expect_colour(pixels.at(x, 179), kWhite);
+    expect_colour(pixels.at(x, 180), kWhite);
+  }
+}
+
+TEST(Shapes, HaveGradients) {
+  editor::ShapeItem item = shape("rectangle");
+  item.style.color = colour("#000000");
+  item.style.second_color = std::optional(editor::Color(std::string("#FFFFFF")));
+  const Pixels across = draw_shape(item);
+  item.style.gradient_degrees = std::optional(editor::IntBetween<0, 360>(90));
+  const Pixels down = draw_shape(item);
+  for (const auto& [at, grey] : {std::pair(0, 2), {31, 126}, {63, 253}}) {
+    expect_colour(across.at(at, 20), {grey, grey, grey});
+    expect_colour(down.at(20, at), {grey, grey, grey});
+  }
+}
+
+TEST(Shapes, GrowWhileTheyAreShown) {
+  editor::ShapeItem item = shape("rectangle");
+  const auto reveal = [&](const char* direction) {
+    item.style.reveal = std::optional(
+        rfl::Literal<"none", "right", "left", "down", "up">::from_string(direction).value());
+  };
+  reveal("right");  // 60 frames; after the 30th it is half there
+  const Pixels right = draw_shape(item, 29);
+  expect_colour(right.at(31, 32), kWhite);
+  expect_colour(right.at(32, 32), kBlack);
+  expect_colour(draw_shape(item, 59).at(63, 32), kWhite);
+  reveal("up");
+  const Pixels up = draw_shape(item, 29);
+  expect_colour(up.at(32, 32), kWhite);
+  expect_colour(up.at(32, 31), kBlack);
+  // In its own axes: to the right is down after a quarter turn.
+  reveal("right");
+  item.style.rotation_degrees = std::optional(editor::IntBetween<-360, 360>(90));
+  const Pixels turned = draw_shape(item, 29);
+  expect_colour(turned.at(32, 31), kWhite);
+  expect_colour(turned.at(32, 32), kBlack);
+}
+
+TEST(Shapes, CanBeOnlyAnOutline) {
+  editor::ShapeItem item = shape("rectangle");
+  item.style.outline_percent = std::optional(editor::DecimalBetween<0, 20>(12.5));
+  item.style.outline_color = std::optional(editor::Color(std::string("#FF0000")));
+  const Pixels filled = draw_shape(item);
+  expect_colour(filled.at(7, 32), kRed);
+  expect_colour(filled.at(8, 32), kWhite);
+  item.style.filled = std::optional(false);
+  const Pixels open = draw_shape(item);
+  expect_colour(open.at(4, 32), kRed);
+  expect_colour(open.at(32, 32), kBlack);
+}
+
+TEST(Shapes, MixByOpacityAndLookTheSameAtAnySize) {
+  editor::ShapeItem item = shape("rectangle", 50, 50);
+  item.style.color = colour("#FF0000");
+  item.style.opacity_percent = std::optional(editor::IntBetween<0, 100>(50));
+  const Pixels large = draw_shape(item, 30, 64, 64, 3);
+  expect_colour(large.at(96, 96), {128, 0, 0});
+  expect_colour(large.at(48, 96), {128, 0, 0});
+  expect_colour(large.at(47, 96), kBlack);
+}
+
 // --- effects (plan 21) ---
 
 struct Settings {

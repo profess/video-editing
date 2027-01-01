@@ -5,7 +5,9 @@
 #include <memory>
 #include <optional>
 
+#include "document/timeline.hpp"
 #include "media/libav.hpp"
+#include "media/still.hpp"
 
 extern "C" {
 #include <libavfilter/avfilter.h>
@@ -143,6 +145,16 @@ void seek(AVFormatContext& input, std::int64_t at) {
 }  // namespace
 
 MediaFacts probe(const std::filesystem::path& path) {
+  if (const auto still = probe_still(path)) {
+    return {.duration_ms = kStillLengthMs,
+            .width = still->width,
+            .height = still->height,
+            .fps_num = 1,
+            .fps_den = 1,
+            .has_video = true,
+            .is_still = true,
+            .transparent_permille = still->transparent_permille};
+  }
   const Input input = open(path);
   const AVStream* video = video_stream(*input);
   MediaFacts facts{.has_audio = audio_stream(*input) != nullptr, .has_video = video != nullptr};

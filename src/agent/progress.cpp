@@ -59,7 +59,7 @@ std::string activity_of(const std::string& tool) {
       {"split_clip", "Splitting a clip"},
       {"join_clips", "Joining clips"},
       {"replace_clip", "Replacing a clip"},
-      {"copy_items", "Copying clips and texts"},
+      {"copy_items", "Copying clips, texts and shapes"},
       {"roll_slip_slide", "Adjusting a cut"},
       {"close_gaps", "Closing the gaps"},
       {"remove_ranges", "Cutting out parts"},
@@ -71,7 +71,7 @@ std::string activity_of(const std::string& tool) {
       {"copy_properties", "Copying a look to other clips"},
       {"set_effects", "Changing the effects"},
       {"set_transition", "Working on the transitions"},
-      {"set_keyframes", "Animating clips and texts"},
+      {"set_keyframes", "Animating clips, texts and shapes"},
       // Texts
       {"add_text", "Adding a text"},
       {"update_text", "Changing a text"},
@@ -82,6 +82,10 @@ std::string activity_of(const std::string& tool) {
       {"replace_in_texts", "Correcting the texts"},
       {"add_captions", "Writing captions"},
       {"make_captions", "Making captions"},
+      // Shapes
+      {"add_shape", "Adding a shape"},
+      {"update_shape", "Changing a shape"},
+      {"delete_shape", "Deleting a shape"},
       // Tracks
       {"add_track", "Adding a track"},
       {"update_track", "Changing a track"},

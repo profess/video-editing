@@ -19,6 +19,10 @@ struct FoundText {
   Track& track;
   TextItem& item;
 };
+struct FoundShape {
+  Track& track;
+  ShapeItem& item;
+};
 
 FoundClip find_clip(ProjectDocument& document, const std::string& op, const std::string& clip_id);
 /// A clip to change, and where in `clip_ids` it was given.
@@ -32,6 +36,8 @@ std::vector<Target> find_clips(ProjectDocument& document, const std::string& op,
                                const std::vector<std::string>& clip_ids);
 
 FoundText find_text(ProjectDocument& document, const std::string& op, const std::string& text_id);
+FoundShape find_shape(ProjectDocument& document, const std::string& op,
+                      const std::string& shape_id);
 Track& require_track(ProjectDocument& document, const std::string& op, const std::string& id);
 
 /// The given video or audio track, or the main track without an id. With `like`, the track must
@@ -39,11 +45,11 @@ Track& require_track(ProjectDocument& document, const std::string& op, const std
 Track& clip_track_for(ProjectDocument& document, const std::string& op,
                       const std::optional<std::string>& id, const Track* like = nullptr);
 
-/// The given overlay track, or the topmost one without an id, which is never the caption track.
+/// The given overlay track, or without an id the usual one (`usual_overlay_track`).
 Track& overlay_track_for(ProjectDocument& document, const std::string& op,
                          const std::optional<std::string>& id);
 
-/// Removes the item with this id from a list of clips or texts and returns it.
+/// Removes the item with this id from a list of clips, texts or shapes and returns it.
 template <class Item>
 Item take(std::vector<Item>& items, const std::string& id) {
   const auto found =

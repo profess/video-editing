@@ -57,6 +57,16 @@ FoundText find_text(ProjectDocument& document, const std::string& op, const std:
   throw OperationError(op, "text_not_found", "no text item with id " + text_id, "text_id");
 }
 
+FoundShape find_shape(ProjectDocument& document, const std::string& op,
+                      const std::string& shape_id) {
+  for (Track& track : document.tracks) {
+    for (ShapeItem& item : shapes_of(track)) {
+      if (item.id == shape_id) return {track, item};
+    }
+  }
+  throw OperationError(op, "shape_not_found", "no shape with id " + shape_id, "shape_id");
+}
+
 Track& require_track(ProjectDocument& document, const std::string& op, const std::string& id) {
   if (Track* track = find_track(document, id)) return *track;
   throw OperationError(op, "track_not_found", "no track with id " + id, "track_id");
@@ -79,22 +89,21 @@ Track& clip_track_for(ProjectDocument& document, const std::string& op,
 Track& overlay_track_for(ProjectDocument& document, const std::string& op,
                          const std::optional<std::string>& id) {
   if (!id) {
-    const auto found = std::find_if(
-        document.tracks.rbegin(), document.tracks.rend(),
-        [](const Track& track) { return is_overlay(track) && !is_caption_track(track); });
-    if (found == document.tracks.rend()) {
+    const Track* usual = usual_overlay_track(document);
+    if (!usual) {
       throw OperationError(op, "no_overlay_track",
-                           "the project has no overlay track; call add_track(kind='overlay') first",
+                           "there is no overlay track above the main track; call "
+                           "add_track(kind='overlay') first",
                            "track_id");
     }
-    return *found;
+    return *find_track(document, track_id(*usual));
   }
   Track& track = require_track(document, op, *id);
   if (!is_overlay(track)) {
-    throw OperationError(
-        op, "track_kind_mismatch",
-        label(track) + " is a " + track_kind(track) + " track; text goes on overlay tracks",
-        "track_id");
+    throw OperationError(op, "track_kind_mismatch",
+                         label(track) + " is a " + track_kind(track) +
+                             " track; text and shapes go on overlay tracks",
+                         "track_id");
   }
   return track;
 }
@@ -174,7 +183,7 @@ void ripple(ProjectDocument& document, const std::string& op,
       }
     }
   }
-  const auto shift = [&](auto& entries) {
+  const auto shift = [&](auto&& entries) {
     for (auto& entry : entries) {
       if (entry.timeline_start_ms >= at) entry.timeline_start_ms += delta;
     }
@@ -184,6 +193,7 @@ void ripple(ProjectDocument& document, const std::string& op,
       shift(*clips);
     } else {
       shift(*items_of(*track));
+      shift(shapes_of(*track));
     }
   }
 }

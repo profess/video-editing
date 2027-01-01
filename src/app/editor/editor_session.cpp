@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <span>
 #include <utility>
 
 #include "agent/tools/caption_tools.hpp"
@@ -11,6 +12,7 @@
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/shapes.hpp"
 #include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
@@ -20,7 +22,10 @@
 namespace editor {
 namespace {
 
-constexpr Ms kTextDuration = 3000;
+/// Of a new text or shape.
+constexpr Ms kOverlayDuration = 3000;
+/// Of a background, if there is nothing yet that it could lie behind.
+constexpr Ms kBackgroundDuration = 5000;
 
 QString text(const std::string& value) { return QString::fromStdString(value); }
 
@@ -41,8 +46,10 @@ rfl::Generic generic(const QVariant& value) {
   }
   if (value.typeId() == QMetaType::Bool) return rfl::Generic(value.toBool());
   if (value.typeId() == QMetaType::QString) return rfl::Generic(value.toString().toStdString());
-  // All numbers in documents are whole; JavaScript has only one kind.
-  return rfl::Generic(static_cast<std::int64_t>(std::llround(value.toDouble())));
+  // JavaScript has only one kind of number.
+  const double number = value.toDouble();
+  if (number != std::floor(number)) return rfl::Generic(number);
+  return rfl::Generic(static_cast<std::int64_t>(number));
 }
 
 rfl::Generic with_id(const char* name, const std::string& id, const QVariantMap& changes) {
@@ -157,6 +164,24 @@ QVariantMap style_for_window(const TextStyle& style) {
           {"leave", text(leave_of(style))}};
 }
 
+/// How a shape looks, with every value.
+QVariantMap style_for_window(const ShapeStyle& style) {
+  return {{"xPercent", x_percent(style)},
+          {"yPercent", y_percent(style)},
+          {"widthPercent", width_percent(style)},
+          {"heightPercent", height_percent(style)},
+          {"rotationDegrees", rotation_degrees(style)},
+          {"opacityPercent", opacity_percent(style)},
+          {"color", text(color_of(style))},
+          {"secondColor", text(second_color(style).value_or(""))},
+          {"gradientDegrees", gradient_degrees(style)},
+          {"cornerPercent", corner_percent(style)},
+          {"outlinePercent", outline_percent(style)},
+          {"outlineColor", text(outline_color(style))},
+          {"filled", is_filled(style)},
+          {"reveal", text(reveal_of(style))}};
+}
+
 /// For animated properties, their value now instead of a constant one, and their names.
 void add_animations(const std::optional<Animations>& animations, Ms at, QVariantMap& result) {
   static const std::map<std::string, const char*> names = {{"opacity_percent", "opacityPercent"},
@@ -207,6 +232,15 @@ const TextItem* find_text_in(const ProjectDocument& document, const std::string&
   return nullptr;
 }
 
+const ShapeItem* find_shape_in(const ProjectDocument& document, const std::string& id) {
+  for (const Track& track : document.tracks) {
+    const std::span<const ShapeItem> shapes = shapes_of(track);
+    const auto found = std::ranges::find(shapes, id, &ShapeItem::id);
+    if (found != shapes.end()) return &*found;
+  }
+  return nullptr;
+}
+
 EditorSession::EditorSession(Project project, QObject* parent)
     : QObject(parent), project_(std::move(project)), library_(&project_) {
   connect(&playback_, &Playback::message, this, &EditorSession::message);
@@ -214,8 +248,10 @@ EditorSession::EditorSession(Project project, QObject* parent)
     update_can();
     const Clip* clip = selected_clip();
     const TextItem* item = selected_text();
+    const ShapeItem* shape = selected_shape();
     // The values of an animated item are other ones at another time.
-    if ((clip && clip->animations.value()) || (item && item->animations.value())) {
+    if ((clip && clip->animations.value()) || (item && item->animations.value()) ||
+        (shape && shape->animations.value())) {
       emit selectionChanged();
     }
   });
@@ -316,6 +352,9 @@ const Clip* EditorSession::selected_clip() const {
 const TextItem* EditorSession::selected_text() const {
   return find_text_in(document(), last_selected());
 }
+const ShapeItem* EditorSession::selected_shape() const {
+  return find_shape_in(document(), last_selected());
+}
 
 QStringList EditorSession::selected_ids() const {
   QStringList ids;
@@ -383,6 +422,13 @@ void EditorSession::select(const QString& id) {
 }
 
 QVariantMap EditorSession::selection() const {
+  int clips = 0;
+  int texts = 0;
+  int shapes = 0;
+  for (const PlacedItem& item : selected_items()) {
+    ++(item.clip ? clips : item.text ? texts : shapes);
+  }
+  const QVariantMap counts{{"clips", clips}, {"texts", texts}, {"shapes", shapes}};
   if (const Clip* clip = selected_clip()) {
     QVariantMap result{{"kind", "clip"},
                        {"id", text(clip->id)},
@@ -392,10 +438,7 @@ QVariantMap EditorSession::selection() const {
                        {"endMs", end_ms(*clip)}};
     result.insert(properties_of(document(), *clip));
     add_animations(clip->animations.value(), source_at(*clip, playback_.playhead_ms()), result);
-    const std::vector<PlacedItem> items = selected_items();
-    const auto clips = std::ranges::count_if(items, [](const auto& item) { return item.clip; });
-    result["clips"] = static_cast<int>(clips);
-    result["texts"] = static_cast<int>(static_cast<std::ptrdiff_t>(items.size()) - clips);
+    result.insert(counts);
     QStringList animated = result["animated"].toStringList();
     for (const PlacedItem& item : alike()) {
       for (const Animation& animation : item.clip->animations.value().value_or(Animations())) {
@@ -409,6 +452,7 @@ QVariantMap EditorSession::selection() const {
     if (row != rows.end()) {
       result["name"] = row->name;
       result["facts"] = row->detail;
+      result["still"] = row->is_still;
     }
     return result;
   }
@@ -426,10 +470,21 @@ QVariantMap EditorSession::selection() const {
     result.insert(style_for_window(item->style.value()));
     add_animations(item->animations.value(), playback_.playhead_ms() - item->timeline_start_ms,
                    result);
-    const std::vector<PlacedItem> items = selected_items();
-    const auto texts = std::ranges::count_if(items, [](const auto& i) { return i.text; });
-    result["texts"] = static_cast<int>(texts);
-    result["clips"] = static_cast<int>(static_cast<std::ptrdiff_t>(items.size()) - texts);
+    result.insert(counts);
+    return result;
+  }
+  if (const ShapeItem* shape = selected_shape()) {
+    QVariantMap result{{"kind", "shape"},
+                       {"id", text(shape->id)},
+                       {"shape", text(shape->shape.name())},
+                       {"startMs", shape->timeline_start_ms},
+                       {"durationMs", shape->duration_ms},
+                       {"endMs", end_ms(*shape)},
+                       {"scalePercent", 100}};
+    result.insert(style_for_window(shape->style));
+    add_animations(shape->animations.value(), playback_.playhead_ms() - shape->timeline_start_ms,
+                   result);
+    result.insert(counts);
     return result;
   }
   return {};
@@ -469,6 +524,10 @@ void EditorSession::redo() {
 
 void EditorSession::split() {
   if (proposed()) return;
+  if (selected_shape()) {
+    emit message(tr("A shape can't be split."));
+    return;
+  }
   const Ms at = snap_to_frame(playback_.playhead_ms(), fps());
   if (const auto item = last_item(); item && !split_text_at(*item, at).empty()) {
     const auto applied = edit(split_text_at(*item, at));
@@ -604,17 +663,62 @@ void EditorSession::toggleDisabled() {
 
 void EditorSession::addText() {
   Requests requests;
-  if (std::ranges::none_of(document().tracks, [](const Track& track) {
-        return is_overlay(track) && !is_caption_track(track);
-      })) {
+  if (!usual_overlay_track(document())) {
     requests.push_back(request("add_track", {{"kind", "overlay"}}));
   }
   requests.push_back(
       request("add_text", {{"text", "Title"},
                            {"timeline_start_ms", snap_to_frame(playback_.playhead_ms(), fps())},
-                           {"duration_ms", kTextDuration}}));
+                           {"duration_ms", kOverlayDuration}}));
   const auto applied = edit(requests);
   if (applied) select_first(*applied);
+}
+
+void EditorSession::addShape(const QString& kind) {
+  const Ms whole = duration_ms(document()) > 0 ? duration_ms(document()) : kBackgroundDuration;
+  Requests requests;
+  if (kind == "background") {
+    requests.push_back(
+        request("add_shape", {{"shape", "rectangle"},
+                              {"timeline_start_ms", 0},
+                              {"duration_ms", whole},
+                              {"style", object({{"width_percent", 100}, {"height_percent", 100}})},
+                              {"new_track_below", true}}));
+  } else if (kind == "bars") {
+    constexpr double kCinema = 2.39;
+    constexpr double kThinnest = 0.1;  // of a shape
+    const double canvas = static_cast<double>(canvas_width()) / canvas_height();
+    const bool sides = canvas > kCinema;
+    const double thick = (100 - 100 * (sides ? kCinema / canvas : canvas / kCinema)) / 2;
+    if (thick < kThinnest) {
+      emit message(tr("This picture already has the shape of cinema."));
+      return;
+    }
+    for (const int side : {-1, 1}) {
+      requests.push_back(request(
+          "add_shape",
+          {{"shape", "rectangle"},
+           {"timeline_start_ms", 0},
+           {"duration_ms", whole},
+           {"style", object({{"color", "#000000"},
+                             {sides ? "width_percent" : "height_percent", thick},
+                             {sides ? "height_percent" : "width_percent", 100},
+                             {sides ? "x_percent" : "y_percent", side * (50 - thick / 2)}})}}));
+    }
+  } else {
+    requests.push_back(request("add_shape", {{"shape", kind.toStdString()},
+                                             {"timeline_start_ms", playhead_frame()},
+                                             {"duration_ms", kOverlayDuration}}));
+  }
+  const auto applied = edit(requests);
+  if (!applied) return;
+  std::vector<std::string> made;
+  for (const AppliedOperation& operation : *applied) {
+    for (const std::string& id : operation.created_ids) {
+      if (find_item(document(), id)) made.push_back(id);  // not a new track
+    }
+  }
+  set_selected(std::move(made));
 }
 
 void EditorSession::addToTimeline(const QString& asset_id) {
@@ -699,16 +803,15 @@ void EditorSession::changeTransition(const QString& type, qint64 ms) {
 
 void EditorSession::setKeyframe(const QString& property, int value) {
   const std::string name = property.toStdString();
-  const Clip* clip = selected_clip();
-  const TextItem* item = selected_text();
-  if ((!clip && !item) || selected_.size() > 1) return;
-  const Ms start = clip ? clip->timeline_start_ms : item->timeline_start_ms;
-  const Ms end = clip ? end_ms(*clip) : end_ms(*item);
-  const Ms at = std::clamp<Ms>(snap_to_frame(playback_.playhead_ms(), fps()), start, end);
+  const std::optional<PlacedItem> item = last_item();
+  if (!item || selected_.size() > 1) return;
+  const Ms at = std::clamp<Ms>(playhead_frame(), item->start(), item->end());
   // One that is there already keeps its easing.
   std::string easing = "linear";
-  const Ms stored = clip ? source_at(*clip, at) : at - start;
-  if (const auto* keyframes = clip ? keyframes_of(*clip, name) : keyframes_of(*item, name)) {
+  const Ms stored = item->clip ? source_at(*item->clip, at) : at - item->start();
+  if (const auto* keyframes = item->clip   ? keyframes_of(*item->clip, name)
+                              : item->text ? keyframes_of(*item->text, name)
+                                           : keyframes_of(*item->shape, name)) {
     const auto same = std::ranges::find(*keyframes, stored, &Keyframe::at_ms);
     if (same != keyframes->end()) easing = same->easing.value().name();
   }
@@ -737,6 +840,22 @@ void EditorSession::changeText(const QVariantMap& changes) {
       if (item.text) ids.push_back(item.id());
     }
     std::ranges::move(style_texts(ids, generic(style)), std::back_inserter(requests));
+  }
+  run(requests);
+}
+
+void EditorSession::changeShape(const QVariantMap& changes) {
+  QVariantMap own = changes;
+  const QVariant style = own.take(QStringLiteral("style"));
+  Requests requests;
+  for (const PlacedItem& item : selected_items()) {
+    if (!item.shape) continue;
+    QVariantMap params;
+    if (item.id() == last_selected()) params = own;
+    if (style.isValid()) params["style"] = style;
+    if (!params.isEmpty()) {
+      requests.push_back({"update_shape", with_id("shape_id", item.id(), params)});
+    }
   }
   run(requests);
 }

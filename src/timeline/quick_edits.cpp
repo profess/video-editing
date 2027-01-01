@@ -2,9 +2,14 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
+#include <span>
+#include <utility>
 
+#include "document/animation.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/shapes.hpp"
 #include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "playback/frames.hpp"
@@ -50,6 +55,32 @@ rfl::Generic whole_style(const TextStyle& style) {
                  {"leave", leave_of(style)}});
 }
 
+/// The same for a shape, without what is animated on it or on the one that gets the style.
+rfl::Generic whole_style(const ShapeItem& shape, const ShapeItem& target) {
+  const ShapeStyle& style = shape.style;
+  auto fields = object({{"x_percent", x_percent(style)},
+                        {"y_percent", y_percent(style)},
+                        {"width_percent", width_percent(style)},
+                        {"height_percent", height_percent(style)},
+                        {"rotation_degrees", rotation_degrees(style)},
+                        {"opacity_percent", opacity_percent(style)},
+                        {"color", color_of(style)},
+                        {"second_color", second_color(style).value_or("none")},
+                        {"gradient_degrees", gradient_degrees(style)},
+                        {"corner_percent", corner_percent(style)},
+                        {"outline_percent", outline_percent(style)},
+                        {"outline_color", outline_color(style)},
+                        {"filled", is_filled(style)},
+                        {"reveal", reveal_of(style)}})
+                    .to_object()
+                    .value();
+  rfl::Generic::Object kept;
+  for (const auto& [name, value] : fields) {
+    if (!keyframes_of(shape, name) && !keyframes_of(target, name)) kept[name] = value;
+  }
+  return rfl::Generic(std::move(kept));
+}
+
 Requests join_text_items(const std::vector<PlacedItem>& items) {
   constexpr std::size_t kMost = 20;  // of one `join_texts`
   const Track* track = items.front().track;
@@ -79,6 +110,9 @@ std::optional<PlacedItem> find_item(const ProjectDocument& document, const std::
       const std::vector<TextItem>& items = *items_of(track);
       const auto text = std::ranges::find(items, id, &TextItem::id);
       if (text != items.end()) return PlacedItem{.track = &track, .text = &*text};
+      const std::span<const ShapeItem> shapes = shapes_of(track);
+      const auto shape = std::ranges::find(shapes, id, &ShapeItem::id);
+      if (shape != shapes.end()) return PlacedItem{.track = &track, .shape = &*shape};
     }
   }
   return std::nullopt;
@@ -98,19 +132,23 @@ std::vector<std::string> items_between(const ProjectDocument& document, const st
   const auto first = find_item(document, from);
   const auto last = find_item(document, to);
   if (!first || !last || first->track != last->track) return {to};
-  std::vector<std::string> ids;
-  bool inside = false;
-  const auto collect = [&](const auto& items) {
-    for (const auto& item : items) {
-      const bool edge = item.id == from || item.id == to;
-      if (edge || inside) ids.push_back(item.id);
-      if (edge && from != to) inside = !inside;
-    }
+  std::vector<std::pair<Ms, std::string>> items;
+  const auto collect = [&](const auto& list) {
+    for (const auto& item : list) items.emplace_back(item.timeline_start_ms, item.id);
   };
   if (first->clip) {
     collect(*clips_of(*first->track));
   } else {
     collect(*items_of(*first->track));
+    collect(shapes_of(*first->track));
+  }
+  std::ranges::sort(items);
+  std::vector<std::string> ids;
+  bool inside = false;
+  for (const auto& [start, id] : items) {
+    const bool edge = id == from || id == to;
+    if (edge || inside) ids.push_back(id);
+    if (edge && from != to) inside = !inside;
   }
   return ids;
 }
@@ -123,7 +161,8 @@ Requests delete_items(const std::vector<PlacedItem>& items, bool ripple) {
     if (ripple && item.track != ordered.front().track) return {};
     requests.push_back(item.clip
                            ? request("delete_clip", {{"clip_id", item.id()}, {"ripple", ripple}})
-                           : request("delete_text", {{"text_id", item.id()}}));
+                       : item.text ? request("delete_text", {{"text_id", item.id()}})
+                                   : request("delete_shape", {{"shape_id", item.id()}}));
   }
   return requests;
 }
@@ -234,6 +273,16 @@ Requests paste_properties(const PlacedItem& from, const std::vector<PlacedItem>&
       if (target.text) ids.push_back(target.id());
     }
     return style_texts(ids, whole_style(from.text->style.value()));
+  }
+  if (from.shape) {
+    Requests requests;
+    for (const PlacedItem& target : targets) {
+      if (!target.shape) continue;
+      requests.push_back(
+          request("update_shape",
+                  {{"shape_id", target.id()}, {"style", whole_style(*from.shape, *target.shape)}}));
+    }
+    return requests;
   }
   const auto& animations = from.clip->animations.value();
   const bool only_volume =

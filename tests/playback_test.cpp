@@ -6,6 +6,7 @@
 #include <variant>
 
 #include "document/animation.hpp"
+#include "document/properties.hpp"
 #include "playback/audio_plan.hpp"
 #include "playback/scene.hpp"
 #include "playback/shake.hpp"
@@ -90,6 +91,19 @@ TEST(SceneAt, PlaysTransitions) {
   }
 }
 
+TEST(SceneAt, ShowsAStillAtAnyTime) {
+  const editor::Facts facts = editor::facts_of(
+      {{.id = "a1", .duration_ms = 5000, .width = 4, .height = 2, .fps_num = 1, .is_still = true}});
+  EXPECT_EQ(facts.at("a1").frame_count, 1);
+  editor::Clip clip{.id = "A", .asset_id = "a1", .source_in_ms = -2000, .source_out_ms = 9000};
+  for (const std::int64_t frame : {-10, 0, 30, 329}) {
+    EXPECT_EQ(editor::source_frame(clip, frame, 30, facts.at("a1")), 0) << frame;
+  }
+  clip.source_out_ms = 5000;
+  EXPECT_EQ(editor::source_at(clip, 1000), -1000);
+  EXPECT_EQ(editor::timeline_at(clip, -1000), 1000);
+}
+
 /// Two clips of 5 s, the second with a transition of half a second, at 30 fps.
 editor::ProjectDocument two_clips(const std::string& kind, const std::string& transition,
                                   int source_in = 10'000) {
@@ -113,6 +127,56 @@ const editor::Facts kFacts = {{"a1",
                                 .height = 1080,
                                 .has_video = true,
                                 .has_audio = true}}};
+
+TEST(SceneAt, FadesTheOldClipOutUnderATransparentPicture) {
+  const auto opacities = [](int transparent_permille) {
+    editor::Facts facts = kFacts;
+    facts["a1"].transparent_permille = transparent_permille;
+    const auto layers = editor::scene_at(two_clips("video", "dissolve"), 150, facts);
+    return std::pair(std::get<editor::VideoLayer>(layers.at(0)).place.opacity,
+                     std::get<editor::VideoLayer>(layers.at(1)).place.opacity);
+  };
+  const double half = 0.5;  // the 8th of 15 frames
+  EXPECT_EQ(opacities(0), std::pair(1.0, half));
+  EXPECT_EQ(opacities(10), std::pair(1.0, half));  // a screenshot with round corners
+  EXPECT_EQ(opacities(11), std::pair(half, half));
+}
+
+TEST(SceneAt, PutsShapesBelowTheTextsOfTheirTrack) {
+  const editor::ProjectDocument document = parse(json::parse(R"({
+      "settings": {"width": 1000, "height": 500, "fps": 30},
+      "tracks": [
+        {"kind": "video", "id": "main", "name": "Main"},
+        {"kind": "overlay", "id": "o", "name": "O",
+         "items": [{"id": "t", "text": "Hi", "timeline_start_ms": 0, "duration_ms": 2000}],
+         "shapes": [
+           {"id": "a", "shape": "star", "timeline_start_ms": 0, "duration_ms": 2000,
+            "style": {"x_percent": 10, "y_percent": -25.5, "height_percent": 1.5,
+                      "reveal": "right"}},
+           {"id": "b", "shape": "arrow", "timeline_start_ms": 500, "duration_ms": 1000,
+            "style": {}, "animations": [
+              {"property": "scale_percent", "keyframes": [
+                {"at_ms": 0, "value": 100}, {"at_ms": 1000, "value": 200}]},
+              {"property": "y_percent", "keyframes": [
+                {"at_ms": 0, "value": 0}, {"at_ms": 1000, "value": 200}]}]}]}]})"));
+  const auto layers = editor::scene_at(document, 30, {});  // at 1 s
+  ASSERT_EQ(layers.size(), 3U);
+  const auto& star = std::get<editor::ShapeLayer>(layers[0]);
+  EXPECT_EQ(star.item_id, "a");
+  EXPECT_DOUBLE_EQ(star.place.centre_x, 600);
+  EXPECT_DOUBLE_EQ(star.place.centre_y, 122.5);
+  EXPECT_DOUBLE_EQ(star.place.width, 300);
+  EXPECT_DOUBLE_EQ(star.place.height, 7.5);
+  EXPECT_DOUBLE_EQ(star.revealed, 31.0 / 60);
+  const auto& arrow = std::get<editor::ShapeLayer>(layers[1]);
+  EXPECT_DOUBLE_EQ(arrow.place.width, 450);
+  EXPECT_DOUBLE_EQ(arrow.place.height, 225);
+  EXPECT_DOUBLE_EQ(arrow.place.centre_y, 750);
+  EXPECT_DOUBLE_EQ(arrow.revealed, 1);
+  EXPECT_EQ(std::get<editor::TextLayer>(layers[2]).item_id, "t");
+  const auto last = editor::scene_at(document, 59, {});
+  EXPECT_DOUBLE_EQ(std::get<editor::ShapeLayer>(last[0]).revealed, 1);
+}
 
 TEST(FirstFrame, IsWhereTheTransitionShowsTheClip) {
   for (const auto& [type, frame] : std::vector<std::pair<std::string, std::int64_t>>{

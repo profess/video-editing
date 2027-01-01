@@ -8,13 +8,12 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
 | [20-faster-montages](20-faster-montages.md) | implementing | not-run | Step a is built. Rework steps c and d as section 6 says (faster, and the drop by beat strength), then a goldfish review. |
-| [24-pictures-and-shapes](24-pictures-and-shapes.md) | ready | passed | Stage D. Build step 1 ([round 4](critiques/24-pictures-and-shapes-goldfish-round-4.md) passed). |
 | [25-sound](25-sound.md) | ready | passed | Stage E. Build step 1 ([round 3](critiques/25-sound-goldfish-round-3.md) and its follow-up check passed). |
 | [26-export-options](26-export-options.md) | draft | changes-needed | Stage F. Plan 23, which step 4 needs, is built. Work in [round 2](critiques/26-export-options-goldfish-round-2.md); the user confirms §6. |
-| [27-transitions-and-time](27-transitions-and-time.md) | draft | needs-retest | Stage G. Part 1 passed and can be built. Part 2: [round 3](critiques/27-transitions-and-time-goldfish-round-3.md) is worked in; goldfish round 4. |
-| [28-masks-and-tracking](28-masks-and-tracking.md) | draft | changes-needed | Stage H. Parts 1–3 passed. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md): part 4 needs cut-boundary, no-op/undo and animated-strength fixes. |
-| [29-files-from-originals](29-files-from-originals.md) | draft | changes-needed | Stage I. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md): four findings on commit validation, waiting export, recovery controls and copied settings; revise before scoped review. |
-| [31-cut-out-persons](31-cut-out-persons.md) | draft | not-run | The former part 5 of plan 28, an outline. Blocked until plan 29 has passed its review. |
+| [27-transitions-and-time](27-transitions-and-time.md) | ready | passed | Stage G, two parts, both passed ([round 4](critiques/27-transitions-and-time-goldfish-round-4.md)). Build step 1a. |
+| [28-masks-and-tracking](28-masks-and-tracking.md) | draft | changes-needed | Stage H. Parts 1–3 passed. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md): part 4 still needs its cut-boundary and no-op/undo findings settled before it is built; no further review for now. |
+| [29-files-from-originals](29-files-from-originals.md) | draft | changes-needed | Stage I. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md): the waiting export is decided; commit validation, recovery controls and copied settings must be settled before they are built; no further review for now. |
+| [31-cut-out-persons](31-cut-out-persons.md) | ready | passed | The former part 5 of plan 28. [Round 2](critiques/31-cut-out-persons-goldfish-round-2.md) passed. Step 0, a trial on real footage, can start; the rest needs steps 1 and 5 of plan 29 and part 1 of plan 28. |
 | [30-agent-progress](30-agent-progress.md) | implementing | passed | Live token count and what the agent is working on. All steps are built ([results](results/30-agent-progress.md)). Left: try it with a Claude key. |
 | [12-desktop-migration](completed/12-desktop-migration.md) | completed | needs-retest | None. The real-model evaluation and the gateway question continue in plan 13. |
 | [14-agent-perception](completed/14-agent-perception.md) | completed | passed | None. Steps A to D are built; step E (retake tool) and the written-up evaluation were left out. |
@@ -23,6 +22,7 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [17-github-actions](completed/17-github-actions.md) | completed | not-run | None. [Results](results/17-github-actions.md). |
 | [18-desktop-only](completed/18-desktop-only.md) | completed | needs-retest | None. [Results](results/18-desktop-only.md). |
 | [editing-catalog](editing-catalog.md) | draft | not-applicable | Every kind of edit that production editors have, and the foundations they need. Its [stages](editing-catalog.md#stages) are plans 21 to 29. |
+| [24-pictures-and-shapes](completed/24-pictures-and-shapes.md) | completed | passed | None. [Results](results/24-pictures-and-shapes.md). |
 | [23-rich-text-and-captions](completed/23-rich-text-and-captions.md) | completed | needs-retest | None. [Results](results/23-rich-text-and-captions.md). |
 | [22-quick-edits](completed/22-quick-edits.md) | completed | needs-retest | None. [Results](results/22-quick-edits.md). |
 | [21-effect-list](completed/21-effect-list.md) | completed | needs-retest | None. [Results](results/21-effect-list.md). |

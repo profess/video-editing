@@ -138,7 +138,8 @@ FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& d
       return FootageMatch{.asset_id = asset.id,
                           .filename = asset.original_filename,
                           .kind = kind,
-                          .source_in_ms = start,
+                          // The one shot of a picture reaches far below 0.
+                          .source_in_ms = std::max<Ms>(start, 0),
                           .source_out_ms = std::min(end, asset.duration_ms),
                           .text = text,
                           .on_timeline = {}};
@@ -163,9 +164,12 @@ FootageSearch search_footage(const FootageQuery& query, const ProjectDocument& d
   result.total = found.size();
   found.resize(std::min(found.size(), query.limit));
   for (Candidate& candidate : found) {
-    candidate.match.on_timeline =
-        shown_parts(document, candidate.match.asset_id, candidate.match.source_in_ms,
-                    candidate.match.source_out_ms);
+    const AssetInfo& asset = assets[candidate.file];
+    // Every clip of a picture shows the match.
+    const SourceLimits shown =
+        asset.is_still ? source_limits(asset)
+                       : SourceLimits{candidate.match.source_in_ms, candidate.match.source_out_ms};
+    candidate.match.on_timeline = shown_parts(document, asset.id, shown.least, shown.most);
     result.matches.push_back(std::move(candidate.match));
   }
   return result;

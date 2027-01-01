@@ -22,7 +22,8 @@ struct Colour {
 struct Picture {
   /// When it is shown, in µs from the file's start.
   std::int64_t us = 0;
-  /// Luma and chroma planes, 8 or 10 bits (NV12 or P010).
+  /// Luma and chroma planes, 8 or 10 bits (NV12 or P010), or 32BGRA, multiplied by opacity: a
+  /// still.
   std::shared_ptr<std::remove_pointer_t<CVPixelBufferRef>> pixels;
   Colour colour;
 };

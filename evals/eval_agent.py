@@ -1,4 +1,4 @@
-"""Agent evaluation: 22 requests on made-up projects, against the real model.
+"""Agent evaluation: 25 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -16,8 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
-from evals.support.document import ProjectDocument, TextItem
-from evals.support.dsl import ProjectBuilder, a, project, s
+from evals.support.document import AssetInfo, ProjectDocument, TextItem
+from evals.support.dsl import ProjectBuilder, a, project, s, still
 from evals.support.footage import (
     LAYERS,
     FootageIndex,
@@ -35,6 +35,8 @@ A1, A2, A3 = a("a1", s(15)), a("a2", s(20)), a("a3", s(10))
 
 BROLL = a("b-roll", s(10))
 MUSIC = a("music", s(60), has_video=False)
+LOGO = still("logo", width=512, height=512, transparent_permille=600)
+PHOTOS = [still(f"photo-{i}", width=4032, height=3024) for i in range(1, 5)]
 
 SPOKEN = {
     A1.id: "Hello and welcome back to the garden show. Today we plant three young apple trees.",
@@ -284,12 +286,56 @@ def check_yellow_title(doc: ProjectDocument, applied: int) -> str | None:
     return None if (style.outline_percent or 0) > 0 else "no outline"
 
 
+def check_logo(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 23: small, at the top right, and there all the time."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    clips = [clip for track in doc.video_tracks[1:] for clip in track.clips]
+    if [clip.asset_id for clip in clips] != [LOGO.id]:
+        return "expected one clip of the logo above Main"
+    logo = clips[0]
+    if (logo.timeline_start_ms, logo.timeline_end_ms) != (0, 45000):
+        return f"the logo is there from {logo.timeline_start_ms} to {logo.timeline_end_ms}"
+    place = (logo.scale_percent or 100, logo.x_percent or 0, logo.y_percent or 0)
+    return None if place[0] <= 30 and place[1] > 20 and place[2] < -20 else f"place {place}"
+
+
+def check_progress_bar(doc: ProjectDocument, applied: int) -> str | None:
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    shapes = [shape for track in doc.overlay_tracks for shape in track.shapes or []]
+    if [shape.shape for shape in shapes] != ["rectangle"]:
+        return f"shapes {[shape.shape for shape in shapes]}"
+    bar = shapes[0]
+    if (bar.timeline_start_ms, bar.timeline_end_ms) != (0, 45000):
+        return f"the bar is there from {bar.timeline_start_ms} to {bar.timeline_end_ms}"
+    color = bar.style.color or "#FFFFFF"
+    red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+    if red <= 180 or green >= 100 or blue >= 100:
+        return f"colour {color}"
+    if bar.style.reveal != "right" or (bar.style.y_percent or 0) <= 40:
+        return f"reveal {bar.style.reveal}, y {bar.style.y_percent}"
+    return None
+
+
+def check_slideshow(doc: ProjectDocument, applied: int) -> str | None:
+    clips = doc.main_track.clips
+    if sorted(clip.asset_id for clip in clips) != [photo.id for photo in PHOTOS]:
+        return f"clips of {[clip.asset_id for clip in clips]}"
+    times = [(clip.timeline_start_ms, clip.timeline_end_ms) for clip in clips]
+    expected = [(i * 3000, (i + 1) * 3000) for i in range(4)]
+    return None if times == expected else f"times {times}"
+
+
 @dataclass
 class Case:
     prompt: str
     check: Callable[[ProjectDocument, int], str | None]
     with_title: bool = False
     extra_media: bool = False
+    pictures: list[AssetInfo] = field(default_factory=list)
+    empty: bool = False
+    """Nothing is on the timeline yet, and only the pictures are in the library."""
     long_first: bool = False
     footage: Footage | None = None
 
@@ -347,6 +393,18 @@ CASES = [
         footage=SPEECH,
     ),
     Case("Make the title yellow with a black outline", check_yellow_title, with_title=True),
+    Case(
+        "Put the logo in the top right corner for the whole video",
+        check_logo,
+        pictures=[LOGO],
+    ),
+    Case("Add a red progress bar at the bottom", check_progress_bar),
+    Case(
+        "Make a slideshow of the photos, 3 seconds each",
+        check_slideshow,
+        pictures=PHOTOS,
+        empty=True,
+    ),
 ]
 
 
@@ -381,7 +439,10 @@ class CaseReport:
 
 
 async def run_once(case: Case, model: str, log: RunLog) -> Outcome:
-    doc, assets = start_project(case.with_title, case.long_first).build()
+    builder = project() if case.empty else start_project(case.with_title, case.long_first)
+    for picture in case.pictures:
+        builder.asset(picture)
+    doc, assets = builder.build()
     if case.extra_media:
         assets |= {BROLL.id: BROLL, MUSIC.id: MUSIC}
     name = f"A{CASES.index(case) + 1}"

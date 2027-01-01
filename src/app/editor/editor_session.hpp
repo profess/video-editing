@@ -35,8 +35,9 @@ class EditorSession : public QObject {
   Q_PROPERTY(QString selectedId READ selected_id NOTIFY selectionChanged)
   /// All that are selected, the last one at the end.
   Q_PROPERTY(QStringList selectedIds READ selected_ids NOTIFY selectedIdsChanged)
-  /// What the inspector shows about the one selected last; empty without one. `clips` and `texts`
-  /// say how many are selected, and `animated` has the properties animated on any of them.
+  /// What the inspector shows about the one selected last; empty without one. `clips`, `texts`
+  /// and `shapes` say how many are selected, and `animated` has the properties animated on any of
+  /// them.
   Q_PROPERTY(QVariantMap selection READ selection NOTIFY selectionChanged)
   /// Whether captions can be made: `{possible, why, exist, tracks: [{value, label}], look, words}`,
   /// with what is usual for this project.
@@ -64,11 +65,12 @@ class EditorSession : public QObject {
   Q_INVOKABLE void toggleSelected(const QString& id);
   /// Selects everything on its track between the one selected last and this one.
   Q_INVOKABLE void selectTo(const QString& id);
-  /// Splits the selected clip or text at the playhead, or else the topmost clip there.
+  /// Splits the selected clip or text at the playhead (a shape can't be split), or else the topmost
+  /// clip there.
   Q_INVOKABLE void split();
   /// Closing the gaps is only possible if all are on one track.
   Q_INVOKABLE void deleteSelection(bool ripple);
-  /// Remembers which clips and texts to paste. They are copied as they are when they are pasted.
+  /// Remembers which items to paste. They are copied as they are when they are pasted.
   Q_INVOKABLE void copy();
   /// At the playhead.
   Q_INVOKABLE void paste();
@@ -89,6 +91,9 @@ class EditorSession : public QObject {
   /// Switches all selected clips off, or on if the last one is off.
   Q_INVOKABLE void toggleDisabled();
   Q_INVOKABLE void addText();
+  /// One of the five shapes at the playhead, or for the whole project "background" or "bars", those
+  /// of cinema.
+  Q_INVOKABLE void addShape(const QString& kind);
   Q_INVOKABLE void addToTimeline(const QString& asset_id);
   Q_INVOKABLE void addTrack(const QString& kind);
   /// `changes` has params of `update_track`.
@@ -109,12 +114,15 @@ class EditorSession : public QObject {
   /// How the same clips come in, but for those without one before them; `type` as in
   /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
-  /// Gives a property of the selected clip or text a keyframe at the playhead.
+  /// Gives a property of the selected item a keyframe at the playhead.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
   /// Changes the selected text. `changes` has params of `update_text`; `style` can have all fields
   /// of `set_text_style`, and goes to all selected texts.
   Q_INVOKABLE void changeText(const QVariantMap& changes);
+  /// Changes the selected shape. `changes` has params of `update_shape`; `style` goes to all
+  /// selected shapes.
+  Q_INVOKABLE void changeShape(const QVariantMap& changes);
   /// Gives the whole track of the selected text its look.
   Q_INVOKABLE void styleTrackLikeThis();
   /// Replaces the captions by new ones of what is said on a track.
@@ -166,7 +174,7 @@ class EditorSession : public QObject {
   void show_proposal(std::optional<ProjectDocument> proposal);
   /// Shows on the timeline what a drag would do. Null when it is over.
   void show_drag(std::optional<ProjectDocument> preview);
-  /// Selects the first new clip or text of an edit. Others can be the rest of a clip that was cut.
+  /// Selects the first new item of an edit. Others can be the rest of a clip that was cut.
   void select_first(const std::vector<AppliedOperation>& operations);
   /// How loud a clip's file is in `count` equal parts of the timeline from `from_ms` to `to_ms`,
   /// from 0 to 1. Empty if it isn't known. Also follows a drag.
@@ -196,6 +204,7 @@ class EditorSession : public QObject {
   std::optional<PlacedItem> copied() const;
   const Clip* selected_clip() const;
   const TextItem* selected_text() const;
+  const ShapeItem* selected_shape() const;
   Ms playhead_frame() const;
   /// Edits unless there is nothing to do.
   void run(const Requests& requests);
@@ -220,8 +229,9 @@ class EditorSession : public QObject {
   Playback playback_;
 };
 
-/// The clip or text with this id; null if there is none.
+/// The item with this id; null if there is none.
 const Clip* find_clip_in(const ProjectDocument& document, const std::string& id);
 const TextItem* find_text_in(const ProjectDocument& document, const std::string& id);
+const ShapeItem* find_shape_in(const ProjectDocument& document, const std::string& id);
 
 }  // namespace editor

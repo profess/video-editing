@@ -21,6 +21,7 @@ Reads files through `src/media/`, asks the vision model through `LlmClient` (`sr
 The transcript needs two files, which are not in the repository: Whisper "small" and the Silero voice detector, both in whisper.cpp's format. `.env.example` says where to get them. The app downloads them. Without them the transcript stays `pending`, as captions do without a model key.
 
 ## Gotchas
+- A still gets one endless shot and its description, and nothing else (`describe_still`).
 - After a change to `beats`, run `evals/compare_beats.py` on the two songs (plan 10 §4.2). It has to pass.
 - Loudness needs `aresample` before `ebur128`: without it, a hole in the sound shifts everything after it.
 - `analyze` blocks for a while. Call it off the UI thread. A `StopFlag` ends it with `Stopped`; speech recognition only looks at it every half minute of sound. What was finished before that went to `on_change`, and the next call goes on from there.

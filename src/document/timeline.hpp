@@ -1,6 +1,7 @@
 // Questions about a document: finding tracks and items, times, and asset facts.
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -20,7 +21,27 @@ struct AssetInfo {
   bool has_audio = false;
   std::string original_filename;
   bool has_video = true;
+  /// A picture from a file, which looks the same at every moment.
+  bool is_still = false;
+  /// Of 1000 pixels of a still, how many aren't opaque; 0 means every pixel is opaque.
+  int transparent_permille = 0;
 };
+
+/// The natural length of a still: what a clip of it gets without an end.
+inline constexpr Ms kStillLengthMs = 5000;
+/// 1000 days. A still has no edges; this only keeps sums from overflowing.
+inline constexpr Ms kStillReachMs = 86'400'000'000;
+/// Up to this many transparent pixels a still counts as opaque: window screenshots have round
+/// corners.
+inline constexpr int kOpaquePermille = 10;
+
+/// The source times that a clip may use.
+struct SourceLimits {
+  Ms least = 0;
+  Ms most = 0;
+};
+/// From 0 to the file's end. Those of a still go below 0 and past its natural length.
+SourceLimits source_limits(const AssetInfo& asset);
 
 const AssetInfo* find_asset(const std::vector<AssetInfo>& assets, std::string_view id);
 
@@ -34,6 +55,10 @@ inline Ms duration_ms(const Clip& clip) {
 }
 inline Ms end_ms(const Clip& clip) { return clip.timeline_start_ms + duration_ms(clip); }
 inline Ms end_ms(const TextItem& item) { return item.timeline_start_ms + item.duration_ms; }
+inline Ms end_ms(const ShapeItem& item) { return item.timeline_start_ms + item.duration_ms; }
+
+/// What a track holds.
+enum class ItemKind { clip, text, shape };
 
 // Fields every kind of track has.
 const std::string& track_id(const Track& track);
@@ -48,9 +73,16 @@ bool is_muted(const Track& track);
 std::vector<Clip>* clips_of(Track& track);
 const std::vector<Clip>* clips_of(const Track& track);
 
-/// The items of an overlay track; null for a video or audio track.
+/// The texts of an overlay track; null for a video or audio track.
 std::vector<TextItem>* items_of(Track& track);
 const std::vector<TextItem>* items_of(const Track& track);
+
+/// The shapes of an overlay track; none on a video or audio track.
+std::span<ShapeItem> shapes_of(Track& track);
+std::span<const ShapeItem> shapes_of(const Track& track);
+/// The list itself, to add or remove shapes of an overlay track. An empty one is removed again by
+/// `sort_items`.
+std::vector<ShapeItem>& shape_list(Track& track);
 
 bool is_video(const Track& track);
 bool is_audio(const Track& track);
@@ -65,12 +97,16 @@ const Track* find_track(const ProjectDocument& document, std::string_view id);
 /// Null if the project has none.
 const Track* caption_track(const ProjectDocument& document);
 
+/// Where new texts and shapes go: the topmost overlay track above the main track but for the
+/// caption track; null if there is none.
+const Track* usual_overlay_track(const ProjectDocument& document);
+
 /// The first video track in list order (the bottom one). Throws std::logic_error if there is
 /// none, which no valid document allows.
 Track& main_track(ProjectDocument& document);
 const Track& main_track(const ProjectDocument& document);
 
-/// One frame at the project rate, rounded up: the shortest allowed clip or text.
+/// One frame at the project rate, rounded up: the shortest allowed clip, text or shape.
 Ms min_duration_ms(const ProjectDocument& document);
 
 /// End of the last clip or item on any track; 0 for an empty project.

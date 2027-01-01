@@ -80,9 +80,13 @@ std::string format_clips(const std::vector<Clip>& clips) {
   return out;
 }
 
-std::string format_items(const std::vector<TextItem>& items) {
+std::string format_items(const Track& track) {
   std::string out;
-  for (const TextItem& item : items) {
+  for (const ShapeItem& shape : shapes_of(track)) {
+    out += " [" + shape.id + " " + format_time(shape.timeline_start_ms) + "-" +
+           format_time(end_ms(shape)) + " " + shape.shape.name() + "]";
+  }
+  for (const TextItem& item : *items_of(track)) {
     out += " [" + item.id + " " + format_time(item.timeline_start_ms) + "-" +
            format_time(end_ms(item)) + " " + json_text(item.text) + " " +
            item.style.value().position.value().name() + "]";
@@ -103,7 +107,7 @@ std::string format_captions(const std::vector<TextItem>& items) {
 
 std::string format_track(const Track& track) {
   const auto* clips = clips_of(track);
-  const std::string out = clips ? format_clips(*clips) : format_items(*items_of(track));
+  const std::string out = clips ? format_clips(*clips) : format_items(track);
   return out.empty() ? out : out.substr(1);
 }
 

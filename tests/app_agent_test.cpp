@@ -107,7 +107,7 @@ class Agent : public Editor {
     QStringList result;
     for (const TrackRow& track : rows()) {
       for (const ItemRow& item : track.items->rows()) {
-        if (item.is_text) result << item.label.mid(1, item.label.size() - 2);  // “Intro”
+        if (item.kind == "text") result << item.label.mid(1, item.label.size() - 2);  // “Intro”
       }
     }
     return result;

@@ -229,6 +229,8 @@ TEST_F(Agent, ShowsTheModelTheValuesOfOptionalFields) {
                   {"maximum", 30}}));
   // The looks are described once.
   EXPECT_EQ(properties["add_captions"]["style"].count("properties"), 0U);
+  EXPECT_EQ(properties["add_shape"]["style"].count("properties"), 1U);
+  EXPECT_EQ(properties["update_shape"]["style"].count("properties"), 0U);
 }
 
 TEST_F(Agent, OffersTheWebAppsTools) {
@@ -240,7 +242,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 26);
+  EXPECT_EQ(actual.size(), expected.size() + 29);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -773,6 +775,20 @@ TEST(LibrarySummary, DescribesEveryState) {
             "speech: unknown: indexing failed. 1 shot, descriptions: not indexed yet.");
 }
 
+TEST(LibrarySummary, OfAPictureIsItsDescription) {
+  const auto line = [](const editor::FootageLayers& layers) {
+    return editor::library_summary(
+        {{.id = "id", .duration_ms = 5000, .original_filename = "a.png", .is_still = true}},
+        {{"id", {"a.png", layers}}});
+  };
+  EXPECT_EQ(line(library_layers(1, 1)), "- a.png (asset id): picture: \"shot 0\"");
+  editor::FootageLayers layers = library_layers(1, 0);
+  layers.captions = {};
+  EXPECT_EQ(line(layers), "- a.png (asset id): picture, description: not indexed yet.");
+  layers.captions.status = editor::LayerStatus::failed;
+  EXPECT_EQ(line(layers), "- a.png (asset id): picture, description: unknown: indexing failed.");
+}
+
 TEST(LibrarySummary, SaysHowFarALayerGoes) {
   editor::FootageLayers layers = library_layers(5, 2);
   layers.captions.status = editor::LayerStatus::running;
@@ -1008,6 +1024,18 @@ TEST_F(MusicTools, HighlightsHaveSourceTimesAndCaptions) {
   EXPECT_EQ(refusal("find_highlights", {{"asset_ids", {"no"}}}), "asset_not_found asset_ids.0");
 }
 
+TEST_F(MusicTools, FindNoHighlightsInPictures) {
+  context.assets.push_back(
+      {.id = "logo", .duration_ms = 5000, .original_filename = "logo.png", .is_still = true});
+  editor::FootageLayers& logo = context.footage["logo"].layers;
+  logo.motion = editor::Layer<editor::MotionData>{.status = editor::LayerStatus::skipped};
+  logo.loudness = editor::Layer<editor::LoudnessData>{.status = editor::LayerStatus::skipped};
+  const json nothing = {{"highlights", json::array()}, {"not_indexed_yet", json::array()}};
+  EXPECT_EQ(use("find_highlights", {{"asset_ids", {"logo"}}}), nothing);
+  logo.motion = std::nullopt;  // not even waited for
+  EXPECT_EQ(use("find_highlights", json::object()).at("not_indexed_yet"), json::array({"a.mp4"}));
+}
+
 TEST_F(LibraryTools, CutsLongLogsAfterWholeLines) {
   context.footage["id"].layers = library_layers(1000, 1000);
   context.assets[0].duration_ms = 1'000'000;
@@ -1215,6 +1243,20 @@ TEST_F(LongTimeline, ShowsLargeProjectsInParts) {
   EXPECT_EQ(clips.at("clips").size(), 100U);
   EXPECT_EQ(clips.at("truncated_at_ms"), 10'000);
   EXPECT_FALSE(use("get_clips", R"({"track_id": "no", "start_ms": 0, "end_ms": 1})").at("ok"));
+
+  // Shapes count, and are listed only if there are any.
+  EXPECT_FALSE(clips.contains("shapes"));
+  split_into(60);
+  use("add_shape", R"({"shape": "star", "timeline_start_ms": 50, "duration_ms": 100})");
+  document = result.document;
+  project = use("get_project", "{}").at("data");
+  EXPECT_EQ(project.at("tracks").at(1).at("item_count"), 1);
+  EXPECT_EQ(project.at("tracks").at(1).at("first_item").at("shape"), "star");
+  EXPECT_EQ(project.at("note").get<std::string>().substr(0, 29), "61 clips, texts and shapes. U");
+  clips = use("get_clips", R"({"start_ms": 100, "end_ms": 200})").at("data");
+  EXPECT_EQ(clips.at("clips").size(), 1U);
+  EXPECT_EQ(clips.at("shapes").size(), 1U);
+  split_into(130);
 
   std::string ranges;
   for (int i = 0; i < 40; ++i) {

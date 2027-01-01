@@ -197,7 +197,7 @@ TEST(Mixer, IsSilentWithoutAFile) {
 const std::vector<editor::AssetInfo>& assets() {
   static const std::vector<editor::AssetInfo> all = [] {
     std::vector<editor::AssetInfo> infos;
-    for (const char* name : {"footage.mkv", "rotated.mp4"}) {
+    for (const char* name : {"footage.mkv", "rotated.mp4", "half_red.png", "opaque.png"}) {
       const editor::MediaFacts facts = editor::probe(kMedia / name);
       infos.push_back({.id = name,
                        .duration_ms = facts.duration_ms,
@@ -206,7 +206,9 @@ const std::vector<editor::AssetInfo>& assets() {
                        .fps_num = facts.fps_num,
                        .fps_den = facts.fps_den,
                        .has_audio = facts.has_audio,
-                       .has_video = facts.has_video});
+                       .has_video = facts.has_video,
+                       .is_still = facts.is_still,
+                       .transparent_permille = facts.transparent_permille});
     }
     return infos;
   }();
@@ -214,7 +216,9 @@ const std::vector<editor::AssetInfo>& assets() {
 }
 
 const editor::MediaFiles kFiles = {{"footage.mkv", kFootage},
-                                   {"rotated.mp4", kMedia / "rotated.mp4"}};
+                                   {"rotated.mp4", kMedia / "rotated.mp4"},
+                                   {"half_red.png", kMedia / "half_red.png"},
+                                   {"opaque.png", kMedia / "opaque.png"}};
 
 json clip(const std::string& id, const std::string& asset, int start, int in, int out) {
   return {{"id", id},
@@ -298,6 +302,46 @@ TEST(Preview, DrawsUpperTracksOnTopAndSkipsWhatTheyHide) {
   EXPECT_EQ(picture_us(frame), footage_us(90));
 }
 
+/// A clip of a picture that fills the canvas.
+json filling(const std::string& id, const std::string& asset, int start, int in, int out) {
+  json result = clip(id, asset, start, in, out);
+  result["fit"] = "stretch";
+  return result;
+}
+
+TEST(Preview, ShowsWhatIsBelowATransparentPicture) {
+  Preview preview([] {});
+  const auto layers_under = [&](const char* picture) {
+    preview.set_project(document({{clip("c1", "footage.mkv", 0, 0, 2000)},
+                                  {filling("c2", picture, 0, -1000, 1000)}}),
+                        assets(), kFiles);
+    return wait_for_exact(preview).layers.size();
+  };
+  EXPECT_EQ(layers_under("half_red.png"), 2U);
+  EXPECT_EQ(layers_under("opaque.png"), 1U);
+  // Counts as opaque in a dissolve, but what shows through is still drawn.
+  auto some = assets();
+  some.at(2).transparent_permille = 5;
+  preview.set_project(document({{clip("c1", "footage.mkv", 0, 0, 2000)},
+                                {filling("c2", "half_red.png", 0, 0, 2000)}}),
+                      some, kFiles);
+  EXPECT_EQ(wait_for_exact(preview).layers.size(), 2U);
+}
+
+TEST(Preview, SaysWhyAPictureIsMissing) {
+  Preview preview([] {});
+  const auto project = document({{filling("c1", "opaque.png", 0, 0, 2000)}});
+  preview.set_project(project, assets(), {{"opaque.png", kMedia / "not_a_picture.png"}});
+  EXPECT_TRUE(wait_for_exact(preview).layers.empty());
+  for (int i = 0; i < 2000 && preview.errors().empty(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    preview.current();
+  }
+  EXPECT_TRUE(preview.errors().contains("opaque.png"));
+  preview.set_project(project, assets(), kFiles);  // located
+  EXPECT_EQ(wait_for_exact(preview).layers.size(), 1U);
+}
+
 TEST(Preview, EndsScrubbingOnTheLastPosition) {
   Preview preview([] {});
   preview.set_project(document({{clip("c1", "footage.mkv", 0, 0, 7000)}}), assets(), kFiles);
@@ -336,6 +380,27 @@ TEST(Preview, DoesNotBlockWhileOpening) {
     EXPECT_LT(std::chrono::steady_clock::now() - before, std::chrono::milliseconds(20));
   }
   wait_for_exact(preview);
+}
+
+TEST(Preview, ReadsAPictureBeforeItBegins) {
+  Preview preview([] {});
+  preview.set_project(
+      document({{clip("c1", "footage.mkv", 0, 0, 700), filling("c2", "opaque.png", 700, 0, 3000)}}),
+      assets(), kFiles);
+  wait_for_exact(preview);
+  try {
+    preview.play();
+  } catch (const std::runtime_error&) {
+    GTEST_SKIP() << "this machine has no sound output";
+  }
+  const auto start = std::chrono::steady_clock::now();
+  int held = 0;
+  while (preview.position() < 900) {
+    ASSERT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    if (!preview.current().complete) ++held;
+    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+  }
+  EXPECT_EQ(held, 0);
 }
 
 TEST(Preview, PlaysWithTheSoundAsItsClock) {

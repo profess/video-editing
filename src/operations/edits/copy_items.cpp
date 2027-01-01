@@ -1,4 +1,4 @@
-// Copies of clips and texts, for duplicating and pasting (plan 22 §4.2).
+// Copies of clips, texts and shapes, for duplicating and pasting (plan 22 §4.2).
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -19,7 +19,8 @@ constexpr const char* kOp = "copy_items";
 struct CopyItemsParams {
   using Ids = rfl::Validator<std::vector<std::string>,
                              rfl::Size<rfl::AllOf<rfl::Minimum<1>, rfl::Maximum<100>>>>;
-  Description<"Ids of the clips and texts.", Ids> item_ids = Ids(std::vector<std::string>(1));
+  Description<"Ids of the clips, texts and shapes.", Ids> item_ids =
+      Ids(std::vector<std::string>(1));
   Description<"Where the earliest copy starts on the timeline (ms).", Ms> to_ms;
   DefaultVal<Description<
       "If a copied clip would overlap another one, insert the copies at the nearest cut and move "
@@ -32,7 +33,10 @@ struct CopyItemsParams {
 struct Copies {
   std::string track_id;
   std::vector<Clip> clips;
+  std::vector<ShapeItem> shapes;
   std::vector<TextItem> texts;
+
+  bool empty() const { return clips.empty() && shapes.empty() && texts.empty(); }
 };
 
 struct Block {
@@ -54,11 +58,12 @@ void check_ids(const ProjectDocument& document, const std::vector<std::string>& 
       for (const Clip& clip : *clips) known.insert(clip.id);
     } else {
       for (const TextItem& item : *items_of(track)) known.insert(item.id);
+      for (const ShapeItem& shape : shapes_of(track)) known.insert(shape.id);
     }
   }
   for (std::size_t i = 0; i < ids.size(); ++i) {
     if (known.contains(ids[i])) continue;
-    throw OperationError(kOp, "item_not_found", "no clip or text with id " + ids[i],
+    throw OperationError(kOp, "item_not_found", "no clip, text or shape with id " + ids[i],
                          "item_ids." + std::to_string(i));
   }
 }
@@ -80,13 +85,17 @@ Block take_copies(const ProjectDocument& document, const std::set<std::string>& 
         copies.clips.push_back(std::move(copy));
       }
     } else {
-      for (const TextItem& item : *items_of(track)) {
-        if (!ids.contains(item.id)) continue;
-        block.add(item);
-        copies.texts.push_back(item);
-      }
+      const auto take = [&](const auto& items, auto& into) {
+        for (const auto& item : items) {
+          if (!ids.contains(item.id)) continue;
+          block.add(item);
+          into.push_back(item);
+        }
+      };
+      take(shapes_of(track), copies.shapes);
+      take(*items_of(track), copies.texts);
     }
-    if (copies.clips.empty() && copies.texts.empty()) continue;
+    if (copies.empty()) continue;
     check_unlocked(kOp, track);
     block.tracks.push_back(std::move(copies));
   }
@@ -158,6 +167,10 @@ CreatedIds copy_items(ProjectDocument& document, const CopyItemsParams& p,
       }
       clips_of(track)->push_back(std::move(copy));
     }
+    for (ShapeItem& copy : copies.shapes) {
+      place(copy);
+      shape_list(track).push_back(std::move(copy));
+    }
     for (TextItem& copy : copies.texts) {
       place(copy);
       items_of(track)->push_back(std::move(copy));
@@ -171,7 +184,8 @@ CreatedIds copy_items(ProjectDocument& document, const CopyItemsParams& p,
 OperationSpec copy_items_spec() {
   return edit_spec<CopyItemsParams>(
       kOp,
-      "Copies clips and texts to another time on their own tracks, with all their properties, "
+      "Copies clips, texts and shapes to another time on their own tracks, with all their "
+      "properties, "
       "effects and animations, and with the same distances between them. For a new part of a file "
       "use add_clip.",
       copy_items);

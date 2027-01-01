@@ -10,6 +10,7 @@
 #include "operations/describe.hpp"
 #include "support.hpp"
 #include "timeline/drag.hpp"
+#include "timeline/layout.hpp"
 #include "timeline/quick_edits.hpp"
 
 namespace {
@@ -146,6 +147,37 @@ TEST(ClipDrag, StopsAtTheShortestLengthAndTheFile) {
   EXPECT_EQ(dragged(slow, DragKind::trim_start, -5000), "");
   EXPECT_EQ(dragged(with_speed(300, 3333), DragKind::trim_end, -90'000),
             "[gap 0s-6s] [c1 6s-6.017s a@0s 300%]");
+}
+
+TEST(ClipDrag, PullsTheEdgesOfAPictureOutWithoutEnd) {
+  const auto drag = [](bool is_still, DragKind kind, editor::Ms delta) {
+    const auto document = parse({{"settings", json::object()},
+                                 {"tracks",
+                                  {{{"kind", "video"},
+                                    {"id", "main"},
+                                    {"name", "Main"},
+                                    {"clips",
+                                     {{{"id", "c1"},
+                                       {"asset_id", "a"},
+                                       {"timeline_start_ms", 6000},
+                                       {"source_in_ms", 1000},
+                                       {"source_out_ms", 5000}}}}}}}});
+    const auto context = make_context(json{{"a",
+                                            {{"duration_ms", 5000},
+                                             {"width", 1920},
+                                             {"height", 1080},
+                                             {"fps_num", 1},
+                                             {"fps_den", 1},
+                                             {"has_audio", false},
+                                             {"is_still", is_still}}}});
+    const DragResult result =
+        editor::clip_drag(document, context, "c1", kind, delta, false, OnTrack{"main"}, snapping());
+    return result.preview ? editor::format_track(result.preview->tracks[0]) : *result.rejection;
+  };
+  EXPECT_EQ(drag(true, DragKind::trim_start, -3000), "[gap 0s-3s] [c1 3s-10s a@-2s]");
+  EXPECT_EQ(drag(false, DragKind::trim_start, -3000), "[gap 0s-5s] [c1 5s-10s a@0s]");
+  EXPECT_EQ(drag(true, DragKind::trim_end, 60'000), "[gap 0s-6s] [c1 6s-70s a@1s]");
+  EXPECT_EQ(drag(false, DragKind::trim_end, 60'000), "[gap 0s-6s] [c1 6s-10s a@1s]");
 }
 
 TEST(ClipDrag, KeepsTheTransitionsOnBothSides) {
@@ -363,7 +395,13 @@ TEST(Describe, SaysWhatAnOperationDid) {
             "This effect doesn’t have that setting.");
   EXPECT_EQ(describe("set_keyframes", {{"property", "scale_percent"},
                                        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
-            "Animated the scale of a clip or text");
+            "Animated the scale of an item");
+  EXPECT_EQ(describe("add_shape", {{"shape", "arrow"}, {"timeline_start_ms", 1500}}),
+            "Added an arrow at 0:01.5");
+  EXPECT_EQ(describe("add_shape",
+                     {{"shape", "rectangle"}, {"timeline_start_ms", 0}, {"new_track_below", true}}),
+            "Added a background of a rectangle at 0:00");
+  EXPECT_EQ(editor::plain_message({"update_shape", "shape_not_found", ""}), "The shape is gone.");
   EXPECT_EQ(describe("set_keyframes", {{"keyframes", json::array()}}), "Removed an animation");
 }
 
@@ -579,6 +617,130 @@ TEST_F(TextEdits, PasteTheWholeLook) {
   EXPECT_EQ(style("T3"), style("T1"));
   const std::vector<std::string> ids(1200, "T1");
   EXPECT_EQ(editor::style_texts(ids, generic(json{{"bold", true}})).size(), 3U);
+}
+
+// --- shapes (plan 24 §4.8) ---
+
+/// On O1, above the three clips: the bar over everything, the same bar once more, a star at 5-8 s
+/// and the text at 5-8 s. On O2 nothing.
+struct ShapeEdits : QuickEdits {
+  static json shape(const char* id, const char* kind, int start, int length, json style = {}) {
+    return {{"id", id},
+            {"shape", kind},
+            {"timeline_start_ms", start},
+            {"duration_ms", length},
+            {"style", style.is_null() ? json::object() : style}};
+  }
+  void SetUp() override {
+    json all = json::parse(editor::write_document(document));
+    json star = shape("star", "star", 5000, 3000, {{"color", "#FF0000"}, {"x_percent", 12.5}});
+    star["animations"] = {
+        {{"property", "opacity_percent"}, {"keyframes", {{{"at_ms", 0}, {"value", 0}}}}}};
+    all["tracks"].push_back({{"kind", "overlay"},
+                             {"id", "o1"},
+                             {"name", "O1"},
+                             {"items",
+                              {{{"kind", "text"},
+                                {"id", "text"},
+                                {"text", "Hi"},
+                                {"timeline_start_ms", 5000},
+                                {"duration_ms", 3000}}}},
+                             {"shapes",
+                              {shape("bar1", "rectangle", 0, 60'000, {{"second_color", "#00FF00"}}),
+                               shape("bar2", "rectangle", 0, 60'000), star}}});
+    all["tracks"].push_back({{"kind", "overlay"}, {"id", "o2"}, {"name", "O2"}});
+    document = parse(all);
+  }
+  /// The ids under the pointer on O1 at a time, at 100 pixels per second.
+  std::string under(double seconds) const {
+    std::string ids;
+    const double y = editor::kZoneHeight + 1.5 * editor::kRowHeight;  // O2 is the first row
+    for (const editor::Hit& hit : editor::hits_at(document, seconds * 100, y, 100)) {
+      ids += (ids.empty() ? "" : " ") + hit.id;
+    }
+    return ids;
+  }
+  DragResult drag(const char* id, DragKind kind, Ms delta, const editor::Destination& to) {
+    return editor::shape_drag(document, context, id, kind, delta, to, snapping());
+  }
+};
+
+TEST_F(ShapeEdits, AClickMeansTheTextAndThenTheShortestShape) {
+  for (const double seconds : {5.1, 6.5, 7.9}) EXPECT_EQ(under(seconds), "text star bar2 bar1");
+  EXPECT_EQ(under(20), "bar2 bar1");
+  EXPECT_EQ(under(61), "");
+  const double y = editor::kZoneHeight + 1.5 * editor::kRowHeight;
+  const auto edge = editor::hit_test(document, 59.98 * 100, y, 100);
+  ASSERT_TRUE(edge);
+  EXPECT_EQ(edge->kind, editor::ItemKind::shape);
+  EXPECT_EQ(edge->drag, DragKind::trim_end);
+  std::string drawn;
+  for (const auto* shape : editor::shapes_back_to_front(document.tracks[2])) drawn += shape->id;
+  EXPECT_EQ(drawn, "bar1bar2star");
+}
+
+TEST_F(ShapeEdits, AreDraggedAndTrimmed) {
+  EXPECT_EQ(operations_of(drag("star", DragKind::move, 1000, OnTrack{"o2"})),
+            json::parse(R"([{"op": "update_shape", "params":
+              {"shape_id": "star", "track_id": "o2", "timeline_start_ms": 6000}}])"));
+  EXPECT_EQ(operations_of(drag("star", DragKind::trim_start, 1000, {})),
+            json::parse(R"([{"op": "update_shape", "params":
+              {"shape_id": "star", "timeline_start_ms": 6000, "duration_ms": 2000}}])"));
+  EXPECT_EQ(operations_of(drag("star", DragKind::trim_end, -5000, {})),
+            json::parse(R"([{"op": "update_shape", "params":
+              {"shape_id": "star", "duration_ms": 17}}])"));
+  EXPECT_EQ(drag("star", DragKind::move, 1000, OnTrack{"main"}).rejection,
+            "Shapes can only move to an overlay track.");
+  EXPECT_EQ(drag("gone", DragKind::move, 0, {}).rejection, "The shape is gone.");
+  const std::vector<Ms> targets = editor::snap_targets(document, std::nullopt, "bar1");
+  EXPECT_NE(std::ranges::find(targets, 60'000), targets.end());  // the end of the other bar
+}
+
+TEST_F(ShapeEdits, TakePartInTheCommands) {
+  using Ids = std::vector<std::string>;
+  // Shapes and texts together, by start and then id.
+  EXPECT_EQ(editor::items_between(document, "bar2", "text"), (Ids{"bar2", "star", "text"}));
+  EXPECT_EQ(editor::items_between(document, "text", "bar1"), (Ids{"bar1", "bar2", "star", "text"}));
+  EXPECT_EQ(editor::items_between(document, "star", "A"), Ids{"A"});
+  const editor::PlacedItem star = item("star");
+  EXPECT_EQ(star.start(), 5000);
+  EXPECT_EQ(star.end(), 8000);
+  // Where texts can't, shapes can't either.
+  EXPECT_TRUE(editor::split_text_at(star, 6000).empty());
+  EXPECT_TRUE(editor::extend_to_playhead(document, context, star, 9000).empty());
+  EXPECT_TRUE(editor::roll_to_playhead(document, star, 7000).empty());
+  EXPECT_TRUE(editor::slip_by_frames(document, star, 1).empty());
+  EXPECT_TRUE(editor::slide_by_frames(document, star, 1).empty());
+  EXPECT_TRUE(editor::join_items(document, {item("bar1"), item("bar2")}).empty());
+  EXPECT_TRUE(editor::join_items(document, {star, item("text")}).empty());
+  EXPECT_EQ(editor::split_all_tracks(document, 6000).size(), 1U);  // only the clip
+
+  EXPECT_EQ(apply(editor::delete_items({star, item("bar1"), item("text"), item("A")}, false), "o1"),
+            "[bar2 0s-60s rectangle]");
+  EXPECT_FALSE(editor::find_item(document, "A"));
+}
+
+TEST_F(ShapeEdits, PasteTheWholeLook) {
+  for (const char* other : {"A", "text"}) {
+    EXPECT_TRUE(editor::paste_properties(item("bar1"), {item(other)}).empty());
+    EXPECT_TRUE(editor::paste_properties(item(other), {item("bar1")}).empty());
+  }
+  // The opacity of the star is animated: neither given nor taken.
+  const auto bare = editor::paste_properties(item("star"), {item("bar1"), item("A")});
+  ASSERT_EQ(bare.size(), 1U);
+  EXPECT_EQ(to_json(bare[0].params), json::parse(R"({"shape_id": "bar1", "style": {
+    "x_percent": 12.5, "y_percent": 0.0, "width_percent": 30.0, "height_percent": 30.0,
+    "rotation_degrees": 0, "color": "#FF0000", "second_color": "none", "gradient_degrees": 0,
+    "corner_percent": 0, "outline_percent": 0.0, "outline_color": "#000000", "filled": true,
+    "reveal": "none"}})"));
+  apply(bare, "o1");
+  const auto style = [&](const char* id) {
+    return to_json(rfl::to_generic(item(id).shape->style));
+  };
+  EXPECT_EQ(style("bar1"), style("star"));  // the gradient is gone
+  apply(editor::paste_properties(item("bar2"), {item("star")}), "o1");
+  EXPECT_EQ(style("star"), style("bar2"));
+  EXPECT_TRUE(item("star").shape->animations.value());
 }
 
 }  // namespace

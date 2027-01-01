@@ -85,7 +85,7 @@ void check_kind(const Track& track, const std::string& clip_id, const Clip& from
         parts[i] == "sound" ||
         (parts[i] == "animation" &&
          (!animations || std::ranges::all_of(*animations, [&](const Animation& animation) {
-           return can_animate(track, animation.property.name());
+           return can_animate(track, ItemKind::clip, animation.property.name());
          })));
     if (possible) continue;
     throw OperationError(kOp, "property_not_applicable",

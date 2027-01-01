@@ -12,12 +12,13 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
   - `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
   - `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
+  - `still_store.hpp/.cpp`: the pictures of stills, read on a thread of its own. Keeps those in use and the last four others, as one can take 64 MB.
   - `source_pool.hpp/.cpp`: the open files of a project, one decoder per clip, opened and closed on a thread.
 - **`sound/`**: playing sound.
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
-- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `image` for texts and finished pictures, `effect` for all effects.
+- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
   - `gpu_values.hpp/.cpp`: loading shaders, and values for their blocks.
@@ -40,6 +41,9 @@ A clip with effects is drawn into a transparent work picture of the target's siz
 **To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
 ## Gotchas
+- `look.glsl` is what `video` and `still` do to a colour. `still` divides by the opacity first and multiplies by it at the end.
+- Shapes have no texture: `shape.frag` works out the distance to the edge of each pixel, and softens it over one pixel.
+- A layer that is missing its picture keeps the whole frame from counting as exact; a still that can't be read says why in `Preview`'s problem.
 - `FrameDrawer::prepare` records passes, so call it before the main pass begins.
 - Each pass needs a uniform buffer of its own: a dynamic buffer holds one value per frame. What a pass reads must be in the update batch of that pass, not in that of the main pass.
 - Colours in work pictures are multiplied by their opacity. An effect that compares neighbours (`sharpen`, `edges`) must divide by it first, or a small picture gets a line around it.

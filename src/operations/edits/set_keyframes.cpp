@@ -4,6 +4,7 @@
 
 #include "document/animation.hpp"
 #include "document/properties.hpp"
+#include "document/shapes.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -18,18 +19,17 @@ constexpr const char* kOp = "set_keyframes";
 constexpr std::size_t kMost = 64;
 
 struct NewKeyframe {
-  Description<"Timeline time (ms), inside the clip or text; its start and end are allowed.", Ms>
-      at_ms;
+  Description<"Timeline time (ms), inside the item; its start and end are allowed.", Ms> at_ms;
   Description<"The value at this time, a whole number.", int> value;
   DefaultVal<Description<"How the value moves on to the next keyframe. hold jumps there.", Easing>>
       easing;
 };
 
 struct SetKeyframesParams {
-  Description<"Id of the clip or text.", std::string> item_id;
+  Description<"Id of the clip, text or shape.", std::string> item_id;
   Description<
       "What changes over time. Clips on video tracks: all; clips on audio tracks: "
-      "volume_percent; texts: opacity_percent and scale_percent.",
+      "volume_percent; texts: opacity_percent and scale_percent; shapes: all but volume_percent.",
       AnimatedProperty>
       property;
   using List = rfl::Validator<std::vector<NewKeyframe>, rfl::Size<rfl::Maximum<kMost>>>;
@@ -41,18 +41,33 @@ struct SetKeyframesParams {
       mode;
 };
 
-/// The clip or text to change.
+/// What is changed: one of the three.
 struct Item {
   Track* track = nullptr;
   Clip* clip = nullptr;
   TextItem* text = nullptr;
+  ShapeItem* shape = nullptr;
 
-  Ms start() const { return clip ? clip->timeline_start_ms : text->timeline_start_ms; }
-  Ms end() const { return clip ? end_ms(*clip) : end_ms(*text); }
+  auto visit(const auto& call) const {
+    return clip ? call(*clip) : text ? call(*text) : call(*shape);
+  }
+  ItemKind kind() const { return clip ? ItemKind::clip : text ? ItemKind::text : ItemKind::shape; }
+  Ms start() const {
+    return visit([](const auto& item) { return item.timeline_start_ms; });
+  }
+  Ms end() const {
+    return visit([](const auto& item) { return end_ms(item); });
+  }
   Ms stored_time(Ms at) const { return clip ? source_at(*clip, at) : at - start(); }
-  auto& animations() const { return clip ? clip->animations : text->animations; }
+  AnimationsField& animations() const {
+    return *visit([](auto& item) { return &item.animations; });
+  }
   const std::vector<Keyframe>* keyframes(const std::string& property) const {
-    return clip ? keyframes_of(*clip, property) : keyframes_of(*text, property);
+    return visit([&](const auto& item) { return keyframes_of(item, property); });
+  }
+  void clear_constant(const std::string& property) const {
+    if (clip) editor::clear_constant(*clip, property);
+    if (shape) editor::clear_constant(shape->style, property);
   }
 };
 
@@ -65,16 +80,19 @@ Item find_item(ProjectDocument& document, const std::string& id) {
       auto& items = *items_of(track);
       const auto text = std::ranges::find(items, id, &TextItem::id);
       if (text != items.end()) return {.track = &track, .text = &*text};
+      const std::span<ShapeItem> shapes = shapes_of(track);
+      const auto shape = std::ranges::find(shapes, id, &ShapeItem::id);
+      if (shape != shapes.end()) return {.track = &track, .shape = &*shape};
     }
   }
-  throw OperationError(kOp, "item_not_found", "no clip or text with id " + id, "item_id");
+  throw OperationError(kOp, "item_not_found", "no clip, text or shape with id " + id, "item_id");
 }
 
 /// Checks the given keyframes and gives them their stored times.
 std::vector<Keyframe> converted(const Item& item, const std::string& property,
                                 const std::vector<NewKeyframe>& given) {
   std::vector<Keyframe> result;
-  const Limits limits = limits_of(property);
+  const Limits limits = limits_of(item.kind(), property);
   for (std::size_t i = 0; i < given.size(); ++i) {
     const std::string field = "keyframes." + std::to_string(i);
     const Ms at = given[i].at_ms.value();
@@ -107,7 +125,7 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
   const Item item = find_item(document, p.item_id.value());
   check_unlocked(kOp, *item.track);
   const std::string property = p.property.value().name();
-  if (!can_animate(*item.track, property)) {
+  if (!can_animate(*item.track, item.kind(), property)) {
     throw OperationError(
         kOp, "property_not_applicable",
         property + " can't be animated for an item on this " + track_kind(*item.track) + " track",
@@ -132,7 +150,7 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
                            "keyframes");
     }
   }
-  if (item.clip && !keyframes.empty()) clear_constant(*item.clip, property);
+  if (!keyframes.empty()) item.clear_constant(property);
   set_keyframes(item.animations(), property, std::move(keyframes));
   return {};
 }
@@ -142,7 +160,8 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
 OperationSpec set_keyframes_spec() {
   return edit_spec<SetKeyframesParams>(
       kOp,
-      "Animate a value of one clip or text: size, place, opacity or volume that changes while it "
+      "Animate a value of one clip, text or shape: size, place, opacity or volume that changes "
+      "while it "
       "plays, such as a slow zoom or a fade to black. Before the first keyframe and after the last "
       "one the value stays. Replaces the constant value of that property.",
       set_item_keyframes);

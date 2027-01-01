@@ -24,7 +24,8 @@ constexpr std::int64_t ahead(int speed_percent) { return kAheadUs * speed_percen
 
 }  // namespace
 
-Preview::Preview(std::function<void()> on_change) : pool_(std::move(on_change)) {}
+Preview::Preview(std::function<void()> on_change)
+    : pool_(on_change), stills_(std::move(on_change)) {}
 
 void Preview::set_project(ProjectDocument document, const std::vector<AssetInfo>& assets,
                           MediaFiles files) {
@@ -72,7 +73,7 @@ bool Preview::falling_behind() const {
   return playing_ && SoundOutput::now() - exact_at_ > kBehind;
 }
 
-/// Opens the files of clips that begin soon and decodes their first pictures.
+/// Opens the files of clips that begin soon and decodes their first pictures. Reads their stills.
 void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) {
   const int fps = fps_of(document_);
   const Ms min_ms = min_duration_ms(document_);
@@ -87,8 +88,12 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
       if (wait <= 0 || wait > kOpenAheadUs) continue;
       const auto file = files_.find(clip.asset_id);
       if (file == files_.end()) continue;
-      in_use.insert(clip.id);
       const SourceFacts& facts = facts_.at(clip.asset_id);
+      if (facts.is_still) {
+        stills_.get(clip.asset_id, file->second);
+        continue;
+      }
+      in_use.insert(clip.id);
       const auto entry = pool_.get(clip.id, file->second, pictures_for(facts.width, facts.height));
       if (!entry.source) continue;
       const std::int64_t first = source_frame(clip, start, fps, facts);
@@ -121,6 +126,10 @@ PreviewFrame Preview::current() {
       frame.layers.emplace_back(std::move(*text));
       continue;
     }
+    if (auto* shape = std::get_if<ShapeLayer>(&*layer)) {
+      frame.layers.emplace_back(std::move(*shape));
+      continue;
+    }
     if (const auto* solid = std::get_if<SolidLayer>(&*layer)) {
       frame.layers.emplace_back(*solid);
       continue;
@@ -129,6 +138,30 @@ PreviewFrame Preview::current() {
     const auto file = files_.find(video.asset_id);
     if (file == files_.end()) continue;  // missing: nothing is drawn
     const SourceFacts& facts = facts_.at(video.asset_id);
+    const bool hides =
+        video.transparent_permille == 0 && covers(video.place, frame.width, frame.height);
+    const auto show = [&](Picture picture, int rotation) {
+      frame.layers.emplace_back(LayerPicture{.place = video.place,
+                                             .rotation = rotation,
+                                             .picture = std::move(picture),
+                                             .look = video.look,
+                                             .effects = video.effects,
+                                             .source_ms = video.source_ms});
+    };
+    if (facts.is_still) {
+      std::optional<Picture> picture = stills_.get(video.asset_id, file->second);
+      if (const std::string error = stills_.error(video.asset_id); !error.empty()) {
+        errors_[video.asset_id] = error;
+        continue;
+      }
+      if (picture) {
+        show(std::move(*picture), 0);
+      } else {
+        frame.exact = frame.complete = false;
+      }
+      if (hides) break;
+      continue;
+    }
     in_use.insert(video.clip_id);
     const auto entry =
         pool_.get(video.clip_id, file->second, pictures_for(facts.width, facts.height));
@@ -143,23 +176,19 @@ PreviewFrame Preview::current() {
       VideoSource::Shown shown = entry.source->picture_at(us);
       frame.exact = frame.exact && shown.exact;
       if (shown.picture) {
-        frame.layers.emplace_back(LayerPicture{.place = video.place,
-                                               .rotation = entry.source->rotation(),
-                                               .picture = std::move(*shown.picture),
-                                               .look = video.look,
-                                               .effects = video.effects,
-                                               .source_ms = video.source_ms});
-        if (covers(video.place, frame.width, frame.height)) break;
+        show(std::move(*shown.picture), entry.source->rotation());
+        if (hides) break;
         continue;
       }
     }
     frame.exact = false;
     frame.complete = false;
-    if (covers(video.place, frame.width, frame.height)) break;
+    if (hides) break;
   }
   std::ranges::reverse(frame.layers);
   if (playing_) prepare_upcoming(now, in_use);
   pool_.trim(in_use);
+  stills_.trim();
   if (frame.exact) exact_at_ = SoundOutput::now();
   if (on_frame_) on_frame_(number, frame.exact);
   return frame;

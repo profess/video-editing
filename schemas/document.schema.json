@@ -672,6 +672,20 @@
                             "type": "null"
                         }
                     ]
+                },
+                "shapes": {
+                    "description": "Absent if there are none.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__ShapeItem"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -789,6 +803,305 @@
                 "speed_percent",
                 "duration_ms"
             ]
+        },
+        "editor__ShapeItem": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "shape": {
+                    "type": "string",
+                    "enum": [
+                        "rectangle",
+                        "ellipse",
+                        "triangle",
+                        "star",
+                        "arrow"
+                    ]
+                },
+                "timeline_start_ms": {
+                    "type": "integer"
+                },
+                "duration_ms": {
+                    "type": "integer"
+                },
+                "style": {
+                    "$ref": "#/$defs/editor__ShapeStyle"
+                },
+                "animations": {
+                    "description": "Values that change while it plays. Absent if there are none.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Animation"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "id",
+                "shape",
+                "timeline_start_ms",
+                "duration_ms",
+                "style"
+            ]
+        },
+        "editor__ShapeStyle": {
+            "type": "object",
+            "properties": {
+                "x_percent": {
+                    "description": "Its middle, right of the video's middle, in percent of the video's width.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -200.0,
+                                    "type": "number"
+                                },
+                                {
+                                    "maximum": 200.0,
+                                    "type": "number"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "y_percent": {
+                    "description": "Its middle, below the video's middle, in percent of the height.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -200.0,
+                                    "type": "number"
+                                },
+                                {
+                                    "maximum": 200.0,
+                                    "type": "number"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "width_percent": {
+                    "description": "In percent of the video's width; default 30.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0.1,
+                                    "type": "number"
+                                },
+                                {
+                                    "maximum": 300.0,
+                                    "type": "number"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "height_percent": {
+                    "description": "In percent of the video's height; default 30.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0.1,
+                                    "type": "number"
+                                },
+                                {
+                                    "maximum": 300.0,
+                                    "type": "number"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "rotation_degrees": {
+                    "description": "Clockwise; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -360,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "opacity_percent": {
+                    "description": "Default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "color": {
+                    "description": "#RRGGBB; default #FFFFFF.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "second_color": {
+                    "description": "Then a gradient goes from `color` to this one.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "gradient_degrees": {
+                    "description": "Direction of the gradient: 0 to the right (default), 90 down.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "corner_percent": {
+                    "description": "Round corners of a rectangle, of its shorter side.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 50,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outline_percent": {
+                    "description": "Line inside the edge, in percent of the video's height; default 0: none.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0.0,
+                                    "type": "number"
+                                },
+                                {
+                                    "maximum": 20.0,
+                                    "type": "number"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "outline_color": {
+                    "description": "Default #000000.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "filled": {
+                    "description": "false: only the outline; default true.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "reveal": {
+                    "description": "Grows in this direction from nothing to whole while it is shown, like a progress bar.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "none",
+                                "right",
+                                "left",
+                                "down",
+                                "up"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": []
         },
         "editor__TextItem": {
             "type": "object",

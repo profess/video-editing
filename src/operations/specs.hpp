@@ -8,12 +8,14 @@ namespace editor {
 OperationSpec add_captions_spec();
 OperationSpec add_clip_spec();
 OperationSpec find_texts_spec();
+OperationSpec add_shape_spec();
 OperationSpec add_text_spec();
 OperationSpec add_track_spec();
 OperationSpec close_gaps_spec();
 OperationSpec copy_items_spec();
 OperationSpec copy_properties_spec();
 OperationSpec delete_clip_spec();
+OperationSpec delete_shape_spec();
 OperationSpec delete_text_spec();
 OperationSpec delete_track_spec();
 OperationSpec get_media_info_spec();
@@ -36,6 +38,7 @@ OperationSpec set_keyframes_spec();
 OperationSpec split_clip_spec();
 OperationSpec split_text_spec();
 OperationSpec trim_clip_spec();
+OperationSpec update_shape_spec();
 OperationSpec update_text_spec();
 OperationSpec update_track_spec();
 

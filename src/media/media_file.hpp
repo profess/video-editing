@@ -27,6 +27,9 @@ struct MediaFacts {
   int fps_den = 0;
   bool has_audio = false;
   bool has_video = false;
+  /// A picture (`still.hpp`). Its length is `kStillLengthMs`, its rate 1/1.
+  bool is_still = false;
+  int transparent_permille = 0;
 };
 
 MediaFacts probe(const std::filesystem::path& path);

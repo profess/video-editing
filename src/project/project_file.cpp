@@ -15,8 +15,8 @@ namespace {
 namespace fs = std::filesystem;
 using Code = ProjectFileError::Code;
 
-/// 2: the brief.
-constexpr int kFormat = 2;
+/// 2: the brief. 3: pictures.
+constexpr int kFormat = 3;
 constexpr int kApplicationId = 0x5650524A;  // "VPRJ"
 
 constexpr const char* kTables = R"(
@@ -31,7 +31,8 @@ constexpr const char* kTables = R"(
     size_bytes INTEGER NOT NULL, modified_ns INTEGER NOT NULL,
     duration_ms INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
     fps_num INTEGER NOT NULL, fps_den INTEGER NOT NULL,
-    has_audio INTEGER NOT NULL, has_video INTEGER NOT NULL);
+    has_audio INTEGER NOT NULL, has_video INTEGER NOT NULL,
+    is_still INTEGER NOT NULL DEFAULT 0, transparent_permille INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE footage (asset_id TEXT PRIMARY KEY, layers TEXT NOT NULL);
 )";
 
@@ -112,6 +113,12 @@ ProjectFile ProjectFile::open(const fs::path& path) {
         sqlite::run(db, "UPDATE project SET version = version");
         if (format < 2)
           sqlite::run(db, "ALTER TABLE project ADD COLUMN brief TEXT NOT NULL DEFAULT ''");
+        if (format < 3) {
+          sqlite::run(db,
+                      "ALTER TABLE media ADD COLUMN is_still INTEGER NOT NULL DEFAULT 0;"
+                      "ALTER TABLE media ADD COLUMN transparent_permille INTEGER NOT NULL "
+                      "DEFAULT 0");
+        }
         if (format < kFormat) {
           sqlite::run(db, ("PRAGMA user_version = " + std::to_string(kFormat)).c_str());
         }
@@ -141,7 +148,8 @@ std::vector<MediaEntry> ProjectFile::media() const {
   sqlite::Statement row(
       database_.get(),
       "SELECT id, filename, path, relative_path, size_bytes, modified_ns, duration_ms, "
-      "width, height, fps_num, fps_den, has_audio, has_video FROM media ORDER BY position",
+      "width, height, fps_num, fps_den, has_audio, has_video, is_still, transparent_permille "
+      "FROM media ORDER BY position",
       Code::cannot_open);
   std::vector<MediaEntry> entries;
   while (row.step()) {
@@ -153,7 +161,9 @@ std::vector<MediaEntry> ProjectFile::media() const {
                                 .fps_den = row.number(10),
                                 .has_audio = row.number(11) != 0,
                                 .original_filename = row.text(1),
-                                .has_video = row.number(12) != 0},
+                                .has_video = row.number(12) != 0,
+                                .is_still = row.number(13) != 0,
+                                .transparent_permille = row.number(14)},
                        .path = row.text(2),
                        .relative = row.text(3),
                        .size_bytes = row.integer(4),
@@ -203,10 +213,11 @@ void ProjectFile::put_media(const MediaEntry& entry) {
     sqlite::Statement(
         db,
         "INSERT INTO media VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM media), "
-        "?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) "
+        "?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) "
         "ON CONFLICT (id) DO UPDATE SET filename = ?2, path = ?3, relative_path = ?4, "
         "size_bytes = ?5, modified_ns = ?6, duration_ms = ?7, width = ?8, height = ?9, "
-        "fps_num = ?10, fps_den = ?11, has_audio = ?12, has_video = ?13",
+        "fps_num = ?10, fps_den = ?11, has_audio = ?12, has_video = ?13, is_still = ?14, "
+        "transparent_permille = ?15",
         Code::write_failed)
         .bind(entry.info.id)
         .bind(entry.info.original_filename)
@@ -221,6 +232,8 @@ void ProjectFile::put_media(const MediaEntry& entry) {
         .bind(entry.info.fps_den)
         .bind(static_cast<std::int64_t>(entry.info.has_audio))
         .bind(static_cast<std::int64_t>(entry.info.has_video))
+        .bind(static_cast<std::int64_t>(entry.info.is_still))
+        .bind(entry.info.transparent_permille)
         .step();
   });
 }

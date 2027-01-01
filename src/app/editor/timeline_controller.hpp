@@ -30,7 +30,7 @@ class TimelineController : public QObject {
   Q_PROPERTY(qint64 tickMs READ tick_ms NOTIFY zoomChanged)
   Q_PROPERTY(int rowHeight READ row_height CONSTANT)
   Q_PROPERTY(int zoneHeight READ zone_height CONSTANT)
-  /// The clip or text being dragged, or empty.
+  /// The item being dragged, or empty.
   Q_PROPERTY(QString draggedId READ dragged_id NOTIFY dragChanged)
   /// Where a new track would get the dragged clip: `kind`, `startMs`, `durationMs`, `label`. Empty
   /// if the pointer is not there.
@@ -45,7 +45,8 @@ class TimelineController : public QObject {
   /// `shift` turns a trim into a ripple trim. With `overwrite` a moved clip replaces what lies
   /// there.
   Q_INVOKABLE void move(double x, double y, bool shift, bool overwrite = false);
-  /// A click selects: with `toggle` one more, or one less; with `range` all up to there.
+  /// A click selects: with `toggle` one more, or one less; with `range` all up to there. On the
+  /// item that is selected already it selects the next one under the pointer.
   Q_INVOKABLE void release(bool toggle = false, bool range = false);
   Q_INVOKABLE void cancel();
   /// What the pointer would do here: "trim", "move" or "".
@@ -79,6 +80,9 @@ class TimelineController : public QObject {
   void dragChanged();
 
  private:
+  /// What the pointer means: the only selected item if it is there too, so that one below another
+  /// can be dragged.
+  std::optional<Hit> under(double x, double y) const;
   SnapContext snap(bool to_playhead, const std::string& excluded = {}) const;
   void show(DragResult result, const Destination& destination);
   void end_drag();

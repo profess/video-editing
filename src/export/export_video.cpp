@@ -17,6 +17,7 @@
 #include "engine/video/frame_times.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/movie_writer.hpp"
+#include "media/still.hpp"
 
 namespace editor {
 namespace {
@@ -35,6 +36,7 @@ class ExactPictures {
       : request_(request), facts_(facts) {}
 
   LayerPicture get(const VideoLayer& layer) {
+    if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
     auto& source = sources_[layer.clip_id];
     try {
       if (!source) {
@@ -54,12 +56,7 @@ class ExactPictures {
       std::unique_lock lock(mutex_);
       VideoSource::Shown shown = source->picture_at(us);
       if (shown.exact && shown.picture) {
-        return {.place = layer.place,
-                .rotation = source->rotation(),
-                .picture = std::move(*shown.picture),
-                .look = layer.look,
-                .effects = layer.effects,
-                .source_ms = layer.source_ms};
+        return with(layer, std::move(*shown.picture), source->rotation());
       }
       const std::string error = source->error();
       if (!error.empty()) fail(layer.asset_id, error);
@@ -68,12 +65,37 @@ class ExactPictures {
     }
   }
 
-  /// Closes the files of clips that are over.
+  /// Closes the files of clips that are over, and forgets the stills that weren't used since the
+  /// last call.
   void keep_only(const std::set<std::string>& clips) {
     std::erase_if(sources_, [&](const auto& entry) { return !clips.contains(entry.first); });
+    std::erase_if(stills_, [&](const auto& entry) { return !stills_used_.contains(entry.first); });
+    stills_used_.clear();
   }
 
  private:
+  static LayerPicture with(const VideoLayer& layer, Picture picture, int rotation) {
+    return {.place = layer.place,
+            .rotation = rotation,
+            .picture = std::move(picture),
+            .look = layer.look,
+            .effects = layer.effects,
+            .source_ms = layer.source_ms};
+  }
+
+  const Picture& still(const std::string& asset_id) {
+    stills_used_.insert(asset_id);
+    Picture& picture = stills_[asset_id];
+    try {
+      if (!picture.pixels) {
+        picture.pixels = read_still(request_.files.at(asset_id), kStillLongest);
+      }
+    } catch (const std::exception& error) {
+      fail(asset_id, error.what());
+    }
+    return picture;
+  }
+
   [[noreturn]] void fail(const std::string& asset_id, const std::string& reason) const {
     const AssetInfo* asset = find_asset(request_.assets, asset_id);
     throw std::runtime_error((asset ? asset->original_filename : asset_id) + ": " + reason);
@@ -83,6 +105,8 @@ class ExactPictures {
   const Facts& facts_;
   std::mutex mutex_;
   std::condition_variable changed_;
+  std::map<std::string, Picture> stills_;  // by asset id
+  std::set<std::string> stills_used_;
   std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by clip id; closed first
 };
 
@@ -127,6 +151,8 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
         frame.layers.emplace_back(pictures.get(*video));
       } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
         frame.layers.emplace_back(*solid);
+      } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
+        frame.layers.emplace_back(*shape);
       } else {
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }

@@ -18,10 +18,10 @@ Researched on 2026-12-29. This is the full list of edits; [capability-roadmap.md
 
 | Now | Meaning | Edits |
 |---|---|---|
-| ✅ | In the app | 55 |
+| ✅ | In the app | 60 |
 | 🔨 | Built in the working tree on 2026-12-29 ([plan 10](10-editing-toolkit.md)), not committed | 30 |
-| 🟡 | Partly there, or possible by hand in several steps | 37 |
-| ⬜ | Missing | 302 |
+| 🟡 | Partly there, or possible by hand in several steps | 41 |
+| ⬜ | Missing | 293 |
 
 ## 1. Why the app would still feel limited after plan 10
 
@@ -58,14 +58,14 @@ Not decided. Each step has a spec of its own:
 
 ### Stages
 
-Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plans 21 to 23 are built; the status is in each plan and in [README.md](README.md).
+Nine plans, one per stage. Each can be reviewed and built on its own as far as "Needs" allows. Plans 21 to 24 are built; the status is in each plan and in [README.md](README.md).
 
 | Stage | Plan | Brings | Needs |
 |---|---|---|---|
 | A | [21: Effect list](completed/21-effect-list.md) | 25 effects per clip, in any order (built) | – |
 | B | [22: Quick edits](completed/22-quick-edits.md) | roll, slip, slide, duplicate, copy and paste, replace, close gaps, flip, several selected, waveforms (built) | – |
 | C | [23: Rich text and captions](completed/23-rich-text-and-captions.md) | fonts, outline, free place, movements; captions from the transcript (built) | – |
-| D | [24: Pictures and shapes](24-pictures-and-shapes.md) | photos, logos, backgrounds, bars, arrows, progress bars | – |
+| D | [24: Pictures and shapes](completed/24-pictures-and-shapes.md) | photos, logos, backgrounds, bars, arrows, progress bars (built) | – |
 | E | [25: Sound](25-sound.md) | 14 sound effects, pan, ducking, loudness, limiter, sound at other speeds | – |
 | F | [26: Export options](26-export-options.md) | HEVC, ProRes, GIF, ranges, sizes, caption files, vertical copies | C for reading caption files |
 | G | [27: Transitions and time](27-transitions-and-time.md) | 17 transitions; ramps, reverse, freeze, loops | A for the transitions |
@@ -199,8 +199,8 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 | FRM-14 | Tilt in 3D (pitch and yaw) | ⬜ | Effect list per clip |
 | FRM-15 | Split screen, grid and collage layouts | 🟡 | – |
 | FRM-16 | Blurred copy of the clip behind it (vertical in horizontal) | ⬜ | Effect list per clip |
-| FRM-17 | Background colour, gradient or picture behind clips | ⬜ | Pictures and generated layers |
-| FRM-18 | Letterbox and cinema bars | ⬜ | Pictures and generated layers |
+| FRM-17 | Background colour, gradient or picture behind clips | ✅ | Pictures and generated layers |
+| FRM-18 | Letterbox and cinema bars | ✅ | Pictures and generated layers |
 | FRM-19 | Punch-in on emphasis | 🟡 | Keyframes |
 | FRM-20 | Slow pan and zoom (Ken Burns) | 🔨 | Keyframes |
 | FRM-21 | Move along a drawn path, with smooth curves | ⬜ | Keyframes |
@@ -365,7 +365,7 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 
 | ID | Edit | Now | Needs first |
 |---|---|---|---|
-| CMP-1 | Transparency from the file (PNG, ProRes 4444) | ⬜ | Pictures and generated layers |
+| CMP-1 | Transparency from the file (PNG, ProRes 4444) | 🟡 | Pictures and generated layers |
 | CMP-2 | Blend modes: add, multiply, screen, overlay, soft light and others | ⬜ | Effect list per clip |
 | CMP-3 | Green or blue screen key, with spill removal | ⬜ | Effect list per clip, Masks and mattes |
 | CMP-4 | Brightness key; key by any colour; difference key | ⬜ | Effect list per clip, Masks and mattes |
@@ -478,20 +478,20 @@ Several plans change the same files (`document.hpp`, `describe.cpp`, `properties
 
 | ID | Edit | Now | Needs first |
 |---|---|---|---|
-| GFX-1 | Still pictures on the timeline (PNG, JPEG, HEIC) | ⬜ | Pictures and generated layers |
-| GFX-2 | Logo or watermark | ⬜ | Pictures and generated layers |
-| GFX-3 | Solid colour, gradient, noise, pattern | ⬜ | Pictures and generated layers |
-| GFX-4 | Shapes, arrows, lines, brackets, callouts | ⬜ | Pictures and generated layers |
+| GFX-1 | Still pictures on the timeline (PNG, JPEG, HEIC) | ✅ | Pictures and generated layers |
+| GFX-2 | Logo or watermark | ✅ | Pictures and generated layers |
+| GFX-3 | Solid colour, gradient, noise, pattern | 🟡 | Pictures and generated layers |
+| GFX-4 | Shapes, arrows, lines, brackets, callouts | 🟡 | Pictures and generated layers |
 | GFX-5 | Stickers, GIFs and animated graphics (Lottie) | ⬜ | Pictures and generated layers |
 | GFX-6 | Freehand drawing and annotations that draw themselves | ⬜ | Pictures and generated layers, Keyframes |
-| GFX-7 | Progress bar and timers | ⬜ | Pictures and generated layers, Keyframes |
+| GFX-7 | Progress bar and timers | 🟡 | Pictures and generated layers, Keyframes |
 | GFX-8 | Spotlight, magnifier and dimmed surroundings | ⬜ | Masks and mattes, Effect list per clip |
 | GFX-9 | Cursor zoom and click highlights for screen recordings | ⬜ | More analysis, Keyframes |
 | GFX-10 | Device frames, browser frames, chat bubbles | ⬜ | Pictures and generated layers, Presets |
 | GFX-11 | Charts, maps and animated routes | ⬜ | Pictures and generated layers, Keyframes |
 | GFX-12 | Audio waveform or spectrum as a graphic | ⬜ | Pictures and generated layers, More analysis |
 | GFX-13 | Quote cards, comparison and list layouts | ⬜ | Rich text, Presets |
-| GFX-14 | Slideshow from pictures | ⬜ | Pictures and generated layers, Keyframes |
+| GFX-14 | Slideshow from pictures | ✅ | Pictures and generated layers, Keyframes |
 | GFX-15 | Layered Photoshop files | ⬜ | Pictures and generated layers |
 | GFX-16 | Bars, tone, test pattern, leader countdown | ⬜ | Pictures and generated layers |
 | GFX-17 | Web pages or HTML as animated graphics | ⬜ | Pictures and generated layers |

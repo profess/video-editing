@@ -1,4 +1,4 @@
-// Which pictures and texts belong on the screen at a frame.
+// Which pictures, shapes and texts belong on the screen at a frame.
 #pragma once
 
 #include <map>
@@ -10,6 +10,7 @@
 #include "document/transitions.hpp"
 #include "playback/frames.hpp"
 #include "playback/placement.hpp"
+#include "playback/shape_place.hpp"
 #include "playback/text_motion.hpp"
 
 namespace editor {
@@ -22,6 +23,8 @@ struct SourceFacts {
   int height = 0;
   bool has_video = false;
   bool has_audio = false;
+  bool is_still = false;
+  int transparent_permille = 0;
 };
 using Facts = std::map<std::string, SourceFacts>;
 
@@ -47,6 +50,8 @@ struct VideoLayer {
   std::vector<Effect> effects = {};
   /// The exact time of the source, for effects that move.
   double source_ms = 0;
+  /// How much of a still isn't opaque.
+  int transparent_permille = 0;
 };
 /// One colour over the whole canvas.
 struct SolidLayer {
@@ -65,7 +70,7 @@ struct TextLayer {
   /// Index of the word being said, if it looks different.
   std::optional<int> word = {};
 };
-using SceneLayer = std::variant<VideoLayer, SolidLayer, TextLayer>;
+using SceneLayer = std::variant<VideoLayer, SolidLayer, ShapeLayer, TextLayer>;
 
 /// The file's frame shown at project frame `frame`. The clip's first frame shows its in point,
 /// and before and after the clip its file goes on, as transitions need it.

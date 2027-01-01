@@ -359,6 +359,58 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   EXPECT_EQ(session().playback()->playhead_ms(), 1967);
 }
 
+TEST_F(Window, AddsAPictureAndAShape) {
+  open_example();
+  session().library()->addFiles({url(kMedia / "turned.jpg")});
+  const auto* media = session().library()->media();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return media->rowCount() == 3; }));
+  session().playback()->seek(session().duration());
+  session().addToTimeline(media->rows()[2].id);
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  screenshot("picture");
+
+  const int steps = session().history()->rowCount();
+  auto* button = window->findChild<QQuickItem*>("shapeButton");
+  ASSERT_TRUE(button);
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(button, {button->width() / 2, button->height() / 2}));
+  QTest::qWait(100);
+  screenshot("shape-menu");
+  auto* menu = window->findChild<QObject*>("shapeMenu");
+  ASSERT_TRUE(menu);
+  QQuickItem* first = nullptr;
+  QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 0));
+  ASSERT_TRUE(first);
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(first, {first->width() / 2, first->height() / 2}));
+  QTest::qWait(100);
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+  EXPECT_EQ(session().selection()["shape"], "rectangle");
+
+  // A field that takes decimals: typed, and left untouched.
+  auto* height = window->findChild<QQuickItem*>("shapeHeight");
+  ASSERT_TRUE(height);
+  auto* field = height->findChild<QQuickItem*>("valueField");
+  ASSERT_TRUE(field);
+  field->forceActiveFocus();
+  QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+  type("1.5");
+  QTest::keyClick(window, Qt::Key_Return);
+  EXPECT_EQ(session().selection()["heightPercent"], 1.5);
+  EXPECT_EQ(field->property("text"), "1.5");
+  field->forceActiveFocus();
+  QTest::keyClick(window, Qt::Key_Return);
+  EXPECT_EQ(session().history()->rowCount(), steps + 2);
+  screenshot("shape");
+
+  for (int i = 0; i < 3; ++i) session().undo();
+  EXPECT_EQ(session().history()->rowCount(), steps + 2);  // undone ones stay listed
+  EXPECT_TRUE(session().can_redo());
+  for (const editor::TrackRow& track : session().tracks()->rows()) {
+    EXPECT_EQ(track.items->rowCount(), track.kind == "audio" ? 0 : 1);
+  }
+}
+
 TEST_F(Window, EveryMenuEntryOfAClipWorks) {
   open_example();
   const auto main = [&]() -> const std::vector<editor::ItemRow>& {

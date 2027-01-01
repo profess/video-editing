@@ -13,7 +13,7 @@
   <img src="docs/images/hero.png" alt="The editor with an agent's proposal open: media on the left, preview in the middle, the list of changes on the right, timeline below">
 </p>
 
-- **A real timeline.** Video, audio and text tracks with snapping, ripple edits and full undo history.
+- **A real timeline.** Video, pictures, audio, text and shapes on tracks with snapping, ripple edits and full undo history.
 - **An agent that knows your footage.** It can search speech, silences and shots, and it makes the same edits you can.
 - **You stay in charge.** Every agent request is a single undo step. Your original files are never changed by editing.
 
@@ -24,7 +24,7 @@
     <td width="50%" valign="top">
       <h3>1. Add your media</h3>
       <img src="docs/images/step-1-import.png" alt="The media library with indexed files">
-      <p>Create a project, then drop in video and audio. Drag files onto the timeline.</p>
+      <p>Create a project, then drop in video, pictures and audio. Drag files onto the timeline.</p>
     </td>
     <td width="50%" valign="top">
       <h3>2. Edit</h3>

@@ -1,11 +1,16 @@
 #include "media/frames.hpp"
 
+#include <CoreVideo/CoreVideo.h>
+
+#include <algorithm>
 #include <memory>
 
 #include "media/media_file.hpp"
+#include "media/still.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libswscale/swscale.h>
 }
 
 namespace editor {
@@ -42,11 +47,52 @@ std::string encode_jpeg(const AVFrame& picture) {
   return {reinterpret_cast<const char*>(packet->data), static_cast<std::size_t>(packet->size)};
 }
 
+constexpr int kWidth = 384;
+constexpr int kBehind = 128;  // grey, behind transparent parts
+
+std::string grab_still(const std::filesystem::path& path, const StillSize& size) {
+  // So that the shown width is read at least that large, also of a tall picture.
+  const int longest = std::clamp(kWidth * size.height / size.width + 1, kWidth, kStillLongest);
+  const auto pixels = read_still(path, longest);
+  const auto free_frame = [](AVFrame* frame) { av_frame_free(&frame); };
+  const std::unique_ptr<AVFrame, decltype(free_frame)> picture(av_frame_alloc());
+  if (!picture) throw std::bad_alloc();
+  const auto width = static_cast<int>(CVPixelBufferGetWidth(pixels.get()));
+  const auto height = static_cast<int>(CVPixelBufferGetHeight(pixels.get()));
+  picture->format = AV_PIX_FMT_YUV420P;
+  picture->color_range = AVCOL_RANGE_JPEG;
+  picture->width = kWidth;
+  picture->height = std::max(2, (kWidth * height / width + 1) / 2 * 2);
+  if (av_frame_get_buffer(picture.get(), 0) < 0) throw std::bad_alloc();
+
+  const std::unique_ptr<SwsContext, decltype(&sws_freeContext)> scaler(
+      sws_getContext(width, height, AV_PIX_FMT_BGR0, picture->width, picture->height,
+                     AV_PIX_FMT_YUV420P, SWS_BICUBIC, nullptr, nullptr, nullptr),
+      sws_freeContext);
+  if (!scaler) throw MediaError("cannot write a JPEG");
+  const int* matrix = sws_getCoefficients(SWS_CS_ITU601);
+  sws_setColorspaceDetails(scaler.get(), matrix, 1, matrix, 1, 0, 1 << 16, 1 << 16);
+  CVPixelBufferLockBaseAddress(pixels.get(), 0);
+  auto* bytes = static_cast<std::uint8_t*>(CVPixelBufferGetBaseAddress(pixels.get()));
+  const auto row = static_cast<int>(CVPixelBufferGetBytesPerRow(pixels.get()));
+  for (std::ptrdiff_t y = 0; y < height; ++y) {
+    for (std::ptrdiff_t x = 0; x < width; ++x) {
+      std::uint8_t* pixel = bytes + y * row + 4 * x;
+      const int behind = (255 - pixel[3]) * kBehind / 255;
+      for (int i = 0; i < 3; ++i) pixel[i] = static_cast<std::uint8_t>(pixel[i] + behind);
+    }
+  }
+  sws_scale(scaler.get(), &bytes, &row, 0, height, picture->data, picture->linesize);
+  CVPixelBufferUnlockBaseAddress(pixels.get(), 0);
+  return encode_jpeg(*picture);
+}
+
 }  // namespace
 
 std::string grab_frame(const std::filesystem::path& path, Ms source_ms) {
   std::string jpeg;
   try {
+    if (const auto still = still_size(path)) return grab_still(path, *still);
     run_filters(path, MediaKind::video, "scale=384:-2:out_range=full,format=yuv420p",
                 [&](const AVFrame& frame) {
                   jpeg = encode_jpeg(frame);

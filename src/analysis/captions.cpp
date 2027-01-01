@@ -22,6 +22,14 @@ constexpr std::chrono::seconds kAnswerTime{90};
 constexpr Ms kFramesPerShot = 4;
 constexpr std::size_t kMaxCaptionCharacters = 300;
 
+/// For the one picture of a still.
+Message question_about_still(const std::filesystem::path& path) {
+  return parts_message(
+      {text_part("This is a picture. In one sentence of at most 25 words, describe what is "
+                 "visible. No preamble."),
+       image_part(grab_frame(path, 0))});
+}
+
 /// The question with frames from 1/8, 3/8, 5/8 and 7/8 of the shot.
 Message question(const std::filesystem::path& path, const Shot& shot) {
   std::vector<rfl::Generic> parts = {
@@ -81,7 +89,8 @@ std::vector<std::size_t> spread_order(std::size_t count) {
 }
 
 CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& shots,
-                           CaptionsData so_far, LlmClient& vision, const CaptionOptions& options) {
+                           CaptionsData so_far, LlmClient& vision,
+                           const ShotCaptionOptions& options) {
   so_far.captions.resize(shots.items.size());
   std::vector<std::size_t> order = spread_order(shots.items.size());
   std::erase_if(order, [&](std::size_t shot) { return so_far.captions[shot].has_value(); });
@@ -107,7 +116,8 @@ CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& s
     if (options.on_thread) options.on_thread();
     while (const auto shot = take()) {
       try {
-        const Message asked = question(path, shots.items[*shot]);
+        const Message asked =
+            options.is_still ? question_about_still(path) : question(path, shots.items[*shot]);
         const LlmResponse reply =
             vision.complete({asked}, {}, std::chrono::steady_clock::now() + kAnswerTime, {});
         auto caption = clean_caption(reply.content.value_or(""));

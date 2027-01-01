@@ -21,13 +21,19 @@ std::vector<const Track*> displayed_tracks(const ProjectDocument& document);
 
 Destination destination_at(const ProjectDocument& document, double y);
 
-/// A clip or text under the pointer, and what dragging it there would do.
+/// An item under the pointer, and what dragging it there would do.
 struct Hit {
   std::string id;
-  bool is_text = false;
-  DragKind kind = DragKind::move;
+  ItemKind kind = ItemKind::clip;
+  DragKind drag = DragKind::move;
 };
+/// All items under the pointer, the one that a click means first. A text wins over the shapes of
+/// its track, a short shape over a longer one, and of two as long the one that is drawn on top.
+std::vector<Hit> hits_at(const ProjectDocument& document, double x, double y, double px_per_second);
 std::optional<Hit> hit_test(const ProjectDocument& document, double x, double y,
                             double px_per_second);
+
+/// The shapes of a track from back to front, as `hits_at` ranks them.
+std::vector<const ShapeItem*> shapes_back_to_front(const Track& track);
 
 }  // namespace editor

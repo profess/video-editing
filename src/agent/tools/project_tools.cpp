@@ -1,4 +1,4 @@
-// The clips and texts of a project that is too large to be sent whole.
+// The clips, texts and shapes of a project that is too large to be sent whole.
 #include <algorithm>
 
 #include "agent/project_view.hpp"
@@ -41,12 +41,16 @@ PerceptionResult get_clips(const ProjectDocument& document, const GetClipsParams
   });
   Array clips;
   Array texts;
+  Array shapes;
   for (std::size_t i = 0; i < std::min(items.size(), kMaxItems); ++i) {
-    (items[i].is_text ? texts : clips).emplace_back(items[i].fields);
+    const ItemKind kind = items[i].kind;
+    Array& list = kind == ItemKind::clip ? clips : kind == ItemKind::text ? texts : shapes;
+    list.emplace_back(items[i].fields);
   }
   Object data;
   data["clips"] = Generic(clips);
   data["texts"] = Generic(texts);
+  if (!shapes.empty()) data["shapes"] = Generic(shapes);
   if (items.size() > kMaxItems) {
     data["truncated_at_ms"] = items[kMaxItems].fields.at("timeline_start_ms");
   }
@@ -56,11 +60,11 @@ PerceptionResult get_clips(const ProjectDocument& document, const GetClipsParams
 }  // namespace
 
 PerceptionTool get_clips_spec() {
-  return tool<GetClipsParams>(
-      "get_clips",
-      "List the clips and texts that touch a time range of the timeline, as get_project shows "
-      "them. Use it if get_project gives only an outline.",
-      get_clips);
+  return tool<GetClipsParams>("get_clips",
+                              "List the clips, texts and shapes that touch a time range of the "
+                              "timeline, as get_project shows "
+                              "them. Use it if get_project gives only an outline.",
+                              get_clips);
 }
 
 }  // namespace editor

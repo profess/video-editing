@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QEventLoop>
+#include <QFileInfo>
 #include <QQuickItem>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -146,6 +147,21 @@ bool cut_up(EditorSession& session, const QString& asset, int clips) {
   return session.edit(requests).has_value();
 }
 
+/// Every picture of the library for 3 s.
+bool put_in_a_row(EditorSession& session) {
+  constexpr Ms kShown = 3000;
+  std::vector<OperationRequest> requests;
+  Ms at = 0;
+  for (const MediaEntry& entry : session.project().media()) {
+    requests.push_back({"add_clip", object({{"asset_id", entry.info.id},
+                                            {"timeline_start_ms", at},
+                                            {"source_in_ms", 0},
+                                            {"source_out_ms", kShown}})});
+    at += kShown;
+  }
+  return session.edit(requests).has_value();
+}
+
 /// As if someone said two words a second in the file.
 bool add_captions(EditorSession& session) {
   FootageIndexes footage;
@@ -194,7 +210,7 @@ bool change(EditorSession& session, const ProjectMeasurement& what) {
   return requests.empty() || session.edit(requests).has_value();
 }
 
-void measure_playing(EditorSession& session, int play_seconds, ProjectReport& report) {
+void measure_playing(EditorSession& session, double play_seconds, ProjectReport& report) {
   struct Shown {
     std::int64_t frame = 0;
     bool exact = false;
@@ -277,10 +293,20 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
   const QTemporaryDir folder;
   const QUrl file = QUrl::fromLocalFile(folder.filePath("measure.vproj"));
   if (!app->create(file, 1920, 1080, 30)) return fail("can't make a project");
-  app->session()->library()->addFiles({QUrl::fromLocalFile(what.video)});
+  QList<QUrl> files;
+  for (const QString& path : what.files) files << QUrl::fromLocalFile(path);
+  app->session()->library()->addFiles(files);
   const auto rows = [&] { return app->session()->library()->media()->rows(); };
-  if (!wait(30, [&] { return !rows().empty(); })) return fail("can't read the video");
-  if (!cut_up(*app->session(), rows().front().id, what.clips)) return fail("can't cut it");
+  if (!wait(30, [&] { return std::ssize(rows()) == files.size(); })) {
+    return fail("can't read the files");
+  }
+  if (!(what.stills ? put_in_a_row(*app->session())
+                    : cut_up(*app->session(), rows().front().id, what.clips))) {
+    return fail("can't make the clips");
+  }
+  const int clips = what.stills ? static_cast<int>(files.size()) : what.clips;
+  const std::string measured =
+      (what.stills ? QFileInfo(what.files.front()).path() : what.files.front()).toStdString();
   if (!change(*app->session(), what)) return fail("can't change the clips");
   if (what.captions && !add_captions(*app->session())) return fail("can't add captions");
   if (!what.while_indexing) {
@@ -297,16 +323,16 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
                   .files = session.files(),
                   .output = folder.filePath("measure.mp4").toStdString()},
                  [](double) { return true; });
-    const ExportReport report{.file = what.video.toStdString(),
-                              .clips = what.clips,
+    const ExportReport report{.file = measured,
+                              .clips = clips,
                               .video_seconds = static_cast<double>(session.duration()) / 1000,
                               .export_seconds = SoundOutput::now() - start};
     std::cout << rfl::json::write(report, rfl::json::pretty) << "\n" << std::flush;
     QCoreApplication::exit(0);
     return;
   }
-  ProjectReport report{.file = what.video.toStdString(),
-                       .clips = what.clips,
+  ProjectReport report{.file = measured,
+                       .clips = clips,
                        .while_indexing = what.while_indexing,
                        .speed_percent = what.speed_percent,
                        .dissolve = what.dissolve,
@@ -334,7 +360,10 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
   wait(2);
 
   std::cerr << "playing\n";
-  measure_playing(*app->session(), what.play_seconds, report);
+  // All of a slideshow.
+  const double seconds =
+      what.stills ? static_cast<double>(app->session()->duration()) / 1000 : what.play_seconds;
+  measure_playing(*app->session(), seconds, report);
 
   // Those of the project that was closed before are still there: this runs inside of an event.
   const auto controllers = window->findChildren<TimelineController*>();

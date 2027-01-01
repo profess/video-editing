@@ -50,7 +50,7 @@ std::vector<const AssetInfo*> chosen_files(const FindHighlightsParams& p,
     return files;
   }
   for (const AssetInfo& asset : context.assets) {
-    if (asset.has_video) files.push_back(&asset);
+    if (asset.has_video && !asset.is_still) files.push_back(&asset);
   }
   return files;
 }

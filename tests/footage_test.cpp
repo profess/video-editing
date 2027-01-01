@@ -198,6 +198,25 @@ TEST_F(Search, SaysWhereAMatchIsOnTheTimeline) {
   EXPECT_TRUE(result.matches[2].on_timeline.empty());
 }
 
+TEST_F(Search, FindsEveryClipOfAPicture) {
+  AssetInfo logo = asset("logo");
+  logo.duration_ms = 5000;
+  logo.is_still = true;
+  assets.push_back(logo);
+  editor::FootageLayers layers = filmed({"A red logo"});
+  layers.shots.data->items = {{-editor::kStillReachMs, editor::kStillReachMs, std::nullopt}};
+  indexes["logo"] = {"logo.png", layers};
+  timeline = document(
+      {video("main", {clip("c1", "logo", 0, -3000, -1000), clip("c2", "logo", 2000, 8000, 9000)}),
+       texts({})});
+  EXPECT_EQ(find("logo"), Lines{"logo 0 A red logo"});
+  EXPECT_EQ(result.matches[0].source_out_ms, 5000);
+  const auto& shown = result.matches[0].on_timeline;
+  ASSERT_EQ(shown.size(), 2U);
+  EXPECT_EQ(std::pair(shown[0].start_ms, shown[0].end_ms), std::pair(Ms{0}, Ms{2000}));
+  EXPECT_EQ(std::pair(shown[1].start_ms, shown[1].end_ms), std::pair(Ms{2000}, Ms{3000}));
+}
+
 TEST_F(Search, NamesFilesThatCouldNotBeSearched) {
   indexes["broken"] = {"broken.mp4", filmed({"A dog"})};
   indexes["broken"].layers.captions = {.status = LayerStatus::failed};
@@ -446,6 +465,84 @@ TEST_F(Issues, AllowsCutsThatHurtNoWord) {
   EXPECT_EQ(main({fast}), Lines{});
   assets[0].duration_ms = 5300;  // the file itself ends in the word
   EXPECT_EQ(main({clip("c", "a", 0, 4000, 5300)}), Lines{});
+}
+
+/// A rectangle over the whole canvas.
+editor::ShapeItem background(const std::string& id, Ms start, Ms duration) {
+  editor::ShapeItem shape{.id = id,
+                          .shape = editor::ShapeKind::make<"rectangle">(),
+                          .timeline_start_ms = start,
+                          .duration_ms = duration,
+                          .style = {}};
+  using Size = editor::DecimalBetween<0.1, 300>;
+  shape.style.width_percent = std::optional(Size(100.0));
+  shape.style.height_percent = std::optional(Size(100.0));
+  return shape;
+}
+editor::OverlayTrack shapes(std::vector<editor::ShapeItem> items) {
+  editor::OverlayTrack track;
+  track.id = "shapes";
+  track.shapes = std::optional(std::move(items));
+  return track;
+}
+
+TEST_F(Issues, ALogoIsNotAPicture) {
+  AssetInfo logo = asset("logo", 5000);
+  logo.is_still = true;
+  logo.transparent_permille = 500;
+  AssetInfo photo = logo;
+  photo.id = "photo";
+  photo.transparent_permille = 10;
+  assets.push_back(logo);
+  assets.push_back(photo);
+  const editor::VideoTrack main =
+      video("main", {clip("c", "silent", 0, 0, 1000), clip("d", "silent", 3000, 0, 1000)});
+  const Lines gap = {"no_picture  1000-3000"};
+  EXPECT_EQ(issues({main, video("upper", {clip("l", "logo", 0, 0, 9000)})}), gap);
+  Clip over = clip("l", "photo", 0, 0, 4000);
+  EXPECT_EQ(issues({main, video("upper", {over})}), Lines{});
+  over.scale_percent = std::optional(editor::IntBetween<10, 1000>(99));
+  EXPECT_EQ(issues({main, video("upper", {over})}), gap);
+  over.scale_percent = editor::ScalePercent{};
+  over.animations = std::optional(std::vector{
+      editor::Animation{.property = editor::AnimatedProperty::make<"scale_percent">(),
+                        .keyframes = {{.at_ms = 0, .value = 110}, {.at_ms = 900, .value = 90}}}});
+  EXPECT_EQ(issues({main, video("upper", {over})}), gap);
+  // On the main track it is what there is to see.
+  EXPECT_EQ(issues({video("main", {clip("l", "logo", 0, 0, 4000)}), texts({{0, 4000}})}), Lines{});
+}
+
+TEST_F(Issues, ABackgroundIsAPicture) {
+  const editor::VideoTrack main =
+      video("main", {clip("c", "silent", 0, 0, 1000), clip("d", "silent", 3000, 0, 1000)});
+  const Lines gap = {"no_picture  1000-3000"};
+  EXPECT_EQ(issues({shapes({background("b", 0, 4000)}), main}), Lines{});
+  EXPECT_EQ(issues({main, shapes({background("b", 0, 4000)}), texts({{1000, 2000}})}), Lines{});
+  const auto with = [&](const auto& change) {
+    editor::ShapeItem shape = background("b", 0, 4000);
+    change(shape);
+    return issues({main, shapes({shape})});
+  };
+  using Shape = editor::ShapeItem;
+  EXPECT_EQ(with([](Shape& s) { s.shape = editor::ShapeKind::make<"star">(); }), gap);
+  EXPECT_EQ(with([](Shape& s) { s.style.filled = std::optional(false); }), gap);
+  EXPECT_EQ(with([](Shape& s) { s.style.height_percent = editor::ShapeHeight{}; }), gap);
+  EXPECT_EQ(with([](Shape& s) {
+              s.style.opacity_percent = std::optional(editor::IntBetween<0, 100>(50));
+            }),
+            gap);
+  editor::OverlayTrack hidden = shapes({background("b", 0, 4000)});
+  hidden.hidden = editor::HiddenOverlay(true);
+  EXPECT_EQ(issues({main, hidden}), gap);
+}
+
+TEST_F(Issues, FindsShapesAfterTheLastPicture) {
+  editor::ShapeItem bar = background("bar", 0, 1500);
+  bar.style.height_percent = std::optional(editor::DecimalBetween<0.1, 300>(1.5));
+  const auto found =
+      find(document({video("main", {clip("c", "silent", 0, 0, 1000)}), shapes({bar})}));
+  ASSERT_EQ(describe(found), Lines{"text_past_video bar 1000-1500"});
+  EXPECT_EQ(found[0].message, "Shape bar ends at 1500 ms, after the last picture at 1000 ms.");
 }
 
 TEST_F(Issues, FindsSliversThatAreSeenOrHeard) {

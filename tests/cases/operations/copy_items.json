@@ -1,5 +1,5 @@
 {
-  "description": "Copies of clips and texts (plan 22 §4.2).",
+  "description": "Copies of clips and texts (plan 22 §4.2); those of shapes are in shapes.json.",
   "cases": [
     {
       "id": "without the clip before it, a copy has no transition",

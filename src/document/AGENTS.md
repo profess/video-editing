@@ -7,11 +7,12 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `document.hpp`: the structs, field descriptions and limits. `evals/support/document.py` repeats them in Python.
 - `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
 - `generic.hpp/.cpp`: small helpers for JSON values: `object({...})`, and `raw` for the value inside a described field.
-- `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, and `AssetInfo`.
+- `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, `AssetInfo`, and what is different about stills.
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
+- `shapes.hpp/.cpp`: the same for the shapes of overlay tracks.
 - `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
 - `text.hpp/.cpp`: UTF-8 to code points and back, `strip` and words, with Python's idea of white space.
 - `notation.hpp/.cpp`: the readable timeline text that the agent reads and the cases expect.
@@ -30,7 +31,9 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
 - A text's style field is absent at its usual value too. Read it through `text_style.hpp`, and store only what `normal` gives. Usual values don't change once released.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).
-- Keyframes hold **source** ms on clips, and ms from the start on texts. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033).
+- **Overlay tracks have two lists,** `items` (texts) and `shapes` (D-054). Code that goes through an overlay track needs `items_of` and `shapes_of`. `shapes` is absent if it is empty, so that projects without shapes stay as they are. Sizes and places of shapes are decimals, stored with two places.
+- **A clip of a still has no edges** (D-053): its source range can begin below 0 and go past `duration_ms`, which is only its natural length of 5 s. Ask `source_limits(asset)`, never 0 and `duration_ms`.
+- Keyframes hold **source** ms on clips, and ms from the start on texts and shapes. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033), and so has the scale of a shape.
 - `kind` is an ordinary field on each track, not a `Tag`; with a `Tag`, generating the schema crashes.
 - `Characters<Min, Max>` counts characters like Pydantic. `rfl::Size` on a string counts bytes and would reject valid emoji names.
 - The parser ignores unknown fields, like the web app, so opening and saving a newer document drops them.

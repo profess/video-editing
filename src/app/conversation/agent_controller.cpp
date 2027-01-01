@@ -110,6 +110,8 @@ TurnRow AgentController::row(const Turn& turn) const {
     if (change.item == DocumentChange::Item::text) {
       what = tr("text “%1” · %2 · %3")
                  .arg(text(change.text), what, text(format_short(change.start_ms)));
+    } else if (change.item == DocumentChange::Item::shape) {
+      what = tr("%1 · %2 · %3").arg(text(change.text), what, text(format_short(change.start_ms)));
     } else if (change.item == DocumentChange::Item::captions) {
       what = change.count == 1 ? tr("1 caption") : tr("%1 captions").arg(change.count);
     } else if (change.item == DocumentChange::Item::clip) {

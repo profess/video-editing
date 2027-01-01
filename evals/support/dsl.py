@@ -70,6 +70,24 @@ def a(
     )
 
 
+def still(
+    asset_id: str, *, width: int = 1920, height: int = 1080, transparent_permille: int = 0
+) -> AssetInfo:
+    """A picture, as the app describes one."""
+    return AssetInfo(
+        id=AssetId(asset_id),
+        duration_ms=s(5),
+        width=width,
+        height=height,
+        fps_num=0,
+        fps_den=0,
+        has_audio=False,
+        original_filename=f"{asset_id}.{'png' if transparent_permille else 'jpg'}",
+        is_still=True,
+        transparent_permille=transparent_permille,
+    )
+
+
 @dataclass
 class _TrackSpec:
     id: str

@@ -2,14 +2,16 @@
 #pragma once
 
 #include <QQuickWindow>
-#include <QString>
+#include <QStringList>
 
 #include "app/app_controller.hpp"
 
 namespace editor {
 
 struct ProjectMeasurement {
-  QString video;
+  /// One video, or the pictures of a slideshow.
+  QStringList files;
+  bool stills = false;
   int clips = 500;
   /// Measures while the video is being indexed. Otherwise waits until that is done.
   bool while_indexing = false;
@@ -26,7 +28,8 @@ struct ProjectMeasurement {
   int play_seconds = 120;
 };
 
-/// Cuts the video into pieces of 0.5 to 8 s in a new project, opens that in the app's window,
+/// Cuts the video into pieces of 0.5 to 8 s, or puts the pictures one after another for 3 s each,
+/// in a new project, opens that in the app's window,
 /// plays, scrolls and drags, prints the numbers as JSON and quits. Runs from the event loop.
 void measure_project(AppController* app, QQuickWindow* window, const ProjectMeasurement& what);
 

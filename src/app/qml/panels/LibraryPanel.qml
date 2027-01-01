@@ -74,7 +74,7 @@ Item {
                 visible: list.count === 0
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: qsTr("Drop video or audio files here, or click Add")
+                text: qsTr("Drop video, audio or pictures here, or click Add")
             }
 
             delegate: Rectangle {
@@ -84,6 +84,7 @@ Item {
                 required property string name
                 required property string detail
                 required property bool hasVideo
+                required property bool isStill
                 required property bool silent
                 required property bool missing
                 required property string indexState
@@ -138,7 +139,7 @@ Item {
                     spacing: 8
 
                     Icon {
-                        glyph: row.missing ? "triangle-alert" : row.hasVideo ? "film" : "music"
+                        glyph: row.missing ? "triangle-alert" : row.isStill ? "image" : row.hasVideo ? "film" : "music"
                         color: row.missing ? Theme.destructive : Theme.muted
                     }
 
@@ -236,7 +237,7 @@ Item {
 
         title: qsTr("Add media")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Video and audio") + " (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.ts *.mts *.mpg *.mpeg *.mp3 *.m4a *.wav *.aac *.flac *.ogg *.opus *.aif *.aiff)", qsTr("All files") + " (*)"]
+        nameFilters: [qsTr("Video, audio and pictures") + " (*.mp4 *.mov *.m4v *.mkv *.webm *.avi *.ts *.mts *.mpg *.mpeg *.mp3 *.m4a *.wav *.aac *.flac *.ogg *.opus *.aif *.aiff *.png *.jpg *.jpeg *.heic *.heif *.webp *.tif *.tiff *.bmp)", qsTr("All files") + " (*)"]
         onAccepted: library.session.library.addFiles(selectedFiles)
     }
 

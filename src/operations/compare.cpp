@@ -16,7 +16,7 @@ namespace {
 struct Located {
   DocumentChange change;  // without `kind` and `also_moved`
   std::string track_id;
-  /// The clip or text as JSON, without where it starts.
+  /// The item as JSON, without where it starts.
   std::string content;
 };
 
@@ -42,6 +42,15 @@ std::vector<Located> locate_all(const ProjectDocument& document) {
                          content(clip)});
       }
     } else if (const std::vector<TextItem>* items = items_of(track)) {
+      for (const ShapeItem& shape : shapes_of(track)) {
+        found.push_back({{.id = shape.id,
+                          .item = DocumentChange::Item::shape,
+                          .track = label(track),
+                          .text = shape.shape.name(),
+                          .start_ms = shape.timeline_start_ms},
+                         track_id(track),
+                         content(shape)});
+      }
       const auto kind =
           is_caption_track(track) ? DocumentChange::Item::captions : DocumentChange::Item::text;
       for (const TextItem& item : *items) {

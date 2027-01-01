@@ -122,7 +122,7 @@ using AnimatedProperty =
     rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent", "volume_percent">;
 using Easing = rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out", "hold">;
 struct Keyframe {
-  /// Clips: a time of the source. Texts: from the text's start.
+  /// Clips: a time of the source. Texts and shapes: from the item's start.
   Ms at_ms = 0;
   int value = 0;
   /// How it goes on to the next one.
@@ -332,6 +332,66 @@ struct TextItem {
   WordTimes words = {};
 };
 
+// A shape's look. Absent means "as usual"; `document/shapes.hpp` reads them. Sizes and places are
+// decimals, because 1 percent of a canvas is too coarse for a thin bar.
+template <auto Min, auto Max>
+using DecimalBetween = rfl::Validator<double, rfl::Minimum<Min>, rfl::Maximum<Max>>;
+
+using ShapeKind = rfl::Literal<"rectangle", "ellipse", "triangle", "star", "arrow">;
+using ShapeX =
+    rfl::Description<"Its middle, right of the video's middle, in percent of the video's width.",
+                     std::optional<DecimalBetween<-200, 200>>>;
+using ShapeY = rfl::Description<"Its middle, below the video's middle, in percent of the height.",
+                                std::optional<DecimalBetween<-200, 200>>>;
+using ShapeWidth = rfl::Description<"In percent of the video's width; default 30.",
+                                    std::optional<DecimalBetween<0.1, 300>>>;
+using ShapeHeight = rfl::Description<"In percent of the video's height; default 30.",
+                                     std::optional<DecimalBetween<0.1, 300>>>;
+using ShapeRotation =
+    rfl::Description<"Clockwise; default 0.", std::optional<IntBetween<-360, 360>>>;
+using ShapeOpacity = rfl::Description<"Default 100.", std::optional<IntBetween<0, 100>>>;
+using ShapeColor = rfl::Description<"#RRGGBB; default #FFFFFF.", std::optional<Color>>;
+using SecondColor =
+    rfl::Description<"Then a gradient goes from `color` to this one.", std::optional<Color>>;
+using GradientDegrees =
+    rfl::Description<"Direction of the gradient: 0 to the right (default), 90 down.",
+                     std::optional<IntBetween<0, 360>>>;
+using CornerPercent = rfl::Description<"Round corners of a rectangle, of its shorter side.",
+                                       std::optional<IntBetween<0, 50>>>;
+using ShapeOutline =
+    rfl::Description<"Line inside the edge, in percent of the video's height; default 0: none.",
+                     std::optional<DecimalBetween<0, 20>>>;
+using ShapeFilled = rfl::Description<"false: only the outline; default true.", std::optional<bool>>;
+using ShapeReveal = rfl::Description<
+    "Grows in this direction from nothing to whole while it is shown, like a progress bar.",
+    std::optional<rfl::Literal<"none", "right", "left", "down", "up">>>;
+
+struct ShapeStyle {
+  ShapeX x_percent = {};
+  ShapeY y_percent = {};
+  ShapeWidth width_percent = {};
+  ShapeHeight height_percent = {};
+  ShapeRotation rotation_degrees = {};
+  ShapeOpacity opacity_percent = {};
+  ShapeColor color = {};
+  SecondColor second_color = {};
+  GradientDegrees gradient_degrees = {};
+  CornerPercent corner_percent = {};
+  ShapeOutline outline_percent = {};
+  OutlineColor outline_color = {};
+  ShapeFilled filled = {};
+  ShapeReveal reveal = {};
+};
+
+struct ShapeItem {
+  std::string id;
+  ShapeKind shape;
+  Ms timeline_start_ms = 0;
+  Ms duration_ms = 0;
+  ShapeStyle style;
+  AnimationsField animations = {};
+};
+
 /// Items drawn over the tracks below it.
 struct OverlayTrack {
   rfl::Literal<"overlay"> kind;
@@ -345,6 +405,9 @@ struct OverlayTrack {
   rfl::Description<"This track holds the spoken words, made by `add_captions`.",
                    std::optional<bool>>
       captions = std::optional<bool>();
+  /// Below the texts of the track; the later ones on top.
+  rfl::Description<"Absent if there are none.", std::optional<std::vector<ShapeItem>>> shapes =
+      std::optional<std::vector<ShapeItem>>();
 };
 
 using Track = rfl::TaggedUnion<"kind", VideoTrack, AudioTrack, OverlayTrack>;

@@ -57,11 +57,23 @@ SnapContext TimelineController::snap(bool to_playhead, const std::string& exclud
   return context;
 }
 
+std::optional<Hit> TimelineController::under(double x, double y) const {
+  const std::vector<Hit> hits = hits_at(session_->document(), x, y, px_per_second_);
+  if (hits.empty()) return std::nullopt;
+  const QStringList selected = session_->selected_ids();
+  // Only items of overlay tracks can lie over each other.
+  if (hits.front().kind != ItemKind::clip && selected.size() == 1) {
+    const auto same = std::ranges::find(hits, selected.front().toStdString(), &Hit::id);
+    if (same != hits.end()) return *same;
+  }
+  return hits.front();
+}
+
 QString TimelineController::actionAt(double x, double y) const {
   if (!session_) return {};
-  const std::optional<Hit> under = hit_test(session_->document(), x, y, px_per_second_);
-  if (!under) return {};
-  return under->kind == DragKind::move ? QStringLiteral("move") : QStringLiteral("trim");
+  const std::optional<Hit> hit = under(x, y);
+  if (!hit) return {};
+  return hit->drag == DragKind::move ? QStringLiteral("move") : QStringLiteral("trim");
 }
 
 QString TimelineController::dragged_id() const {
@@ -73,7 +85,7 @@ QString TimelineController::dragged_id() const {
 void TimelineController::press(double x, double y) {
   if (!session_) return;
   end_drag();
-  pressed_ = hit_test(session_->document(), x, y, px_per_second_);
+  pressed_ = under(x, y);
   pressed_x_ = x;
   pressed_y_ = y;
   if (pressed_) return;
@@ -92,11 +104,13 @@ void TimelineController::move(double x, double y, bool shift, bool overwrite) {
   const Destination place = destination_at(session_->document(), y);
   const SnapContext context = snap(true, pressed_->id);
   const ProjectDocument& document = session_->document();
-  show(pressed_->is_text ? text_drag(document, session_->context(), pressed_->id, pressed_->kind,
-                                     delta, place, context)
-                         : clip_drag(document, session_->context(), pressed_->id, pressed_->kind,
-                                     delta, shift, place, context, overwrite),
-       pressed_->kind == DragKind::move ? place : Destination{});
+  const auto& [id, kind, drag] = *pressed_;
+  const EditContext edit = session_->context();
+  show(kind == ItemKind::clip
+           ? clip_drag(document, edit, id, drag, delta, shift, place, context, overwrite)
+       : kind == ItemKind::text ? text_drag(document, edit, id, drag, delta, place, context)
+                                : shape_drag(document, edit, id, drag, delta, place, context),
+       drag == DragKind::move ? place : Destination{});
 }
 
 /// Shows what a drag would do, and remembers its operations for the release.
@@ -132,6 +146,13 @@ void TimelineController::release(bool toggle, bool range) {
       session_->toggleSelected(id);
     } else if (range) {
       session_->selectTo(id);
+    } else if (was.kind != ItemKind::clip && session_->selected_ids() == QStringList{id}) {
+      const std::vector<Hit> hits =
+          hits_at(session_->document(), pressed_x_, pressed_y_, px_per_second_);
+      const auto same = std::ranges::find(hits, was.id, &Hit::id);
+      if (same == hits.end()) return;
+      const Hit& next = same + 1 == hits.end() ? hits.front() : *(same + 1);
+      session_->select(QString::fromStdString(next.id));
     } else {
       session_->select(id);
     }

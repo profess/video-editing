@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <tuple>
 #include <utility>
 
+#include "document/animation.hpp"
 #include "document/properties.hpp"
+#include "document/shapes.hpp"
 #include "document/text.hpp"
 
 namespace editor {
@@ -82,7 +85,19 @@ void find_cut_words(const std::vector<Clip>& clips, const FootageIndexes& indexe
   }
 }
 
-/// Where no visible video track has a clip, before the end of the last one.
+/// Whether a clip of a video track can be all there is to see. A logo isn't.
+bool is_picture(const Clip& clip, bool on_main, const std::vector<AssetInfo>& assets) {
+  const AssetInfo* asset = find_asset(assets, clip.asset_id);
+  if (on_main || !asset || !asset->is_still) return true;
+  if (asset->transparent_permille > kOpaquePermille) return false;
+  int scale = scale_percent(clip);
+  if (const auto* keyframes = keyframes_of(clip, "scale_percent")) {
+    scale = std::ranges::min(*keyframes, {}, &Keyframe::value).value;
+  }
+  return scale >= 100;
+}
+
+/// Where no visible track has a picture, before the end of the last one.
 std::vector<std::pair<Ms, Ms>> empty_ranges(std::vector<std::pair<Ms, Ms>> shown, Ms one_frame) {
   std::ranges::sort(shown);
   std::vector<std::pair<Ms, Ms>> gaps;
@@ -117,15 +132,24 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
                                    const std::vector<AssetInfo>& assets) {
   std::vector<EditIssue> issues;
   std::vector<std::pair<Ms, Ms>> shown;
+  const auto main = std::ranges::find_if(document.tracks, is_video);
   for (const Track& track : document.tracks) {
     const std::vector<Clip>* clips = clips_of(track);
-    if (!clips) continue;
+    if (!clips) {
+      if (is_hidden(track)) continue;
+      for (const ShapeItem& shape : shapes_of(track)) {
+        if (is_background(shape)) shown.emplace_back(shape.timeline_start_ms, end_ms(shape));
+      }
+      continue;
+    }
     if (!is_muted(track)) find_cut_words(*clips, indexes, assets, issues);
     const bool counts = is_video(track) ? !is_hidden(track) : !is_muted(track);
     if (!counts) continue;
     for (const Clip& clip : *clips) {
       if (is_disabled(clip)) continue;
-      if (is_video(track)) shown.emplace_back(clip.timeline_start_ms, end_ms(clip));
+      if (is_video(track) && is_picture(clip, &track == std::to_address(main), assets)) {
+        shown.emplace_back(clip.timeline_start_ms, end_ms(clip));
+      }
       if (duration_ms(clip) >= kShortClip) continue;
       issues.push_back({.rule = "short_clip",
                         .item_id = clip.id,
@@ -167,16 +191,18 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
       }
       const std::vector<TextItem>* items = items_of(track);
       if (!items || is_hidden(track)) continue;
-      for (const TextItem& item : *items) {
-        if (end_ms(item) <= last) continue;
+      const auto check_end = [&](const char* kind, const auto& item) {
+        if (end_ms(item) <= last) return;
         issues.push_back({.rule = "text_past_video",
                           .item_id = item.id,
                           .start_ms = std::max(item.timeline_start_ms, last),
                           .end_ms = end_ms(item),
-                          .message = "Text " + item.id + " ends at " + number(end_ms(item)) +
+                          .message = kind + (" " + item.id) + " ends at " + number(end_ms(item)) +
                                      " ms, after the last picture at " + number(last) + " ms.",
                           .key = item.id});
-      }
+      };
+      for (const TextItem& item : *items) check_end("Text", item);
+      for (const ShapeItem& shape : shapes_of(track)) check_end("Shape", shape);
     }
   }
   std::ranges::stable_sort(issues, {}, &EditIssue::start_ms);

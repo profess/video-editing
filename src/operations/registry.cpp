@@ -56,6 +56,9 @@ const std::vector<OperationSpec>& operations() {
       join_texts_spec(),
       replace_in_texts_spec(),
       find_texts_spec(),
+      add_shape_spec(),
+      update_shape_spec(),
+      delete_shape_spec(),
   };
   return all;
 }

@@ -13,15 +13,25 @@ namespace {
 struct AssetView {
   std::string asset_id;
   std::string filename;
-  Ms duration_ms;
+  /// Only for a picture, which has none of the other optional fields.
+  std::optional<std::string> kind;
+  std::optional<Ms> duration_ms;
   int width;
   int height;
-  double fps;
-  bool has_audio;
-  bool has_video;
+  std::optional<double> fps;
+  std::optional<bool> has_audio;
+  std::optional<bool> has_video;
+  std::optional<std::string> note;
 };
 
 AssetView asset_view(const AssetInfo& asset) {
+  if (asset.is_still) {
+    return {.asset_id = asset.id,
+            .filename = asset.original_filename,
+            .kind = "picture",
+            .width = asset.width,
+            .height = asset.height};
+  }
   const double fps = asset.fps_den ? static_cast<double>(asset.fps_num) / asset.fps_den : 0.0;
   return {.asset_id = asset.id,
           .filename = asset.original_filename,
@@ -56,6 +66,17 @@ struct TextView {
   std::optional<rfl::Generic::Object> properties;
 };
 
+struct ShapeView {
+  std::string shape_id;
+  std::string track_id;
+  std::string shape;
+  Ms timeline_start_ms;
+  Ms timeline_end_ms;
+  /// Only what is set.
+  ShapeStyle style;
+  std::optional<rfl::Generic::Object> properties;
+};
+
 struct ProjectView {
   ProjectSettings settings;
   Ms duration_ms;
@@ -63,6 +84,7 @@ struct ProjectView {
   std::vector<rfl::Generic> tracks;
   std::vector<ClipView> clips;
   std::vector<TextView> texts;
+  std::optional<std::vector<ShapeView>> shapes;
 };
 
 /// The captions of a track in a few numbers: there can be thousands. `find_texts` lists them.
@@ -82,7 +104,7 @@ rfl::Generic track_view(const Track& track, bool main) {
       track.visit([](const auto& t) { return rfl::to_generic(t); }).to_object().value();
   rfl::Generic::Object view;
   for (const auto& [name, value] : fields) {
-    if (name == "clips" || name == "items" || name == "kind") continue;
+    if (name == "clips" || name == "items" || name == "shapes" || name == "kind") continue;
     view.insert(name, value);
     // Where the web app has it: the model gets the same text it was evaluated with.
     if (name == "sync_lock") view["kind"] = rfl::Generic(track_kind(track));
@@ -116,6 +138,12 @@ rfl::Generic get_project(const ProjectDocument& document, const GetProjectParams
         view.texts.push_back({item.id, track_id(track), item.text, item.timeline_start_ms,
                               end_ms(item), item.style.value(), properties_view(item)});
       }
+      for (const ShapeItem& shape : shapes_of(track)) {
+        if (!view.shapes) view.shapes.emplace();
+        view.shapes->push_back({shape.id, track_id(track), shape.shape.name(),
+                                shape.timeline_start_ms, end_ms(shape), shape.style,
+                                properties_view(shape)});
+      }
     }
   }
   return rfl::to_generic(view);
@@ -132,7 +160,11 @@ rfl::Generic get_media_info(const ProjectDocument&, const GetMediaInfoParams& p,
     throw OperationError("get_media_info", "asset_not_found", "no asset " + p.asset_id.value(),
                          "asset_id");
   }
-  return rfl::to_generic(asset_view(*asset));
+  AssetView view = asset_view(*asset);
+  if (asset->is_still) {
+    view.note = "A picture has no start or end: source times may be below 0 or as large as needed.";
+  }
+  return rfl::to_generic(view);
 }
 
 struct ListAssetsParams {};
@@ -150,7 +182,7 @@ rfl::Generic list_assets(const ProjectDocument&, const ListAssetsParams&,
 OperationSpec get_project_spec() {
   return read_spec<GetProjectParams>(
       "get_project",
-      "Return the current project: settings, duration, and every clip and text item with ids and "
+      "Return the current project: settings, duration, and every clip, text and shape with ids and "
       "times in ms.",
       get_project);
 }

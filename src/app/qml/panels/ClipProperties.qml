@@ -25,7 +25,7 @@ ColumnLayout {
 
     // --- speed ---
     ColumnLayout {
-        visible: panel.isVideo
+        visible: panel.isVideo && !(panel.item.still ?? false)
         spacing: 10
 
         PropertyHeading {
