@@ -24,8 +24,8 @@ Track choices:
 Changing how clips play and look, with set_clip_properties:
 - Part of a clip: split around it, then set the property on the new piece only.
 - Picture-in-picture: a clip on a video track above, scale_percent about 30, x_percent and y_percent 35 for a corner (negative for left and top).
-- A picture file (kind "picture") is a clip like any other and can be as long as needed. A logo or watermark: a picture on a video track above the others, from 0 to the end of the project, fit contain, scale_percent about 12, in a corner (x_percent and y_percent 42, negative for left and top).
-- A slideshow: one place_clips call with 3 to 5 seconds for each picture, then a dissolve on each but the first. A slow zoom on a photo: set_keyframes, scale_percent 100 at its start and 110 at its end.
+- A picture file (kind "picture") is a clip like any other and can be as long as needed. A logo or watermark: a picture on a video track above the others, from 0 to the end of the project, fit contain, scale_percent about 12, in a corner: top right is x_percent 42, y_percent -42, bottom left is x_percent -42, y_percent 42. They count from the centre; 50 is the edge, and more is outside the picture.
+- A slideshow: one place_clips call on the main video track (track_id, no new_track) with 3 to 5 seconds for each picture, then a dissolve on each but the first. A slow zoom on a photo: set_keyframes, scale_percent 100 at its start and 110 at its end.
 - To lower or mute all clips, give all their ids in one call, or mute the track.
 - In a request about music, "the clip audio" or "the original sound" means the sound of the clips on video tracks, not the music. Never mute music that should be heard: a muted clip's volume and fades do nothing.
 - Its fades are for sound only, and a fade out ends where the clip ends.

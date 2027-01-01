@@ -29,13 +29,17 @@ Looked at: an exported frame with a soft-edged PNG logo and every shape, and scr
 
 | Case | Result |
 |---|---|
-| 23 logo, 25 slideshow | 2/2 each, before the last change of the prompt |
+| 23 logo | 2/2, but wrongly (below); 0/2 out of time; 2/2 twice with the corrected check |
+| 25 slideshow | 2/2; 0/2 out of time; 0/2 on a track of its own; 2/2 with the final prompt |
 | 24 progress bar | 2/2, then 3/5, and 4/5 with the final prompt |
-| 5 title, 13 background, 14 vignette | 2/2 each, before the last change of the prompt |
+| 5 title, 13 background, 14 vignette | 2/2 each, before the last two changes about pictures in the prompt |
 | 9 "Part 1", "Part 2" | 0/2 (out of time at 180 s), then 2/2 in 129 and 151 s. It was 2/5 before this plan |
 | 22 yellow title with a black outline | 1/5, then 2/2 twice |
 
 - **Case 22 got worse through this plan.** With the shape tools in the request the model left out `outline_color` and still said that it made an outline. Three changes were made together, so it isn't known which helped: the looks of shapes are described once (`update_shape` points to `add_shape`, as in D-052), the rule about boxes no longer names the outline fields, and the rule about `set_text_style` says what a black outline is.
+- **The first passes of case 23 were wrong.** The model had put the logo at `x_percent` 88, outside the picture, and the check only asked for more than 20. Now the check wants it inside, and the prompt gives the numbers of two corners and says that 50 is the edge.
+- **Case 25:** the model once made a new track above the empty main one. It looked right, but the prompt now says to use the main track.
+- The runs out of time had stalled in their first answer, before any edit; the server was slow.
 - **Case 24 is not reliable.** In the failed runs the model draws the bar but leaves out `reveal`, so the bar doesn't grow.
 
 ## Where the code differs from the plan

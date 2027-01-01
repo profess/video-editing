@@ -297,7 +297,9 @@ def check_logo(doc: ProjectDocument, applied: int) -> str | None:
     if (logo.timeline_start_ms, logo.timeline_end_ms) != (0, 45000):
         return f"the logo is there from {logo.timeline_start_ms} to {logo.timeline_end_ms}"
     place = (logo.scale_percent or 100, logo.x_percent or 0, logo.y_percent or 0)
-    return None if place[0] <= 30 and place[1] > 20 and place[2] < -20 else f"place {place}"
+    # From 50 on, its middle is outside the picture.
+    seen = place[0] <= 30 and 20 < place[1] < 50 and -50 < place[2] < -20
+    return None if seen else f"place {place}"
 
 
 def check_progress_bar(doc: ProjectDocument, applied: int) -> str | None:
