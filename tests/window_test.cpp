@@ -10,8 +10,11 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTest>
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <set>
+#include <thread>
 
 #include "app/app_controller.hpp"
 #include "app/editor/timeline_controller.hpp"
@@ -55,16 +58,24 @@ QUrl url(const fs::path& path) {
   return QUrl::fromLocalFile(QString::fromStdString(path.string()));
 }
 
-/// Adds a title, however often it is asked.
+/// Adds a title, however often it is asked. Its answer arrives in part first, and the rest waits
+/// while `hold` is set.
 struct TitleModel : editor::LlmClient {
+  static inline std::atomic<bool> hold = false;
+
   editor::LlmResponse complete(const std::vector<editor::Message>& messages,
-                               const std::vector<rfl::Generic>& tools, editor::Deadline) override {
+                               const std::vector<rfl::Generic>& tools, editor::Deadline,
+                               const editor::OnWriting& on_writing) override {
     if (tools.empty()) return {.content = "A test picture.", .tool_calls = {}};
     if (messages.size() > 2) return {.content = "I added the title “Intro”.", .tool_calls = {}};
-    return {
-        .content = std::nullopt,
+    const editor::LlmResponse answer = {
+        .content = "Adding a title so that it starts well.",
         .tool_calls = {{"1", "add_text",
-                        R"({"text": "Intro", "timeline_start_ms": 4000, "duration_ms": 2000})"}}};
+                        R"({"text": "Intro", "timeline_start_ms": 4000, "duration_ms": 2000})"}},
+        .usage = editor::TokenUsage{.sent = 15'788, .cached = 12'000, .written = 93}};
+    on_writing({.so_far = answer, .bytes = 400});
+    while (hold) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    return answer;
   }
 };
 
@@ -209,7 +220,12 @@ TEST_F(Window, TalksWithTheAgent) {
   QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
   EXPECT_TRUE(agent.plan());
   type("another");
+  TitleModel::hold = true;
   QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+  EXPECT_TRUE(QTest::qWaitFor([&] { return agent.tokens() > 0; }));
+  EXPECT_EQ(agent.activity(), "Adding a title so that it starts well.");
+  screenshot("agent-running");
+  TitleModel::hold = false;
   ASSERT_TRUE(QTest::qWaitFor(done));
   EXPECT_TRUE(turn(1).open);
   agent.showProposed(true);

@@ -1741,3 +1741,73 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downside:** If a server takes the request and is then gone, the run waits until its 5 minutes are over.
 
 **Revisit:** With plan 30.
+
+## D-046. Every answer of a model is streamed
+
+**Date:** 2027-01-01
+
+**Decision:** The model clients ask for every answer as a stream, also for captions and the test in Settings. There is no second way for whole answers (plan 30).
+
+**Options:** whole answers, and a token count that jumps after each call; streaming only for the agent.
+
+**Why:** The user wants to see the count rise while the model thinks. A call takes 9 s in the middle and up to 115 s, and most of that is thinking. One way for all needs one parser per kind of server instead of two.
+
+**Accepted downsides:** A server that can't stream no longer works. An answer can break off in the middle, and is then asked for again.
+
+**Revisit:** If someone needs such a server. Giving up when nothing comes for a while (D-045) is possible now, but Claude can be silent while it thinks.
+
+## D-047. One number for all tokens, sent and written
+
+**Date:** 2027-01-01
+
+**Decision:** The window shows the sum of everything a request sent and wrote, while it runs and under the finished turn, also if it failed. What was sent, cached and written is in the hover text.
+
+**Options:** only what is new or written; two numbers; hiding it when the run ends.
+
+**Why:** It is what the servers count. The user chose it, knowing that each call sends the conversation again.
+
+**Accepted downside:** It looks high: about 33,000 for an average request.
+
+**Revisit:** If prices are shown. Cached tokens cost less, so the sum says little about money.
+
+## D-048. The app says what the agent is doing, and estimates the count meanwhile
+
+**Date:** 2027-01-01
+
+**Decision:** Each tool has a few words in a table ("Cutting the pauses"), shown as soon as the model begins to call it. During a call the token count is an estimate by size that is a little low; the exact count replaces it. The number never goes back.
+
+**Options:** the model's words only; its thinking; a second model that sums it up; a field on each kind of tool.
+
+**Why:** The model wrote nothing for the user in 0 of 49 answers with tool calls. Its thinking is long, has ids, and doesn't come from Claude at all. The table always works and costs nothing.
+
+**Accepted downside:** A new tool needs one more line. A test says so.
+
+**Revisit:** If the words of the table are wrong too often because one tool does many things.
+
+## D-049. The model's own sentence, if it is usable
+
+**Date:** 2027-01-01
+
+**Decision:** If a model writes text before its tool calls, the first line replaces the words of the table, if it has at most 120 characters and none of `_`, `` ` ``, `{`. The prompt doesn't ask for it.
+
+**Options:** always the table; asking for it in the prompt; a tool for the model to say something.
+
+**Why:** "Cutting the pauses so it moves faster" says more than "Cutting the pauses", and it comes in the same answer. A tool of its own would cost small models a whole extra call. Asking in the prompt was built, tried and taken out the same day: with it, one case that used to pass fell below 4 of 5, and only 13 of 62 answers had a usable sentence ([results](plans/results/30-agent-progress.md)).
+
+**Accepted downside:** `gemma4-12b` never writes one unasked (0 of 49 answers), so with it the user always sees the words of the table.
+
+**Revisit:** When a stronger model is the usual one: try the sentence in the prompt again.
+
+## D-050. Claude through Anthropic's own API
+
+**Date:** 2027-01-01
+
+**Decision:** If the server is `api.anthropic.com`, the app uses Anthropic's own API (`ClaudeClient`), for every other one the OpenAI-compatible one. The server's address decides, never the name of a model.
+
+**Options:** the OpenAI-compatible address for Claude too, as before.
+
+**Why:** Only its own API says how many tokens Claude has thought so far, and the user wants to see that. It also has prompt caching, which the other address lacks: each call there pays for about 16,000 tokens of prompt and tools again.
+
+**Accepted downsides:** A second form of messages and chunks to maintain. The count is a beta; if it ends, the app goes on without it. The conversation with Claude keeps all frames, because nothing in it may change afterwards.
+
+**Revisit:** If the OpenAI-compatible address gets both.

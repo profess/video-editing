@@ -9,6 +9,7 @@ import asyncio
 import datetime
 import json
 import os
+import statistics
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -42,6 +43,8 @@ class AgentResult:
     operations: list[dict[str, Any]]
     """Each `{op, params, created_ids}`."""
     llm_calls: int
+    usage: dict[str, Any]
+    """Tokens: `sent`, of these `cached`, `written`, and whether they are `estimated`."""
     looked_at: list[dict[str, Any]]
     """Perception calls made (tool name and arguments)."""
     issues: list[dict[str, Any]]
@@ -67,6 +70,7 @@ class RunLog:
     def __init__(self, eval_dir: Path) -> None:
         self.folder = eval_dir / "runs" / f"{datetime.datetime.now():%Y-%m-%d-%H%M%S}"
         self.issues: Counter[str] = Counter()
+        self.usages: list[dict[str, Any]] = []
         self.runs = 0
         self.reviews = 0
         self._numbers: Counter[str] = Counter()
@@ -84,11 +88,13 @@ class RunLog:
                 "operations": outcome.operations,
                 "looked_at": outcome.looked_at,
                 "llm_calls": outcome.llm_calls,
+                "usage": outcome.usage,
                 "issues": outcome.issues,
                 "reviewed": outcome.reviewed,
             }
             self.reviews += outcome.reviewed
         self.issues.update(issue["rule"] for issue in run.get("issues", []))
+        self.usages.append(run["usage"])
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self.folder / f"{case}-{self._numbers[case]}.json"
         path.write_text(json.dumps(run, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -102,6 +108,15 @@ class RunLog:
         yield from counts or ["- none"]
         yield ""
         yield f"Review rounds: {self.reviews}."
+        if self.usages:
+            sent, cached, written = (
+                statistics.median(usage[name] for usage in self.usages)
+                for name in ("sent", "cached", "written")
+            )
+            yield (
+                f"Tokens per run, median: {sent:,.0f} sent ({cached:,.0f} cached), "
+                f"{written:,.0f} written."
+            )
         yield f"Runs saved in `data/eval/runs/{self.folder.name}/`."
 
 
@@ -177,13 +192,14 @@ async def run_agent(
     answer = await _run_cli(["agent"], json.dumps(request), LLM_AGENT_MODEL=model)
     if not answer["ok"]:
         error = answer["error"]
-        kept = ("operations", "looked_at", "document", "issues")
+        kept = ("operations", "looked_at", "document", "issues", "usage")
         raise AgentFailed(error["code"], error["message"], {name: answer[name] for name in kept})
     return AgentResult(
         reply=answer["reply"],
         document=ProjectDocument.model_validate(answer["document"]),
         operations=answer["operations"],
         llm_calls=answer["llm_calls"],
+        usage=answer["usage"],
         looked_at=answer["looked_at"],
         issues=answer["issues"],
         reviewed=answer["reviewed"],

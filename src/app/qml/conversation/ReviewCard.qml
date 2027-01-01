@@ -129,6 +129,13 @@ Rectangle {
             issues: card.turn.issues
         }
 
+        TokenCount {
+            Layout.fillWidth: true
+            visible: tokens > 0
+            tokens: card.turn.tokens
+            details: card.turn.tokenDetails
+        }
+
         AppTextArea {
             id: feedback
 

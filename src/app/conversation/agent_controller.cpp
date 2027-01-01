@@ -1,5 +1,6 @@
 #include "app/conversation/agent_controller.hpp"
 
+#include <QLocale>
 #include <QSettings>
 #include <algorithm>
 #include <memory>
@@ -34,6 +35,19 @@ QString name_of(Conversation::Status status) {
       return QStringLiteral("broken");
   }
   return {};
+}
+
+/// "Sent 31,200 (27,000 cached) · Written 940"
+QString describe(const TokenUsage& usage) {
+  if (usage.total() == 0) return {};
+  const QLocale locale;
+  QString sent = AgentController::tr("Sent %1").arg(locale.toString(qint64{usage.sent}));
+  if (usage.cached > 0) {
+    sent += AgentController::tr(" (%1 cached)").arg(locale.toString(qint64{usage.cached}));
+  }
+  const QString all =
+      AgentController::tr("%1 · Written %2").arg(sent, locale.toString(qint64{usage.written}));
+  return usage.estimated ? AgentController::tr("About: %1").arg(all) : all;
 }
 
 QString explain(const AgentFailed& failed) {
@@ -79,6 +93,8 @@ TurnRow AgentController::row(const Turn& turn) const {
   }
   row.state = turn.state == Turn::State::done ? QStringLiteral("done") : QStringLiteral("failed");
   row.reply = turn.state == Turn::State::done ? text(turn.result.reply) : text(turn.error);
+  row.tokens = turn.result.usage.total();
+  row.token_details = describe(turn.result.usage);
   if (turn.state == Turn::State::failed) return row;
   for (const AppliedOperation& operation : turn.result.operations) {
     row.operations << text(describe_operation(operation.op, operation.params));
@@ -124,10 +140,7 @@ AgentController::AgentController(EditorSession* session, const ModelSettings* se
   connect(session_, &EditorSession::documentChanged, this, &AgentController::refresh);
   connect(settings_, &ModelSettings::changed, this, &AgentController::availableChanged);
   clock_.setInterval(250);
-  connect(&clock_, &QTimer::timeout, this, [this] {
-    const int seconds = static_cast<int>(started_.elapsed() / 1000);
-    if (std::exchange(elapsed_seconds_, seconds) != seconds) emit elapsedChanged();
-  });
+  connect(&clock_, &QTimer::timeout, this, &AgentController::update_progress);
 }
 
 AgentController::~AgentController() {
@@ -199,6 +212,10 @@ bool AgentController::start(std::string prompt, bool plan,
   std::shared_ptr<AssetFrames> frames;
   if (settings_->agent_sees_images()) frames = std::make_shared<AssetFrames>(session_->files());
 
+  started_.start();
+  reported_ = {};  // no thread uses it now
+  update_progress();
+
   // The thread works on copies. The destructor waits for it, so `this` outlives every call here.
   thread_ = std::thread([this, question, llm = std::move(llm), frames = std::move(frames),
                          perception = std::move(perception), document = project.document(),
@@ -206,28 +223,46 @@ bool AgentController::start(std::string prompt, bool plan,
                          mode = plan ? AgentMode::propose : AgentMode::apply,
                          brief = project.brief()]() mutable {
     perception.frames = frames.get();
+    const auto report = [this](const AgentProgress& progress) {
+      const std::scoped_lock lock(reported_mutex_);
+      reported_ = progress;
+    };
     QString error;
+    TokenUsage usage;
     try {
-      AgentResult result = run_agent(question, document, std::move(context), *llm, perception,
-                                     {.mode = mode, .brief = brief, .stop = &stop_});
+      AgentResult result =
+          run_agent(question, document, std::move(context), *llm, perception,
+                    {.mode = mode, .brief = brief, .stop = &stop_, .on_progress = report});
       QMetaObject::invokeMethod(
           this, [this, result = std::move(result)] { finish(result); }, Qt::QueuedConnection);
       return;
     } catch (const AgentFailed& failed) {
       error = explain(failed);
+      usage = failed.so_far.usage;
     } catch (const std::exception& problem) {
       error =
           tr("The agent failed. Nothing was changed.\n%1").arg(QString::fromUtf8(problem.what()));
     }
-    QMetaObject::invokeMethod(this, [this, error] { fail(error); }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this, [this, error, usage] { fail(error, usage); }, Qt::QueuedConnection);
   });
-  started_.start();
-  elapsed_seconds_ = 0;
   clock_.start();
   refresh();
-  emit elapsedChanged();
   emit busyChanged();
   return true;
+}
+
+void AgentController::update_progress() {
+  const int seconds = static_cast<int>(started_.elapsed() / 1000);
+  AgentProgress progress;
+  {
+    const std::scoped_lock lock(reported_mutex_);
+    progress = reported_;
+  }
+  if (seconds == elapsed_seconds_ && progress == progress_) return;
+  elapsed_seconds_ = seconds;
+  progress_ = std::move(progress);
+  emit progressChanged();
 }
 
 void AgentController::end_run() {
@@ -235,9 +270,9 @@ void AgentController::end_run() {
   clock_.stop();
 }
 
-void AgentController::fail(const QString& error) {
+void AgentController::fail(const QString& error, const TokenUsage& usage) {
   end_run();
-  conversation_.fail(error.toStdString());
+  conversation_.fail(error.toStdString(), usage);
   refresh();
   emit busyChanged();
 }

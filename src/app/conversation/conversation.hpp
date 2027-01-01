@@ -62,8 +62,8 @@ class Conversation {
 
   /// Adds a running turn and gives it its id.
   void begin(Turn turn);
-  /// The newest turn ended.
-  void fail(std::string error);
+  /// The newest turn ended. Of a failed run only the tokens are kept.
+  void fail(std::string error, const TokenUsage& usage);
   void finish(AgentResult result);
   /// The newest turn has a proposal that opens by itself: it answers the newest Plan request, and
   /// the user has not discarded that.

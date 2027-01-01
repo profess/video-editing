@@ -62,9 +62,10 @@ void Conversation::begin(Turn turn) {
   turns_.push_back(std::move(turn));
 }
 
-void Conversation::fail(std::string error) {
+void Conversation::fail(std::string error, const TokenUsage& usage) {
   turns_.back().state = Turn::State::failed;
   turns_.back().error = std::move(error);
+  turns_.back().result.usage = usage;
 }
 
 void Conversation::finish(AgentResult result) {

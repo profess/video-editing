@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "agent/agent_result.hpp"
+#include "agent/progress.hpp"
 #include "agent/tools/perception.hpp"
 #include "model/llm.hpp"
 #include "model/stop.hpp"
@@ -30,6 +31,8 @@ struct AgentOptions {
   bool review = true;
   /// Ends the run with AgentFailed `stopped`. The client needs it too, to end a request.
   const StopFlag* stop = nullptr;
+  /// Called on the thread of the run, many times a second. May be empty.
+  OnProgress on_progress;
 };
 
 /// The run ended without a reply. Nothing it did counts.

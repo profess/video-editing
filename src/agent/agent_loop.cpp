@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <rfl/json.hpp>
 #include <utility>
 
 #include "agent/edit_review.hpp"
@@ -35,9 +36,14 @@ AgentResult run_agent(const std::string& prompt, const ProjectDocument& document
                    system_prompt(document, context, perception, options.mode, options.brief)),
       text_message("user", prompt)};
   std::vector<std::size_t> image_messages;  // where frames are in `messages`
+  /// The server refuses answers it gets back if something before them has changed.
+  bool keep_messages = false;
   std::optional<std::string> last_message;
   ToolRunner runner(document, std::move(context), perception);
   AgentResult& result = runner.result;
+  ProgressTracker progress(rfl::json::write(messages).size() + rfl::json::write(tools).size(),
+                           options.on_progress);
+  const OnWriting on_writing = [&](const Writing& writing) { progress.writing(writing); };
 
   const Ms one_frame = min_duration_ms(document);
   const std::vector<EditIssue> issues_before =
@@ -64,19 +70,22 @@ AgentResult run_agent(const std::string& prompt, const ProjectDocument& document
   const auto run = [&] {
     while (result.llm_calls < options.max_llm_calls) {
       ++result.llm_calls;
-      if (image_messages.size() > kKeepImageMessages) {
+      if (image_messages.size() > kKeepImageMessages && !keep_messages) {
         messages[image_messages.front()] =
             text_message("user", "[frames from an earlier view_frames call omitted]");
         image_messages.erase(image_messages.begin());
       }
       LlmResponse response;
       try {
-        response = llm.complete(messages, tools, deadline);
+        response = llm.complete(messages, tools, deadline, on_writing);
       } catch (const LlmError& error) {
+        result.usage = progress.broke_off();
         check();  // running out of time and stopping also end the call
         throw fail(AgentFailed::Code::llm_error, error.what());
       }
+      result.usage = progress.answered(response.usage);
       check();
+      keep_messages = keep_messages || response.blocks;
       last_message = response.content;
       if (response.tool_calls.empty()) {
         result.reply = strip(response.content.value_or(""));
@@ -108,6 +117,7 @@ AgentResult run_agent(const std::string& prompt, const ProjectDocument& document
   AgentResult before = result;
   messages.push_back(text_message("assistant", result.reply));
   messages.push_back(text_message("user", review_request(result.issues)));
+  progress.working_on("Checking the edit");
   bool keep_before = false;
   try {
     run();
@@ -118,6 +128,7 @@ AgentResult run_agent(const std::string& prompt, const ProjectDocument& document
   }
   if (keep_before) {
     before.llm_calls = result.llm_calls;
+    before.usage = result.usage;
     before.looked_at = std::move(result.looked_at);
     result = std::move(before);
   }

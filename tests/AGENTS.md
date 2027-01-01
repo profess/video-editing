@@ -9,8 +9,9 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `operation_cases_test.cpp`: runs every case in `cases/operations/`. `OPERATION_CASES_DIR` points it at another folder of case files.
 - `operations_test.cpp`: what the cases can't express: param errors and conversions, tool schemas, read tools, invariants.
 - `footage_test.cpp`: search, likely mistakes and retakes on hand-made footage.
-- `agent_test.cpp`: the tools and their answers against the web app's, the prompt, whole runs and the review round with a scripted model, and what a run does when things fail. `AGENT_VIEWS` points it at another views file.
-- `chat_client_test.cpp`: the HTTP client against a small local server.
+- `agent_test.cpp`: the tools and their answers against the web app's, the prompt, whole runs and the review round with a scripted model, and what a run does when things fail. Also covers progress when a streamed tool's name follows its id. `AGENT_VIEWS` points it at another views file.
+- `stream_parser_test.cpp`: putting streamed answers together, for both kinds of server, however the stream is cut.
+- `chat_client_test.cpp`, `claude_client_test.cpp`: the HTTP clients against a small local server, `model_server.hpp`. It can hold back a part of an answer.
 - `analysis_test.cpp`: the analyzers on `fixtures/media/`, and the rules for words, shots and captions. No speech model needed.
 - `engine_test.cpp`: frame times, the picture store, the ring buffer, colours, and decoding. `PLAYBACK_CLIPS` adds the videos of a folder (`scripts/make_playback_clips.sh`; takes about two minutes).
 - `project_test.cpp`: the project file: reopening, undo across reopening, failed writes, a killed writer, locks, moved media, proposals.

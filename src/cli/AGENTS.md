@@ -22,7 +22,7 @@ Runs the agent on a project and prints the edited project. It saves nothing.
 | `review` | whether the agent gets a round to fix likely mistakes; default true |
 | `max_llm_calls`, `max_view_calls`, `timeout_s` | limits; default 16, 6 and 300 |
 
-The answer is `{ok, error, reply, document, operations, llm_calls, looked_at, issues, reviewed}`. `issues` are likely mistakes the run left (`rule`, `item_id`, `start_ms`, `end_ms`, `message`, `key`). If the run fails, `ok` is false, `error` is `{code, message, last_message}` with code `step_limit`, `timeout` or `llm_error` (`stopped` exists too, but only the app stops runs), and the rest says how far it got.
+The answer is `{ok, error, reply, document, operations, llm_calls, usage, looked_at, issues, reviewed}`. `usage` are the tokens of the run, `{sent, cached, written, estimated}`; `cached` is a part of `sent`. `issues` are likely mistakes the run left (`rule`, `item_id`, `start_ms`, `end_ms`, `message`, `key`). If the run fails, `ok` is false, `error` is `{code, message, last_message}` with code `step_limit`, `timeout` or `llm_error` (`stopped` exists too, but only the app stops runs), and the rest says how far it got.
 
 ## `editor-cli analyze <media file>`
 Prints `{facts, layers}`. `layers` has `silences`, `transcript`, `shots` and `captions`, each `{status, data, error, version}`. A layer whose model is missing stays `pending`.

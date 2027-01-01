@@ -89,7 +89,9 @@ add_library(footage STATIC
 target_link_libraries(footage PUBLIC document)
 
 # Talking to a language model.
-add_library(model STATIC src/model/chat_client.cpp src/model/llm.cpp)
+add_library(model STATIC
+  src/model/chat_client.cpp src/model/claude_client.cpp src/model/llm.cpp
+  src/model/stream_parser.cpp src/model/streaming_client.cpp)
 # The libcurl that is part of macOS; find_package could pick up one from MacPorts or Homebrew.
 target_link_libraries(model PUBLIC document PRIVATE curl)
 
@@ -104,6 +106,7 @@ configure_file(src/agent/prompts/system_prompt_text.hpp.in
 add_library(agent STATIC
   src/agent/agent_loop.cpp
   src/agent/edit_review.cpp
+  src/agent/progress.cpp
   src/agent/project_view.cpp
   src/agent/prompts/footage_log.cpp
   src/agent/prompts/outline.cpp
@@ -293,7 +296,9 @@ if(BUILD_TESTING)
   add_suite(operation_tests tests/operations_test.cpp ONE_PROGRAM)
   add_suite(footage_tests tests/footage_test.cpp ONE_PROGRAM)
   add_suite(agent_tests tests/agent_test.cpp ONE_PROGRAM)
+  add_suite(stream_parser_tests tests/stream_parser_test.cpp ONE_PROGRAM)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
+  add_suite(claude_client_tests tests/claude_client_test.cpp)
   add_suite(analysis_tests tests/analysis_test.cpp)
   add_suite(playback_tests tests/playback_test.cpp ONE_PROGRAM)
   add_suite(timeline_tests tests/timeline_test.cpp ONE_PROGRAM)

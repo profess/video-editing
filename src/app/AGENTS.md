@@ -46,6 +46,7 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.
 - A new subfolder with a `QML_ELEMENT` class goes into the include paths of `editor_ui` in `CMakeLists.txt`, because Qt's generated code includes headers by their bare name.
 - The document stays on the UI thread. Threads get copies and answer with queued calls; destructors stop their thread and wait for it. That takes up to two seconds while speech is being recognized.
+- What a run is doing (`activity`, `tokens`, `elapsedSeconds`) are properties of `AgentController`, not of the turn's row: a changed row compares whole documents. The run's thread only stores its newest state; the clock takes it over 4 times a second.
 - The brief is saved when its box loses the focus or is closed.
 - While a proposal is shown nothing can be edited: `edit()` refuses.
 - An agent result commits only if the project's version is still the one it started from. Otherwise it stays in the conversation as out of date.

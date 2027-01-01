@@ -61,6 +61,8 @@ Agent shouldnt mention anything that reveals implementation details of app
 
 ### I-6: Show how many tokens the agent uses
 
+**Spec:** [plan 30](30-agent-progress.md).
+
 **Captured:** 2026-12-29. User idea.
 
 **Idea:** while the agent is thinking, the panel shows "Used 12,345 tokens", and the number goes up as it works. That is the whole first version.
@@ -78,6 +80,8 @@ Agent shouldnt mention anything that reveals implementation details of app
 **Later:** the total stays visible when the agent is done, totals per project, tokens per successful edit in the evaluations, a limit.
 
 ### I-7: Show what the agent is doing
+
+**Spec:** [plan 30](30-agent-progress.md) covers the current step only. The list of steps, failed requests, error texts and Markdown are still ideas.
 
 **Captured:** 2026-12-29. User idea: "right now we don't really know what's going on".
 

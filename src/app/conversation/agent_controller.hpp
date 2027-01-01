@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -33,6 +34,9 @@ class TurnRow {
   Q_PROPERTY(QString state MEMBER state)
   /// The agent's answer, or why it failed.
   Q_PROPERTY(QString reply MEMBER reply)
+  Q_PROPERTY(qint64 tokens MEMBER tokens)
+  /// What they were used for.
+  Q_PROPERTY(QString tokenDetails MEMBER token_details)
   Q_PROPERTY(QStringList operations MEMBER operations)
   /// Of a proposal: `kind` ("Added") and `text` each.
   Q_PROPERTY(QVariantList changes MEMBER changes)
@@ -53,6 +57,8 @@ class TurnRow {
   bool revision = false;
   QString state;
   QString reply;
+  qint64 tokens = 0;
+  QString token_details;
   QStringList operations;
   QVariantList changes;
   QVariantList issues;
@@ -85,7 +91,12 @@ class AgentController : public QObject {
   Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
   /// A Normal run is under way: edits made now make its result out of date.
   Q_PROPERTY(bool editing READ editing NOTIFY busyChanged)
-  Q_PROPERTY(int elapsedSeconds READ elapsed_seconds NOTIFY elapsedChanged)
+  /// Of the run under way. Not part of its row, because they change several times a second and a
+  /// changed row means comparing documents.
+  Q_PROPERTY(int elapsedSeconds READ elapsed_seconds NOTIFY progressChanged)
+  /// What it is working on. Empty until that is known.
+  Q_PROPERTY(QString activity READ activity NOTIFY progressChanged)
+  Q_PROPERTY(qint64 tokens READ tokens NOTIFY progressChanged)
 
  public:
   static constexpr int kMaxPrompt = 2000;
@@ -118,12 +129,14 @@ class AgentController : public QObject {
   bool busy() const { return thread_.joinable(); }
   bool editing() const { return busy() && !conversation_.turns().back().plan; }
   int elapsed_seconds() const { return elapsed_seconds_; }
+  QString activity() const { return QString::fromStdString(progress_.activity); }
+  qint64 tokens() const { return progress_.tokens; }
 
  signals:
   void planChanged();
   void availableChanged();
   void busyChanged();
-  void elapsedChanged();
+  void progressChanged();
 
  private:
   using Turn = Conversation::Turn;
@@ -131,7 +144,9 @@ class AgentController : public QObject {
   bool start(std::string prompt, bool plan, std::optional<Conversation::Revision> revision,
              int from_review);
   void finish(AgentResult result);
-  void fail(const QString& error);
+  void fail(const QString& error, const TokenUsage& usage);
+  /// Takes over how far the run is.
+  void update_progress();
   /// Saves a turn's result as one step of the history. False if it can't be.
   bool commit(const Turn& turn);
   void end_run();
@@ -147,6 +162,9 @@ class AgentController : public QObject {
   QTimer clock_;
   QElapsedTimer started_;
   int elapsed_seconds_ = 0;
+  AgentProgress progress_;
+  std::mutex reported_mutex_;
+  AgentProgress reported_;  // by the run's thread
   StopFlag stop_ = false;
   std::thread thread_;
 };

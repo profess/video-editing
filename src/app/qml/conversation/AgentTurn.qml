@@ -86,6 +86,7 @@ ColumnLayout {
                 spacing: 8
 
                 BusyIndicator {
+                    Layout.alignment: Qt.AlignTop
                     implicitWidth: 18
                     implicitHeight: 18
                     padding: 0
@@ -93,12 +94,32 @@ ColumnLayout {
                     palette.dark: Theme.muted
                 }
 
-                Text {
-                    Layout.fillWidth: true
-                    text: item.turn.plan ? qsTr("Drafting a proposal… %1 s. You can keep editing; edits made now will mark the proposal out of date.").arg(item.agent.elapsedSeconds) : qsTr("Agent is working… %1 s").arg(item.agent.elapsedSeconds)
-                    color: Theme.muted
-                    font.pixelSize: 13
-                    wrapMode: Text.Wrap
+                ColumnLayout {
+                    spacing: 2
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: item.agent.activity || qsTr("Thinking…")
+                        color: Theme.text
+                        font.pixelSize: 13
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+
+                    TokenCount {
+                        Layout.fillWidth: true
+                        before: qsTr("%1 s").arg(item.agent.elapsedSeconds) + (tokens > 0 ? " · " : "")
+                        tokens: item.agent.tokens
+                    }
+
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: item.turn.plan
+                        wrapMode: Text.Wrap
+                        text: qsTr("You can keep editing; edits made now will mark the proposal out of date.")
+                    }
                 }
 
                 AppButton {
@@ -136,6 +157,13 @@ ColumnLayout {
                 visible: issues.length > 0 && !item.undone
                 session: item.session
                 issues: item.turn.issues
+            }
+
+            TokenCount {
+                Layout.fillWidth: true
+                visible: tokens > 0
+                tokens: item.turn.tokens
+                details: item.turn.tokenDetails
             }
 
             Flow {

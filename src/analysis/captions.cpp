@@ -109,7 +109,7 @@ CaptionsData caption_shots(const std::filesystem::path& path, const ShotsData& s
       try {
         const Message asked = question(path, shots.items[*shot]);
         const LlmResponse reply =
-            vision.complete({asked}, {}, std::chrono::steady_clock::now() + kAnswerTime);
+            vision.complete({asked}, {}, std::chrono::steady_clock::now() + kAnswerTime, {});
         auto caption = clean_caption(reply.content.value_or(""));
         const std::scoped_lock lock(mutex);
         if (!caption) {

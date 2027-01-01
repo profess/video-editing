@@ -2,6 +2,7 @@
 // return, and whole runs with a scripted model. Fixtures: AGENTS.md.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <deque>
 #include <functional>
@@ -14,6 +15,7 @@
 
 #include "agent/agent_loop.hpp"
 #include "agent/json_text.hpp"
+#include "agent/progress.hpp"
 #include "agent/prompts/footage_log.hpp"
 #include "agent/prompts/library_summary.hpp"
 #include "agent/prompts/outline.hpp"
@@ -72,15 +74,20 @@ struct FakeLlm : editor::LlmClient {
   std::deque<std::function<editor::LlmResponse()>> script;
   std::vector<std::vector<editor::Message>> requests;
   std::size_t tool_count = 0;
+  /// Reports each answer before it gives it.
+  bool reports = false;
 
   editor::LlmResponse complete(const std::vector<editor::Message>& messages,
-                               const std::vector<rfl::Generic>& tools, editor::Deadline) override {
+                               const std::vector<rfl::Generic>& tools, editor::Deadline,
+                               const editor::OnWriting& on_writing) override {
     requests.push_back(messages);
     tool_count = tools.size();
     if (script.empty()) throw editor::LlmError("the script is over");
     const auto step = script.front();
     script.pop_front();
-    return step();
+    editor::LlmResponse response = step();
+    if (reports) on_writing({.so_far = response, .bytes = 450});
+    return response;
   }
 };
 
@@ -421,6 +428,150 @@ TEST_F(Agent, CountsChangesThatAreNotListed) {
   EXPECT_EQ(changes.at("duration_ms"), 4500);
 }
 
+// --- progress and tokens ---
+
+TEST(Activity, EveryToolHasOne) {
+  for (const auto& tool : editor::tool_definitions(true)) {
+    const std::string name = to_json(tool).at("function").at("name");
+    const std::string activity = editor::activity_of(name);
+    EXPECT_FALSE(activity.empty()) << name;
+    EXPECT_LE(activity.size(), 40U) << name;
+    EXPECT_EQ(activity.find('_'), std::string::npos) << name;
+  }
+  EXPECT_EQ(editor::activity_of("fly"), "");
+}
+
+/// What the tracker reports, and answers to give it.
+struct Progress : testing::Test {
+  std::vector<editor::AgentProgress> reports;
+  editor::ProgressTracker tracker{
+      45'000, [this](const editor::AgentProgress& progress) { reports.push_back(progress); }};
+
+  static editor::LlmResponse answer(const std::string& text,
+                                    const std::vector<std::string>& tools) {
+    editor::LlmResponse response{.content = text, .tool_calls = {}};
+    for (const std::string& tool : tools) response.tool_calls.push_back({"x", tool, ""});
+    return response;
+  }
+  std::string activity_after(const std::string& text, std::vector<std::string> tools) {
+    tracker.writing({.so_far = answer(text, std::move(tools))});
+    return reports.back().activity;
+  }
+};
+
+TEST_F(Progress, CountsDuringACallAndNeverGoesBack) {
+  const auto nothing = answer("", {});
+  tracker.writing({.so_far = nothing, .bytes = 900});
+  EXPECT_EQ(reports.back().tokens, 10'200);
+  tracker.writing({.so_far = nothing, .bytes = 900, .thinking_tokens = 300});
+  EXPECT_EQ(reports.back().tokens, 10'500);
+  EXPECT_EQ(tracker.answered(editor::TokenUsage{.sent = 11'000, .cached = 9000, .written = 400}),
+            (editor::TokenUsage{.sent = 11'000, .cached = 9000, .written = 400}));
+  EXPECT_EQ(reports.back().tokens, 11'400);
+  tracker.writing({.so_far = nothing, .bytes = 450});
+  EXPECT_EQ(reports.back().tokens, 11'400 + 11'000 + 100);
+  // Less was sent than before: the sum is exact, the number waits.
+  EXPECT_EQ(tracker.answered(editor::TokenUsage{.sent = 5000, .written = 90}).total(), 16'490);
+  EXPECT_EQ(reports.back().tokens, 22'500);
+}
+
+TEST_F(Progress, KeepsWhatBrokenAttemptsUsed) {
+  const auto half = answer("", {"cut_silences"});
+  tracker.writing({.so_far = half, .bytes = 450});
+  const auto nothing = answer("", {});
+  tracker.writing({.so_far = nothing, .bytes = 45, .attempt = 1});
+  EXPECT_EQ(reports.back().tokens, 2 * 10'000 + 110);
+  const auto all = tracker.answered(editor::TokenUsage{.sent = 11'000, .written = 50});
+  EXPECT_EQ(all, (editor::TokenUsage{.sent = 21'000, .written = 150, .estimated = true}));
+}
+
+TEST_F(Progress, EstimatesIfTheServerDoesNotCount) {
+  EXPECT_EQ(tracker.broke_off(), editor::TokenUsage{});  // nothing came
+  tracker.writing({.so_far = answer("", {}), .bytes = 450});
+  EXPECT_EQ(tracker.answered(std::nullopt),
+            (editor::TokenUsage{.sent = 10'000, .written = 100, .estimated = true}));
+}
+
+TEST_F(Progress, SaysWhatTheModelSaysOrTheToolDoes) {
+  // Each line is a new answer. Texts as real models wrote them.
+  const auto next = [&](const std::string& text, std::vector<std::string> tools) {
+    const std::string activity = activity_after(text, std::move(tools));
+    tracker.answered(std::nullopt);
+    return activity;
+  };
+  EXPECT_EQ(activity_after("I will", {}), "");
+  EXPECT_EQ(activity_after("I will", {"cut_silences"}), "I will");
+  EXPECT_EQ(activity_after("I will", {"cut_silences", "add_text"}), "I will");
+  tracker.answered(std::nullopt);
+  EXPECT_EQ(activity_after("", {"cut_silences"}), "Cutting the pauses");
+  EXPECT_EQ(activity_after("", {"cut_silences", "add_text"}), "Adding a text");
+  tracker.answered(std::nullopt);
+  EXPECT_EQ(next("Here is what I did.", {}), "Adding a text");  // the reply comes as such
+  EXPECT_EQ(next("\n  Cutting it — now.  \nc2798e2c_1", {"trim_clip"}), "Cutting it — now.");
+  EXPECT_EQ(next("The error \"nothing_to_remove\" is strange", {"trim_clip"}), "Trimming a clip");
+  EXPECT_EQ(next(std::string(121, 'x'), {"get_beats"}), "Listening for the beat");
+  EXPECT_EQ(next("", {"fly"}), "Listening for the beat");
+}
+
+TEST_F(Progress, NamesAToolWhoseIdArrivesFirst) {
+  EXPECT_EQ(activity_after("", {""}), "");
+  EXPECT_EQ(activity_after("", {"cut_silences"}), "Cutting the pauses");
+  EXPECT_EQ(activity_after("", {"cut_silences", ""}), "Cutting the pauses");
+  EXPECT_EQ(activity_after("", {"cut_silences", "add_text"}), "Adding a text");
+  tracker.answered(std::nullopt);
+  EXPECT_EQ(activity_after("Placing a title.", {""}), "Placing a title.");
+  EXPECT_EQ(activity_after("Placing a title.", {"add_text"}), "Placing a title.");
+}
+
+TEST_F(Agent, ReportsProgressAndUsage) {
+  std::vector<editor::AgentProgress> reports;
+  const editor::AgentOptions options = {
+      .on_progress = [&](const editor::AgentProgress& progress) { reports.push_back(progress); }};
+  const auto with_usage = [](const std::function<editor::LlmResponse()>& step) {
+    return [step] {
+      auto response = step();
+      response.usage = {.sent = 20'000, .cached = 15'000, .written = 100};
+      return response;
+    };
+  };
+  llm.reports = true;
+  llm.script = {with_usage(does("get_project", "{}")), with_usage(says("Nothing to do."))};
+  const auto result = editor::run_agent("x", document, context, llm, perception, options);
+  EXPECT_EQ(result.usage, (editor::TokenUsage{.sent = 40'000, .cached = 30'000, .written = 200}));
+  EXPECT_EQ(reports.back(), (editor::AgentProgress{"Looking at the timeline", 40'200}));
+  EXPECT_TRUE(std::ranges::is_sorted(reports, {}, &editor::AgentProgress::tokens));
+
+  const auto failed_after = [&](std::deque<std::function<editor::LlmResponse()>> script) {
+    llm.script = std::move(script);
+    try {
+      editor::run_agent("x", document, context, llm, perception);
+    } catch (const editor::AgentFailed& failed) {
+      return failed.so_far.usage.total();
+    }
+    return std::int64_t{-1};
+  };
+  EXPECT_EQ(failed_after({fails()}), 0);
+  EXPECT_EQ(failed_after({with_usage(does("get_project", "{}")), fails()}), 20'100);
+}
+
+TEST_F(Agent, KeepsOldFramesIfTheServerChecksTheConversation) {
+  FakeFrames frames;
+  perception = {.frames = &frames, .view_calls_left = 6};
+  for (int i = 0; i < 4; ++i) {
+    llm.script.push_back([] {
+      auto response = call("view_frames", R"({"start_ms": 0, "end_ms": 1000, "count": 2})");
+      response.blocks = rfl::Generic(rfl::Generic::Array());
+      return response;
+    });
+  }
+  llm.script.push_back(says("Done."));
+  editor::run_agent("x", document, context, llm, perception);
+  EXPECT_EQ(std::ranges::count_if(
+                llm.requests.back(),
+                [](const auto& message) { return to_json(message).at("content").is_array(); }),
+            4);
+}
+
 // --- the review round ---
 
 /// c1 has the word "trick" from 5000 to 6000 ms.
@@ -498,8 +649,15 @@ TEST_F(Review, NeverLosesTheEdit) {
   EXPECT_TRUE(kept({does("add_text", R"({"text": "x", "timeline_start_ms": 900000,
                                          "duration_ms": 1000})"),
                     says("Made it worse.")}));
-  // Calls and looks of the round that was thrown away still count.
-  EXPECT_EQ(run({cut(0, 5500), says("Cut it."), does("find_fillers", "{}"), fails()}).llm_calls, 4);
+  // Calls, tokens and looks of the round that was thrown away still count.
+  const auto used = [] {
+    auto response = call("find_fillers", "{}");
+    response.usage = {.sent = 7'000'000};
+    return response;
+  };
+  const auto result = run({cut(0, 5500), says("Cut it."), used, fails()});
+  EXPECT_EQ(result.llm_calls, 4);
+  EXPECT_GE(result.usage.sent, 7'000'000);
 }
 
 TEST_F(Review, DoesNotAcceptUndoingEverything) {

@@ -6,6 +6,7 @@ The editing agent: it gives the model the project, the footage log and the tools
 ## Contents
 - `agent_loop.hpp/.cpp`: `run_agent`. Ends when the model answers without a tool call, or throws `AgentFailed` with what was done `so_far`. If the edit left likely mistakes, the model gets one review round first; its result counts only if it isn't worse (plan 14 §4.3).
 - `tool_runner.hpp/.cpp`: `ToolRunner` runs the model's tool calls on the working document of one run.
+- `progress.hpp/.cpp`: `ProgressTracker` adds up the tokens of a run and says what it is working on, for the window (plan 30). `activity_of` has the words for every tool.
 - `edit_review.hpp/.cpp`: what the model is told in the review round, and whether the result got worse.
 - `agent_result.hpp`: what a run leads to.
 - `project_view.hpp/.cpp`: the project as the model gets it: whole, as an outline from 61 clips and texts on, or only what an edit changed.
@@ -44,6 +45,10 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.
 - Models are bad at arithmetic over many numbers: cutting to a song failed until `get_beats` and `find_highlights` calculated the ranges. Let a tool calculate.
 - No code or prompt may depend on which model is used.
+- A new tool needs its words in `activity_of` (`progress.cpp`); a test says so. A model's own sentence replaces them, but small models don't write one, so never rely on it. Asking for it in the prompt made results worse (D-049).
+- `AgentResult::usage` is exact unless `estimated`. The number in `AgentProgress` is only for show: partly an estimate, and it never goes back.
+- A streamed tool's id can arrive before its name. Recheck its activity when the name arrives, even if the number of calls hasn't changed.
+- Old frames leave the conversation, except with a server that checks it (`LlmResponse::blocks`).
 - One deliberate difference: placeholders in the prompt are replaced in one pass. Python replaces them one after another, so a project that contains the text `{footage}` gets the log inserted there too.
 - The app must not ship a model key (plan 12, D4). The key comes from the user's Settings (`src/app/settings/model_settings`).
 - Accents and letters are compared with macOS's Unicode tables, a possible source of differences on another system.

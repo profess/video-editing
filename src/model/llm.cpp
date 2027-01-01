@@ -29,6 +29,14 @@ std::string base64(const std::string& bytes) {
 
 }  // namespace
 
+TokenUsage& TokenUsage::operator+=(const TokenUsage& other) {
+  sent += other.sent;
+  cached += other.cached;
+  written += other.written;
+  estimated = estimated || other.estimated;
+  return *this;
+}
+
 Message text_message(const std::string& role, const std::string& text) {
   return object({{"role", role}, {"content", text}});
 }
@@ -56,6 +64,7 @@ Message assistant_message(const LlmResponse& response) {
                 {"function", object({{"name", call.name}, {"arguments", call.arguments}})}}));
   }
   if (!calls.empty()) message["tool_calls"] = Generic(calls);
+  if (response.blocks) message["blocks"] = *response.blocks;
   return Generic(message);
 }
 

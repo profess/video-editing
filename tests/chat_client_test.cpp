@@ -1,11 +1,7 @@
-// The HTTP model client against a small server on this machine.
+// The client for OpenAI-compatible servers against a small server on this machine.
 #include "model/chat_client.hpp"
 
-#include <arpa/inet.h>
 #include <gtest/gtest.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <chrono>
 #include <nlohmann/json.hpp>
@@ -13,94 +9,26 @@
 #include <thread>
 #include <vector>
 
+#include "model_server.hpp"
+
 namespace {
 
 using namespace std::chrono_literals;
 using nlohmann::json;
 
-constexpr const char* kHello = R"({"choices": [{"message": {"content": "Hello"}}]})";
+std::string chunk(const std::string& data) { return "data: " + data + "\n\n"; }
 
-std::string response(int status, const std::string& body) {
-  return "HTTP/1.1 " + std::to_string(status) +
-         " X\r\nConnection: close\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" +
-         body;
-}
-
-/// Answers one connection after the other with the given responses; an empty one is never sent.
-class Server {
- public:
-  explicit Server(std::vector<std::string> responses) {
-    listener_ = socket(AF_INET, SOCK_STREAM, 0);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    socklen_t size = sizeof address;
-    if (bind(listener_, reinterpret_cast<sockaddr*>(&address), size) != 0 ||
-        listen(listener_, 8) != 0 ||
-        getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &size) != 0) {
-      throw std::runtime_error("cannot start the test server");
-    }
-    port_ = ntohs(address.sin_port);
-    thread_ = std::thread([this, responses = std::move(responses)] {
-      for (const std::string& text : responses) serve(text);
-    });
-  }
-  ~Server() {
-    shutdown(listener_, SHUT_RDWR);
-    close(listener_);
-    thread_.join();
-  }
-  Server(const Server&) = delete;
-  Server& operator=(const Server&) = delete;
-
-  editor::ChatEndpoint endpoint() const {
-    return {.base_url = "http://127.0.0.1:" + std::to_string(port_) + "/v1",
-            .token = "secret",
-            .model = "tiny",
-            .retry_delay = 1ms};
-  }
-
-  /// Requests as received, headers included. Read only after the client is done.
-  std::vector<std::string> requests;
-
- private:
-  void serve(const std::string& text) {
-    const int client = accept(listener_, nullptr, nullptr);
-    if (client < 0) return;
-    std::string request;
-    char buffer[4096];
-    while (!is_complete(request)) {
-      const ssize_t count = read(client, buffer, sizeof buffer);
-      if (count <= 0) break;
-      request.append(buffer, static_cast<std::size_t>(count));
-    }
-    requests.push_back(request);
-    if (text.empty()) {
-      while (read(client, buffer, sizeof buffer) > 0) continue;  // until the client gives up
-    } else {
-      write(client, text.data(), text.size());
-    }
-    close(client);
-  }
-
-  static bool is_complete(const std::string& request) {
-    const auto body = request.find("\r\n\r\n");
-    const auto length = request.find("Content-Length: ");
-    return body != std::string::npos && length != std::string::npos &&
-           request.size() >= body + 4 + std::stoul(request.substr(length + 16));
-  }
-
-  int listener_ = -1;
-  int port_ = 0;
-  std::thread thread_;
-};
+const std::string kHello = chunk(R"({"choices": [{"delta": {"content": "Hel"}}]})") +
+                           chunk(R"({"choices": [{"delta": {"content": "lo"}}]})") +
+                           chunk(R"({"choices": [{"delta": {}, "finish_reason": "stop"}]})") +
+                           chunk("[DONE]");
 
 const std::vector<editor::Message> kMessages = {editor::text_message("user", "Hi “you”")};
 const auto kNever = editor::Deadline::max();
 
 std::string error_of(editor::ChatClient& client, editor::Deadline deadline = kNever) {
   try {
-    client.complete(kMessages, {}, deadline);
+    client.complete(kMessages, {}, deadline, {});
   } catch (const editor::LlmError& error) {
     return error.what();
   }
@@ -110,42 +38,88 @@ std::string error_of(editor::ChatClient& client, editor::Deadline deadline = kNe
 TEST(ChatClient, SendsTheConversationAndReadsTheReply) {
   Server server({response(200, kHello)});
   editor::ChatClient client(server.endpoint());
-  const auto reply = client.complete(kMessages, {}, kNever);
+  const auto reply = client.complete(kMessages, {}, kNever, {});
   EXPECT_EQ(reply.content, "Hello");
   EXPECT_TRUE(reply.tool_calls.empty());
 
   const std::string& request = server.requests.at(0);
   EXPECT_TRUE(request.starts_with("POST /v1/chat/completions ")) << request;
   EXPECT_NE(request.find("Authorization: Bearer secret\r\n"), std::string::npos);
-  const json body = json::parse(request.substr(request.find("\r\n\r\n") + 4));
-  EXPECT_EQ(body, (json{{"model", "tiny"},
-                        {"temperature", 0},
-                        {"messages", {{{"role", "user"}, {"content", "Hi “you”"}}}}}));
+  EXPECT_EQ(server.body(0), (json{{"model", "tiny"},
+                                  {"temperature", 0},
+                                  {"stream", true},
+                                  {"stream_options", {{"include_usage", true}}},
+                                  {"messages", {{{"role", "user"}, {"content", "Hi “you”"}}}}}));
 }
 
-TEST(ChatClient, SendsToolsAndReadsToolCalls) {
-  Server server({response(200, R"({"choices": [{"message": {"content": null, "tool_calls": [
-      {"id": "1", "type": "function", "function": {"name": "cut", "arguments": "{\"a\": 1}"}},
-      {"id": "2", "type": "function", "function": {"name": "look"}}]}}]})")});
+TEST(ChatClient, SendsToolsAndReportsWhatArrives) {
+  const std::string name = chunk(R"({"choices": [{"delta": {"tool_calls": [
+          {"index": 0, "id": "1", "function": {"name": "cut"}}]}}]})");
+  const std::string arguments = chunk(R"({"choices": [{"delta": {"tool_calls": [
+          {"index": 0, "function": {"arguments": "{\"a\": 1}"}}]}}]})") +
+                                chunk("[DONE]");
+  // A chunk has no line breaks.
+  const auto flat = [](std::string text) { return text.replace(text.find('\n'), 1, " "); };
+  Server server({response(200, flat(name) + kPause + flat(arguments))});
   editor::ChatClient client(server.endpoint());
   rfl::Generic::Object tool;
   tool["type"] = rfl::Generic("function");
-  const auto reply = client.complete(kMessages, {rfl::Generic(tool)}, kNever);
-  EXPECT_FALSE(reply.content);
-  ASSERT_EQ(reply.tool_calls.size(), 2u);
-  EXPECT_EQ(reply.tool_calls[0].name, "cut");
-  EXPECT_EQ(reply.tool_calls[0].arguments, R"({"a": 1})");
-  EXPECT_EQ(reply.tool_calls[1].arguments, "{}");
-  const std::string& request = server.requests.at(0);
-  const json body = json::parse(request.substr(request.find("\r\n\r\n") + 4));
-  EXPECT_EQ(body.at("tool_choice"), "auto");
-  EXPECT_EQ(body.at("tools"), (json{{{"type", "function"}}}));
+  std::vector<std::string> seen;
+  const auto reply =
+      client.complete(kMessages, {rfl::Generic(tool)}, std::chrono::steady_clock::now() + 10s,
+                      [&](const editor::Writing& writing) {
+                        const editor::ToolCall& call = writing.so_far.tool_calls.at(0);
+                        seen.push_back(call.name + call.arguments);
+                        server.go_on();
+                      });
+  EXPECT_EQ(seen, (std::vector<std::string>{"cut", R"(cut{"a": 1})"}));
+  EXPECT_EQ(reply.tool_calls.at(0).arguments, R"({"a": 1})");
+  EXPECT_EQ(server.body(0).at("tool_choice"), "auto");
+  EXPECT_EQ(server.body(0).at("tools"), (json{{{"type", "function"}}}));
+}
+
+TEST(ChatClient, AsksAgainIfTheAnswerBreaksOff) {
+  const std::string half = chunk(R"({"choices": [{"delta": {"content": "Hal"}}]})");
+  const std::string promised = "HTTP/1.1 200 X\r\nContent-Length: 500\r\n\r\n";
+  for (const std::string& broken :
+       {response(200, half), response(200, half + "data: {\"cho"),
+        response(200, half + chunk(R"({"error": {"message": "overloaded"}})")),
+        promised + ": wait\n", promised + "da"}) {
+    Server server({broken, response(200, kHello)});
+    editor::ChatClient client(server.endpoint());
+    int attempt = -1;
+    const auto reply = client.complete(
+        kMessages, {}, kNever, [&](const editor::Writing& writing) { attempt = writing.attempt; });
+    EXPECT_EQ(reply.content, "Hello") << broken;
+    EXPECT_EQ(attempt, 1);
+  }
+  const std::string error = response(200, chunk(R"({"error": {"message": "overloaded"}})"));
+  Server server(
+      {error, error, error, response(200, half), response(200, half), response(200, half)});
+  editor::ChatClient client(server.endpoint());
+  EXPECT_EQ(error_of(client), "the model server answered with an error: overloaded");
+  EXPECT_EQ(error_of(client), "the model's answer broke off");
+}
+
+TEST(ChatClient, KeepsAnAnswerThatWasCompleteWhenTheConnectionBroke) {
+  Server server({"HTTP/1.1 200 X\r\nContent-Length: 5000\r\n\r\n" + kHello});
+  editor::ChatClient client(server.endpoint());
+  EXPECT_EQ(client.complete(kMessages, {}, kNever, {}).content, "Hello");
+}
+
+TEST(ChatClient, PassesOnWhatTheListenerThrows) {
+  Server server({response(200, kHello), response(200, kHello)});
+  editor::ChatClient client(server.endpoint());
+  EXPECT_THROW(client.complete(kMessages, {}, kNever,
+                               [](const editor::Writing&) { throw std::logic_error("no"); }),
+               std::logic_error);
+  EXPECT_EQ(server.requests.size(), 1u);
 }
 
 TEST(ChatClient, RetriesABusyOrFailingServer) {
   Server server({response(429, "slow down"), response(503, "later"), response(200, kHello)});
   editor::ChatClient client(server.endpoint());
-  EXPECT_EQ(client.complete(kMessages, {}, kNever).content, "Hello");
+  EXPECT_EQ(client.complete(kMessages, {}, kNever, {}).content, "Hello");
   EXPECT_EQ(server.requests.size(), 3u);
 }
 
@@ -153,12 +127,20 @@ TEST(ChatClient, LeavesTheTemperatureOutIfTheModelRefusesIt) {
   Server server({response(400, "`temperature` is deprecated for this model."),
                  response(200, kHello), response(200, kHello)});
   editor::ChatClient client(server.endpoint());
-  EXPECT_EQ(client.complete(kMessages, {}, kNever).content, "Hello");
-  EXPECT_EQ(client.complete(kMessages, {}, kNever).content, "Hello");
+  EXPECT_EQ(client.complete(kMessages, {}, kNever, {}).content, "Hello");
+  EXPECT_EQ(client.complete(kMessages, {}, kNever, {}).content, "Hello");
   ASSERT_EQ(server.requests.size(), 3u);
   EXPECT_NE(server.requests[0].find("temperature"), std::string::npos);
   EXPECT_EQ(server.requests[1].find("temperature"), std::string::npos);
   EXPECT_EQ(server.requests[2].find("temperature"), std::string::npos);  // it remembers
+}
+
+TEST(ChatClient, DoesWithoutUsageIfTheServerRefusesToSendIt) {
+  Server server({response(422, "extra field: stream_options"), response(200, kHello)});
+  editor::ChatClient client(server.endpoint());
+  EXPECT_EQ(client.complete(kMessages, {}, kNever, {}).content, "Hello");
+  EXPECT_FALSE(server.body(1).contains("stream_options"));
+  EXPECT_TRUE(server.body(1).contains("temperature"));
 }
 
 TEST(ChatClient, GivesUpAfterTwoRetries) {
@@ -175,7 +157,8 @@ TEST(ChatClient, DoesNotRetryARejectedRequest) {
 }
 
 TEST(ChatClient, RejectsAnswersThatAreNotAReply) {
-  Server server({response(200, "<html>"), response(200, R"({"choices": []})")});
+  Server server(
+      {response(200, "<html>"), response(200, chunk(R"({"choices": []})") + chunk("[DONE]"))});
   editor::ChatClient client(server.endpoint());
   EXPECT_EQ(error_of(client), "the model server's answer is not a chat completion");
   EXPECT_EQ(error_of(client), "model returned no choices");

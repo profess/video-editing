@@ -20,7 +20,8 @@ struct Script {
   std::vector<std::string> prompts;  // the user's part of each run's first message
   std::string system;                // of the last run
   std::atomic<bool> hold = false;
-  std::atomic<int> captions = 1000;  // after these, captions wait until they are stopped
+  std::atomic<bool> writing = false;  // answers begin to arrive before they are held
+  std::atomic<int> captions = 1000;   // after these, captions wait until they are stopped
 };
 
 struct ScriptedLlm : editor::LlmClient {
@@ -28,7 +29,8 @@ struct ScriptedLlm : editor::LlmClient {
   const editor::StopFlag* stop = nullptr;
 
   LlmResponse complete(const std::vector<editor::Message>& messages,
-                       const std::vector<rfl::Generic>& tools, editor::Deadline) override {
+                       const std::vector<rfl::Generic>& tools, editor::Deadline,
+                       const editor::OnWriting& on_writing) override {
     if (tools.empty()) {  // a shot caption
       const bool answers = !script || script->captions-- > 0;
       while (!answers && !editor::is_stopped(stop)) {
@@ -36,6 +38,10 @@ struct ScriptedLlm : editor::LlmClient {
       }
       if (!answers) throw editor::LlmError("the request was cut off");
       return {.content = "A picture.", .tool_calls = {}};
+    }
+    if (script->writing) {
+      const LlmResponse half = {.content = "", .tool_calls = {{"call", "cut_silences", ""}}};
+      on_writing({.so_far = half, .bytes = 4500});
     }
     while (script->hold && !editor::is_stopped(stop)) {
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -269,6 +275,45 @@ TEST_F(Agent, SaysWhatWentWrongAndRetries) {
   agent().again(1);
   finish_run();
   EXPECT_EQ(titles(), QStringList{"Intro"});
+}
+
+TEST_F(Agent, ShowsWhatARunDoesWithoutChangingItsRow) {
+  script->hold = true;
+  script->writing = true;
+  answer_with_title("Intro");
+  ASSERT_TRUE(agent().send("Add a title"));
+  EXPECT_EQ(agent().activity(), "");
+  int changed_rows = 0;
+  QObject::connect(agent().turns(), &QAbstractItemModel::dataChanged, [&] { ++changed_rows; });
+  ASSERT_TRUE(wait([&] { return agent().tokens() > 1000; }));
+  EXPECT_EQ(agent().activity(), "Cutting the pauses");
+  EXPECT_EQ(changed_rows, 0);
+  EXPECT_EQ(turn(1).tokens, 0);
+  finish_run();
+  EXPECT_GT(turn(1).tokens, 2000);
+  EXPECT_TRUE(turn(1).token_details.startsWith("About: Sent "))
+      << turn(1).token_details.toStdString();
+
+  // A new run begins at 0, and one that is stopped keeps its tokens.
+  script->hold = true;
+  ASSERT_TRUE(agent().send("Again"));
+  EXPECT_EQ(agent().tokens(), 0);
+  EXPECT_EQ(agent().activity(), "");
+  ASSERT_TRUE(wait([&] { return agent().tokens() > 1000; }));
+  agent().stop();
+  ASSERT_TRUE(wait([&] { return !agent().busy(); }));
+  EXPECT_EQ(turn(2).state, "failed");
+  EXPECT_GT(turn(2).tokens, 1000);
+}
+
+TEST_F(Agent, SaysWhatTheTokensWereFor) {
+  QLocale::setDefault(QLocale::c());
+  LlmResponse reply = says("Hi.");
+  reply.usage = {.sent = 31'200, .cached = 27'000, .written = 940};
+  answer({reply});
+  ask("Hello");
+  EXPECT_EQ(turn(1).tokens, 32'140);
+  EXPECT_EQ(turn(1).token_details, "Sent 31200 (27000 cached) · Written 940");
 }
 
 TEST_F(Agent, CanBeStopped) {

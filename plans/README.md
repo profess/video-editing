@@ -8,12 +8,14 @@ Current migration plans stay at stable paths. Status comes from each plan’s tr
 | [13-desktop-app](13-desktop-app.md) | implementing | needs-retest | All stages are built. Run the demo with the real models, then settle the open points of stage 1. |
 | [15-long-videos](15-long-videos.md) | implementing | needs-retest | All steps are built ([results](results/15-long-videos-2026-12-26.md)). The user confirms the proposals in section 5. The failing agent cases G4 and G5 are ideas I-4 and I-5. |
 | [20-faster-montages](20-faster-montages.md) | implementing | not-run | Step a is built. Rework steps c and d as section 6 says (faster, and the drop by beat strength), then a goldfish review. |
-| [24-pictures-and-shapes](24-pictures-and-shapes.md) | draft | needs-retest | Stage D. The user confirms §6, then goldfish round 2 ([round 1](critiques/24-pictures-and-shapes-goldfish-round-1.md) asked for changes; its findings are worked in). |
-| [25-sound](25-sound.md) | draft | needs-retest | Stage E. The user confirms the rest of §6, then goldfish round 2 ([round 1](critiques/25-sound-goldfish-round-1.md) asked for changes; its findings are worked in). |
-| [26-export-options](26-export-options.md) | draft | needs-retest | Stage F. Plan 23, which step 4 needs, is built. The user confirms §6, then goldfish round 2 ([round 1](critiques/26-export-options-goldfish-round-1.md) asked for changes; its findings are worked in). |
-| [27-transitions-and-time](27-transitions-and-time.md) | draft | not-run | Stage G, two parts. Plan 21, which part 1 needs, is built. |
-| [28-masks-and-tracking](28-masks-and-tracking.md) | draft | not-run | Stage H, five parts. Plan 21 is built; its last part is blocked by plan 29. |
-| [29-files-from-originals](29-files-from-originals.md) | draft | not-run | Stage I. The user confirms §6, then a goldfish review. |
+| [24-pictures-and-shapes](24-pictures-and-shapes.md) | ready | passed | Stage D. Build step 1 ([round 4](critiques/24-pictures-and-shapes-goldfish-round-4.md) passed). |
+| [25-sound](25-sound.md) | ready | passed | Stage E. Build step 1 ([round 3](critiques/25-sound-goldfish-round-3.md) and its follow-up check passed). |
+| [26-export-options](26-export-options.md) | draft | changes-needed | Stage F. Plan 23, which step 4 needs, is built. Work in [round 2](critiques/26-export-options-goldfish-round-2.md); the user confirms §6. |
+| [27-transitions-and-time](27-transitions-and-time.md) | draft | needs-retest | Stage G. Part 1 passed and can be built. Part 2: [round 3](critiques/27-transitions-and-time-goldfish-round-3.md) is worked in; goldfish round 4. |
+| [28-masks-and-tracking](28-masks-and-tracking.md) | draft | changes-needed | Stage H. Parts 1–3 passed. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md): part 4 needs cut-boundary, no-op/undo and animated-strength fixes. |
+| [29-files-from-originals](29-files-from-originals.md) | draft | changes-needed | Stage I. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md): four findings on commit validation, waiting export, recovery controls and copied settings; revise before scoped review. |
+| [31-cut-out-persons](31-cut-out-persons.md) | draft | not-run | The former part 5 of plan 28, an outline. Blocked until plan 29 has passed its review. |
+| [30-agent-progress](30-agent-progress.md) | implementing | passed | Live token count and what the agent is working on. All steps are built ([results](results/30-agent-progress.md)). Left: try it with a Claude key. |
 | [12-desktop-migration](completed/12-desktop-migration.md) | completed | needs-retest | None. The real-model evaluation and the gateway question continue in plan 13. |
 | [14-agent-perception](completed/14-agent-perception.md) | completed | passed | None. Steps A to D are built; step E (retake tool) and the written-up evaluation were left out. |
 | [15-simplify-code](completed/15-simplify-code.md) | completed | not-run | None. [Results](results/15-simplify-code.md); the checks by hand were not done. |
@@ -42,7 +44,8 @@ Nine review rounds of plan 10 were about its version for the web app, plan 12 re
 - [Goldfish review of plan 15 (long videos), round 1](critiques/15-long-videos-goldfish-round-1.md)
 - [Goldfish review of plan 16, round 1](critiques/16-subfolders-goldfish-round-1.md)
 - [Goldfish review of plan 18, round 1](critiques/18-desktop-only-goldfish-round-1.md)
-- Goldfish reviews of plans 21 to 26, round 1: [21](critiques/21-effect-list-goldfish-round-1.md), [22](critiques/22-quick-edits-goldfish-round-1.md) ([round 2](critiques/22-quick-edits-goldfish-round-2.md)), [23](critiques/23-rich-text-and-captions-goldfish-round-1.md) ([round 2](critiques/23-rich-text-and-captions-goldfish-round-2.md)), [24](critiques/24-pictures-and-shapes-goldfish-round-1.md), [25](critiques/25-sound-goldfish-round-1.md), [26](critiques/26-export-options-goldfish-round-1.md)
+- Goldfish reviews of plans 21 to 26, round 1: [21](critiques/21-effect-list-goldfish-round-1.md), [22](critiques/22-quick-edits-goldfish-round-1.md) ([round 2](critiques/22-quick-edits-goldfish-round-2.md)), [23](critiques/23-rich-text-and-captions-goldfish-round-1.md) ([round 2](critiques/23-rich-text-and-captions-goldfish-round-2.md)), [24](critiques/24-pictures-and-shapes-goldfish-round-1.md) ([round 2](critiques/24-pictures-and-shapes-goldfish-round-2.md), [round 3](critiques/24-pictures-and-shapes-goldfish-round-3.md), [round 4](critiques/24-pictures-and-shapes-goldfish-round-4.md)), [25](critiques/25-sound-goldfish-round-1.md) ([round 2](critiques/25-sound-goldfish-round-2.md), [round 3](critiques/25-sound-goldfish-round-3.md)), [26](critiques/26-export-options-goldfish-round-1.md)
+- Goldfish reviews of plan 30: [round 1](critiques/30-agent-progress-goldfish-round-1.md), [round 2](critiques/30-agent-progress-goldfish-round-2.md)
 - [Long-video critique](critiques/long-videos.md)
 - [Code-size critique](critiques/code-size.md)
 - [Operation port results](results/12-step3-operations-2026-12-20.md)
@@ -50,6 +53,7 @@ Nine review rounds of plan 10 were about its version for the web app, plan 12 re
 - [Export quality, plan 13 stage 5](results/13-stage5-export.md)
 - [Long-video baseline, plan 15](results/15-long-video-baseline-2026-12-22.md)
 - [Long-video results, plan 15](results/15-long-videos-2026-12-26.md)
+- [Measurements for plan 30](results/30-agent-progress-measurements-2027-01-01.md)
 - [Agent/analyzer port results](results/12-step4-5-agent-analyzers-2026-12-20.md)
 
 ## Tracking convention

@@ -44,7 +44,8 @@ struct FakeVision : editor::LlmClient {
   std::atomic<std::size_t> images = 0;
 
   editor::LlmResponse complete(const std::vector<editor::Message>& messages,
-                               const std::vector<rfl::Generic>& tools, editor::Deadline) override {
+                               const std::vector<rfl::Generic>& tools, editor::Deadline,
+                               const editor::OnWriting&) override {
     EXPECT_TRUE(tools.empty());
     const json message = to_json(messages.at(0));
     for (const json& part : message.at("content")) {

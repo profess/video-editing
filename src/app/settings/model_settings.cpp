@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "app/settings/environment.hpp"
-#include "model/chat_client.hpp"
+#include "model/claude_client.hpp"
 
 namespace editor {
 namespace {
@@ -67,9 +67,8 @@ ModelSettings::ModelSettings(std::unique_ptr<KeyStore> keys, QObject* parent)
     : QObject(parent), keys_(std::move(keys)) {
   connect_ = [](const QString& server, const QString& model, const std::string& key,
                 const StopFlag* stop) {
-    return std::make_unique<ChatClient>(
-        ChatEndpoint{.base_url = server.toStdString(), .token = key, .model = model.toStdString()},
-        stop);
+    return make_client(
+        {.base_url = server.toStdString(), .token = key, .model = model.toStdString()}, stop);
   };
   look_for_key();
 }
@@ -163,7 +162,7 @@ void ModelSettings::test(const QString& server, const QString& model, const QStr
     QString error;
     try {
       client->complete({text_message("user", "Answer with the word OK.")}, {},
-                       std::chrono::steady_clock::now() + std::chrono::seconds(30));
+                       std::chrono::steady_clock::now() + std::chrono::seconds(30), {});
     } catch (const std::exception& problem) {
       error = QString::fromUtf8(problem.what());
     }
