@@ -31,6 +31,11 @@ jobs:
     env:
       QT_VERSION: 6.10.3
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
+      CCACHE_VERSION: 4.14.4
+      CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+      CCACHE_COMPILERCHECK: content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -76,11 +81,37 @@ jobs:
           path: ${{ runner.temp }}/Qt
           key: ${{ steps.qt.outputs.cache-primary-key }}
 
-      - run: cmake --preset app
+      # ccache keeps compiled files between runs, so that only what changed is compiled again.
+      # A cache can't be overwritten, so each commit on main saves its own; the newest is used.
+      - name: Get ccache
+        run: |
+          name="ccache-$CCACHE_VERSION-darwin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v$CCACHE_VERSION/$name.tar.gz"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c
+          tar xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: compiled
+        with:
+          path: .ccache
+          key: ccache-${{ steps.compiler.outputs.version }}-${{ github.sha }}
+          restore-keys: ccache-${{ steps.compiler.outputs.version }}-
+
+      - run: >
+          cmake --preset app
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.libraries.outputs.cache-hit != 'true'
         with:
           path: .vcpkg-cache
           key: ${{ steps.libraries.outputs.cache-primary-key }}
+      - run: ccache --zero-stats
       - run: cmake --build --preset app
+      - run: ccache --show-stats
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && steps.compiled.outputs.cache-hit != 'true'
+        with:
+          path: .ccache
+          key: ${{ steps.compiled.outputs.cache-primary-key }}
       - run: ctest --preset app -j3
