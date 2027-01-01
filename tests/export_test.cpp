@@ -94,6 +94,37 @@ double difference(const QByteArray& a, const QByteArray& b) {
   return sum / (static_cast<double>(a.size()) * 3 / 4);
 }
 
+/// A push, in whose middle both pictures are seen.
+TEST_F(Export, ShowsATransitionLikeThePreview) {
+  editor::Clip& clip = editor::clips_of(request.document.tracks.at(0))->at(1);
+  clip.transition_in = std::optional(
+      editor::TransitionIn{.type = editor::TransitionType::make<"push">(), .duration_ms = 600});
+  request.document.tracks.resize(1);
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::Offscreen screen(kWidth, kHeight);
+  editor::Preview preview([] {});
+  preview.set_project(request.document, request.assets, request.files);
+  editor::VideoDecoder film(request.output);
+  for (int number = 0; number < 42; ++number) {
+    const auto picture = film.next();
+    ASSERT_TRUE(picture);
+    if (number < 18) continue;
+    preview.show((number * 1000 + 15) / 30);
+    editor::PreviewFrame shown = preview.current();
+    while (!shown.exact) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      shown = preview.current();
+    }
+    const bool mixes = std::holds_alternative<editor::TransitionPicture>(shown.layers.at(0));
+    EXPECT_EQ(mixes, number >= 21 && number < 39) << number;
+    const QByteArray written = screen.draw(
+        {.width = kWidth,
+         .height = kHeight,
+         .layers = {editor::LayerPicture{editor::placed({0, 0, kWidth, kHeight}), 0, *picture}}});
+    EXPECT_LT(difference(screen.draw(shown), written), 5) << "frame " << number;
+  }
+}
+
 TEST_F(Export, MatchesThePreview) {
   // An export without the effects would differ far more than an encoder does.
   auto& tracks = request.document.tracks;

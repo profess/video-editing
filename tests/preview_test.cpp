@@ -328,6 +328,35 @@ TEST(Preview, ShowsWhatIsBelowATransparentPicture) {
   EXPECT_EQ(wait_for_exact(preview).layers.size(), 2U);
 }
 
+/// A transition from a file that is gone or broken doesn't keep the preview waiting.
+TEST(Preview, PlaysATransitionWithOnePicture) {
+  Preview preview([] {});
+  json second = clip("c2", "footage.mkv", 1000, 5000, 6000);
+  second["transition_in"] = {{"type", "push"}, {"duration_ms", 600}};
+  const auto project = document({{clip("c1", "opaque.png", 0, 0, 1000), second}});
+  preview.set_project(project, assets(), kFiles);
+  preview.show(1000);
+  const auto both = std::get<editor::TransitionPicture>(wait_for_exact(preview).layers.at(0));
+  EXPECT_TRUE(both.before);
+  EXPECT_EQ(both.after->picture.us, footage_us(150));
+  editor::MediaFiles gone = kFiles;
+  gone.erase("opaque.png");
+  for (const auto& files : {gone, [] {
+                              editor::MediaFiles broken = kFiles;
+                              broken["opaque.png"] = kMedia / "not_a_picture.png";
+                              return broken;
+                            }()}) {
+    Preview other([] {});
+    other.set_project(project, assets(), files);
+    other.show(1000);
+    PreviewFrame frame = wait_for_exact(other);
+    const auto one = std::get<editor::TransitionPicture>(frame.layers.at(0));
+    EXPECT_TRUE(frame.complete);
+    EXPECT_FALSE(one.before);
+    EXPECT_TRUE(one.after);
+  }
+}
+
 TEST(Preview, SaysWhyAPictureIsMissing) {
   Preview preview([] {});
   const auto project = document({{filling("c1", "opaque.png", 0, 0, 2000)}});

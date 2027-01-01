@@ -11,6 +11,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
+- `transition_kinds.hpp/.cpp`: the table of transitions: one row per type with its label, group, angle, colour, curve and shader code; and reading a transition with its usual values.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
 - `shapes.hpp/.cpp`: the same for the shapes of overlay tracks.
 - `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
@@ -29,6 +30,7 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - An effect's setting is absent at its usual value. Read it with `values_of`, and store only what `normal` gives (D-037).
 - **Once released, an effect's usual values, formula and `code` don't change, and limits only get wider:** projects don't store usual values, so a new one would change them.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
+- The angle, colour and curve of a transition are absent at their usual value, like the settings of an effect: `values_of` and `normal` in `transition_kinds.hpp`. Usual values and codes don't change once released.
 - A text's style field is absent at its usual value too. Read it through `text_style.hpp`, and store only what `normal` gives. Usual values don't change once released.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).
 - **Overlay tracks have two lists,** `items` (texts) and `shapes` (D-054). Code that goes through an overlay track needs `items_of` and `shapes_of`. `shapes` is absent if it is empty, so that projects without shapes stay as they are. Sizes and places of shapes are decimals, stored with two places.

@@ -78,7 +78,7 @@ TEST(SceneAt, PlaysTransitions) {
       for (std::size_t i = 0; i < layers.size(); ++i) {
         const json& e = expected[i];
         if (const auto* solid = std::get_if<editor::SolidLayer>(&layers[i])) {
-          EXPECT_EQ(solid->white ? "white" : "black", e.at(0));
+          EXPECT_EQ(solid->color == "#FFFFFF" ? "white" : "black", e.at(0));
           EXPECT_NEAR(solid->opacity, e.at(1), 1e-9);
         } else {
           const auto& video = std::get<editor::VideoLayer>(layers[i]);
@@ -127,6 +127,72 @@ const editor::Facts kFacts = {{"a1",
                                 .height = 1080,
                                 .has_video = true,
                                 .has_audio = true}}};
+
+std::vector<editor::SceneLayer> in_transition(const std::string& type, std::int64_t frame,
+                                              const json& settings = json::object()) {
+  editor::ProjectDocument document = two_clips("video", type);
+  auto& clips = *editor::clips_of(document.tracks[0]);
+  if (settings.contains("color")) {
+    clips[1].transition_in.value()->color = std::optional(editor::Color(settings["color"]));
+  }
+  if (settings.contains("easing")) {
+    clips[1].transition_in.value()->easing =
+        std::optional(editor::TransitionEasing::ReflectionType::value_type::from_string(
+                          settings["easing"].get<std::string>())
+                          .value());
+  }
+  return editor::scene_at(document, frame, kFacts);
+}
+
+/// The transition is from frame 143 to 158; its progress at frame f is (f - 142) / 16.
+TEST(SceneAt, GivesBothClipsToATransitionThatMixesThem) {
+  const auto layers = in_transition("push", 146);
+  ASSERT_EQ(layers.size(), 1U);
+  const auto& push = std::get<editor::TransitionLayer>(layers[0]);
+  EXPECT_EQ(push.before.clip_id, "A");
+  EXPECT_EQ(push.before.source_frame, 146);
+  EXPECT_EQ(push.after.clip_id, "B");
+  EXPECT_EQ(push.after.source_frame, 296);
+  EXPECT_EQ(push.angle, 180);
+  EXPECT_NEAR(push.progress, 0.15625, 1e-9);  // 3/16 - 2/64: a quarter of the way, eased
+  EXPECT_NEAR(std::get<editor::TransitionLayer>(in_transition("wipe", 146)[0]).progress, 0.25,
+              1e-9);
+  EXPECT_TRUE(std::holds_alternative<editor::VideoLayer>(in_transition("push", 142)[0]));
+  EXPECT_TRUE(std::holds_alternative<editor::VideoLayer>(in_transition("push", 158)[0]));
+}
+
+TEST(SceneAt, AppliesTheCurveToTheOldKindsToo) {
+  const auto layers = in_transition("dissolve", 146, {{"easing", "ease_in"}});
+  EXPECT_NEAR(std::get<editor::VideoLayer>(layers.at(1)).place.opacity, 0.0625, 1e-9);
+}
+
+TEST(SceneAt, DipsInAColour) {
+  const auto layers = in_transition("dip_to_color", 146, {{"color", "#12AB34"}});
+  ASSERT_EQ(layers.size(), 2U);
+  EXPECT_EQ(std::get<editor::VideoLayer>(layers[0]).clip_id, "A");
+  const auto& solid = std::get<editor::SolidLayer>(layers[1]);
+  EXPECT_EQ(solid.color, "#12AB34");
+  EXPECT_NEAR(solid.opacity, 0.5, 1e-9);
+}
+
+TEST(SceneAt, BlursAndBreaksAroundTheCut) {
+  const auto amount = [](const editor::SceneLayer& layer, const std::string& type) {
+    const auto& effects = std::get<editor::VideoLayer>(layer).effects;
+    EXPECT_EQ(effects.size(), 1U);
+    EXPECT_EQ(effects.at(0).type.name(), type);
+    return effects.at(0).amount_percent.value()->value();
+  };
+  const auto blurred = in_transition("blur_dissolve", 146);  // 60 * (1 - 0.5)
+  ASSERT_EQ(blurred.size(), 2U);
+  EXPECT_EQ(amount(blurred[0], "blur"), 30);
+  EXPECT_EQ(amount(blurred[1], "blur"), 30);
+  EXPECT_NEAR(std::get<editor::VideoLayer>(blurred[1]).place.opacity, 0.25, 1e-9);
+  const auto before = in_transition("glitch_cut", 146);
+  ASSERT_EQ(before.size(), 1U);
+  EXPECT_EQ(std::get<editor::VideoLayer>(before[0]).clip_id, "A");
+  EXPECT_EQ(amount(before[0], "glitch"), 50);
+  EXPECT_EQ(std::get<editor::VideoLayer>(in_transition("glitch_cut", 150)[0]).clip_id, "B");
+}
 
 TEST(SceneAt, FadesTheOldClipOutUnderATransparentPicture) {
   const auto opacities = [](int transparent_permille) {
@@ -179,8 +245,15 @@ TEST(SceneAt, PutsShapesBelowTheTextsOfTheirTrack) {
 }
 
 TEST(FirstFrame, IsWhereTheTransitionShowsTheClip) {
-  for (const auto& [type, frame] : std::vector<std::pair<std::string, std::int64_t>>{
-           {"dissolve", 143}, {"dip_to_black", 150}, {"dip_to_white", 150}}) {
+  for (const auto& [type, frame] :
+       std::vector<std::pair<std::string, std::int64_t>>{{"dissolve", 143},
+                                                         {"dip_to_black", 150},
+                                                         {"dip_to_white", 150},
+                                                         {"dip_to_color", 150},
+                                                         {"glitch_cut", 150},
+                                                         {"blur_dissolve", 143},
+                                                         {"whip", 143},
+                                                         {"flash", 143}}) {
     const auto document = two_clips("video", type);
     const auto& clips = *editor::clips_of(document.tracks[0]);
     EXPECT_EQ(editor::first_frame(clips, 0, 30, 34), 0);

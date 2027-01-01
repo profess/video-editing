@@ -149,6 +149,14 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
         clips.insert(video->clip_id);
         frame.layers.emplace_back(pictures.get(*video));
+      } else if (const auto* transition = std::get_if<TransitionLayer>(&layer)) {
+        clips.insert(transition->before.clip_id);
+        clips.insert(transition->after.clip_id);
+        frame.layers.emplace_back(TransitionPicture{.before = pictures.get(transition->before),
+                                                    .after = pictures.get(transition->after),
+                                                    .code = transition->code,
+                                                    .progress = transition->progress,
+                                                    .angle = transition->angle});
       } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
         frame.layers.emplace_back(*solid);
       } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {

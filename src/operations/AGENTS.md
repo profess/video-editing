@@ -15,7 +15,7 @@ Every edit as a pure function over the project document, registered by name with
   - `add_clip`, `move_clip`, `trim_clip`, `split_clip`, `delete_clip`, `remove_ranges`: the clip operations, one file each.
   - `set_clip_properties`: speed, volume, mute, fades, picture; for many clips at once.
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
-  - `set_transition`, `set_keyframes`: how clips come in, and values that change over time.
+  - `set_transition`, `set_keyframes`: how clips come in, and values that change over time. The description of `set_transition` is made from the table in `src/document/transition_kinds.cpp`.
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).

@@ -111,11 +111,26 @@ using Disabled = rfl::Description<
     "Switch the clip off: it is neither seen nor heard, but keeps its place; default false.",
     std::optional<bool>>;
 
-using TransitionType = rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade">;
-/// What was asked for. `document/transitions.hpp` says what plays.
+using TransitionType =
+    rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade", "wipe", "clock_wipe",
+                 "barn_doors", "iris", "blinds", "noise_wipe", "push", "slide", "whip", "zoom_in",
+                 "zoom_out", "spin", "dip_to_color", "film_dissolve", "flash", "blur_dissolve",
+                 "glitch_cut">;
+using TransitionAngle =
+    rfl::Description<"Direction in which it moves: 0 to the right, 90 down, 180 to the left.",
+                     std::optional<IntBetween<0, 360>>>;
+using TransitionColor = rfl::Description<"#RRGGBB", std::optional<Color>>;
+using TransitionEasing =
+    rfl::Description<"How its speed changes.",
+                     std::optional<rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out">>>;
+/// What was asked for. `document/transitions.hpp` says what plays, `transition_kinds.hpp` which
+/// settings a type has. They are absent at its usual values.
 struct TransitionIn {
   TransitionType type;
   rfl::Validator<Ms, rfl::Minimum<1>> duration_ms = 500;
+  TransitionAngle angle_degrees = {};
+  TransitionColor color = {};
+  TransitionEasing easing = {};
 };
 
 using AnimatedProperty =

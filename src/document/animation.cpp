@@ -17,7 +17,13 @@ const std::vector<Keyframe>* find(const std::optional<Animations>& animations,
   return found == animations->end() ? nullptr : &found->keyframes;
 }
 
-/// How much of the way is done after the part `t` of the time.
+template <int Least, int Most>
+constexpr Limits limits(const std::optional<IntBetween<Least, Most>>& /*unused*/) {
+  return {Least, Most};
+}
+
+}  // namespace
+
 double eased(const std::string& easing, double t) {
   if (easing == "ease_in") return t * t;
   if (easing == "ease_out") return 1 - (1 - t) * (1 - t);
@@ -25,13 +31,6 @@ double eased(const std::string& easing, double t) {
   if (easing == "hold") return 0;
   return t;
 }
-
-template <int Least, int Most>
-constexpr Limits limits(const std::optional<IntBetween<Least, Most>>& /*unused*/) {
-  return {Least, Most};
-}
-
-}  // namespace
 
 const std::vector<Keyframe>* keyframes_of(const Clip& clip, const std::string& property) {
   return find(clip.animations.value(), property);

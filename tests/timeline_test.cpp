@@ -392,7 +392,7 @@ TEST(Describe, SaysWhatAnOperationDid) {
   EXPECT_EQ(editor::plain_message({"set_effects", "too_many_effects", ""}),
             "A clip can have at most 8 effects.");
   EXPECT_EQ(editor::plain_message({"set_effects", "setting_not_available", ""}),
-            "This effect doesn’t have that setting.");
+            "This type doesn’t have that setting.");
   EXPECT_EQ(describe("set_keyframes", {{"property", "scale_percent"},
                                        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
             "Animated the scale of an item");

@@ -10,6 +10,7 @@
 #include <regex>
 
 #include "document/effects.hpp"
+#include "document/transition_kinds.hpp"
 
 namespace editor {
 namespace {
@@ -110,12 +111,15 @@ std::string describe_properties(const Params& p) {
   return "Changed " + listed(given) + " of " + clips;
 }
 
+std::string lower(std::string name) {
+  for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return name;
+}
+
 /// The label of a type in lower case.
 std::string effect_name(const std::string& type) {
   const auto kind = std::ranges::find(effect_kinds(), type, &EffectKind::type);
-  std::string name = kind == effect_kinds().end() ? type : kind->label;
-  for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  return name;
+  return lower(kind == effect_kinds().end() ? type : kind->label);
 }
 
 std::string describe_effects(const Params& p) {
@@ -136,13 +140,13 @@ std::string describe_effects(const Params& p) {
 }
 
 std::string describe_transition(const Params& p) {
-  static const std::map<std::string, std::string> names = {{"dissolve", "dissolve"},
-                                                           {"dip_to_black", "dip to black"},
-                                                           {"dip_to_white", "dip to white"},
-                                                           {"crossfade", "crossfade"}};
-  const auto name = names.find(p.text("type"));
-  if (name == names.end()) return "Removed the transition of " + counted(p, "clip_ids", "clip");
-  return "Added a " + name->second + " to " + counted(p, "clip_ids", "cut");
+  const auto kind = std::ranges::find(transition_kinds(), p.text("type"), &TransitionKind::type);
+  if (kind == transition_kinds().end()) {
+    return "Removed the transition of " + counted(p, "clip_ids", "clip");
+  }
+  const std::string name = lower(kind->label);
+  return (kind->group == "fade" ? "Added a " + name : "Added a transition (" + name + ")") +
+         " to " + counted(p, "clip_ids", "cut");
 }
 
 /// "0:00.5 later"
@@ -300,7 +304,7 @@ std::string plain_message(const OperationError& error) {
       {"keyframes_not_increasing", "Two keyframes are at the same time."},
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
-      {"setting_not_available", "This effect doesn’t have that setting."},
+      {"setting_not_available", "This type doesn’t have that setting."},
       {"too_many_effects", "A clip can have at most 8 effects."},
       {"words_mismatch", "The times of the words don’t fit the text."},
       {"words_invalid", "The times of the words don’t fit the text."},

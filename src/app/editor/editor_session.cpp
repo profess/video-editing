@@ -14,6 +14,7 @@
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text_style.hpp"
+#include "document/transition_kinds.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
@@ -129,8 +130,11 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"flipY", is_flipped_y(clip)},
       {"disabled", is_disabled(clip)},
       {"effects", effects_for_window(clip)},
-      {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
+      {"transition", transition ? text(transition->asked->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
+      {"transitionAngle", transition ? values_of(*transition->asked).angle : 0},
+      {"transitionColor", transition ? text(values_of(*transition->asked).color) : QString()},
+      {"transitionEasing", transition ? text(values_of(*transition->asked).easing) : QString()},
       // 0 if there is no clip to come from.
       {"longestTransitionMs", static_cast<qint64>(before ? longest_transition(*before, clip) : 0)}};
 }
@@ -280,6 +284,21 @@ QVariantList EditorSession::effect_kinds() const {
   for (const EffectKind& kind : ::editor::effect_kinds()) {
     result.append(QVariantMap{
         {"type", text(kind.type)}, {"label", text(kind.label)}, {"settings", settings_of(kind)}});
+  }
+  return result;
+}
+
+QVariantList EditorSession::transition_kinds() const {
+  static const std::map<Angles, QString> angles = {
+      {Angles::none, "none"}, {Angles::any, "any"}, {Angles::quarter, "quarter"}};
+  QVariantList result;
+  for (const TransitionKind& kind : ::editor::transition_kinds()) {
+    result.append(QVariantMap{{"type", text(kind.type)},
+                              {"label", text(kind.label)},
+                              {"group", text(kind.group)},
+                              {"angles", angles.at(kind.angles)},
+                              {"hasColor", kind.has_color},
+                              {"easing", text(kind.easing)}});
   }
   return result;
 }
@@ -793,12 +812,13 @@ void EditorSession::changeEffects(const QVariantList& effects, const QString& mo
                                 {"mode", mode.toStdString()}})}});
 }
 
-void EditorSession::changeTransition(const QString& type, qint64 ms) {
+void EditorSession::changeTransition(const QVariantMap& transition) {
   const std::vector<PlacedItem> clips = alike();
   std::vector<std::string> ids = with_clip_before(document(), clips);
   if (ids.empty()) ids = ids_of(clips);  // the refusal says why
-  edit({{"set_transition",
-         object({{"clip_ids", id_list(ids)}, {"type", type.toStdString()}, {"duration_ms", ms}})}});
+  auto params = generic(QVariant(transition)).to_object().value();
+  params["clip_ids"] = id_list(ids);
+  edit({{"set_transition", rfl::Generic(std::move(params))}});
 }
 
 void EditorSession::setKeyframe(const QString& property, int value) {

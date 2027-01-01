@@ -34,11 +34,20 @@ struct LayerPicture {
   double source_ms = 0;
 };
 
+/// Both pictures of a transition that a shader mixes. One that is absent counts as transparent.
+struct TransitionPicture {
+  std::optional<LayerPicture> before, after;
+  int code = 0;
+  double progress = 0;
+  double angle = 0;
+};
+
 /// What to draw, bottom to top.
 struct PreviewFrame {
   int width = 0;
   int height = 0;
-  std::vector<std::variant<LayerPicture, SolidLayer, ShapeLayer, TextLayer>> layers;
+  std::vector<std::variant<LayerPicture, TransitionPicture, SolidLayer, ShapeLayer, TextLayer>>
+      layers;
   /// Every picture is the right one, not only a near one.
   bool exact = false;
   /// Nothing is still being opened. Until then the frame before should stay on the screen.
@@ -78,6 +87,10 @@ class Preview {
 
  private:
   std::int64_t position_us() const;
+  /// The picture of a clip at hand, and whether it covers everything below it. Asks for what comes
+  /// next, and marks the frame if it isn't ready.
+  std::optional<LayerPicture> picture_of(const VideoLayer& video, PreviewFrame& frame,
+                                         std::set<std::string>& in_use);
   void prepare_upcoming(std::int64_t now, std::set<std::string>& in_use);
 
   ProjectDocument document_;

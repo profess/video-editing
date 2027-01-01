@@ -7,6 +7,7 @@
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/transition_kinds.hpp"
 
 namespace editor {
 
@@ -111,8 +112,13 @@ std::optional<rfl::Generic::Object> properties_view(
   if (!effects_of(clip).empty()) view["effects"] = effects_view(effects_of(clip));
   if (transition) {
     rfl::Generic::Object shown;
-    shown["type"] = rfl::Generic(transition->type.name());
+    const TransitionKind& kind = kind_of(*transition->asked);
+    const TransitionValues values = values_of(*transition->asked);
+    shown["type"] = rfl::Generic(kind.type);
     shown["duration_ms"] = rfl::Generic(transition->duration_ms);
+    if (kind.angles != Angles::none) shown["angle_degrees"] = rfl::Generic(values.angle);
+    if (kind.has_color) shown["color"] = rfl::Generic(values.color);
+    if (values.easing != kind.easing) shown["easing"] = rfl::Generic(values.easing);
     view["transition_in"] = rfl::Generic(shown);
   }
   add_animations(

@@ -18,6 +18,9 @@ const std::vector<Keyframe>* keyframes_of(const Clip& clip, const std::string& p
 const std::vector<Keyframe>* keyframes_of(const TextItem& item, const std::string& property);
 const std::vector<Keyframe>* keyframes_of(const ShapeItem& item, const std::string& property);
 
+/// How much of the way is done after the part `t` of the time, from 0 to 1. `easing` as in
+/// `Easing`.
+double eased(const std::string& easing, double t);
 /// Before the first keyframe and after the last one: their value.
 double value_at(const std::vector<Keyframe>& keyframes, double at_ms);
 /// The animated value, or `constant`.

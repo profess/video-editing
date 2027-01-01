@@ -99,8 +99,17 @@ def animated(item: "MediaClip | TextItem | ShapeItem", name: str) -> Animation |
 class TransitionIn(DocumentModel):
     """What was asked for; the app plays it only right behind another clip."""
 
-    type: Literal["dissolve", "dip_to_black", "dip_to_white", "crossfade"]
+    type: Literal[
+        "dissolve", "dip_to_black", "dip_to_white", "crossfade", "wipe", "clock_wipe",
+        "barn_doors", "iris", "blinds", "noise_wipe", "push", "slide", "whip", "zoom_in",
+        "zoom_out", "spin", "dip_to_color", "film_dissolve", "flash", "blur_dissolve",
+        "glitch_cut",
+    ]  # fmt: skip
     duration_ms: Ms
+    # Absent at the usual value (src/document/transition_kinds.cpp).
+    angle_degrees: int | None = None
+    color: str | None = None
+    easing: str | None = None
 
 
 class Effect(DocumentModel):

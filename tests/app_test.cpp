@@ -241,7 +241,7 @@ TEST_F(Editor, ChangesSeveralAtOnce) {
   session().toggleDisabled();
   EXPECT_FALSE(rows()[1].items->rows()[0].disabled || rows()[1].items->rows()[1].disabled);
   // The first of a track has nothing to dissolve from, and doesn't hold up the other.
-  session().changeTransition("dissolve", 600);
+  session().changeTransition({{"type", "dissolve"}, {"duration_ms", 600}});
   EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
 }
 
@@ -390,13 +390,34 @@ TEST_F(Editor, AddsATransition) {
   session().select(rows()[1].items->rows()[1].id);
   EXPECT_EQ(session().selection()["longestTransitionMs"], kLength);
   EXPECT_EQ(session().selection()["transition"], "none");
-  session().changeTransition("dissolve", 600);
+  session().changeTransition({{"type", "dissolve"}, {"duration_ms", 600}});
   EXPECT_EQ(session().selection()["transition"], "dissolve");
   EXPECT_EQ(session().selection()["transitionMs"], 600);
   EXPECT_EQ(rows()[1].items->rows()[0].transition_ms, 0);
   EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
-  session().changeTransition("none", 600);
+  session().changeTransition({{"type", "none"}, {"duration_ms", 600}});
   EXPECT_EQ(session().selection()["transition"], "none");
+}
+
+TEST_F(Editor, ChangesTheSettingsOfATransition) {
+  session().addToTimeline(footage);
+  session().addToTimeline(footage);
+  session().select(rows()[1].items->rows()[1].id);
+  session().changeTransition({{"type", "wipe"}, {"duration_ms", 600}});
+  EXPECT_EQ(session().selection()["transitionAngle"], 0);
+  EXPECT_EQ(session().selection()["transitionEasing"], "linear");
+  session().changeTransition(
+      {{"type", "wipe"}, {"duration_ms", 400}, {"angle_degrees", 45.0}, {"easing", "ease_in"}});
+  EXPECT_EQ(session().selection()["transitionMs"], 400);
+  EXPECT_EQ(session().selection()["transitionAngle"], 45);
+  EXPECT_EQ(session().selection()["transitionEasing"], "ease_in");
+  // What is left out gets its usual value again.
+  session().changeTransition({{"type", "dip_to_color"}, {"duration_ms", 400}});
+  EXPECT_EQ(session().selection()["transitionColor"], "#000000");
+  session().changeTransition(
+      {{"type", "dip_to_color"}, {"duration_ms", 400}, {"color", "#102030"}});
+  EXPECT_EQ(session().selection()["transitionColor"], "#102030");
+  EXPECT_EQ(session().transition_kinds().size(), 21);
 }
 
 TEST_F(Editor, ChangesHowAClipPlaysAndLooks) {

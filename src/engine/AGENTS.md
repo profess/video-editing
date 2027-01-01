@@ -18,7 +18,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
-- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects.
+- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects, `transition` for the transitions that mix two pictures.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
   - `gpu_values.hpp/.cpp`: loading shaders, and values for their blocks.
@@ -40,6 +40,11 @@ A clip with effects is drawn into a transparent work picture of the target's siz
 
 **To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
+## Transitions
+Each side is drawn into a work picture with its effects, at opacity 1, and `transition.frag` mixes the two over the canvas, multiplying each by its clip's opacity. A side whose file is missing is transparent and doesn't hold up the frame.
+
+**To add one:** a row in `src/document/transition_kinds.cpp`, its name in `TransitionType` (`document.hpp`), a `case` in `transition.frag` if it has a `code`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`.
+
 ## Gotchas
 - `look.glsl` is what `video` and `still` do to a colour. `still` divides by the opacity first and multiplies by it at the end.
 - Shapes have no texture: `shape.frag` works out the distance to the edge of each pixel, and softens it over one pixel.
@@ -48,7 +53,7 @@ A clip with effects is drawn into a transparent work picture of the target's siz
 - Each pass needs a uniform buffer of its own: a dynamic buffer holds one value per frame. What a pass reads must be in the update batch of that pass, not in that of the main pass.
 - Colours in work pictures are multiplied by their opacity. An effect that compares neighbours (`sharpen`, `edges`) must divide by it first, or a small picture gets a line around it.
 - Lengths in `effect.frag` are parts of the picture's height, so that preview and export look the same. A look at one pixel's distance doesn't.
-- `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`. A new field must go into both.
+- `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`, and both put two of them into a `TransitionPicture`. A new field must go into both.
 - A frame can show one file twice, at two times, during a transition. The drawer keeps data per drawn picture, not per file.
 - Painting a text is slow, so `FrameDrawer` keeps the images. Rotation, place, opacity and the movements `fade`, `pop` and `rise` are done by the GPU with the same image; a new word, letter or look is a new one. A field added to `TextStyle` must go into `same_paint` (`src/document/text_style`), or an old image is shown.
 - A text is painted only where it can be seen. `area_needed` says when that is more than the canvas: turned, or moving.

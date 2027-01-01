@@ -1,6 +1,7 @@
 #include "playback/scene.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 
 #include "document/animation.hpp"
@@ -8,6 +9,7 @@
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "document/text_style.hpp"
+#include "document/transition_kinds.hpp"
 #include "playback/shake.hpp"
 
 namespace editor {
@@ -66,9 +68,9 @@ std::int64_t first_frame(const std::vector<Clip>& clips, std::size_t i, int fps,
   const auto transition = active_transition(clips, i, min_ms);
   if (!transition) return project_frame(clips[i].timeline_start_ms, fps);
   const TransitionWindow window = transition_window(clips[i], *transition, fps);
-  // A dip shows the clip from its middle on, where the progress reaches a half.
+  // These show the clip from their middle on, where the progress reaches a half without a curve.
   const std::int64_t frames = window.end - window.first;
-  return transition->type.name() == "dissolve" ? window.first : window.first + frames / 2;
+  return shows_one_clip(kind_of(*transition->asked)) ? window.first + frames / 2 : window.first;
 }
 
 namespace {
@@ -88,6 +90,13 @@ void shake(Placement& place, const Clip& clip, double source_ms, int width, int 
   place.centre_y += jolt.y * amount * 0.04 * height;
   place.width *= 1 + 0.08 * amount;
   place.height *= 1 + 0.08 * amount;
+}
+
+/// After the clip's own.
+void add_effect(VideoLayer& layer, const std::string& type, double amount) {
+  Effect effect{.type = EffectType::from_string(type).value()};
+  effect.amount_percent = IntBetween<-100, 100>(static_cast<int>(std::lround(amount)));
+  if (!does_nothing(effect)) layer.effects.push_back(effect);
 }
 
 /// What a video track shows at a frame.
@@ -138,9 +147,26 @@ class TrackScene {
 
   void add_transition(const Clip& clip, const ActiveTransition& transition, double progress,
                       std::vector<SceneLayer>& layers) const {
-    if (transition.type.name() == "dissolve") {
+    const TransitionKind& kind = kind_of(*transition.asked);
+    const TransitionValues values = values_of(*transition.asked);
+    progress = eased(values.easing, progress);
+    // 0 at both ends, 1 in the middle.
+    const double strength = 1 - std::abs(2 * progress - 1);
+    if (kind.code != 0) {
+      layers.emplace_back(TransitionLayer{.before = layer(*transition.before),
+                                          .after = layer(clip),
+                                          .code = kind.code,
+                                          .progress = progress,
+                                          .angle = static_cast<double>(values.angle)});
+      return;
+    }
+    if (!shows_one_clip(kind)) {
       VideoLayer out = layer(*transition.before);
       VideoLayer in = layer(clip);
+      if (kind.type == "blur_dissolve") {
+        add_effect(out, "blur", 60 * strength);
+        add_effect(in, "blur", 60 * strength);
+      }
       // What sticks out behind the new picture fades instead of vanishing at the end.
       const bool hides =
           in.transparent_permille <= kOpaquePermille && covers(in.place, width_, height_);
@@ -151,9 +177,14 @@ class TrackScene {
       return;
     }
     const bool before = progress < 0.5;
-    layers.emplace_back(layer(before ? *transition.before : clip));
-    layers.emplace_back(SolidLayer{.white = transition.type.name() == "dip_to_white",
-                                   .opacity = before ? 2 * progress : 2 - 2 * progress});
+    VideoLayer shown = layer(before ? *transition.before : clip);
+    if (kind.type == "glitch_cut") {
+      add_effect(shown, "glitch", 100 * strength);
+      layers.emplace_back(std::move(shown));
+      return;
+    }
+    layers.emplace_back(std::move(shown));
+    layers.emplace_back(SolidLayer{.color = values.color, .opacity = strength});
   }
 
   int fps_;

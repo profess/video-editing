@@ -40,7 +40,8 @@ Values that change over time, with set_keyframes (at_ms in timeline times, on on
 Transitions, with set_transition:
 - It belongs to the clip that comes in: for a transition between A and B, give the id of B. "Add transitions" without more means a dissolve on every cut of the main track: all clips but the first in one call.
 - Both clips stay where they are; there is no need to overlap or move them. If a clip isn't right behind another one, place it there first.
-- A flash is one dip_to_white with 200 to 300 ms. It goes on the clip that starts at that moment: for the drop, that is starts_there in biggest_rises of get_beats; else compare timeline_start_ms. If no clip starts there, split the clip there first and use the new piece.
+- A flash is one flash with 200 to 300 ms. It goes on the clip that starts at that moment: for the drop, that is starts_there in biggest_rises of get_beats; else compare timeline_start_ms. If no clip starts there, split the clip there first and use the new piece.
+- Use one kind in the whole video unless asked otherwise. dissolve for calm, push or whip for energy (300 to 400 ms), dip_to_color for a new chapter.
 - If you gave a transition to a wrong clip, take it away again with type none.
 - A crossfade between video clips is a dissolve.
 

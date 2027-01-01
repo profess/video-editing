@@ -3,7 +3,8 @@
 //   editor [project]                   opens the window
 //   editor --playback-test [video]     the window of the playback test (plan 13 §4.1)
 //   editor --measure <video>           measures playback, prints JSON and quits
-//   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--dissolve]
+//   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--transition
+//   <type>]
 //          [--effects] [--captions] [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
 //   editor --measure-stills [--export] [--effects] <folder>
@@ -96,11 +97,11 @@ int main(int count, char** arguments) {
   const QCommandLineOption indexing("while-indexing", "Measure while the video is indexed.");
   const QCommandLineOption exporting("export", "Measure only how long the export takes.");
   const QCommandLineOption speed("speed", "Give all clips this speed.", "percent", "100");
-  const QCommandLineOption dissolve("dissolve", "Dissolve at every cut.");
+  const QCommandLineOption transition("transition", "At every cut, such as dissolve.", "type");
   const QCommandLineOption captions("captions", "Show captions, two words a second.");
   const QCommandLineOption effects("effects", "Give all clips a blur, a glow and film grain.");
   const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
-  parser.addOptions({testing, measuring, cuts, stills, indexing, exporting, speed, dissolve,
+  parser.addOptions({testing, measuring, cuts, stills, indexing, exporting, speed, transition,
                      effects, captions, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
@@ -118,7 +119,7 @@ int main(int count, char** arguments) {
     return run_project_measurement({.files = pictures,
                                     .stills = true,
                                     .only_export = parser.isSet(exporting),
-                                    .dissolve = true,
+                                    .transition = "dissolve",
                                     .effects = parser.isSet(effects)});
   }
   if (parser.isSet(cuts)) {
@@ -128,7 +129,7 @@ int main(int count, char** arguments) {
                                     .while_indexing = parser.isSet(indexing),
                                     .only_export = parser.isSet(exporting),
                                     .speed_percent = parser.value(speed).toInt(),
-                                    .dissolve = parser.isSet(dissolve),
+                                    .transition = parser.value(transition).toStdString(),
                                     .effects = parser.isSet(effects),
                                     .captions = parser.isSet(captions),
                                     .play_seconds = parser.value(seconds).toInt()});

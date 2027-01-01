@@ -7,16 +7,16 @@ Stage G of the [editing catalog](editing-catalog.md#stages).
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | ready |
+| status | implementing |
 | goldfish | passed |
 | reviewed_revision | git blob `0601ca87b312b9401c2bc4613f5b0d35d0d16192` (last look of round 4: part 2; after it only this block and the table of parts changed); part 1 retains round 2 evidence |
 | review_evidence | [Round 1](critiques/27-transitions-and-time-goldfish-round-1.md), 2027-01-01: both parts need changes. All findings are worked in. [Round 2](critiques/27-transitions-and-time-goldfish-round-2.md), 2027-01-01: part 1 passed, part 2 needs changes. All findings are worked in, and the sound of clips with a changing speed is new (§4.7a). [Round 3](critiques/27-transitions-and-time-goldfish-round-3.md), 2027-01-01: part 2 needs changes. All five findings are worked in. [Round 4](critiques/27-transitions-and-time-goldfish-round-4.md), 2027-01-01: changes needed, all local. All are worked in. Its follow-up check, same day, on `33e341e8`: 2a to 2d and 2f can start; 2e after one change to rule 5 of §4.7a. Its last look on `0601ca87`: part 2 passed. |
 | blocked_by | none |
-| next_action | Build step 1a, in a fresh session |
+| next_action | Build part 2 |
 
 | Part | Content | Status | Goldfish |
 |---|---|---|---|
-| 1 | Seventeen transitions (§4.1 to §4.4) | ready | passed (round 2; its three minor points are worked in) |
+| 1 | Seventeen transitions (§4.1 to §4.4) | built ([results](results/27-transitions-and-time.md)) | passed (round 2; its three minor points are worked in) |
 | 2 | Speed ramps, reverse, freeze, loops (§4.5 to §4.9) | ready | passed (round 4 and its follow-up) |
 
 The parts don't depend on each other. Each is reviewed, built and committed on its own. Steps:
@@ -413,3 +413,7 @@ Also: later clips follow with `ripple`; dragging the end of a ramp outwards chan
 - A transition stays centred on the cut.
 - These 17 transitions, and one length for all as now (500 ms).
 - Part 1 before part 2.
+
+**Decided while building, not confirmed by the user:**
+
+- Part 1: the agent always sees the angle and colour of a transition whose type has them, and the curve only if it isn't the usual one. 360 is refused for types with four directions. The history says "Added a transition (whip pan) to 3 cuts". `--measure-stills` keeps its dissolves. In the window another type keeps the length and nothing else.

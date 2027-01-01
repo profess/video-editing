@@ -55,8 +55,19 @@ struct VideoLayer {
 };
 /// One colour over the whole canvas.
 struct SolidLayer {
-  bool white = false;
+  std::string color = "#000000";
   double opacity = 1;
+};
+/// Both clips of a transition that a shader mixes into one picture.
+struct TransitionLayer {
+  /// With their own place, opacity, look and effects.
+  VideoLayer before, after;
+  /// The case in transition.frag.
+  int code = 0;
+  /// After the curve.
+  double progress = 0;
+  /// Degrees, 0 to the right, 90 down.
+  double angle = 0;
 };
 struct TextLayer {
   std::string item_id;
@@ -70,7 +81,7 @@ struct TextLayer {
   /// Index of the word being said, if it looks different.
   std::optional<int> word = {};
 };
-using SceneLayer = std::variant<VideoLayer, SolidLayer, ShapeLayer, TextLayer>;
+using SceneLayer = std::variant<VideoLayer, TransitionLayer, SolidLayer, ShapeLayer, TextLayer>;
 
 /// The file's frame shown at project frame `frame`. The clip's first frame shows its in point,
 /// and before and after the clip its file goes on, as transitions need it.

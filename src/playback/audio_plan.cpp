@@ -42,7 +42,7 @@ AudioPlan audio_plan(const ProjectDocument& document, const Facts& facts) {
   const Ms min_ms = min_duration_ms(document);
   const auto overlap = [&](const std::vector<Clip>& clips, std::size_t i) -> Overlap {
     const auto transition = active_transition(clips, i, min_ms);
-    if (!transition || transition->type.name() != "crossfade") return {};
+    if (!transition || transition->asked->type.name() != "crossfade") return {};
     const Ms half = transition->duration_ms / 2;
     return {sample(clips[i].timeline_start_ms - half), sample(clips[i].timeline_start_ms + half)};
   };

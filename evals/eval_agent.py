@@ -1,4 +1,4 @@
-"""Agent evaluation: 25 requests on made-up projects, against the real model.
+"""Agent evaluation: 26 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -156,6 +156,14 @@ def check_dissolve(doc: ProjectDocument, applied: int) -> str | None:
         return "the video was changed"
     types = [clip.transition_in.type if clip.transition_in else None for clip in clips]
     return None if types[0] is None and "dissolve" in types[1:] else f"transitions {types}"
+
+
+def check_whip_pans(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 26: every cut of Main has a whip pan, and nothing else changed."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    types = [c.transition_in.type if c.transition_in else None for c in doc.main_track.clips]
+    return None if types == [None, "whip", "whip"] else f"transitions {types}"
 
 
 def check_b_roll(doc: ProjectDocument, applied: int) -> str | None:
@@ -405,6 +413,7 @@ CASES = [
         pictures=PHOTOS,
         empty=True,
     ),
+    Case("Put a whip pan between all clips", check_whip_pans),
 ]
 
 

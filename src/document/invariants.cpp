@@ -9,6 +9,7 @@
 #include "document/effects.hpp"
 #include "document/properties.hpp"
 #include "document/text.hpp"
+#include "document/transition_kinds.hpp"
 
 namespace editor {
 namespace {
@@ -17,6 +18,22 @@ using Ids = std::unordered_set<std::string>;
 
 void require(bool condition, const std::string& message) {
   if (!condition) throw InvariantViolation(message);
+}
+
+void check_transition(const std::string& clip_id, const TransitionIn& transition) {
+  const TransitionKind& kind = kind_of(transition);
+  const std::string name = "clip " + clip_id + ": " + kind.type;
+  const auto& angle = transition.angle_degrees.value();
+  const auto& color = transition.color.value();
+  const auto& easing = transition.easing.value();
+  require(!angle || allows_angle(kind, angle->value()), name + " has an impossible angle");
+  require(!color || kind.has_color, name + " has no colour");
+  require(!easing || !kind.easing.empty(), name + " has no curve");
+  const TransitionIn plain = normal(transition);
+  require(angle.has_value() == plain.angle_degrees.value().has_value() &&
+              color.has_value() == plain.color.value().has_value() &&
+              easing.has_value() == plain.easing.value().has_value(),
+          name + " stores a usual value");
 }
 
 /// The length must fit the speed, up to the rounding of the source times (plan 10 §4.1).
@@ -28,6 +45,7 @@ void check_properties(const Track& track, const Clip& clip) {
   if (const auto& transition = clip.transition_in.value()) {
     require((transition->type.name() == "crossfade") == is_audio(track),
             "clip " + clip.id + " has a transition of the wrong kind");
+    check_transition(clip.id, *transition);
   }
   const std::optional<Retime>& retime = clip.retime.value();
   if (!retime) return;

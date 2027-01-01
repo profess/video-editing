@@ -379,76 +379,7 @@ ColumnLayout {
         session: panel.session
     }
 
-    // --- transition ---
-    ColumnLayout {
-        id: transition
-
-        readonly property double longest: panel.item.longestTransitionMs ?? 0
-        readonly property string type: panel.item.transition ?? "none"
-
-        spacing: 10
-
-        PropertyHeading {
-            readOnly: panel.readOnly
-            text: qsTr("Transition")
-            onReset: {
-                if (transition.type !== "none")
-                    panel.session.changeTransition("none", 500);
-            }
-        }
-
-        Caption {
-            Layout.fillWidth: true
-            visible: transition.longest === 0
-            wrapMode: Text.Wrap
-            text: qsTr("Move it next to another clip for a transition.")
-        }
-
-        Segmented {
-            visible: transition.longest > 0
-            enabled: !panel.readOnly
-            value: transition.type
-            options: panel.isVideo ? [
-                {
-                    value: "none",
-                    label: qsTr("None")
-                },
-                {
-                    value: "dissolve",
-                    label: qsTr("Dissolve")
-                },
-                {
-                    value: "dip_to_black",
-                    label: qsTr("Black")
-                },
-                {
-                    value: "dip_to_white",
-                    label: qsTr("White")
-                }
-            ] : [
-                {
-                    value: "none",
-                    label: qsTr("None")
-                },
-                {
-                    value: "crossfade",
-                    label: qsTr("Crossfade")
-                }
-            ]
-            onChosen: value => {
-                if (value !== transition.type)
-                    panel.session.changeTransition(value, panel.item.transitionMs || Math.min(500, transition.longest));
-            }
-        }
-
-        TimeField {
-            Layout.fillWidth: true
-            visible: transition.type !== "none"
-            session: panel.session
-            label: qsTr("Length")
-            value: panel.item.transitionMs ?? 0
-            readOnly: panel.readOnly
-            onCommitted: ms => panel.session.changeTransition(transition.type, ms)
-        }
+    ClipTransition {
+        session: panel.session
     }
 }

@@ -1867,3 +1867,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** Whoever goes through an overlay track must think of both lists, and the compiler doesn't help. A shape can't lie over a text of its own track; it needs a track above.
 
 **Revisit:** If a third kind of item comes (stickers, drawings): then one list with a kind for each may cost less.
+
+## D-P27-1. Transitions get both pictures
+
+**Date:** 2027-01-01
+
+**Decision:** A transition that mixes two pictures is one layer of the scene with both of them. Each is drawn into a picture of its own with its effects, and one shader mixes the two. The types are rows of a table, like the effects. Dips, `blur_dissolve` and `glitch_cut` stay ordinary layers.
+
+**Options:** two layers with a mask on each; a shader for each transition; transitions as effects on one clip.
+
+**Why:** A push, a whip pan or a cloudy wipe needs to read both pictures at any place. With two layers the lower one shows through at a soft edge, and something below the track shines through. One table gives the operation, the prompt, the window and the evaluations the same types.
+
+**Accepted downsides:** Two more work pictures of the canvas's size during a transition, and two decoders at once, as a dissolve has. A new type needs a row, a name in the schema and a case in the shader.
+
+**Revisit:** If a transition needs more than one pass.

@@ -282,7 +282,7 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   const auto main = std::ranges::find(tracks_shown, true, &editor::TrackRow::is_main);
   ASSERT_NE(main, tracks_shown.end());
   session().select(main->items->rows()[1].id);
-  session().changeTransition("dissolve", 1500);
+  session().changeTransition({{"type", "dissolve"}, {"duration_ms", 1500}});
   session().setKeyframe("scale_percent", 100);
   session().playback()->seek(4000);
   session().setKeyframe("scale_percent", 60);

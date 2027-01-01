@@ -44,6 +44,9 @@ class EditorSession : public QObject {
   Q_PROPERTY(QVariantMap captions READ captions NOTIFY captionsChanged)
   /// Every type of effect: `{type, label, settings}`, each setting with its limits and usual value.
   Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
+  /// Every type of transition: `{type, label, group, angles, hasColor, easing}`; `easing` is empty
+  /// if it has no curve.
+  Q_PROPERTY(QVariantList transitionKinds READ transition_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
   Q_PROPERTY(bool canUndo READ can_undo NOTIFY documentChanged)
   Q_PROPERTY(bool canRedo READ can_redo NOTIFY documentChanged)
@@ -111,9 +114,9 @@ class EditorSession : public QObject {
   /// Effects of the same clips. The params are those of `set_effects`.
   Q_INVOKABLE void changeEffects(const QVariantList& effects,
                                  const QString& mode = QStringLiteral("replace"));
-  /// How the same clips come in, but for those without one before them; `type` as in
-  /// `set_transition`.
-  Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
+  /// How the same clips come in, but for those without one before them. The params are
+  /// those of `set_transition`; what is left out gets its usual value.
+  Q_INVOKABLE void changeTransition(const QVariantMap& transition);
   /// Gives a property of the selected item a keyframe at the playhead.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
@@ -151,6 +154,7 @@ class EditorSession : public QObject {
   QVariantMap captions() const { return captions_; }
   QVariantMap selection() const;
   QVariantList effect_kinds() const;
+  QVariantList transition_kinds() const;
   qint64 duration() const;
   bool can_undo() const { return project_.can_undo() && !proposed(); }
   bool can_redo() const { return project_.can_redo() && !proposed(); }
