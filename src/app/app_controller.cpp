@@ -75,15 +75,25 @@ bool AppController::open(const QUrl& file) {
   return true;
 }
 
-void AppController::duplicate(const QUrl& file) {
-  if (!session()) return;
-  const QString path = project_path(file);
+bool AppController::copy_to(const QString& path) {
   try {
     session()->project().duplicate_to(path.toStdString());
   } catch (const std::exception& error) {
     emit message(QString::fromUtf8(error.what()));
-    return;
+    return false;
   }
+  return true;
+}
+
+void AppController::duplicateResized(const QUrl& file, int width, int height) {
+  const QString path = project_path(file);
+  if (!session() || !copy_to(path) || !open(QUrl::fromLocalFile(path))) return;
+  session()->resize(width, height);
+}
+
+void AppController::duplicate(const QUrl& file) {
+  const QString path = project_path(file);
+  if (!session() || !copy_to(path)) return;
   remember(path);
   emit message(tr("Saved a copy as %1.").arg(QFileInfo(path).fileName()));
 }

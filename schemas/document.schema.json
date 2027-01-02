@@ -759,7 +759,7 @@
                             "type": "integer"
                         },
                         {
-                            "maximum": 2160,
+                            "maximum": 3840,
                             "type": "integer"
                         }
                     ]

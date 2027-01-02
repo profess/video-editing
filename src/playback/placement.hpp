@@ -1,20 +1,10 @@
 // Where and how a clip's picture is drawn.
 #pragma once
 
+#include "document/canvas.hpp"
 #include "document/document.hpp"
 
 namespace editor {
-
-struct Rect {
-  int x = 0;
-  int y = 0;
-  int width = 0;
-  int height = 0;
-  bool operator==(const Rect&) const = default;
-};
-
-/// Fits a picture into the canvas with its shape kept, centred, in whole pixels.
-Rect contain_rect(int width, int height, int canvas_width, int canvas_height);
 
 /// Lengths in canvas pixels.
 struct Placement {

@@ -14,6 +14,7 @@ ApplicationWindow {
     /// Keys without ⌘ belong to a text field while one has the focus.
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     readonly property bool canEdit: session !== null && !session.proposed
+    readonly property bool isVertical: session !== null && session.canvasHeight > session.canvasWidth
     /// Which commands are possible now.
     readonly property var can: session?.can ?? ({})
 
@@ -99,10 +100,28 @@ ApplicationWindow {
             }
 
             Action {
+                text: qsTr("Save Picture…")
+                enabled: window.session !== null && !(window.editor?.exporter.running ?? false) && window.session.durationMs > 0
+                onTriggered: pictureDialog.open()
+            }
+
+            Action {
+                text: qsTr("Add Captions From a File…")
+                enabled: window.canEdit
+                onTriggered: captionsDialog.open()
+            }
+
+            Action {
                 text: qsTr("Duplicate Project…")
                 shortcut: "Ctrl+Shift+S"
                 enabled: window.session !== null
                 onTriggered: duplicateDialog.open()
+            }
+
+            Action {
+                text: window.isVertical ? qsTr("Make a Wide Copy…") : qsTr("Make a Vertical Copy…")
+                enabled: window.canEdit
+                onTriggered: resizedDialog.open()
             }
 
             MenuSeparator {}
@@ -654,5 +673,37 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: window.app.projectExtension
         onAccepted: window.app.duplicate(selectedFile)
+    }
+
+    ProjectDialog {
+        id: resizedDialog
+
+        title: window.isVertical ? qsTr("Make a wide copy") : qsTr("Make a vertical copy")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: window.app.projectExtension
+        onAccepted: {
+            const size = window.isVertical ? [1920, 1080] : [1080, 1920];
+            window.leave(() => window.app.duplicateResized(selectedFile, size[0], size[1]));
+        }
+    }
+
+    FileDialog {
+        id: pictureDialog
+
+        title: qsTr("Save the picture at the playhead")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: ["PNG (*.png)"]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
+        selectedFile: window.session ? currentFolder + "/" + encodeURIComponent(window.session.title) + ".png" : ""
+        onAccepted: window.editor.exporter.savePicture(selectedFile)
+    }
+
+    FileDialog {
+        id: captionsDialog
+
+        title: qsTr("Add captions from a file")
+        nameFilters: [qsTr("Captions") + " (*.srt *.vtt)"]
+        onAccepted: window.editor.addCaptions(selectedFile)
     }
 }

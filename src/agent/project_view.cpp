@@ -143,6 +143,10 @@ Generic changes_view(const ProjectDocument& before, const ProjectDocument& after
   if (const std::int64_t captions = changed_captions(before, after); captions > 0) {
     changes["changed_captions"] = Generic(captions);
   }
+  if (raw(before.settings.width) != raw(after.settings.width) ||
+      raw(before.settings.height) != raw(after.settings.height)) {
+    changes["settings"] = view.at("settings");
+  }
   return Generic(changes);
 }
 

@@ -35,6 +35,11 @@ struct Params {
     const auto value = get(name);
     return value ? value->to_string().value_or("") : "";
   }
+  std::string number(const std::string& name) const {
+    const auto value = get(name);
+    const auto given = value ? value->to_int64() : rfl::error("missing");
+    return given ? std::to_string(*given) : "?";
+  }
   std::string time(const std::string& name) const {
     const auto value = get(name);
     const auto ms = value ? value->to_int64() : rfl::error("missing");
@@ -241,6 +246,9 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   }
   if (op == "update_shape") return "Changed a shape";
   if (op == "delete_shape") return "Deleted a shape";
+  if (op == "resize_project") {
+    return "Changed the size to " + p.number("width") + " × " + p.number("height");
+  }
   if (op == "add_captions") {
     return (p.text("mode") == "add" ? "Added more captions: " : "Made captions: ") +
            counted(p, "captions", "text");
@@ -309,8 +317,14 @@ std::string plain_message(const OperationError& error) {
       {"no_captions", "There are no captions yet."},
       {"caption_track", "Captions have a track of their own. Other texts can’t go there."},
       {"texts_between", "Another text starts between these."},
+      {"size_not_even", "Width and height must be even numbers."},
       {"property_not_applicable", "That doesn’t fit this kind of item."},
   };
+  if (error.rule == "size_too_heavy") {  // it names the largest size
+    std::string text = error.what();
+    text.front() = 'A';
+    return text + ".";
+  }
   const auto found = messages.find(error.rule);
   return found == messages.end() ? "This edit isn’t possible: " + std::string(error.what()) + "."
                                  : found->second;

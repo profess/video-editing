@@ -1,11 +1,14 @@
 #include "export/export_video.hpp"
 
+#include <QImage>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -16,14 +19,15 @@
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/video_source.hpp"
+#include "export/caption_file.hpp"
+#include "export/gif_writer.hpp"
 #include "export/movie_writer.hpp"
+#include "export/sound_writer.hpp"
 #include "media/still.hpp"
 
 namespace editor {
 namespace {
 
-/// Looks like x264 at CRF 18, which the web app uses (plans/results/13-stage5-export.md).
-constexpr int kQuality = 70;
 constexpr std::int64_t kAheadUs = 300'000;
 constexpr std::size_t kPictures = 16;
 /// Decoding from the last key frame may take a few seconds, but not this long.
@@ -124,31 +128,30 @@ void check_sound(const ExportRequest& request, const AudioPlan& plan) {
   }
 }
 
-bool write_movie(const ExportRequest& request, const std::filesystem::path& path,
-                 const std::function<bool(double)>& on_progress) {
-  const ProjectDocument& document = request.document;
-  const int width = static_cast<int>(raw(document.settings.width));
-  const int height = static_cast<int>(raw(document.settings.height));
-  const int fps = fps_of(document);
-  const std::int64_t frames = frame_count(document);
-  const Facts facts = facts_of(request.assets);
-  const AudioPlan plan = audio_plan(document, facts);
-  check_sound(request, plan);
+/// Draws the project's frames in the size of the output.
+class Frames {
+ public:
+  Frames(const ExportRequest& request, const Facts& facts, Size size)
+      : document_(request.document),
+        facts_(facts),
+        size_(size),
+        // Below half the size the drawer would skip pixels, and fine lines would flicker. So a
+        // smaller output is drawn at twice its size, and four pixels become one.
+        zoom_(size.width < raw(document_.settings.width) - 1 ? 2 : 1),
+        pictures_(request, facts),
+        screen_(size.width * zoom_, size.height * zoom_) {}
 
-  Offscreen screen(width, height);
-  MovieWriter movie(path, {.width = width, .height = height, .fps = fps, .quality = kQuality});
-  Mixer mixer(plan, request.files);
-  ExactPictures pictures(request, facts);
-  std::vector<float> sound;
-  std::int64_t heard = 0;
-  for (std::int64_t number = 0; number < frames; ++number) {
-    if (!on_progress(static_cast<double>(number) / static_cast<double>(frames))) return false;
-    PreviewFrame frame{.width = width, .height = height, .exact = true, .complete = true};
+  /// Until the next call.
+  const std::uint8_t* draw(std::int64_t number) {
+    PreviewFrame frame{.width = raw(document_.settings.width),
+                       .height = raw(document_.settings.height),
+                       .exact = true,
+                       .complete = true};
     std::set<std::string> clips;
-    for (const SceneLayer& layer : scene_at(document, number, facts)) {
+    for (const SceneLayer& layer : scene_at(document_, number, facts_)) {
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
         clips.insert(video->clip_id);
-        frame.layers.emplace_back(pictures.get(*video));
+        frame.layers.emplace_back(pictures_.get(*video));
       } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
         frame.layers.emplace_back(*solid);
       } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
@@ -157,37 +160,184 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }
     }
-    pictures.keep_only(clips);
-    movie.add_picture(reinterpret_cast<const std::uint8_t*>(screen.draw(frame).constData()));
+    pictures_.keep_only(clips);
+    drawn_ = screen_.draw(frame);
+    if (zoom_ > 1) halve();
+    return reinterpret_cast<const std::uint8_t*>(drawn_.constData());
+  }
 
+ private:
+  /// In place: each pixel is written before or where its four are read.
+  void halve() {
+    auto* pixels = reinterpret_cast<std::uint8_t*>(drawn_.data());
+    const std::size_t row = static_cast<std::size_t>(size_.width) * 2 * 4;
+    std::uint8_t* to = pixels;
+    for (int y = 0; y < size_.height; ++y) {
+      const std::uint8_t* upper = pixels + 2 * static_cast<std::size_t>(y) * row;
+      const std::uint8_t* lower = upper + row;
+      for (int x = 0; x < size_.width; ++x, upper += 8, lower += 8, to += 4) {
+        for (int c = 0; c < 4; ++c) {
+          to[c] = static_cast<std::uint8_t>(
+              (upper[c] + upper[c + 4] + lower[c] + lower[c + 4] + 2) / 4);
+        }
+      }
+    }
+  }
+
+  const ProjectDocument& document_;
+  const Facts& facts_;
+  Size size_;
+  int zoom_;
+  ExactPictures pictures_;
+  Offscreen screen_;
+  QByteArray drawn_;
+};
+
+/// The captions, from the first frame on. Must be read before their track is hidden.
+std::vector<Cue> cues_for(const ExportRequest& request, const FrameRange& frames) {
+  const ExportOptions& options = request.options;
+  if (options.captions == ExportOptions::Captions::none) return {};
+  const int fps = fps_of(request.document);
+  return cues_of(*find_track(request.document, options.caption_track),
+                 frame_time(frames.first, fps), frame_time(frames.end, fps));
+}
+
+std::unique_ptr<Writer> writer_for(const ExportRequest& request, const std::filesystem::path& path,
+                                   Size size, const FrameRange& frames,
+                                   const std::vector<Cue>& cues) {
+  const ExportOptions& options = request.options;
+  const int fps = fps_of(request.document);
+  if (options.kind == ExportOptions::Kind::sound) {
+    return std::make_unique<SoundWriter>(path, options.sound);
+  }
+  if (options.kind == ExportOptions::Kind::gif) {
+    return std::make_unique<GifWriter>(path, size, fps, frames.end - frames.first);
+  }
+  const bool inside = options.captions == ExportOptions::Captions::in_file;
+  return std::make_unique<MovieWriter>(
+      path,
+      MovieWriter::Format{
+          .size = size, .fps = fps, .codec = options.codec, .quality = options.quality},
+      inside ? cues : std::vector<Cue>());
+}
+
+/// Returns false if it was told to stop.
+bool write_output(const ExportRequest& request, const std::filesystem::path& path,
+                  const std::vector<Cue>& cues, const std::function<bool(double)>& on_progress) {
+  const ProjectDocument& document = request.document;
+  const ExportOptions& options = request.options;
+  const int fps = fps_of(document);
+  const FrameRange range = frames_of(options, document);
+  const Size size = output_size(document.settings, options.short_side);
+  const Facts facts = facts_of(request.assets);
+
+  if (options.kind == ExportOptions::Kind::picture) {
+    if (!on_progress(0)) return false;
+    Frames frames(request, facts, size);
+    const QImage image(frames.draw(range.first), size.width, size.height, size.width * 4,
+                       QImage::Format_RGBX8888);
+    if (!image.save(QString::fromStdString(path.string()), "PNG")) {
+      throw std::runtime_error("the picture could not be saved there");
+    }
+    return on_progress(1), true;
+  }
+
+  const bool gif = options.kind == ExportOptions::Kind::gif;
+  const bool sound_only = options.kind == ExportOptions::Kind::sound;
+  const AudioPlan plan = gif ? AudioPlan{} : audio_plan(document, facts);
+  check_sound(request, plan);
+  std::optional<Frames> frames;
+  if (!sound_only) frames.emplace(request, facts, size);
+  const std::unique_ptr<Writer> writer = writer_for(request, path, size, range, cues);
+  Mixer mixer(plan, request.files);
+  std::vector<float> sound;
+  const std::int64_t every = gif ? GifWriter::every(fps) : 1;
+  std::int64_t heard = range.first * kSampleRate / fps;
+  for (std::int64_t number = range.first; number < range.end; ++number) {
+    if (!on_progress(static_cast<double>(number - range.first) /
+                     static_cast<double>(range.end - range.first))) {
+      return false;
+    }
+    if (frames && (number - range.first) % every == 0) writer->add_picture(frames->draw(number));
+    if (gif) continue;
     const std::int64_t until = (number + 1) * kSampleRate / fps;
     sound.resize(static_cast<std::size_t>(until - heard) * 2);
     mixer.render(heard, sound.data(), until - heard);
-    movie.add_sound(sound.data(), until - heard);
+    writer->add_sound(sound.data(), until - heard);
     heard = until;
   }
-  movie.finish();
+  writer->finish();
   on_progress(1);
   return true;
 }
 
+void write_captions(const std::filesystem::path& path, const ExportOptions& options,
+                    const std::vector<Cue>& cues) {
+  std::ofstream file(path, std::ios::binary);
+  file << (options.captions == ExportOptions::Captions::srt ? to_srt(cues) : to_vtt(cues));
+  file.close();
+  if (!file) throw std::runtime_error("the captions could not be saved there");
+}
+
+std::filesystem::path part_of(std::filesystem::path path) { return path += ".part"; }
+
 }  // namespace
 
-bool export_video(const ExportRequest& request, const std::function<bool(double)>& on_progress) {
-  std::filesystem::path part = request.output;
-  part += ".part";
-  std::error_code ignored;
+std::filesystem::path caption_file_of(const std::filesystem::path& output,
+                                      const ExportOptions& options) {
+  using Captions = ExportOptions::Captions;
+  if (options.captions != Captions::srt && options.captions != Captions::vtt) return {};
+  std::filesystem::path path = output;
+  return path.replace_extension(options.captions == Captions::srt ? ".srt" : ".vtt");
+}
+
+void check_export(const ProjectDocument& document, const std::vector<AssetInfo>& assets,
+                  const ExportOptions& options) {
+  check_options(options, document);
+  if (options.kind != ExportOptions::Kind::sound) return;
+  const FrameRange range = frames_of(options, document);
+  const int fps = fps_of(document);
+  const std::int64_t from = range.first * kSampleRate / fps;
+  const std::int64_t to = range.end * kSampleRate / fps;
+  if (std::ranges::none_of(
+          audio_plan(document, facts_of(assets)).entries, [&](const AudioPlanEntry& entry) {
+            return entry.start_sample < to && entry.start_sample + entry.length_samples > from;
+          })) {
+    throw std::runtime_error("There is no sound to export.");
+  }
+}
+
+bool export_video(const ExportRequest& given, const std::function<bool(double)>& on_progress) {
+  check_export(given.document, given.assets, given.options);
+  ExportRequest request = given;
+  const std::vector<Cue> cues = cues_for(request, frames_of(request.options, request.document));
+  if (request.options.hide_caption_track) {
+    if (Track* track = find_track(request.document, request.options.caption_track)) {
+      track->visit([](auto& t) {
+        if constexpr (requires { t.hidden; }) t.hidden = true;
+      });
+    }
+  }
+  const std::filesystem::path captions = caption_file_of(request.output, request.options);
+  const std::filesystem::path part = part_of(request.output);
+  const auto clean_up = [&] {
+    std::error_code ignored;
+    std::filesystem::remove(part, ignored);
+    if (!captions.empty()) std::filesystem::remove(part_of(captions), ignored);
+  };
   try {
-    if (!write_movie(request, part, on_progress)) {
-      std::filesystem::remove(part, ignored);
+    if (!captions.empty()) write_captions(part_of(captions), request.options, cues);
+    if (!write_output(request, part, cues, on_progress)) {
+      clean_up();
       return false;
     }
     std::filesystem::rename(part, request.output);
+    if (!captions.empty()) std::filesystem::rename(part_of(captions), captions);
   } catch (const std::filesystem::filesystem_error&) {
-    std::filesystem::remove(part, ignored);
-    throw std::runtime_error("the video could not be saved there");
+    clean_up();
+    throw std::runtime_error("the file could not be saved there");
   } catch (...) {
-    std::filesystem::remove(part, ignored);
+    clean_up();
     throw;
   }
   return true;

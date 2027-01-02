@@ -6,6 +6,8 @@
 #include <QObject>
 #include <QPointer>
 #include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
 #include <atomic>
 #include <thread>
 
@@ -25,13 +27,22 @@ class ExportController : public QObject {
   /// What must be done before exporting, or empty.
   Q_PROPERTY(QString blocker READ blocker NOTIFY blockerChanged)
   Q_PROPERTY(QUrl file READ file NOTIFY changed)
+  /// Overlay tracks with texts: `{value, label, captions}`. The most likely one is first.
+  Q_PROPERTY(QVariantList captionTracks READ caption_tracks NOTIFY blockerChanged)
 
  public:
   explicit ExportController(QObject* parent = nullptr) : QObject(parent) {}
   ~ExportController() override;
 
-  /// Always the saved project, never a proposal.
-  Q_INVOKABLE void start(const QUrl& file);
+  // Always the saved project, never a proposal. `options`: see export_settings.hpp.
+  /// A single picture isn't remembered, and the user gets a message instead of `state`.
+  Q_INVOKABLE void start(const QUrl& file, const QVariantMap& options = {});
+  /// What these options give: `width`, `height`, `fps`, `duration_ms`, `extension`, `problem` (why
+  /// it isn't possible, or empty), `sizes` (`{value, label}` for `short_side`), and whether the
+  /// caption file beside `file` exists already (`caption_file_exists`).
+  Q_INVOKABLE QVariantMap describe(const QVariantMap& options, const QUrl& file = {}) const;
+  /// Those of the last export.
+  Q_INVOKABLE QVariantMap lastOptions() const;
   Q_INVOKABLE void cancel();
   Q_INVOKABLE void showInFinder() const;
 
@@ -41,6 +52,7 @@ class ExportController : public QObject {
   double progress() const { return progress_; }
   QString error() const { return error_; }
   QString blocker() const;
+  QVariantList caption_tracks() const;
   QUrl file() const { return file_; }
 
  signals:
@@ -58,6 +70,7 @@ class ExportController : public QObject {
   double progress_ = 0;
   QString error_;
   QUrl file_;
+  bool single_picture_ = false;
   std::atomic<bool> cancelled_ = false;
   std::thread thread_;
 };

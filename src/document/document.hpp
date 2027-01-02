@@ -150,7 +150,7 @@ struct Retime {
 /// Output settings of a project. `parse_document` also checks the rules that span fields.
 struct ProjectSettings {
   rfl::DefaultVal<IntBetween<16, 3840>> width = IntBetween<16, 3840>(1920);
-  rfl::DefaultVal<IntBetween<16, 2160>> height = IntBetween<16, 2160>(1080);
+  rfl::DefaultVal<IntBetween<16, 3840>> height = IntBetween<16, 3840>(1080);
   rfl::DefaultVal<IntBetween<24, 240>> fps = IntBetween<24, 240>(60);
 };
 

@@ -10,6 +10,9 @@
 
 namespace editor {
 
+/// What one `add_captions` accepts.
+inline constexpr std::size_t kMaxInRequest = 500;
+
 struct CaptionOptions {
   /// Whose speech; the main track if empty.
   std::string track_id;
@@ -27,6 +30,10 @@ struct UsualCaptions {
 /// What captions look like if nobody says: `highlight` with 3 words on a high video, otherwise
 /// `plain` with 4.
 UsualCaptions usual_captions(const ProjectSettings& settings);
+
+/// The `style` of `add_captions` for a look and a position: "top", "center" or "bottom".
+rfl::Generic caption_style(const std::string& look, const std::string& position,
+                           const ProjectSettings& settings);
 
 /// The operations that replace the captions of a project. The agent and the window both use it.
 PlannedEdit plan_captions(const ProjectDocument& document, const FootageIndexes& indexes,

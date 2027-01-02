@@ -6,7 +6,9 @@
 #include <unordered_set>
 
 #include "document/animation.hpp"
+#include "document/canvas.hpp"
 #include "document/effects.hpp"
+#include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "document/text.hpp"
 
@@ -173,6 +175,12 @@ void check_shapes(const Track& track, Ms min_ms, Ids& ids) {
 }  // namespace
 
 void validate_document(const ProjectDocument& document, const std::vector<AssetInfo>& assets) {
+  // `parse_document` refuses these, so the project would never open again.
+  const ProjectSettings& settings = document.settings;
+  require(raw(settings.width) % 2 == 0 && raw(settings.height) % 2 == 0,
+          "width and height must be even");
+  require(!is_too_heavy(raw(settings.width), raw(settings.height), raw(settings.fps)),
+          "the project has too many pixels per second");
   require(std::any_of(document.tracks.begin(), document.tracks.end(), is_video),
           "expected at least one video track");
   Ids ids;

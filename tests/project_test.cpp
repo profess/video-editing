@@ -132,6 +132,24 @@ TEST_F(ProjectTest, KeepsEverythingWhenReopened) {
   EXPECT_FALSE(project.can_redo());
 }
 
+TEST_F(ProjectTest, ChangesItsSize) {
+  std::string before;
+  std::string after;
+  {
+    Project project = Project::create(file(), {});
+    add_clip(project, project.add_media(media("talk.mp4"), kTalk));
+    before = json(project);
+    project.commit(Actor::user, {request("resize_project", {{"width", 1080}, {"height", 1920}})});
+    after = json(project);
+    EXPECT_NE(before, after);
+  }
+  Project project = Project::open(file());
+  EXPECT_EQ(json(project), after);
+  EXPECT_EQ(editor::raw(project.document().settings.height), 1920);
+  project.undo();
+  EXPECT_EQ(json(project), before);
+}
+
 TEST_F(ProjectTest, DropsTheRedoEntriesAfterAnEdit) {
   Project project = Project::create(file(), {});
   const std::string asset = project.add_media(media("talk.mp4"), kTalk);

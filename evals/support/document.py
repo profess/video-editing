@@ -25,12 +25,12 @@ class DocumentModel(BaseModel):
 
 
 class ProjectSettings(DocumentModel):
-    """Output settings of a project. Fixed after creation in sprint 1."""
+    """Output settings of a project."""
 
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
     width: int = Field(default=1920, ge=16, le=3840)
-    height: int = Field(default=1080, ge=16, le=2160)
+    height: int = Field(default=1080, ge=16, le=3840)
     fps: int = Field(default=60, ge=MIN_FPS, le=MAX_FPS)
 
     @model_validator(mode="after")

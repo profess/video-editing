@@ -11,6 +11,7 @@
 #include <string>
 
 #include "document/effects.hpp"
+#include "document/generic.hpp"
 #include "document/invariants.hpp"
 #include "document/shapes.hpp"
 #include "document/timeline.hpp"
@@ -201,8 +202,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 20);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
-                                    // plan 24: 3
+            expected.size() + 21);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                                    // plan 24: 3, plan 26: 1
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -523,6 +524,41 @@ TEST(Invariants, CatchDocumentsAnOperationMustNotProduce) {
   silent["tracks"][0]["kind"] = "audio";
   EXPECT_EQ(violation(silent, {{"a", asset(20000, false)}}),
             "clip c1 on an audio track has no audio");
+
+  // `parse_document` refuses these sizes, so they can only come from an operation.
+  const auto size_is_valid = [](int width, int height) {
+    editor::ProjectDocument document = parse(two_clips());
+    document.settings.width = editor::IntBetween<16, 3840>(width);
+    document.settings.height = editor::IntBetween<16, 3840>(height);
+    document.settings.fps = editor::IntBetween<24, 240>(120);
+    try {
+      editor::validate_document(document, make_context(kAssets).assets);
+    } catch (const editor::InvariantViolation&) {
+      return false;
+    }
+    return true;
+  };
+  EXPECT_TRUE(size_is_valid(1080, 1920));
+  EXPECT_FALSE(size_is_valid(1081, 1920));
+  EXPECT_FALSE(size_is_valid(1080, 1921));
+  EXPECT_FALSE(size_is_valid(3840, 2160));  // at 120 fps
+}
+
+TEST(Operations, ResizeProjectSaysWhatFits) {
+  json document = two_clips();
+  EXPECT_EQ(editor::raw(apply(document, "resize_project", {{"width", 1080}, {"height", 1920}})
+                            .document.settings.height),
+            1920);
+  document["settings"] = {{"width", 1920}, {"height", 1080}, {"fps", 120}};
+  try {
+    apply(document, "resize_project", {{"width", 2160}, {"height", 3840}});
+    FAIL();
+  } catch (const editor::OperationError& error) {
+    EXPECT_EQ(error.rule, "size_too_heavy");
+    // Twice as many frames as at 60 fps, where 2160 x 3840 just fits: each side by sqrt(2).
+    EXPECT_NE(std::string(error.what()).find("at 120 fps"), std::string::npos) << error.what();
+    EXPECT_NE(std::string(error.what()).find("1526 x 2714"), std::string::npos) << error.what();
+  }
 }
 
 // --- comparing documents, as the web app's diffDocuments does ---

@@ -11,6 +11,7 @@ find_package(reflectcpp CONFIG REQUIRED)
 
 # The project document and its JSON. Plain C++: no Qt, no Apple headers.
 add_library(document STATIC
+  src/document/canvas.cpp
   src/document/document_json.cpp
   src/document/effects.cpp
   src/document/generic.cpp
@@ -60,6 +61,7 @@ add_library(operations STATIC
   src/operations/edits/split_text.cpp
   src/operations/edits/join_texts.cpp
   src/operations/edits/replace_in_texts.cpp
+  src/operations/edits/resize_project.cpp
   src/operations/support/text_common.cpp
   src/operations/edits/shapes.cpp
   src/operations/edits/tracks.cpp
@@ -208,7 +210,9 @@ if(EDITOR_APP)
   target_link_libraries(drawing PUBLIC engine Qt6::Gui PRIVATE Qt6::GuiPrivate "-framework Metal")
 
   # The finished video as a file.
-  qt_add_library(video_export STATIC src/export/export_video.cpp src/export/movie_writer.cpp)
+  qt_add_library(video_export STATIC src/export/caption_file.cpp src/export/encoded_file.cpp
+    src/export/export_options.cpp src/export/export_video.cpp src/export/gif_writer.cpp
+    src/export/movie_writer.cpp src/export/sound_writer.cpp)
   target_link_libraries(video_export PUBLIC drawing)
 
   # The window and what it binds to. A library, so that tests can use it without a window.
@@ -231,9 +235,11 @@ if(EDITOR_APP)
       src/app/conversation/agent_controller.cpp src/app/conversation/agent_controller.hpp
       src/app/app_controller.cpp src/app/app_controller.hpp
       src/app/conversation/conversation.cpp src/app/conversation/conversation.hpp
+      src/app/editor/caption_import.cpp src/app/editor/caption_import.hpp
       src/app/editor/editor_session.cpp src/app/editor/editor_session.hpp
       src/app/settings/environment.cpp src/app/settings/environment.hpp
       src/app/background/export_controller.cpp src/app/background/export_controller.hpp
+      src/app/background/export_settings.cpp src/app/background/export_settings.hpp
       src/app/background/indexer.cpp src/app/background/indexer.hpp
       src/app/settings/key_store.cpp src/app/settings/key_store.hpp
       src/app/editor/media_importer.cpp src/app/editor/media_importer.hpp
@@ -317,6 +323,12 @@ if(BUILD_TESTING)
     target_link_libraries(drawing_tests PRIVATE drawing)
     add_suite(export_tests tests/export_test.cpp)
     target_link_libraries(export_tests PRIVATE video_export)
+    add_suite(export_format_tests tests/export_formats_test.cpp)
+    target_link_libraries(export_format_tests PRIVATE video_export)
+    add_suite(caption_file_tests tests/caption_file_test.cpp ONE_PROGRAM)
+    target_link_libraries(caption_file_tests PRIVATE video_export)
+    add_suite(app_export_tests tests/app_export_test.cpp)
+    target_link_libraries(app_export_tests PRIVATE editor_ui)
     add_suite(app_tests tests/app_test.cpp)
     target_link_libraries(app_tests PRIVATE editor_ui)
     add_suite(app_agent_tests tests/app_agent_test.cpp)
