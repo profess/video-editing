@@ -20,6 +20,7 @@
 #include "app/app_controller.hpp"
 #include "app/editor/timeline_controller.hpp"
 #include "document/effects.hpp"
+#include "document/generic.hpp"
 
 namespace {
 
@@ -397,6 +398,35 @@ TEST_F(Window, ImprovesAClip) {
   screenshot("improving");
   // The bar on the clip goes when the file is there.
   EXPECT_TRUE(QTest::qWaitFor([&] { return !state->isVisible(); }, 30'000));
+
+  // An area over something in the picture may be off now; one that moves isn't possible at all.
+  auto* note = window->findChild<QQuickItem*>("stabiliseNote");
+  ASSERT_TRUE(note);
+  EXPECT_EQ(note->property("text"), "Cuts off 11 % of the width and height");
+  session().changeEffects({QVariantMap{{"type", "blur"}}}, "add");
+  session().changeMask({}, 0);
+  EXPECT_EQ(note->property("text"),
+            "Cuts off 11 % of the width and height. Check the areas of effects: the picture moves");
+  EXPECT_EQ(slider->property("readOnly"), false);
+  QMetaObject::invokeMethod(slider, "commit", Q_ARG(QVariant, 0));
+  const auto place = [](int at, int x) {
+    return editor::object({{"at_ms", at},
+                           {"x_percent", x},
+                           {"y_percent", 50},
+                           {"width_percent", 20},
+                           {"height_percent", 20}});
+  };
+  ASSERT_TRUE(session().edit(
+      {{"set_mask",
+        editor::object(
+            {{"clip_ids", rfl::Generic::Array{session().selected_id().toStdString()}},
+             {"mask", editor::object({{"areas", rfl::Generic::Array{editor::object(
+                                                    {{"shape", "ellipse"},
+                                                     {"places", rfl::Generic::Array{
+                                                                    place(0, 20),
+                                                                    place(1000, 80)}}})}}})}})}}));
+  EXPECT_EQ(slider->property("readOnly"), true);
+  EXPECT_EQ(note->property("text"), "Not together with blurred faces or moving masks");
   session().changeClip({{"speed_percent", 25}});
   EXPECT_TRUE(smooth->isVisible());
   EXPECT_EQ(smooth->property("possible"), session().can_smooth_motion());

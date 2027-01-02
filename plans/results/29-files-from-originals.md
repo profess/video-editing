@@ -89,3 +89,9 @@ Against echo it does nothing useful and makes the speech two thirds quieter. So 
 - The checks by hand on real footage: a walk with a phone, speech in a street, looking at and listening to the results.
 - Closing the app during the work and opening it again was not tried by hand. The tests cover that stopped work leaves no file; after a crash the half-made file keeps the ending `.part`, which is never looked for.
 - The settings for the cache are tested, but nobody has looked at them on a screen.
+
+## §4.8a: masks on a stabilised clip (2027-01-02)
+
+Built: `moves` and `has_moving_mask` in `src/document/masks.*`, `check_steady` in `src/operations/support/steady.*`, its calls in `set_processing`, `set_mask` and `copy_properties`, the sentence for the user, the disabled slider "Stabilise" with its two lines, and the sentence of the prompt about still areas. What concerns `blur_faces` and `follow_face` is in the chapter on part 4 of the [results of plan 28](28-masks-and-tracking.md).
+
+Tests: 12 cases in `tests/cases/operations/steady_masks.json`, 40 clips of which one has blurred faces in `operations_test.cpp`, the sentences in `timeline_test.cpp`, and the slider in `window_test.cpp`.

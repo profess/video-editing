@@ -55,6 +55,7 @@ add_library(operations STATIC
   src/operations/edits/set_sound_effects.cpp
   src/operations/edits/set_processing.cpp
   src/operations/support/processing_common.cpp
+  src/operations/support/steady.cpp
   src/operations/edits/set_keyframes.cpp
   src/operations/edits/set_mask.cpp
   src/operations/edits/split_clip.cpp

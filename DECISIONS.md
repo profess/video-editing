@@ -1993,3 +1993,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** A circle has different numbers for its width and height, which the agent has to work out from the file's size. In another file the same numbers show something else, so `replace_clip` keeps only the place, without the movement.
 
 **Revisit:** If a mask should stay where it is on the canvas while the clip moves below it.
+
+## D-P29-4. A clip is stabilised or has masks that move, never both
+
+**Date:** 2027-01-02. Agreed with the user (plan 29 §4.8a).
+
+**Decision:** Whoever asks for both gets an error that names the clips and the way out (`mask_moves_when_stabilised`), from `set_processing`, `set_mask` and `copy_properties`. An area with more than one place counts as moving, and so does one in which faces were searched, also on an effect that is switched off. Areas that stand still are allowed.
+
+**Options:** move the masks along with the calmed picture; find the faces again in the made file; allow both with a warning.
+
+**Why:** Masks are measured in the original, and stabilising moves its picture by up to an eighth at the usual strength. A blur beside its face is worse than no stabilising. Moving the masks along would need the path of the camera in the document or in the playback rules. Not an invariant, because an invariant ends the agent's whole run instead of telling it what to do.
+
+**Accepted downsides:** An area that stands still can lie beside its subject too; the window and the agent say that it must be checked.
+
+**Revisit:** If people want both often.

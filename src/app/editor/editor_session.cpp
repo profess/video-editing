@@ -614,6 +614,14 @@ QVariantMap EditorSession::selection() const {
       }
     }
     result["animatedEffects"] = animated_effects;
+    // Of all the clips, because stabilising is set for all of them.
+    result["maskMoves"] = std::ranges::any_of(
+        alike(), [](const PlacedItem& item) { return has_moving_mask(*item.clip); });
+    result["effectArea"] = std::ranges::any_of(alike(), [](const PlacedItem& item) {
+      return std::ranges::any_of(effects_of(*item.clip), [](const Effect& effect) {
+        return effect.mask.value() && !moves(*effect.mask.value());
+      });
+    });
     if (const MediaEntry* entry = project_.find_media(clip->asset_id);
         entry && entry->info.height > 0) {
       result["pictureAspect"] = static_cast<double>(entry->info.width) / entry->info.height;

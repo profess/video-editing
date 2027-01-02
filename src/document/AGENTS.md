@@ -11,7 +11,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `sound_effects.hpp/.cpp`: the same table for the effects of a clip's sound: types, settings, limits, usual values. The filters are in `src/engine/sound/sound_chain.cpp`.
-- `masks.hpp/.cpp`: a part of a picture, for a clip or one of its effects: where its areas are at a time of the source, and what happens to those times in another file.
+- `masks.hpp/.cpp`: a part of a picture, for a clip or one of its effects: where its areas are at a time of the source, what happens to those times in another file, and whether a mask `moves`, which doesn't go together with stabilising.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `canvas.hpp/.cpp`: the size of the project: how a picture fits into it, and the largest size that is allowed at a frame rate.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.

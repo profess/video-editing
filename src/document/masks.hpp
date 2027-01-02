@@ -38,6 +38,11 @@ bool is_searched(const Effect& effect);
 bool is_known_at(const Mask& mask, double source_ms);
 /// Any area has more than one place.
 bool is_moving(const Mask& mask);
+/// Its places belong to times of the original picture, so stabilising would move them off their
+/// subject (plan 29 §4.8a).
+bool moves(const Mask& mask);
+/// The clip's own mask or that of any effect moves, also of one that is switched off.
+bool has_moving_mask(const Clip& clip);
 
 /// Absent instead of usual values, and the time 0 for single places, so that equal masks have
 /// equal JSON.

@@ -9,6 +9,7 @@
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
 #include "operations/support/processing_common.hpp"
+#include "operations/support/steady.hpp"
 
 namespace editor {
 namespace {
@@ -141,6 +142,7 @@ CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams
     for (const std::string& part : parts) copy_part(part, from, *target.clip);
     copy_processing(parts, from, target, context);
   }
+  check_steady(kOp, "parts", targets);
   return {};
 }
 

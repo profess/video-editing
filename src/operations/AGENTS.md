@@ -40,6 +40,7 @@ Every edit as a pure function over the project document, registered by name with
   - `effect_choice.hpp/.cpp`: which effect of a clip is meant by a type and a place in the list.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `effect_list.hpp`: what both lists of effects share: checking settings against the table, changing the lists, describing the types.
+  - `steady.hpp/.cpp`: `check_steady`: a clip is stabilised or has masks that move, never both (plan 29 §4.8a). Called at the end of the operations that could make the pair.
   - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 

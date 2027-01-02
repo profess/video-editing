@@ -5,6 +5,7 @@
 #include <iterator>
 #include <utility>
 
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 
 namespace editor {
@@ -78,6 +79,15 @@ bool is_known_at(const Mask& mask, double source_ms) {
 bool is_moving(const Mask& mask) {
   return std::ranges::any_of(mask.areas,
                              [](const MaskArea& area) { return area.places.size() > 1; });
+}
+
+bool moves(const Mask& mask) { return is_moving(mask) || is_searched(mask); }
+
+bool has_moving_mask(const Clip& clip) {
+  const auto moving = [](const std::optional<Mask>& mask) { return mask && moves(*mask); };
+  return moving(clip.mask.value()) ||
+         std::ranges::any_of(effects_of(clip),
+                             [&](const Effect& effect) { return moving(effect.mask.value()); });
 }
 
 Mask normal(Mask mask) {

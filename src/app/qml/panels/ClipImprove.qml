@@ -15,6 +15,8 @@ ColumnLayout {
     readonly property bool hasPicture: item.trackKind === "video" && !(item.still ?? false)
     readonly property bool any: calm > 0 || (item.pictureNoisePercent ?? 0) > 0 || (item.isolateVoicePercent ?? 0) > 0 || (item.deinterlace ?? false) || (item.smoothMotion ?? false)
     readonly property int calm: item.stabilisePercent ?? 0
+    /// A mask that moves on one of the clips: its places would no longer fit a stabilised picture.
+    readonly property bool maskMoves: item.maskMoves ?? false
     readonly property bool slow: (item.speedPercent ?? 100) < 100
     /// `{progress, text, failed}`, or empty if there is nothing to do.
     readonly property var work: {
@@ -90,18 +92,26 @@ ColumnLayout {
         visible: panel.hasPicture
         label: qsTr("Stabilise")
         value: panel.calm
-        readOnly: panel.readOnly
+        readOnly: panel.readOnly || panel.maskMoves
         onCommitted: value => panel.change({
                 stabilise_percent: value
             })
     }
 
     Caption {
+        objectName: "stabiliseNote"
         Layout.fillWidth: true
-        visible: panel.hasPicture && panel.calm > 0
+        visible: panel.hasPicture && text !== ""
         wrapMode: Text.Wrap
-        // Enlarged by 1 + 0.25 · strength.
-        text: qsTr("Cuts off %1 % of the width and height").arg(Math.round(100 - 100 / (1 + panel.calm / 400)))
+        text: {
+            if (panel.maskMoves)
+                return qsTr("Not together with blurred faces or moving masks");
+            if (panel.calm === 0)
+                return "";
+            // Enlarged by 1 + 0.25 · strength.
+            const cut = qsTr("Cuts off %1 % of the width and height").arg(Math.round(100 - 100 / (1 + panel.calm / 400)));
+            return panel.item.effectArea ? cut + ". " + qsTr("Check the areas of effects: the picture moves") : cut;
+        }
     }
 
     ValueSlider {

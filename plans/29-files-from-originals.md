@@ -11,8 +11,8 @@ Stage I of the [editing catalog](editing-catalog.md#stages).
 | goldfish | changes-needed |
 | reviewed_revision | git blob `180323b0f49a3c519ad0b934bcba98159880724d` (round 2; before tracking update) |
 | review_evidence | [Round 1](critiques/29-files-from-originals-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md), 2027-01-01: changes needed; four findings. R2-2 is decided by the user and worked in; R2-1, R2-3 and R2-4 were settled with its recommendations while building (end of this plan). §4.8a came from plan 31 afterwards and passed its own review there ([round 2](critiques/31-cut-out-persons-goldfish-round-2.md), blob `26be4e0854f58457771908101a21bb165e0ec299`). |
-| blocked_by | §4.8a: plan 28 |
-| next_action | Build §4.8a once plan 28 is merged. Everything else is built: [results](results/29-files-from-originals.md) |
+| blocked_by | none |
+| next_action | §4.8a is built but for `blur_faces` and `follow_face`, which come with part 4 of plan 28. Everything else is built: [results](results/29-files-from-originals.md). Then the checks by hand on real footage |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/project`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 

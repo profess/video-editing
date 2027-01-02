@@ -368,6 +368,9 @@ std::string plain_message(const OperationError& error) {
       {"effect_not_found", "A clip doesn’t have this effect."},
       {"effect_ambiguous", "A clip has this effect twice. Change one clip at a time."},
       {"mask_is_searched", "This area follows faces. It can only be softened or removed."},
+      {"mask_moves_when_stabilised",
+       "Blurred faces and moving masks don’t go together with stabilising. Remove one of them "
+       "first."},
       {"places_not_increasing", "Two places of the area are at the same time."},
       {"words_mismatch", "The times of the words don’t fit the text."},
       {"words_invalid", "The times of the words don’t fit the text."},
