@@ -17,7 +17,9 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
 - **`sound/`**: playing sound.
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
-  - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
+  - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time: clips, tracks, ducking, limiter.
+  - `sound_chain.hpp/.cpp`: the FFmpeg filters of a clip's sound effects and speed, as text, with how long they must run in.
+  - `sound_filter.hpp/.cpp`: runs such filters over a `SoundSource`, from any sample on.
 - **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
@@ -40,7 +42,15 @@ A clip with effects is drawn into a transparent work picture of the target's siz
 
 **To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
+## Sound
+One clip: reader, channels, speed, effects, volume with fades, pan. Then its track's volume, ducking and pan, the sum, the master volume, the limiter. The limiter is always on and changes nothing below full scale.
+
+**To add a sound effect:** a row in `src/document/sound_effects.cpp`, its name in `SoundEffectType` (`document.hpp`), its filters in `sound_chain.cpp`, a test of what it does in `tests/sound_test.cpp`, the schema snapshot, and `evals/support/document.py`. Filters that give sound out late must have their delay **measured** with a burst and entered in the chain, as their documentation is not reliable about it: `AreNotLate` fails if more than 1 ms is left (it leaves out `pitch`, `echo`, `room` and `compress`, which change the shape of a burst).
+
 ## Gotchas
+- After a jump a `SoundFilter` runs over the sound before the place first, so that it gives the same as playing from the start. `pitch`, `reduce_noise` and speeds only come close.
+- FFmpeg reads and writes numbers by the system's language. `PlainNumbers` in `sound_filter.cpp` keeps the decimal point while filters are made; build numbers in chains with `sound_chain.cpp`'s own function.
+- Ducking works in steps of 10 ms from the project's start, and after a jump from 1.5 s earlier. Otherwise it would depend on where playing began.
 - `look.glsl` is what `video` and `still` do to a colour. `still` divides by the opacity first and multiplies by it at the end.
 - Shapes have no texture: `shape.frag` works out the distance to the edge of each pixel, and softens it over one pixel.
 - A layer that is missing its picture keeps the whole frame from counting as exact; a still that can't be read says why in `Preview`'s problem.

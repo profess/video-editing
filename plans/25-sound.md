@@ -7,12 +7,12 @@ Stage E of the [editing catalog](editing-catalog.md#stages).
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | ready |
+| status | implementing |
 | goldfish | passed |
 | reviewed_revision | git blob `76e3c0b7a63ab9eafd3188facd97738577c2af35` (round 3 and its follow-up check; after it only this block and where one test puts its burst changed) |
 | review_evidence | [Round 1](critiques/25-sound-goldfish-round-1.md), 2026-12-30: changes needed, all worked in. [Round 2](critiques/25-sound-goldfish-round-2.md), 2027-01-01: changes needed (two places that weren't named), all worked in. [Round 3](critiques/25-sound-goldfish-round-3.md), 2027-01-01, on what had changed: changes needed (two sentences), worked in and confirmed by the same reviewer in a follow-up check. |
 | blocked_by | none |
-| next_action | Build step 1 |
+| next_action | Listen to it (§4.9, by ear), then move this file to `completed/` and update the catalog |
 
 **Read first:** [plan 21](completed/21-effect-list.md) §4.2, §4.4 and §4.6, whose pattern this plan repeats; the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/footage`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 
@@ -256,3 +256,23 @@ Confirmed by the user, the first on 2026-12-30, the others on 2027-01-01:
 2. **Ducking by level,** not by recognised speech: any sound on the other tracks counts.
 3. **These 14 effects.**
 4. **The limiter is always on** and has no setting.
+
+## 7. Changes while building
+
+Built on 2027-01-02, all steps; numbers in [results/25-sound.md](results/25-sound.md).
+
+**Decided while building, not confirmed by the user:**
+
+- `level_clips` with a `track_id` levels all clips of that track, not only those with speech. Clips that have the right volume already get no request; if that is all of them, the answer says so.
+- If the loudness of one of the clips isn't measured, `level_clips` changes nothing and names the files. A layer that failed counts as not measured.
+- `set_sound_effects` refuses a clip whose file has no sound in every mode, also `remove`. With several clips selected the window leaves such clips out.
+- Several notes of one answer are joined in its one field `note`.
+- "Match Loudness" works on all selected clips on the kind of track of the last one, not only on one clip.
+- The header of a track has no speaker icon, but a button "Mute". It stays; the new button with a speaker opens volume, pan and ducking.
+- What the window says when something couldn't be done is the note that the agent gets, in the same words.
+
+**Different from the plan:**
+
+- `set_effects` and `set_sound_effects` share their checks in the new `src/operations/support/effect_list.hpp`.
+- The description of `update_track` names the sound; `tests/fixtures/tools.json` and `agent_tools.json` were changed by hand for it.
+- The project from before with a clip at 50 % is tested as the case `c3` of `tests/cases/playback/audio_plan.json`, not with a project file of its own: the format of the file didn't change.

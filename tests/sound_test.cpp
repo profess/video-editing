@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <numbers>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -189,12 +190,16 @@ TEST(SoundEffects, ChangeTheTonesTheyShould) {
 }
 
 TEST(SoundEffects, AreNotLate) {
-  // Only `reduce_noise` has a delay, and `pitch` is allowed to move.
   const std::int64_t start = 2 * kRate;
   const double before = middle(through({}, burst(start), start - kRate / 2, kRate));
-  const Samples after = through({effect("reduce_noise")}, burst(start), start - kRate / 2, kRate);
-  EXPECT_GT(largest(after), 0.1);
-  EXPECT_NEAR(middle(after), before, 48);
+  for (const editor::SoundEffectKind& kind : editor::sound_effect_kinds()) {
+    // Their middle moves without a delay: `pitch` shifts sounds a little, two repeat them, and
+    // `compress` makes the end of a burst quieter than its beginning.
+    if (std::set<std::string>{"pitch", "echo", "room", "compress"}.contains(kind.type)) continue;
+    const Samples after = through({effect(kind.type)}, burst(start), start - kRate / 2, kRate);
+    EXPECT_GT(largest(after), 0.05) << kind.type;
+    EXPECT_NEAR(middle(after), before, 48) << kind.type;
+  }
 }
 
 TEST(SoundEffects, MoveThePitchAndKeepTheLength) {

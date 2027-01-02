@@ -1867,3 +1867,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** Whoever goes through an overlay track must think of both lists, and the compiler doesn't help. A shape can't lie over a text of its own track; it needs a track above.
 
 **Revisit:** If a third kind of item comes (stickers, drawings): then one list with a kind for each may cost less.
+
+## D-P25-1. Clips with a speed are heard
+
+**Date:** 2027-01-01
+
+**Decision:** A clip between 25 and 400 % speed is heard, with its pitch kept, also in projects made before. Outside that range it stays silent. This ends the web app's rule that every clip with a speed is silent.
+
+**Options:** keep them silent; heard only if the user switches it on; let the pitch change with the speed.
+
+**Why:** Talking at 125 % is a common wish, and a silent clip looks like a bug. FFmpeg's `atempo` keeps the pitch and needs no library beyond ours. Words, silences, captions and cuts follow the speed by the same function (`is_speed_heard`), so they work there too.
+
+**Accepted downsides:** Old projects with slowed or sped-up clips sound different until those are muted. `atempo` moves very short sounds: up to 24 ms at 50 % and 57 ms at 25 %, measured with sounds of 50 ms.
+
+**Revisit:** If slow speech sounds bad enough that people mute it.
+
+## D-P25-2. Ducking is live
+
+**Date:** 2027-01-01
+
+**Decision:** A track has `duck_percent`. The mixer makes it quieter while the sum of the tracks without it is above -40 dBFS, in steps of 10 ms. Nothing about it is stored but this number.
+
+**Options:** volume keyframes on the music, worked out from the transcript; ducking by recognised speech; FFmpeg's `sidechaincompress`.
+
+**Why:** Keyframes are out of date after the next cut, and need a transcript. By level it works without an index and for any language. Its own small state machine gives the same result after a jump, which a compressor with a memory doesn't.
+
+**Accepted downsides:** Any sound counts: noise from B-roll ducks the music too, so that track has to be muted. Starting to play costs the key of the 1.5 s before (8 ms more in the measurement).
+
+**Revisit:** If people want to choose which tracks count.
+
+## D-P25-3. Loudness is a volume in the document
+
+**Date:** 2027-01-01
+
+**Decision:** `level_clips` and `set_loudness` work out volumes from the loudness layer of the index and store them as ordinary volumes: one per clip, and one for the whole video (`sound.volume_percent`). The mixer never adjusts loudness by itself.
+
+**Options:** FFmpeg's `loudnorm` at export; storing a target and following it while playing.
+
+**Why:** Preview and export stay the same, the user sees and can change the number, and undo works. `loudnorm` needs to read the whole video twice, or changes the loudness within it.
+
+**Accepted downsides:** It is an estimate without effects, pan, ducking and the limiter, and a later edit doesn't keep it. In the test the exported file is within 1.5 LU of the estimate.
+
+**Revisit:** If estimates with many effects are too far off: then measure the mixed sound instead.

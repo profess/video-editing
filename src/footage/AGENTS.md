@@ -9,6 +9,7 @@ The footage index: what is in each media file (silences, words, shots with capti
 - `highlights.hpp/.cpp`: the best moments of a file by loudness and motion, with equal weight.
 - `music.hpp/.cpp`: the beats of the timeline's music, and where it gets louder.
 - `search.hpp/.cpp`: finds speech and shots in every file of the project, one file's footage in source times (plan 14 §4.2).
+- `mix_loudness.hpp/.cpp`: how loud a part of a file and the whole timeline are, worked out from the loudness layer (plan 25 §4.6).
 - `layer_state.hpp/.cpp`: how far a layer is, as the agent is told.
 - `edit_issues.hpp/.cpp`: likely mistakes on a timeline (cut words, slivers, gaps, text or a fade out of music after the picture), and which of them an edit made (§4.3).
 - `retakes.hpp/.cpp`: lines that were said more than once, and what to cut (§4.6). Only `editor-cli` uses it until a recording has passed the test in the plan.
@@ -23,8 +24,9 @@ The footage index: what is in each media file (silences, words, shots with capti
 - The layers `loudness`, `motion` and `beats` are `std::optional`: indexes stored before plan 10 lack them, and a plain `Layer` would make the whole index unreadable. Absent means never tried.
 - **Captions here are descriptions of shots.** The spoken words on the picture are texts on the caption track (D-041), and nothing of them is in the index.
 - The index holds **source** ms. Only `map_to_timeline` turns them into timeline ms. `search.hpp` stays with source ms on purpose: a file that isn't on the timeline has no other.
-- A clip with a speed is silent, so `map_to_timeline` gives no words or silences for it, only shots. A muted clip keeps them: the user may still mean what is said there.
+- Of a clip whose speed is under 25 or over 400 %, which is silent, `map_to_timeline` gives only shots, no words or silences (`is_speed_heard`). Otherwise their times follow the speed. A muted clip keeps them: the user may still mean what is said there.
 - A layer that is still being made can have data: `available()` gives it, `ready()` only complete ones. `covered_ms` says how far a transcript goes.
+- Window `i` of the loudness layer is about the 400 ms **around** `i · 100` ms. `mix_loudness` doesn't know effects, pan, ducking and the limiter.
 - A silence only means below -35 dB. Quiet speech can lie inside one.
 - A word belongs to a clip if its midpoint is inside. Its times are then limited to the clip, as `remove_ranges` rejects a time before 0 (DECISIONS 066).
 - Unlike in the web app, captions are a layer of their own in the stored JSON; `map_to_timeline` joins them to the shots.
