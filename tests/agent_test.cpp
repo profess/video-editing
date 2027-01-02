@@ -242,7 +242,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 29);
+  EXPECT_EQ(actual.size(), expected.size() + 30);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -460,6 +460,14 @@ TEST_F(Agent, CountsChangesThatAreNotListed) {
   EXPECT_EQ(changes.at("removed_ids").size(), 30U);
   EXPECT_EQ(changes.at("more_removed"), 40);
   EXPECT_EQ(changes.at("duration_ms"), 4500);
+  EXPECT_FALSE(changes.contains("settings"));
+
+  llm.requests.clear();
+  llm.script = {does("resize_project", R"({"width": 1080, "height": 1080})"), says("x")};
+  editor::run_agent("x", document, context, llm, perception, {.review = false});
+  const json settings = answer(llm, 0).at("changes").at("settings");
+  EXPECT_EQ(settings.at("width"), 1080);
+  EXPECT_EQ(settings.at("height"), 1080);
 }
 
 // --- progress and tokens ---
@@ -1349,7 +1357,7 @@ TEST_F(Captions, ChooseTheLookByTheCanvas) {
   EXPECT_FALSE(editor::has_highlight(captions()[0].style.value()));
   EXPECT_EQ(editor::split_words(captions()[0].text).size(), 4U);
   document.settings = {.width = editor::IntBetween<16, 3840>(1080),
-                       .height = editor::IntBetween<16, 2160>(1920)};
+                       .height = editor::IntBetween<16, 3840>(1920)};
   use("make_captions", "{}");
   const auto& style = captions()[0].style.value();
   EXPECT_EQ(editor::highlight_color(style), "#FFD60A");

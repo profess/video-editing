@@ -19,11 +19,13 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
 - `drawing_test.cpp`: pictures, effects and texts (also outline, highlight, rotation) drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21, those of shapes from the table in plan 24 §4.9. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
 - `export_test.cpp`: exported frames match the preview, sound sits right, cancelling leaves nothing.
+- `export_formats_test.cpp`: every format, size, part and kind of captions, read back with FFmpeg. `caption_file_test.cpp`: SRT and WebVTT, and which options are refused.
+- `app_export_test.cpp`: exporting with options, another size for the project, and caption files, as the window calls them.
 - `app_test.cpp`: the classes behind the window: commands, lists, drags, messages.
 - `app_agent_test.cpp`: runs, reviews, indexing, settings and the model download, with a scripted model.
 - `window_test.cpp`: the real window with mouse and keys. `QT_QPA_PLATFORM=cocoa SCREENSHOTS=<folder>` also saves pictures of it. Keep the hands off the Mac meanwhile: keys are lost while another app is in front.
 - `demo_run.cpp`: not a test suite: the script of [DEMO.md](https://github.com/profess/video-editing/blob/ebbc384/DEMO.md), which was deleted later, with the real models, by hand: `demo_run <folder with talk.mp4 and broll.mp4> <results folder>`.
-- `editor_fixture.hpp`: an open project with media, a fake Keychain, for the two app suites.
+- `editor_fixture.hpp`: an open project with media, a fake Keychain, for the app suites.
 - `support.hpp`: JSON and fixture helpers.
 - `fixtures/tools.json`, `fixtures/read_tools.json`: the web app's agent tool schemas and read-tool results.
 - `fixtures/agent_tools.json`, `agent_views.json`, `agent_revisions.json`: the web app's tool definitions, perception answers and logs, prompts that revise a proposal, and a project to start tests from.

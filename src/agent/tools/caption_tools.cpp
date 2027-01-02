@@ -17,8 +17,6 @@ using rfl::Generic;
 
 constexpr const char* kTool = "make_captions";
 constexpr std::size_t kMaxCaptions = 5000;
-/// What one `add_captions` accepts.
-constexpr std::size_t kMaxInRequest = 500;
 constexpr std::size_t kMaxLetters = 84;
 /// A longer pause between two words begins a new caption.
 constexpr Ms kPauseMs = 600;
@@ -126,40 +124,6 @@ std::vector<Caption> group(const std::vector<SpokenWord>& words, std::size_t max
   return captions;
 }
 
-Generic style_of(const std::string& look, const std::string& position,
-                 const ProjectSettings& settings) {
-  const int side = std::min(raw(settings.width), raw(settings.height));
-  const auto size = [&](double part) {
-    return std::clamp(static_cast<int>(std::lround(part * side)), 8, 400);
-  };
-  Generic::Object style = object({{"font_size", size(0.05)},
-                                  {"color", "#FFFFFF"},
-                                  {"position", position},
-                                  {"font", "helvetica_neue"},
-                                  {"bold", true},
-                                  {"align", "center"},
-                                  {"width_percent", 80}})
-                              .to_object()
-                              .value();
-  if (look == "plain") {
-    style["outline_percent"] = Generic(8);
-  } else if (look == "box") {
-    style["background"] = Generic(true);
-    style["box_opacity_percent"] = Generic(70);
-    style["box_corner_percent"] = Generic(20);
-  } else {
-    style["font"] = Generic("avenir_next");
-    style["uppercase"] = Generic(true);
-    style["font_size"] = Generic(size(0.09));
-    style["outline_percent"] = Generic(12);
-    style["highlight_color"] = Generic("#FFD60A");
-    style["enter"] = Generic("pop");
-    // Away from the edge, where phones show buttons.
-    style["y_percent"] = Generic(position == "bottom" ? -15 : position == "top" ? 15 : 0);
-  }
-  return Generic(style);
-}
-
 Generic to_params(const Caption& caption) {
   Generic::Object params = object({{"text", caption.text()},
                                    {"start_ms", caption.start_ms()},
@@ -194,6 +158,40 @@ struct MakeCaptionsParams {
 UsualCaptions usual_captions(const ProjectSettings& settings) {
   if (raw(settings.height) > raw(settings.width)) return {.look = "highlight", .max_words = 3};
   return {.look = "plain", .max_words = 4};
+}
+
+Generic caption_style(const std::string& look, const std::string& position,
+                      const ProjectSettings& settings) {
+  const int side = std::min(raw(settings.width), raw(settings.height));
+  const auto size = [&](double part) {
+    return std::clamp(static_cast<int>(std::lround(part * side)), 8, 400);
+  };
+  Generic::Object style = object({{"font_size", size(0.05)},
+                                  {"color", "#FFFFFF"},
+                                  {"position", position},
+                                  {"font", "helvetica_neue"},
+                                  {"bold", true},
+                                  {"align", "center"},
+                                  {"width_percent", 80}})
+                              .to_object()
+                              .value();
+  if (look == "plain") {
+    style["outline_percent"] = Generic(8);
+  } else if (look == "box") {
+    style["background"] = Generic(true);
+    style["box_opacity_percent"] = Generic(70);
+    style["box_corner_percent"] = Generic(20);
+  } else {
+    style["font"] = Generic("avenir_next");
+    style["uppercase"] = Generic(true);
+    style["font_size"] = Generic(size(0.09));
+    style["outline_percent"] = Generic(12);
+    style["highlight_color"] = Generic("#FFD60A");
+    style["enter"] = Generic("pop");
+    // Away from the edge, where phones show buttons.
+    style["y_percent"] = Generic(position == "bottom" ? -15 : position == "top" ? 15 : 0);
+  }
+  return Generic(style);
 }
 
 Speech speech_on(
@@ -245,8 +243,8 @@ PlannedEdit plan_captions(const ProjectDocument& document, const FootageIndexes&
           Generic("this language has no spaces between words, so the look is plain");
     }
   }
-  const Generic style =
-      style_of(look, options.position.empty() ? "bottom" : options.position, document.settings);
+  const Generic style = caption_style(look, options.position.empty() ? "bottom" : options.position,
+                                      document.settings);
   for (std::size_t first = 0; first < captions.size(); first += kMaxInRequest) {
     Generic::Array part;
     for (std::size_t i = first; i < std::min(first + kMaxInRequest, captions.size()); ++i) {

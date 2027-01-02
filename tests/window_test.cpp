@@ -566,4 +566,105 @@ TEST_F(Window, MakesCaptionsWithTheDialog) {
   EXPECT_EQ(session().selection()["highlightColor"], "#FFD60A");
 }
 
+TEST_F(Window, ExportsWithOptions) {
+  QSettings().clear();
+  open_example();
+  const auto item = [&](const char* name) {
+    QQuickItem* found = nullptr;  // what a Loader or Repeater made isn't a child of the window
+    std::function<void(QQuickItem*)> look = [&](QQuickItem* at) {
+      if (at->objectName() == QLatin1String(name)) found = at;
+      for (QQuickItem* child : at->childItems()) look(child);
+    };
+    look(window->contentItem());
+    return found;
+  };
+  const auto click = [&](const char* name) {
+    QTest::qWait(300);
+    QQuickItem* at = item(name);
+    ASSERT_TRUE(at) << name;
+    QTest::mouseClick(window, Qt::LeftButton, {}, scene(at, {at->width() / 2, at->height() / 2}));
+  };
+  const auto choose = [&](const char* name, const QVariant& value) {
+    QTest::qWait(100);
+    ASSERT_TRUE(item(name)) << name;
+    QMetaObject::invokeMethod(item(name), "chosen", Q_ARG(QVariant, value));
+  };
+  const auto facts = [&] { return item("exportFacts")->property("text").toString(); };
+
+  QTest::keyClick(window, Qt::Key_E, Qt::ControlModifier);
+  QTest::qWait(300);
+  ASSERT_TRUE(item("exportFacts"));
+  EXPECT_EQ(facts().toStdString(), "1280 × 720 · 30 fps · 0:07.533 · MP4 (H.264)");
+  screenshot("export");
+  click("exportMore");
+  QTest::qWait(200);
+  EXPECT_TRUE(item("exportQuality")->isVisible());
+  choose("exportCaptions", "in_file");
+  screenshot("export-more");
+  for (const char* format : {"small", "hevc", "prores", "sound", "gif"}) {
+    choose("exportFormat", format);
+    screenshot((std::string("export-") + format).c_str());
+  }
+  EXPECT_EQ(facts().toStdString(), "640 × 360 · 15 fps · 0:07.533 · GIF");
+  EXPECT_FALSE(item("exportCaptions")->isVisible());
+  EXPECT_TRUE(item("exportStart")->isEnabled());
+  choose("exportPart", false);
+  choose("exportFormat", "sound");
+  EXPECT_TRUE(item("exportSound")->isVisible());
+  EXPECT_FALSE(item("exportSize")->isVisible());
+  screenshot("export-part");
+}
+
+TEST_F(Window, ChangesTheSizeInTheInspector) {
+  open_example();
+  session().select(QString());
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+  QTest::qWait(300);
+  auto* button = window->findChild<QQuickItem*>("canvasSize");
+  ASSERT_TRUE(button);
+  EXPECT_EQ(button->property("text"), "1280 × 720");
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(button, {button->width() / 2, button->height() / 2}));
+  QTest::qWait(200);
+  screenshot("size-menu");
+  auto* menu = window->findChild<QObject*>("canvasMenu");
+  ASSERT_TRUE(menu);
+  QQuickItem* vertical = nullptr;
+  QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, vertical), Q_ARG(int, 1));
+  ASSERT_TRUE(vertical);
+  EXPECT_EQ(vertical->property("text"), "9:16   720 × 1280");
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(vertical, {vertical->width() / 2, vertical->height() / 2}));
+  QTest::qWait(300);
+  EXPECT_EQ(session().canvas_height(), 1280);
+  EXPECT_EQ(button->property("text"), "720 × 1280");
+  screenshot("vertical");
+  session().undo();
+  EXPECT_EQ(button->property("text"), "1280 × 720");
+
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(button, {button->width() / 2, button->height() / 2}));
+  QTest::qWait(200);
+  QQuickItem* other = nullptr;
+  QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, other), Q_ARG(int, 4));
+  ASSERT_TRUE(other);
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(other, {other->width() / 2, other->height() / 2}));
+  QTest::qWait(300);
+  auto* width = window->findChild<QQuickItem*>("canvasWidthField");
+  auto* apply = window->findChild<QQuickItem*>("canvasApply");
+  ASSERT_TRUE(width && apply);
+  EXPECT_FALSE(apply->isEnabled());  // the same size
+  width->setProperty("text", "801");
+  EXPECT_FALSE(apply->isEnabled());
+  width->setProperty("text", "800");
+  EXPECT_TRUE(apply->isEnabled());
+  screenshot("size-dialog");
+  QTest::mouseClick(window, Qt::LeftButton, {},
+                    scene(apply, {apply->width() / 2, apply->height() / 2}));
+  QTest::qWait(100);
+  EXPECT_EQ(session().canvas_width(), 800);
+  EXPECT_EQ(session().canvas_height(), 720);
+}
+
 }  // namespace

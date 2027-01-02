@@ -329,6 +329,19 @@ def check_slideshow(doc: ProjectDocument, applied: int) -> str | None:
     return None if times == expected else f"times {times}"
 
 
+def check_vertical(doc: ProjectDocument, applied: int) -> str | None:
+    """Cases 26 and 27: 9:16, and every clip fills the picture."""
+    size = (doc.settings.width, doc.settings.height)
+    if size != (1080, 1920):
+        return f"size {size}"
+    if segments(doc) != ORIGINAL:
+        return "the cuts were changed"
+    for clip in doc.main_track.clips:
+        if clip.fit != "cover" and (clip.scale_percent or 100) < 316:
+            return f"{clip.id} doesn't fill the picture: scale {clip.scale_percent}"
+    return None
+
+
 @dataclass
 class Case:
     prompt: str
@@ -407,6 +420,8 @@ CASES = [
         pictures=PHOTOS,
         empty=True,
     ),
+    Case("Make this a vertical video for TikTok", check_vertical),
+    Case("Crop this to 9:16", check_vertical),
 ]
 
 

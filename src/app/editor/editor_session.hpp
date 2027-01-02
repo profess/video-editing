@@ -5,6 +5,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
 #include <optional>
 #include <set>
@@ -24,8 +25,9 @@ class EditorSession : public QObject {
   QML_ELEMENT
   QML_UNCREATABLE("made by AppController")
   Q_PROPERTY(QString title READ title CONSTANT)
-  Q_PROPERTY(int canvasWidth READ canvas_width CONSTANT)
-  Q_PROPERTY(int canvasHeight READ canvas_height CONSTANT)
+  /// As it is shown: of the proposal, if there is one.
+  Q_PROPERTY(int canvasWidth READ canvas_width NOTIFY documentChanged)
+  Q_PROPERTY(int canvasHeight READ canvas_height NOTIFY documentChanged)
   Q_PROPERTY(int fps READ fps CONSTANT)
   Q_PROPERTY(editor::TrackModel* tracks READ tracks CONSTANT)
   Q_PROPERTY(editor::MediaLibrary* library READ library CONSTANT)
@@ -127,6 +129,12 @@ class EditorSession : public QObject {
   Q_INVOKABLE void styleTrackLikeThis();
   /// Replaces the captions by new ones of what is said on a track.
   Q_INVOKABLE void makeCaptions(const QString& track, int words, const QString& look);
+  /// Replaces the captions by those of an SRT or VTT file.
+  Q_INVOKABLE void addCaptionsFrom(const QUrl& file);
+  /// Whether the limits allow this size, and it is another one.
+  Q_INVOKABLE bool canResize(int width, int height) const;
+  /// Another size for the whole project. With `fill` pictures are enlarged until they cover it.
+  Q_INVOKABLE void resize(int width, int height, bool fill = true);
 
   static constexpr int kMaxBrief = 1000;
   Q_INVOKABLE void setBrief(const QString& brief);

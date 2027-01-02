@@ -2,6 +2,8 @@
 
 #include <rfl/json.hpp>
 
+#include "document/canvas.hpp"
+
 namespace editor {
 namespace {
 
@@ -13,7 +15,7 @@ rfl::Result<ProjectDocument> check_settings(ProjectDocument document) {
   if (width % 2 != 0 || height % 2 != 0) {
     return rfl::error("settings: width and height must be even");
   }
-  if (width * height * fps > kMaxPixelRate) {
+  if (is_too_heavy(width, height, fps)) {
     return rfl::error("settings_too_heavy: width * height * fps must be at most 1920 * 1080 * 240");
   }
   return document;

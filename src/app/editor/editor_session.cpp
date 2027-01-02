@@ -1,5 +1,7 @@
 #include "app/editor/editor_session.hpp"
 
+#include <QFile>
+#include <QFileInfo>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -8,7 +10,9 @@
 
 #include "agent/tools/caption_tools.hpp"
 #include "app/editor/attempt.hpp"
+#include "app/editor/caption_import.hpp"
 #include "document/animation.hpp"
+#include "document/canvas.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
@@ -266,11 +270,9 @@ EditorSession::EditorSession(Project project, QObject* parent)
 
 // --- showing ---
 
-int EditorSession::canvas_width() const {
-  return static_cast<int>(raw(project_.document().settings.width));
-}
+int EditorSession::canvas_width() const { return static_cast<int>(raw(document().settings.width)); }
 int EditorSession::canvas_height() const {
-  return static_cast<int>(raw(project_.document().settings.height));
+  return static_cast<int>(raw(document().settings.height));
 }
 
 qint64 EditorSession::duration() const { return duration_ms(document()); }
@@ -918,6 +920,47 @@ void EditorSession::makeCaptions(const QString& track, int words, const QString&
       edit(plan.requests);
     }
   });
+}
+
+void EditorSession::addCaptionsFrom(const QUrl& url) {
+  if (proposed()) return;
+  const QString name = QFileInfo(url.toLocalFile()).fileName();
+  QFile file(url.toLocalFile());
+  // Hours of captions have less than a megabyte.
+  constexpr qint64 kLargest = 20'000'000;
+  if (!file.open(QIODevice::ReadOnly) || file.size() > kLargest) {
+    emit message(tr("%1 can't be read.").arg(name));
+    return;
+  }
+  CaptionImport import;
+  try {
+    import = import_captions(file.readAll().toStdString(), document());
+  } catch (const std::exception& error) {
+    emit message(name + QStringLiteral(": ") + QString::fromUtf8(error.what()));
+    return;
+  }
+  if (import.count == 0) {
+    emit message(tr("There are no captions in %1.").arg(name));
+  } else if (edit(import.requests)) {
+    emit message(import.shortened == 0
+                     ? tr("Added %n caption(s).", nullptr, import.count)
+                     : tr("Added %1 captions. %2 were too long and lost their end.")
+                           .arg(import.count)
+                           .arg(import.shortened));
+  }
+}
+
+bool EditorSession::canResize(int width, int height) const {
+  constexpr int kLeast = 16;
+  constexpr int kMost = 3840;
+  return std::min(width, height) >= kLeast && std::max(width, height) <= kMost && width % 2 == 0 &&
+         height % 2 == 0 && !is_too_heavy(width, height, fps()) &&
+         (width != canvas_width() || height != canvas_height());
+}
+
+void EditorSession::resize(int width, int height, bool fill) {
+  edit({request("resize_project",
+                {{"width", width}, {"height", height}, {"clips", fill ? "fill" : "keep"}})});
 }
 
 void EditorSession::setBrief(const QString& brief) {

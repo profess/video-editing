@@ -20,6 +20,7 @@ Every edit as a pure function over the project document, registered by name with
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
+  - `resize_project`: another size for the whole project; clips that filled the picture fill it again, and font sizes follow (D-P26-2).
   - `add_text`, `update_text`, `delete_text`: the text operations.
   - `shapes.cpp`: `add_shape`, `update_shape`, `delete_shape`.
   - `add_captions`: puts given captions on the caption track, up to 500 at a time.

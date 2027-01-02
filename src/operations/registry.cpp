@@ -59,6 +59,7 @@ const std::vector<OperationSpec>& operations() {
       add_shape_spec(),
       update_shape_spec(),
       delete_shape_spec(),
+      resize_project_spec(),
   };
   return all;
 }

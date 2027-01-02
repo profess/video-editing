@@ -16,6 +16,7 @@ OperationSpec copy_items_spec();
 OperationSpec copy_properties_spec();
 OperationSpec delete_clip_spec();
 OperationSpec delete_shape_spec();
+OperationSpec resize_project_spec();
 OperationSpec delete_text_spec();
 OperationSpec delete_track_spec();
 OperationSpec get_media_info_spec();

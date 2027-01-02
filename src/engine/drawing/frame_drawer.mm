@@ -78,10 +78,22 @@ QMatrix4x4 turn_back(int degrees) {
   return matrix;
 }
 
+/// Whether a value takes 16 bits: 10 of them or all are used, the highest first. ProRes and some
+/// cameras have more colour than 4:2:0.
 bool is_10_bit(CVPixelBufferRef buffer) {
-  const OSType type = CVPixelBufferGetPixelFormatType(buffer);
-  return type == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange ||
-         type == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
+  switch (CVPixelBufferGetPixelFormatType(buffer)) {
+    case kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange:
+    case kCVPixelFormatType_420YpCbCr10BiPlanarFullRange:
+    case kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange:
+    case kCVPixelFormatType_422YpCbCr10BiPlanarFullRange:
+    case kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange:
+    case kCVPixelFormatType_444YpCbCr10BiPlanarFullRange:
+    case kCVPixelFormatType_422YpCbCr16BiPlanarVideoRange:
+    case kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange:
+      return true;
+    default:
+      return false;
+  }
 }
 
 /// `pixels`: drawn pixels per canvas pixel.

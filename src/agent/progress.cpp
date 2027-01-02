@@ -91,6 +91,7 @@ std::string activity_of(const std::string& tool) {
       {"update_track", "Changing a track"},
       {"move_track", "Moving a track"},
       {"delete_track", "Deleting a track"},
+      {"resize_project", "Changing the size"},
   };
   const auto found = activities.find(tool);
   return found == activities.end() ? "" : found->second;

@@ -1867,3 +1867,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** Whoever goes through an overlay track must think of both lists, and the compiler doesn't help. A shape can't lie over a text of its own track; it needs a track above.
 
 **Revisit:** If a third kind of item comes (stickers, drawings): then one list with a kind for each may cost less.
+
+## D-P26-1. Export options aren't part of the document
+
+**Date:** 2027-01-01
+
+**Decision:** Format, size, quality, part and captions of an export are an `ExportOptions` struct in the request. The app remembers the last ones in its preferences, except the part and the caption track, which belong to one project.
+
+**Options:** storing them in the project; named presets that the user can save.
+
+**Why:** They don't change what the video is, so they don't belong in the history: undo would take back a file format. One project is often exported in several ways.
+
+**Accepted downsides:** A project doesn't remember how it was exported. The agent can't see or set the options.
+
+**Revisit:** If users want their own presets, or the agent is to export.
+
+## D-P26-2. A vertical version is a copy
+
+**Date:** 2027-01-01
+
+**Decision:** A project has one size. `resize_project` changes it, and "Make a Vertical Copy…" makes a second project file with the other size. Clips are enlarged until they fill the picture, with `scale_percent` and not with `fit` cover.
+
+**Options:** several canvases in one project; choosing the shape only at export; bars instead of cropping.
+
+**Why:** Several canvases need nested timelines or different places per canvas for every clip and text. Choosing at export leaves no way to correct what is cut off. With a scale, `x_percent` brings a subject at the side into view; `cover` cuts first and then moves, which would show black.
+
+**Accepted downsides:** Later edits must be made in both files. The middle is kept even if the subject is at the side. The user hasn't confirmed this one by one.
+
+**Revisit:** With plan 28 (following a subject), or if nested timelines come.

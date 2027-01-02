@@ -20,6 +20,16 @@ Item {
         history.open();
     }
 
+    /// Of an SRT or VTT file.
+    function addCaptions(file) {
+        if (session.captions.exist) {
+            replaceCaptions.file = file;
+            replaceCaptions.open();
+        } else {
+            session.addCaptionsFrom(file);
+        }
+    }
+
     signal closeRequested
     signal shortcutsRequested
     signal settingsRequested
@@ -215,6 +225,18 @@ Item {
         reviewing: editor.session.proposed
     }
 
+    ConfirmDialog {
+        id: replaceCaptions
+
+        property url file
+
+        objectName: "replaceCaptions"
+        title: qsTr("Replace the captions?")
+        text: qsTr("This replaces the present captions, also those you corrected.")
+        action: qsTr("Replace")
+        onAccepted: editor.session.addCaptionsFrom(file)
+    }
+
     Text {
         id: label
 
@@ -224,13 +246,21 @@ Item {
         z: 10
     }
 
-    // Files from the Finder go to the library, wherever they land.
+    // Files from the Finder go to the library, wherever they land. Caption files become captions.
     DropArea {
         id: drop
 
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: event => editor.session.library.addFiles(event.urls)
+        onDropped: event => {
+            const isCaptions = url => /\.(srt|vtt)$/i.test(url.toString());
+            const captions = event.urls.filter(isCaptions);
+            const media = event.urls.filter(url => !isCaptions(url));
+            if (media.length > 0)
+                editor.session.library.addFiles(media);
+            if (captions.length > 0)
+                editor.addCaptions(captions[0]);
+        }
 
         Rectangle {
             anchors.fill: parent

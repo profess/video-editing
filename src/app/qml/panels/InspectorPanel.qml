@@ -64,10 +64,9 @@ Flickable {
             text: qsTr("Project")
         }
 
-        Fact {
+        CanvasSize {
             visible: !inspector.item.kind
-            label: qsTr("Resolution")
-            value: inspector.session.canvasWidth + "×" + inspector.session.canvasHeight
+            session: inspector.session
         }
 
         Fact {

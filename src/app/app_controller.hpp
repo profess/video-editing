@@ -43,6 +43,8 @@ class AppController : public QObject {
   Q_INVOKABLE bool open(const QUrl& file);
   /// Writes a copy and goes on with the original.
   Q_INVOKABLE void duplicate(const QUrl& file);
+  /// Writes a copy, opens it and gives it another size, such as for a vertical version.
+  Q_INVOKABLE void duplicateResized(const QUrl& file, int width, int height);
   /// Never touches the media.
   Q_INVOKABLE void moveToTrash(const QUrl& file);
   Q_INVOKABLE void forget(const QUrl& file);
@@ -67,6 +69,8 @@ class AppController : public QObject {
 
  private:
   void set_session(std::unique_ptr<EditorSession> session);
+  /// False if it failed and the user was told.
+  bool copy_to(const QString& path);
   void remember(const QString& path);
 
   /// In this order, because the others use the session.

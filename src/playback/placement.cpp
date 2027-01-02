@@ -5,22 +5,6 @@
 
 namespace editor {
 
-Rect contain_rect(int width, int height, int canvas_width, int canvas_height) {
-  const std::int64_t w = width;
-  const std::int64_t h = height;
-  Rect rect;
-  if (w * canvas_height > canvas_width * h) {
-    rect.width = canvas_width;
-    rect.height = static_cast<int>(divide(h * canvas_width, w));
-  } else {
-    rect.height = canvas_height;
-    rect.width = static_cast<int>(divide(w * canvas_height, h));
-  }
-  rect.x = (canvas_width - rect.width) / 2;
-  rect.y = (canvas_height - rect.height) / 2;
-  return rect;
-}
-
 Placement placed(const Rect& rect) {
   return {.centre_x = rect.x + rect.width / 2.0,
           .centre_y = rect.y + rect.height / 2.0,
