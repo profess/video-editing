@@ -14,6 +14,7 @@ Every edit as a pure function over the project document, registered by name with
 - **`edits/`**: one module per operation, and the read tools.
   - `add_clip`, `move_clip`, `trim_clip`, `split_clip`, `delete_clip`, `remove_ranges`: the clip operations, one file each.
   - `set_clip_properties`: speed, volume, mute, fades, picture; for many clips at once.
+  - `retime_clip`: how time runs in a clip: ramps, backwards, freezes, loops, an exact length (D-P27-2).
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
   - `set_transition`, `set_keyframes`: how clips come in, and values that change over time. The description of `set_transition` is made from the table in `src/document/transition_kinds.cpp`.
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
@@ -55,5 +56,6 @@ Write one module in `edits/` with a params struct, a function and `<name>_spec()
 - Rules that span fields go in the params struct: static `check_item(op, path, item)` for a list item, `check(op)` for the whole. This keeps errors in the web app's order, so both name the same `field` (D-003).
 - References from `find_clip`, `require_track` and similar die when tracks or items are added or removed.
 - To cut or trim a clip use `piece` and `set_source_range` (`src/document/properties.hpp`): they keep the speed, the lengths and the fades right.
+- Clips with points: an operation that reads `source_in_ms` or `source_out_ms` as the edges of a clip refuses them with `check_no_time_map`. `trim_clip` takes `new_start_ms` and `new_end_ms` for them.
 - An `InvariantViolation` means a bug in an operation. The edit is refused and the document stays as it was.
 - `remove_ranges` snaps range edges to clip edges and merges ranges less than one frame apart, so it never leaves a piece shorter than a frame (DECISIONS 065).

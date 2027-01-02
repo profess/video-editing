@@ -18,4 +18,5 @@ Plain C++. `TimelineController` in `src/app/` passes the mouse on to this. `Edit
 - Trimming to the playhead closes the gap only on the main track. On other tracks that would move the main video or be refused.
 - The preview comes from the real operations, so unlike in the web app there is no second version of the make-room rule.
 - A trim at a speed is calculated in the file's time. An edge that comes back to where it was gives no operation, or rounding would shift the clip.
+- A clip with points is trimmed by the timeline, and a drag only makes it shorter.
 - Items that only the preview has carry ids that start with `kPreviewId`. The lists use that to show them as outlines.

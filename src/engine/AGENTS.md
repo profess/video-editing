@@ -18,6 +18,8 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time.
+  - `line_stretch.hpp/.cpp`: the sound of a clip with points, with its pitch kept: short overlapping pieces of the file (D-P27-3).
+  - `sound_filter.hpp`: `SoundSource`, where such sound comes from.
 - **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects, `transition` for the transitions that mix two pictures.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
@@ -28,6 +30,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
 - **`playback_test/`**: only for the playback test (plan 13 §4.1).
   - `player.hpp/.cpp`: one file: play, pause, seek, and the picture for now. Only for the playback test.
   - `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring.
+  - `measure_backwards.hpp/.cpp`: how many pictures come late backwards and in a loop (`editor --measure-backwards <video>`).
 
 ## How it fits in
 The library `engine` has everything without Qt (`tests/engine_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/playback/`. Uses `src/media/` to open files and decode sound.
@@ -63,6 +66,9 @@ Each side is drawn into a work picture with its effects, at opacity 1, and `tran
 - All times are µs from the start of the **file** (D-007).
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
 - 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.
+- Backwards, files can only be decoded in steps that begin at a key frame: `want_before`. Such a clip keeps far more pictures (`pictures_backwards`), or most of the decoding is in vain.
+- The rounds of a loop take turns with two decoders (`decoder_id`), so that the next one is ready at the jump. Both ids must count as in use, in `Preview` and in `src/export/`.
+- `LineStretch` reads a place of the file again and again, and `SoundReader` seeks for each. So the mixer gives it whole seconds and keeps the last three.
 - `SoundOutput::fill` runs on the real-time audio thread: no locks, no memory allocation, no files.
 - The clock never runs ahead of the sound handed over. If the mixer falls behind, playback waits.
 - A `VideoSource` of the playback test keeps up to 64 pictures, about 750 MB of 4K at 8 bits. The pool gives each clip a much smaller limit, because several are open at once.

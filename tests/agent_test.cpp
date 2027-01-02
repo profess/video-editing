@@ -1193,6 +1193,20 @@ TEST_F(LongTimeline, SplitsAtShotsByRule) {
   EXPECT_TRUE(seen.contains("note"));
   EXPECT_FALSE(use("split_at_shots", R"({"clip_id": "no"})").at("ok"));
 
+  // Backwards the cuts come in the opposite order: at 3, 7.7 and 8 s.
+  editor::Clip& clip = editor::clips_of(editor::main_track(document))->front();
+  editor::Retime turned{.duration_ms = 10'000};
+  turned.points = std::optional(std::vector<editor::TimePoint>{{.at_ms = 0, .source_ms = 10'000},
+                                                               {.at_ms = 10'000, .source_ms = 0}});
+  clip.retime = turned;
+  EXPECT_EQ(use("split_at_shots", R"({"clip_id": "c", "min_ms": 0})").at("cut").at("ranges"), 3);
+  starts.clear();
+  for (const editor::Clip& part : *editor::clips_of(editor::main_track(result.document))) {
+    starts.push_back(part.timeline_start_ms);
+  }
+  EXPECT_EQ(starts, (std::vector<editor::Ms>{0, 3000, 7700, 8000}));
+  clip.retime = std::optional<editor::Retime>();
+
   shots.items.clear();
   for (int i = 0; i < 300; ++i) shots.items.push_back({i * 30, (i + 1) * 30});
   layers().shots = {.status = editor::LayerStatus::ready, .data = shots};

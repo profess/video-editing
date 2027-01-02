@@ -1881,3 +1881,31 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** Two more work pictures of the canvas's size during a transition, and two decoders at once, as a dissolve has. A new type needs a row, a name in the schema and a case in the shader.
 
 **Revisit:** If a transition needs more than one pass.
+
+## D-P27-2. Changing speed is a list of points
+
+**Date:** 2027-01-02
+
+**Decision:** `Retime.points` says what a clip shows at some of its moments; between two of them time runs evenly. Ramps, backwards, freezes, loops and exact lengths are all such lists, made by one operation, `retime_clip`. What one constant speed says just as well is stored without points. Such clips are trimmed by the timeline (`new_start_ms`, `new_end_ms`).
+
+**Options:** speeds with curves in the document; speed as a keyframed property; freezes as pictures of their own; a file made for each clip that runs backwards.
+
+**Why:** Every question, such as which moment is shown now or how long the clip is, needs one multiplication on a line. With curves it needs an integral, in many places. Cutting a list gives two lists. Nothing has to be made before a clip can play backwards: measured at 1080p60, no picture was late.
+
+**Accepted downsides:** A ramp is 16 steps and not quite smooth. It can't be changed as a ramp later, only made anew. In loops and freezes one moment of the file has several times, so new keyframes are refused there. Backwards at 4K60 the preview shows the nearest picture a third of the time, and it takes up to 500 MB per clip.
+
+**Revisit:** If users want to edit the curve itself, or if 4K backwards has to be smooth (then a file made for it, plan 29).
+
+## D-P27-3. Sound along points has a stretcher of its own
+
+**Date:** 2027-01-02
+
+**Decision:** `LineStretch` makes the sound of clips with points from short overlapping pieces. Each is taken from where the points say and moved by up to 10 ms so that it continues the one before. Constant speeds stay with FFmpeg's `atempo` (plan 25).
+
+**Options:** `atempo` with a tempo that changes; sound that changes its pitch with the speed; silence.
+
+**Why:** `atempo` only counts lengths: in a trial, sounds of a ramp came up to 200 ms early. Here every piece starts from its own line, so sound and picture can't drift apart, and backwards is the same rule.
+
+**Accepted downsides:** About 250 lines of our own. Below 100 % a short sound can be up to 23 ms early. Nobody has listened to it yet.
+
+**Revisit:** If it sounds rough with music or footsteps: longer or shorter pieces. If it is better than `atempo`, use it for constant speeds too.

@@ -12,12 +12,12 @@ Stage G of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `0601ca87b312b9401c2bc4613f5b0d35d0d16192` (last look of round 4: part 2; after it only this block and the table of parts changed); part 1 retains round 2 evidence |
 | review_evidence | [Round 1](critiques/27-transitions-and-time-goldfish-round-1.md), 2027-01-01: both parts need changes. All findings are worked in. [Round 2](critiques/27-transitions-and-time-goldfish-round-2.md), 2027-01-01: part 1 passed, part 2 needs changes. All findings are worked in, and the sound of clips with a changing speed is new (§4.7a). [Round 3](critiques/27-transitions-and-time-goldfish-round-3.md), 2027-01-01: part 2 needs changes. All five findings are worked in. [Round 4](critiques/27-transitions-and-time-goldfish-round-4.md), 2027-01-01: changes needed, all local. All are worked in. Its follow-up check, same day, on `33e341e8`: 2a to 2d and 2f can start; 2e after one change to rule 5 of §4.7a. Its last look on `0601ca87`: part 2 passed. |
 | blocked_by | none |
-| next_action | Build part 2 |
+| next_action | Listen to the sound of part 2, and join it with plan 25 after the merge (see the end of this file) |
 
 | Part | Content | Status | Goldfish |
 |---|---|---|---|
 | 1 | Seventeen transitions (§4.1 to §4.4) | built ([results](results/27-transitions-and-time.md)) | passed (round 2; its three minor points are worked in) |
-| 2 | Speed ramps, reverse, freeze, loops (§4.5 to §4.9) | ready | passed (round 4 and its follow-up) |
+| 2 | Speed ramps, reverse, freeze, loops (§4.5 to §4.9) | built, nobody has listened yet ([results](results/27-transitions-and-time.md#part-2-speed-and-time-2027-01-02)) | passed (round 4 and its follow-up) |
 
 The parts don't depend on each other. Each is reviewed, built and committed on its own. Steps:
 
@@ -417,3 +417,20 @@ Also: later clips follow with `ripple`; dragging the end of a ramp outwards chan
 **Decided while building, not confirmed by the user:**
 
 - Part 1: the agent always sees the angle and colour of a transition whose type has them, and the curve only if it isn't the usual one. 360 is refused for types with four directions. The history says "Added a transition (whip pan) to 3 cuts". `--measure-stills` keeps its dissolves. In the window another type keeps the length and nothing else.
+- Part 2, document: the points are read in `src/document/time_map.*`, a file of its own next to `properties.*`. One function, `in_other_order`, turns keyframes around in both directions. Points of a ramp that aren't in order are `params_invalid`. A clip that only shows a still moment refuses `normal` and `fit`.
+- Part 2, playing: a clip that runs backwards keeps about 500 MB of pictures, 40 to 128 of them, instead of 40; a step back is half of that, and the next one begins as soon as one is used. A freeze right before a part that runs backwards counts as backwards already. While paused only the exact picture is decoded.
+- Part 2, sound: a grain that must be moved to stay inside the range may be fitted up to 10 ms around that place, not around its line. `line_stretch.cpp` is compiled with `-O2` in debug builds too, or its tests take minutes.
+- Part 2, agent: a clip fitted to a length has the kind `ramp`. On mixed clips `keyframes` says "follow the source", and `animated` lists the properties.
+- Part 2, window: signs are only icons, without words. A reversed clip says "Backwards" instead of "Changing speed". The graph shows the speed, with a line at 0. Keyframe buttons are off on mixed clips, and the reason stands under the graph, because a button that is off shows no tip.
+
+**To join after the merge with [plan 25](25-sound.md):**
+
+1. `src/engine/sound/sound_filter.hpp` exists in both. Keep that of plan 25; `SoundSource` is the same.
+2. `Mixer::Voice`: the `LineStretch` comes where `atempo` would be, after the channels and before the effects: its `read` is the `SoundSource` of the `SoundFilter`, with rate 1 and no speed in `chain_of`. Its own source must go on through `in_blocks`.
+3. `AudioPlanEntry`: both plans add fields. An entry with `lines` never continues another clip's echo, and none continues its own. Its stretcher counts from the clip's start and gives silence before it, so the rule about `source_from_sample` must not be applied to the file here: on a clip that runs backwards `source_start_sample` is the out point.
+4. Constant speeds from 25 to 400 % are heard with plan 25. So `is_silent`, `words_are_heard` and `map_to_timeline` must say the same for clips without points; `is_line_heard` has the limits already. A clip without points must keep going through `atempo`, and one with points through the stretcher.
+5. `mix_loudness` must ask `source_at` for the time in the file, and count what isn't heard in a clip with points (freezes, too slow, too fast) as silent.
+6. `check_sound` builds the chain of each entry; for entries with `lines` without the speed.
+7. Texts that say that other speeds are silent: `speed_percent` in `set_clip_properties`, the caption under the slider in `ClipProperties.qml`, `system_v4.md`, and the AGENTS.md of `src/footage` and `src/playback`.
+
+**And with [plan 28](28-masks-and-tracking.md):** `in_other_order` in `src/document/animation.cpp` mirrors the curves that exist now. New ones (`overshoot`, `bounce`) need a rule there: mirrored, or refused like `hold`.

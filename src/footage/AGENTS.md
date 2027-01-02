@@ -23,7 +23,7 @@ The footage index: what is in each media file (silences, words, shots with capti
 - The layers `loudness`, `motion` and `beats` are `std::optional`: indexes stored before plan 10 lack them, and a plain `Layer` would make the whole index unreadable. Absent means never tried.
 - **Captions here are descriptions of shots.** The spoken words on the picture are texts on the caption track (D-041), and nothing of them is in the index.
 - The index holds **source** ms. Only `map_to_timeline` turns them into timeline ms. `search.hpp` stays with source ms on purpose: a file that isn't on the timeline has no other.
-- A clip with a speed is silent, so `map_to_timeline` gives no words or silences for it, only shots. A muted clip keeps them: the user may still mean what is said there.
+- A clip with a speed is silent, so `map_to_timeline` gives no words or silences for it, only shots. A clip with a changing speed has words if it runs forwards and is heard (`words_are_heard`), and its shots are sorted by when they are seen first. A muted clip keeps them: the user may still mean what is said there.
 - A layer that is still being made can have data: `available()` gives it, `ready()` only complete ones. `covered_ms` says how far a transcript goes.
 - A silence only means below -35 dB. Quiet speech can lie inside one.
 - A word belongs to a clip if its midpoint is inside. Its times are then limited to the clip, as `remove_ranges` rejects a time before 0 (DECISIONS 066).

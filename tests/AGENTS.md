@@ -8,6 +8,8 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `document_json_test.cpp`: every fixture loads and writes exactly as the web app does; every rejected document is rejected; the generated schema matches `schemas/document.schema.json`.
 - `operation_cases_test.cpp`: runs every case in `cases/operations/`. `OPERATION_CASES_DIR` points it at another folder of case files.
 - `operations_test.cpp`: what the cases can't express: param errors and conversions, tool schemas, read tools, invariants.
+- `retime_test.cpp`: clips whose speed changes or whose time doesn't run forwards: points, operations, keyframes, frames. Its values are from plan 27 §4.9.
+- `line_stretch_test.cpp`: their sound, measured on made-up sources: length, places, pitch, level, clicks.
 - `footage_test.cpp`: search, likely mistakes and retakes on hand-made footage.
 - `agent_test.cpp`: the tools and their answers against the web app's, the prompt, whole runs and the review round with a scripted model, and what a run does when things fail. Also covers progress when a streamed tool's name follows its id. `AGENT_VIEWS` points it at another views file.
 - `stream_parser_test.cpp`: putting streamed answers together, for both kinds of server, however the stream is cut.
