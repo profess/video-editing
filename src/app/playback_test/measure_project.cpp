@@ -36,7 +36,7 @@ struct ProjectReport {
   int clips = 0;
   bool while_indexing = false;
   int speed_percent = 100;
-  bool dissolve = false;
+  std::string transition;
   bool effects = false;
   int captions = 0;
   /// From asking for the project until the window shows it.
@@ -186,7 +186,7 @@ int count_captions(const ProjectDocument& document) {
   return track ? static_cast<int>(items_of(*track)->size()) : 0;
 }
 
-/// Gives all clips the speed and effects, and dissolves between them.
+/// Gives all clips the speed and effects, and transitions between them.
 bool change(EditorSession& session, const ProjectMeasurement& what) {
   rfl::Generic::Array all;
   for (const Clip& clip : *clips_of(main_track(session.document()))) all.emplace_back(clip.id);
@@ -200,11 +200,11 @@ bool change(EditorSession& session, const ProjectMeasurement& what) {
     for (const char* type : {"blur", "glow", "grain"}) effects.push_back(object({{"type", type}}));
     requests.push_back({"set_effects", object({{"clip_ids", all}, {"effects", effects}})});
   }
-  if (what.dissolve) {
+  if (!what.transition.empty()) {
     all.erase(all.begin());  // nothing comes before the first one
     requests.push_back(
         {"set_transition", object({{"clip_ids", all},
-                                   {"type", "dissolve"},
+                                   {"type", what.transition},
                                    {"duration_ms", 500 * 100 / what.speed_percent}})});
   }
   return requests.empty() || session.edit(requests).has_value();
@@ -335,7 +335,7 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
                        .clips = clips,
                        .while_indexing = what.while_indexing,
                        .speed_percent = what.speed_percent,
-                       .dissolve = what.dissolve,
+                       .transition = what.transition,
                        .effects = what.effects,
                        .captions = count_captions(app->session()->document())};
 

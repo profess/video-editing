@@ -43,6 +43,7 @@ OperationSpec set_mask_spec();
 OperationSpec split_clip_spec();
 OperationSpec split_text_spec();
 OperationSpec trim_clip_spec();
+OperationSpec retime_clip_spec();
 OperationSpec update_shape_spec();
 OperationSpec update_text_spec();
 OperationSpec update_track_spec();

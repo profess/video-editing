@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "document/timeline.hpp"
 
 namespace editor {
@@ -72,8 +73,11 @@ std::string format_clips(const std::vector<Clip>& clips) {
     }
     out += " [" + clip.id + " " + format_time(clip.timeline_start_ms) + "-" +
            format_time(end_ms(clip)) + " " + clip.asset_id + "@" + format_time(clip.source_in_ms);
-    if (const int speed = speed_percent(clip); speed != 100)
+    if (has_time_map(clip)) {
+      out += " " + time_kind(clip);
+    } else if (const int speed = speed_percent(clip); speed != 100) {
       out += " " + std::to_string(speed) + "%";
+    }
     out += "]";
     cursor = end_ms(clip);
   }

@@ -21,6 +21,7 @@
 #include "engine/sound/sound_filter.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/made_picture.hpp"
+#include "engine/video/source_pool.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/caption_file.hpp"
 #include "export/gif_writer.hpp"
@@ -45,22 +46,30 @@ class ExactPictures {
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
     const MadeFile* made = made_picture(request_.made, layer.clip_id);
+    const std::string id = decoder_id(layer.clip_id, layer.round);
     VideoSource& source =
-        open(layer.clip_id, layer.asset_id, made ? made->path : request_.files.at(layer.asset_id));
-    const std::int64_t us =
-        picture_time_us(layer.source_frame, layer.source_ms, facts_.at(layer.asset_id).rate, made,
-                        smooth_.contains(layer.clip_id));
-    source.want(us, kAheadUs);
-    if (!shows_person(layer))
+        open(id, layer.asset_id, made ? made->path : request_.files.at(layer.asset_id));
+    const Rate rate = facts_.at(layer.asset_id).rate;
+    const std::int64_t us = picture_time_us(layer, rate, made, smooth_.contains(layer.clip_id));
+    const auto want = [&](VideoSource& from, std::int64_t at) {
+      if (layer.backwards) {
+        from.want_before(at, frame_time_us(step_backwards(kPictures), rate));
+      } else {
+        from.want(at, kAheadUs);
+      }
+    };
+    want(source, us);
+    if (!shows_person(layer)) {
       return with(layer, exact(source, us, layer.asset_id), source.rotation());
+    }
 
     const auto entry = request_.made.find(layer.clip_id);
     if (entry == request_.made.end() || !entry->second.person) {
       fail(layer.asset_id, "the person in clip " + layer.clip_id + " isn't cut out yet");
     }
     const MadeFile& outline = *entry->second.person;
-    VideoSource& person = open(outline_key(layer.clip_id), layer.asset_id, outline.path);
-    person.want(outline_time_us(us, made, outline), kAheadUs);
+    VideoSource& person = open(outline_key(id), layer.asset_id, outline.path);
+    want(person, outline_time_us(us, made, outline));
     LayerPicture result = with(layer, exact(source, us, layer.asset_id), source.rotation());
     result.person =
         exact(person, outline_time_us(result.picture.us, made, outline), layer.asset_id);
@@ -69,9 +78,9 @@ class ExactPictures {
 
   /// Closes the files of clips that are over, and forgets the stills that weren't used since the
   /// last call.
-  void keep_only(const std::set<std::string>& clips) {
+  void keep_only(const std::set<std::string>& decoders) {
     std::erase_if(sources_,
-                  [&](const auto& entry) { return !clips.contains(clip_of_key(entry.first)); });
+                  [&](const auto& entry) { return !decoders.contains(picture_key(entry.first)); });
     std::erase_if(stills_, [&](const auto& entry) { return !stills_used_.contains(entry.first); });
     stills_used_.clear();
   }
@@ -224,11 +233,23 @@ class Frames {
                        .height = raw(document_.settings.height),
                        .exact = true,
                        .complete = true};
-    std::set<std::string> clips;
+    std::set<std::string> decoders;
+    // Both of a loop, or the one for the next round would be closed.
+    const auto use = [&](const VideoLayer& video) {
+      for (const int round : {0, 1}) decoders.insert(decoder_id(video.clip_id, round));
+    };
     for (const SceneLayer& layer : scene_at(document_, number, facts_)) {
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
-        clips.insert(video->clip_id);
+        use(*video);
         frame.layers.emplace_back(pictures_.get(*video));
+      } else if (const auto* transition = std::get_if<TransitionLayer>(&layer)) {
+        use(transition->before);
+        use(transition->after);
+        frame.layers.emplace_back(TransitionPicture{.before = pictures_.get(transition->before),
+                                                    .after = pictures_.get(transition->after),
+                                                    .code = transition->code,
+                                                    .progress = transition->progress,
+                                                    .angle = transition->angle});
       } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
         frame.layers.emplace_back(*solid);
       } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
@@ -237,7 +258,7 @@ class Frames {
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }
     }
-    pictures_.keep_only(clips);
+    pictures_.keep_only(decoders);
     drawn_ = screen_.draw(frame);
     if (zoom_ > 1) halve();
     return reinterpret_cast<const std::uint8_t*>(drawn_.constData());

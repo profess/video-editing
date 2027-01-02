@@ -202,9 +202,10 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     ASSERT_TRUE(actual.contains(name)) << name;
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
-  EXPECT_EQ(actual.size(),
-            expected.size() + 25);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
-                                    // plan 24: 3, plan 25: 2, plan 26: 1, plans 28 and 29: 1 each
+  EXPECT_EQ(
+      actual.size(),
+      expected.size() + 26);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                              // plan 24: 3, plan 25: 2, plan 26: 1, plans 27, 28 and 29: 1 each
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {

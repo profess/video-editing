@@ -693,6 +693,30 @@
           "default": false,
           "description": "Shift later items by the change in duration.",
           "type": "boolean"
+        },
+        "new_start_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Instead of source times, for every clip: the timeline time (ms) where what is kept begins. The clip still starts where it was."
+        },
+        "new_end_ms": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The timeline time (ms) where what is kept ends."
         }
       },
       "required": [

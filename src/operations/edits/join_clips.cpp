@@ -51,7 +51,7 @@ const char* why_not(const Clip* before, const Clip& clip) {
 void append(Clip& joined, const Clip& next) {
   if (joined.retime.value()) {
     joined.retime = std::optional(
-        Retime{SpeedPercent(speed_percent(joined)), duration_ms(joined) + duration_ms(next)});
+        Retime{SpeedPercent(speed_percent(joined)), duration_ms(joined) + duration_ms(next), {}});
   }
   joined.source_out_ms = next.source_out_ms;
   joined.fade_out_ms = next.fade_out_ms;
@@ -80,6 +80,8 @@ CreatedIds join_clips(ProjectDocument& document, const JoinClipsParams& p,
     const std::vector<Clip>& clips = *clips_of(*target.track);
     const Clip* before =
         clip_before(clips, static_cast<std::size_t>(target.clip - clips.data()), min_ms);
+    check_no_time_map(kOp, *target.clip, target.field);
+    if (before) check_no_time_map(kOp, *before, target.field);
     if (const char* reason = why_not(before, *target.clip)) {
       throw OperationError(
           kOp, "cannot_join",

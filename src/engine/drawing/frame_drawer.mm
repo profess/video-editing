@@ -11,7 +11,9 @@
 #include <cmath>
 #include <deque>
 #include <list>
+#include <map>
 #include <numbers>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -58,6 +60,15 @@ struct ShapeBlock {
   std::array<float, 4> directions;
   std::array<std::int32_t, 4> options;
   std::array<std::array<float, 4>, 10> corners;
+};
+
+/// Layout of `Block` in transition.vert and transition.frag.
+struct TransitionBlock {
+  std::array<float, 16> correction;
+  std::array<float, 4> canvas;
+  std::array<float, 4> along;
+  std::array<float, 4> opacity;
+  std::array<std::int32_t, 4> which;
 };
 
 /// A rotation of an image about a point, all in project pixels.
@@ -179,7 +190,7 @@ struct TextPart {
   std::unique_ptr<QRhiTexture> texture;  // null if there is nothing to see
 };
 
-/// One pixel, drawn over the whole canvas.
+/// One pixel, drawn over the whole canvas, or read instead of a picture that is missing.
 struct SolidPart {
   std::unique_ptr<QRhiTexture> texture;
 };
@@ -199,6 +210,18 @@ struct ShapeDraw {
   std::unique_ptr<QRhiShaderResourceBindings> bindings;
 };
 
+/// One place of a frame at which a transition is drawn.
+struct TransitionDraw {
+  std::shared_ptr<void> before_owner, after_owner;
+  QRhiTexture* before = nullptr;
+  QRhiTexture* after = nullptr;
+  std::unique_ptr<QRhiBuffer> block;
+  std::unique_ptr<QRhiShaderResourceBindings> bindings;
+};
+
+/// Colours that are kept for the next dip.
+constexpr std::size_t kMostSolids = 16;
+
 /// Whether both are the same image, at any place, opacity and scale.
 bool same_text(const TextLayer& a, const TextLayer& b) {
   return a.text == b.text && a.word == b.word && a.motion.letters == b.motion.letters &&
@@ -213,11 +236,11 @@ struct FrameDrawer::State {
   CVMetalTextureCacheRef cache = nullptr;
   std::unique_ptr<QRhiSampler> sampler, still_sampler;
   std::unique_ptr<QRhiGraphicsPipeline> video_pipeline, still_pipeline, image_pipeline,
-      shape_pipeline;
+      shape_pipeline, transition_pipeline;
   EffectChain effects;
   /// Draw a video and a still into a work picture of `effects`.
   std::unique_ptr<QRhiGraphicsPipeline> work_pipeline, still_work_pipeline;
-  /// What the first four pipelines were made for.
+  /// What the first five pipelines were made for.
   QVector<quint32> target_format;
   int samples = 0;
 
@@ -225,10 +248,11 @@ struct FrameDrawer::State {
   std::vector<std::shared_ptr<StillPart>> stills;       // of the last frame
   std::vector<std::shared_ptr<ImageDraw>> still_draws;  // in the order they are drawn
   int texts_painted = 0;
-  std::list<std::shared_ptr<TextPart>> texts;        // most recently used first
-  std::array<std::shared_ptr<SolidPart>, 2> solids;  // black, white
-  std::vector<std::shared_ptr<ImageDraw>> images;    // in the order they are drawn
-  std::vector<std::shared_ptr<ShapeDraw>> shapes;    // also
+  std::list<std::shared_ptr<TextPart>> texts;                // most recently used first
+  std::map<std::string, std::shared_ptr<SolidPart>> solids;  // by colour; "" is transparent
+  std::vector<std::shared_ptr<ImageDraw>> images;            // in the order they are drawn
+  std::vector<std::shared_ptr<ShapeDraw>> shapes;            // also
+  std::vector<std::shared_ptr<TransitionDraw>> transitions;  // also
   /// Everything used by the last frames, until the GPU is certainly done with them.
   std::deque<std::vector<std::shared_ptr<void>>> in_use;
 
@@ -260,7 +284,8 @@ struct FrameDrawer::State {
     texts.clear();
     images.clear();
     shapes.clear();
-    solids = {};
+    transitions.clear();
+    solids.clear();
     in_use.clear();
     if (cache) CFRelease(cache);
   }
@@ -380,15 +405,18 @@ struct FrameDrawer::State {
     return part;
   }
 
-  std::shared_ptr<SolidPart> solid_part(bool white, QRhiResourceUpdateBatch* updates) {
-    std::shared_ptr<SolidPart>& part = solids[white ? 1 : 0];
-    if (part) return part;
-    part = std::make_shared<SolidPart>();
+  /// `color` is "#RRGGBB", or empty for nothing at all.
+  std::shared_ptr<SolidPart> solid_part(const std::string& color,
+                                        QRhiResourceUpdateBatch* updates) {
+    if (const auto same = solids.find(color); same != solids.end()) return same->second;
+    if (solids.size() >= kMostSolids) solids.clear();
+    auto part = std::make_shared<SolidPart>();
     part->texture.reset(rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
     part->texture->create();
     QImage pixel(1, 1, QImage::Format_RGBA8888_Premultiplied);
-    pixel.fill(white ? Qt::white : Qt::black);
+    pixel.fill(color.empty() ? QColor(0, 0, 0, 0) : QColor(QString::fromStdString(color)));
     updates->uploadTexture(part->texture.get(), pixel);
+    solids[color] = part;
     return part;
   }
 
@@ -421,6 +449,28 @@ struct FrameDrawer::State {
     shape->bindings->create();
     shapes.push_back(shape);
     return shape;
+  }
+
+  /// The frame's transition number `index`, between the textures of these two.
+  std::shared_ptr<TransitionDraw> transition_draw(
+      std::size_t index, const std::pair<std::shared_ptr<void>, QRhiTexture*>& before,
+      const std::pair<std::shared_ptr<void>, QRhiTexture*>& after) {
+    if (index >= transitions.size()) transitions.resize(index + 1);
+    std::shared_ptr<TransitionDraw>& draw = transitions[index];
+    if (draw && draw->before == before.second && draw->after == after.second) return draw;
+    draw = std::make_shared<TransitionDraw>();
+    draw->before_owner = before.first;
+    draw->after_owner = after.first;
+    draw->before = before.second;
+    draw->after = after.second;
+    draw->block = new_block(sizeof(TransitionBlock));
+    draw->bindings.reset(rhi->newShaderResourceBindings());
+    draw->bindings->setBindings(
+        {Binding::uniformBuffer(0, kBothStages, draw->block.get()),
+         Binding::sampledTexture(1, Binding::FragmentStage, draw->before, sampler.get()),
+         Binding::sampledTexture(2, Binding::FragmentStage, draw->after, sampler.get())});
+    draw->bindings->create();
+    return draw;
   }
 
   /// Pipelines depend on the target's format, and on the shape of the bindings, which is always the
@@ -491,6 +541,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
     s.still_pipeline.reset();
     s.image_pipeline.reset();
     s.shape_pipeline.reset();
+    s.transition_pipeline.reset();
     s.target_format = format;
     s.samples = target->sampleCount();
   }
@@ -507,6 +558,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   std::size_t images = 0;
   std::size_t still_draws = 0;
   std::size_t shapes = 0;
+  std::size_t transitions = 0;
   const double pixels = static_cast<double>(s.size.width()) / frame.width;
   const auto draw_image = [&](const auto& part, const std::array<float, 4>& place, double opacity,
                               const Turn& turn = {}) {
@@ -530,37 +582,72 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
     s.draws.push_back({s.image_pipeline.get(), image->bindings.get()});
     used.push_back(image);
   };
+  // Takes a clip's picture to the GPU and calls `draw_picture` with it: a VideoPart or the
+  // ImageDraw of a still, its fragment shader, the pipelines for the target and for a work picture,
+  // and its block. Nothing happens if the GPU can't read it.
+  const auto with_picture = [&](const LayerPicture& shown, const auto& draw_picture) {
+    const Placement& at = shown.place;
+    const double angle = at.rotation * std::numbers::pi / 180;
+    VideoBlock block{.correction = correction,
+                     .to_rgb = {},
+                     .turn = values(turn_back(shown.rotation)),
+                     .place = floats(at.centre_x, at.centre_y, at.width, at.height),
+                     .source = floats(at.left, at.top, at.across, at.down),
+                     .canvas = floats(frame.width, frame.height, std::cos(angle), std::sin(angle)),
+                     .more = floats(at.opacity, at.rotation == 0 ? 0 : 1, 0, 0),
+                     .look = floats(shown.look.brightness, shown.look.contrast,
+                                    shown.look.saturation, shown.look.warmth),
+                     .options = {}};
+    if (is_still(shown.picture)) {
+      const auto still = s.still_part(shown.picture, stills, commands);
+      if (!still) return;
+      const auto part = s.image_draw(s.still_draws, still_draws++, still, sizeof(VideoBlock),
+                                     s.still_sampler.get());
+      used.push_back(part);
+      draw_picture(part, QStringLiteral("still"), s.still_pipeline, s.still_work_pipeline, block);
+      return;
+    }
+    const auto part = s.video_part(shown.picture, s.videos);
+    if (!part) return;
+    block.to_rgb = yuv_to_rgb(part->picture.colour, part->bits);
+    block.options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0};
+    videos.push_back(part);
+    used.push_back(part);
+    draw_picture(part, QStringLiteral("video"), s.video_pipeline, s.work_pipeline, block);
+  };
+  // The outline of the persons in a clip, if one of its masks needs it.
+  const auto person_of = [&](const LayerPicture& shown) -> PersonTexture {
+    const auto outline = shown.person ? s.video_part(*shown.person, s.videos) : nullptr;
+    if (!outline) return {};
+    videos.push_back(outline);
+    used.push_back(outline);
+    return {outline, outline->textures[0].get()};
+  };
+  // One side of a transition, with its effects and without its opacity.
+  const auto side = [&](const std::optional<LayerPicture>& shown) {
+    std::pair<std::shared_ptr<void>, QRhiTexture*> result;
+    if (shown) {
+      with_picture(*shown, [&](const auto& part, const QString& fragment, auto&,
+                               auto& work_pipeline, const VideoBlock& block) {
+        const auto picture = s.with_effects(*shown, *part, work_pipeline, fragment, block, frame,
+                                            commands, person_of(*shown));
+        result = {picture, picture->texture.get()};
+      });
+    }
+    if (!result.second) {
+      const auto nothing = s.solid_part("", updates);
+      result = {nothing, nothing->texture.get()};
+    }
+    return result;
+  };
   for (const auto& layer : frame.layers) {
     if (const auto* shown = std::get_if<LayerPicture>(&layer)) {
-      const Placement& at = shown->place;
-      const double angle = at.rotation * std::numbers::pi / 180;
-      VideoBlock block{
-          .correction = correction,
-          .to_rgb = {},
-          .turn = values(turn_back(shown->rotation)),
-          .place = floats(at.centre_x, at.centre_y, at.width, at.height),
-          .source = floats(at.left, at.top, at.across, at.down),
-          .canvas = floats(frame.width, frame.height, std::cos(angle), std::sin(angle)),
-          .more = floats(at.opacity, at.rotation == 0 ? 0 : 1, 0, 0),
-          .look = floats(shown->look.brightness, shown->look.contrast, shown->look.saturation,
-                         shown->look.warmth),
-          .options = {}};
-      // Draws `part`, a VideoPart or the ImageDraw of a still, with one of these two pipelines.
-      const auto draw_picture = [&](const auto& part, const QString& fragment, auto& pipeline,
-                                    auto& work_pipeline) {
-        used.push_back(part);
+      with_picture(*shown, [&](const auto& part, const QString& fragment, auto& pipeline,
+                               auto& work_pipeline, const VideoBlock& block) {
         if (!shown->effects.empty() || shown->mask) {
-          PersonTexture person;
-          if (shown->person) {
-            if (const auto outline = s.video_part(*shown->person, s.videos)) {
-              videos.push_back(outline);
-              used.push_back(outline);
-              person = {outline, outline->textures[0].get()};
-            }
-          }
           draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands,
-                                    person),
-                     {0, 0, 1, 1}, at.opacity);
+                                    person_of(*shown)),
+                     {0, 0, 1, 1}, shown->place.opacity);
           return;
         }
         updates->updateDynamicBuffer(part->block.get(), 0, sizeof block, &block);
@@ -569,23 +656,31 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
                                     target->renderPassDescriptor(), target->sampleCount());
         }
         s.draws.push_back({pipeline.get(), part->bindings.get()});
+      });
+    } else if (const auto* transition = std::get_if<TransitionPicture>(&layer)) {
+      const auto before = side(transition->before);
+      const auto after = side(transition->after);
+      const auto draw = s.transition_draw(transitions++, before, after);
+      const double angle = transition->angle * std::numbers::pi / 180;
+      const auto opacity = [](const std::optional<LayerPicture>& picture) {
+        return picture ? picture->place.opacity : 0;
       };
-      if (is_still(shown->picture)) {
-        const auto still = s.still_part(shown->picture, stills, commands);
-        if (!still) continue;
-        draw_picture(s.image_draw(s.still_draws, still_draws++, still, sizeof(VideoBlock),
-                                  s.still_sampler.get()),
-                     QStringLiteral("still"), s.still_pipeline, s.still_work_pipeline);
-        continue;
+      const TransitionBlock block{
+          .correction = correction,
+          .canvas = floats(frame.width, frame.height, transition->progress, 0),
+          .along = floats(std::cos(angle), std::sin(angle), 0, 0),
+          .opacity = floats(opacity(transition->before), opacity(transition->after), 0, 0),
+          .which = {transition->code, 0, 0, 0}};
+      updates->updateDynamicBuffer(draw->block.get(), 0, sizeof block, &block);
+      if (!s.transition_pipeline) {
+        s.transition_pipeline = s.new_pipeline(
+            QStringLiteral("transition"), QStringLiteral("transition"), draw->bindings.get(),
+            target->renderPassDescriptor(), target->sampleCount());
       }
-      const auto part = s.video_part(shown->picture, s.videos);
-      if (!part) continue;
-      block.to_rgb = yuv_to_rgb(part->picture.colour, part->bits);
-      block.options = {static_cast<int>(part->picture.colour.transfer), 0, 0, 0};
-      videos.push_back(part);
-      draw_picture(part, QStringLiteral("video"), s.video_pipeline, s.work_pipeline);
+      s.draws.push_back({s.transition_pipeline.get(), draw->bindings.get()});
+      used.push_back(draw);
     } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
-      draw_image(s.solid_part(solid->white, updates), {0, 0, 1, 1}, solid->opacity);
+      draw_image(s.solid_part(solid->color, updates), {0, 0, 1, 1}, solid->opacity);
     } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
       const auto part = s.shape_draw(shapes++);
       const ShapeBlock block = shape_block(*shape, frame, correction, pixels);
@@ -612,6 +707,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
   }
   s.images.resize(images);
   s.shapes.resize(shapes);
+  s.transitions.resize(transitions);
   s.videos = std::move(videos);
   s.still_draws.resize(still_draws);
   s.stills = std::move(stills);

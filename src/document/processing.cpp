@@ -1,11 +1,12 @@
 #include "document/processing.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <utility>
 
 #include "document/generic.hpp"
 #include "document/masks.hpp"
-#include "document/properties.hpp"
+#include "document/time_map.hpp"
 
 namespace editor {
 namespace {
@@ -47,9 +48,15 @@ void set_processing(Clip& clip, Processing wanted) {
 }
 
 int smooth_factor(const Clip& clip, Rate source, int project_fps) {
-  if (speed_percent(clip) >= 100 || source.num <= 0) return 1;
+  int speed = 100;  // the slowest; a freeze needs no more pictures
+  for (const TimeLine& line : lines_of(clip)) {
+    if (!line.jump && !line.stands_still()) {
+      speed = std::min(speed, std::max(1, std::abs(line_speed(line))));
+    }
+  }
+  if (speed >= 100 || source.num <= 0) return 1;
   // 59.94 pictures a second count as 60. In hundredths of a percent of the project's rate.
-  const std::int64_t reached = source.num * speed_percent(clip) * 100;
+  const std::int64_t reached = source.num * speed * 100;
   const std::int64_t enough = std::int64_t{99} * project_fps * source.den * 100;
   return reached >= enough ? 1 : 2 * reached >= enough ? 2 : 4;
 }

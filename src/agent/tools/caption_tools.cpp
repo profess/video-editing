@@ -7,6 +7,7 @@
 #include "agent/tools/planned_edit_tool.hpp"
 #include "document/properties.hpp"
 #include "document/text.hpp"
+#include "document/time_map.hpp"
 #include "footage/layer_state.hpp"
 
 namespace editor {
@@ -201,7 +202,7 @@ Speech speech_on(
   if (!clips) return Speech::none;
   bool any = false;
   for (const Clip& clip : *clips) {
-    if (is_disabled(clip) || !is_speed_heard(clip)) continue;  // as `map_to_timeline`
+    if (is_disabled(clip) || !words_are_heard(clip)) continue;  // as `map_to_timeline`
     const Layer<TranscriptData>& layer = layers_of(clip.asset_id).transcript;
     const LayerState state = layer_state(layer);
     if (state == LayerState::not_yet || state == LayerState::partly) return Speech::waiting;

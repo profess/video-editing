@@ -11,6 +11,7 @@
 #include <thread>
 
 #include "document/effects.hpp"
+#include "document/transition_kinds.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/drawing/text_painter.hpp"
 #include "engine/preview.hpp"
@@ -1117,14 +1118,160 @@ TEST(Drawing, DissolvesAndFlashes) {
   const Colour half = draw({grey, red});
   EXPECT_NEAR(half.r, 166, 3);
   EXPECT_NEAR(half.g, 90, 3);
-  const Colour flash = draw({grey, editor::SolidLayer{.white = true, .opacity = 0.5}});
+  const Colour flash = draw({grey, editor::SolidLayer{.color = "#FFFFFF", .opacity = 0.5}});
   EXPECT_NEAR(flash.r, 192, 3);
-  EXPECT_NEAR(draw({grey, editor::SolidLayer{.white = false, .opacity = 0.75}}).r, 32, 3);
+  EXPECT_NEAR(draw({grey, editor::SolidLayer{.color = "#000000", .opacity = 0.75}}).r, 32, 3);
   // Two tracks can dip at once.
-  EXPECT_NEAR(draw({editor::SolidLayer{.white = true, .opacity = 0.5},
-                    editor::SolidLayer{.white = true, .opacity = 0.5}})
+  EXPECT_NEAR(draw({editor::SolidLayer{.color = "#FFFFFF", .opacity = 0.5},
+                    editor::SolidLayer{.color = "#FFFFFF", .opacity = 0.5}})
                   .r,
               191, 3);
+}
+
+// --- transitions (plan 27 §4.4) ---
+
+constexpr Colour kGreyPicture{128, 128, 128};
+constexpr Colour kRedPicture{204, 51, 51};
+
+LayerPicture grey_picture() {
+  return {.place = placed({0, 0, 64, 64}), .picture = plain(126, 128, 128)};
+}
+LayerPicture red_picture() {
+  return {.place = placed({0, 0, 64, 64}), .picture = plain(88, 113, 195)};
+}
+
+/// From grey to red.
+editor::TransitionPicture between(const std::string& type, double progress, double angle = 0) {
+  const auto kind =
+      std::ranges::find(editor::transition_kinds(), type, &editor::TransitionKind::type);
+  return {.before = grey_picture(),
+          .after = red_picture(),
+          .code = kind->code,
+          .progress = progress,
+          .angle = angle};
+}
+
+Pixels draw_layers(decltype(PreviewFrame::layers) layers) {
+  Offscreen target(64, 64);
+  return {target.draw({.width = 64, .height = 64, .layers = std::move(layers)}), 64};
+}
+
+TEST(Transitions, BeginAndEndWithOnePicture) {
+  int drawn = 0;
+  for (const editor::TransitionKind& kind : editor::transition_kinds()) {
+    if (kind.code == 0) continue;
+    SCOPED_TRACE(kind.type);
+    ++drawn;
+    const Pixels before = draw_layers({between(kind.type, 0, kind.angle)});
+    const Pixels after = draw_layers({between(kind.type, 1, kind.angle)});
+    for (int y = 0; y < 64; y += 7) {
+      for (int x = 0; x < 64; x += 7) {
+        expect_colour(before.at(x, y), kGreyPicture);
+        expect_colour(after.at(x, y), kRedPicture);
+      }
+    }
+    expect_colour(after.at(63, 63), kRedPicture);
+  }
+  EXPECT_EQ(drawn, 14);
+}
+
+TEST(Transitions, MoveAsPlanned) {
+  struct Row {
+    std::string type;
+    double angle, progress;
+    int x, y;
+    Colour expected;
+  };
+  const std::vector<Row> rows = {
+      {"wipe", 0, 0.5, 10, 32, kRedPicture},
+      {"wipe", 0, 0.5, 54, 32, kGreyPicture},
+      {"wipe", 90, 0.5, 32, 10, kRedPicture},
+      {"wipe", 90, 0.5, 32, 54, kGreyPicture},
+      {"clock_wipe", 0, 0.25, 48, 16, kRedPicture},
+      {"clock_wipe", 0, 0.25, 16, 32, kGreyPicture},
+      {"iris", 0, 0.5, 32, 32, kRedPicture},
+      {"iris", 0, 0.5, 1, 1, kGreyPicture},
+      {"iris", 0, 0.5, 62, 62, kGreyPicture},
+      {"barn_doors", 0, 0.5, 32, 32, kRedPicture},
+      {"barn_doors", 0, 0.5, 4, 32, kGreyPicture},
+      {"push", 180, 0.5, 10, 32, kGreyPicture},
+      {"push", 180, 0.5, 54, 32, kRedPicture},
+      {"slide", 0, 0.5, 10, 32, kRedPicture},
+      {"slide", 0, 0.5, 54, 32, kGreyPicture},
+      {"film_dissolve", 0, 0.5, 32, 32, {172, 100, 100}},
+      {"flash", 0, 0.5, 32, 32, {255, 255, 255}},
+  };
+  for (const Row& row : rows) {
+    SCOPED_TRACE(row.type + " at " + std::to_string(row.x) + ", " + std::to_string(row.y));
+    expect_colour(draw_layers({between(row.type, row.progress, row.angle)}).at(row.x, row.y),
+                  row.expected);
+  }
+}
+
+/// The opacity comes after the effects, or a glow would jump when the transition begins.
+TEST(Transitions, BeginAsTheClipLooksWithoutThem) {
+  LayerPicture layer = red_picture();
+  layer.place.opacity = 0.5;
+  layer.effects = {
+      editor::layer_effect(editor::Effect{.type = editor::EffectType::make<"glow">()}, 0)};
+  editor::TransitionPicture transition = between("wipe", 0);
+  transition.before = layer;
+  const Colour alone = draw_layers({layer}).at(32, 32);
+  const Colour mixed = draw_layers({transition}).at(32, 32);
+  EXPECT_NEAR(alone.r, mixed.r, 1);
+  EXPECT_NEAR(alone.g, mixed.g, 1);
+  EXPECT_NEAR(alone.b, mixed.b, 1);
+}
+
+TEST(Transitions, ShowWhatIsBelowWhereThereIsNoPicture) {
+  editor::TransitionPicture missing = between("wipe", 0.5);
+  missing.before.reset();
+  const Pixels half = draw_layers({missing});
+  expect_colour(half.at(10, 32), kRedPicture);
+  expect_colour(half.at(54, 32), kBlack);
+
+  editor::TransitionPicture small = between("wipe", 0.5);
+  small.before->place = small.after->place = placed({16, 16, 32, 32});
+  const Pixels over_nothing = draw_layers({small});
+  expect_colour(over_nothing.at(20, 32), kRedPicture);
+  expect_colour(over_nothing.at(44, 32), kGreyPicture);
+  expect_colour(over_nothing.at(4, 32), kBlack);
+  const LayerPicture below{.place = placed({0, 0, 64, 64}), .picture = still(8, 8, 255, 0, 0, 255)};
+  const Pixels over_blue = draw_layers({below, small});
+  expect_colour(over_blue.at(4, 32), {0, 0, 255});
+  expect_colour(over_blue.at(60, 60), {0, 0, 255});
+  expect_colour(over_blue.at(20, 32), kRedPicture);
+}
+
+/// Of both sides only the left half is a person (plan 31).
+TEST(Transitions, MixPersonsThatAreCutOut) {
+  editor::TransitionPicture push = between("push", 0.5, 180);
+  for (auto* side : {&push.before, &push.after}) {
+    (*side)->mask = person();
+    (*side)->person = outline_of(left_half);
+  }
+  // Half way, each side is moved by half the width: of the grey one the right half is seen at the
+  // left, and of the red one the left half at the right.
+  const Pixels pixels = draw_layers({push});
+  expect_colour(pixels.at(16, 32), kBlack);
+  expect_colour(pixels.at(48, 32), kRedPicture);
+  editor::TransitionPicture wipe = between("wipe", 0.25);
+  wipe.before->mask = person();
+  wipe.before->person = outline_of(left_half);
+  const Pixels wiped = draw_layers({wipe});
+  expect_colour(wiped.at(5, 32), kRedPicture);
+  expect_colour(wiped.at(26, 32), kGreyPicture);
+  expect_colour(wiped.at(50, 32), kBlack);
+}
+
+TEST(Transitions, OfTwoTracksDoNotMix) {
+  editor::TransitionPicture left = between("wipe", 0.5);
+  left.before->place = left.after->place = placed({0, 0, 32, 64});
+  editor::TransitionPicture right = between("push", 1);
+  right.before->place = right.after->place = placed({32, 0, 32, 64});
+  const Pixels pixels = draw_layers({left, right});
+  expect_colour(pixels.at(10, 32), kRedPicture);
+  expect_colour(pixels.at(50, 32), kRedPicture);
 }
 
 TEST(Drawing, CoversWithTheMiddleOfAPicture) {

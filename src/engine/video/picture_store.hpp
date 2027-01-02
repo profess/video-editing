@@ -10,6 +10,12 @@
 
 namespace editor {
 
+/// How many pictures a step back may have, if a store of this size plays backwards: two steps must
+/// fit, and the picture on each side.
+constexpr std::int64_t step_backwards(std::size_t max_pictures) {
+  return max_pictures < 6 ? 1 : static_cast<std::int64_t>(max_pictures - 4) / 2;
+}
+
 class PictureStore {
  public:
   explicit PictureStore(std::size_t max_pictures) : max_pictures_(max_pictures) {}
@@ -31,13 +37,18 @@ class PictureStore {
   /// The first time from `from` to `to` whose exact picture is missing, or null.
   std::optional<std::int64_t> first_gap(std::int64_t from, std::int64_t to) const;
 
-  /// Whether pictures from `us` on take nearly all the room.
-  bool is_full_after(std::int64_t us) const;
+  /// Whether pictures from `from` to `to` take nearly all the room. Later ones don't count: after a
+  /// jump back they are still there, and make room when it is needed.
+  bool is_full_between(std::int64_t from, std::int64_t to) const;
 
   /// Drops the pictures farthest from `around` until no more than the allowed number are left.
   /// `forward`, while playing: first those that were shown already. Otherwise a small store drops
   /// the picture it just got, and it is decoded again and again.
   void trim(std::int64_t around, bool forward = false);
+  /// The same while playing backwards: pictures outside of `from` to `to` go first, those before it
+  /// before those after it. False if a picture inside had to go, too: then it doesn't fit.
+  bool trim_to_range(std::int64_t from, std::int64_t to);
+  void set_max(std::size_t max_pictures) { max_pictures_ = max_pictures; }
   std::size_t size() const { return entries_.size(); }
 
  private:

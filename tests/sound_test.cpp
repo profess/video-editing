@@ -425,6 +425,56 @@ TEST(Mixer, PlaysAMadeSoundThroughTheSpeed) {
   EXPECT_NEAR(middle(heard) / kRate, 0.25 + 0.0125, 0.030);
 }
 
+/// 2 s of the file, from 1 s on, backwards.
+json backwards(const json& more = json::object()) {
+  json result = {
+      {"retime",
+       {{"speed_percent", 100},
+        {"duration_ms", 2000},
+        {"points",
+         {{{"at_ms", 0}, {"source_ms", 3000}}, {{"at_ms", 2000}, {"source_ms", 1000}}}}}}};
+  if (!more.is_null()) result.update(more);
+  return result;
+}
+
+TEST(Mixer, PlaysAMadeSoundBackwards) {
+  // Its burst at 0.5 s is at 1.5 s of the source, so 1.5 s after the clip's start.
+  const SoundFile original("original", 4, both([](std::int64_t) { return 0.0; }));
+  const SoundFile made("made", 3, both([](std::int64_t i) { return burst_at(kRate / 2, i); }));
+  json track = audio({clip("x", "a", 0, 1000, 3000, backwards())});
+  track["kind"] = "video";
+  editor::Mixer mixer(plan_of({track}), {{"a", original.path()}},
+                      {{"x", {.picture = {}, .sound = editor::MadeFile{made.path(), 1000}}}});
+  Samples heard(static_cast<std::size_t>(kRate * 4));
+  for (std::int64_t at = 0; at < 2 * kRate; at += 2'400) mixer.render(at, &heard[at * 2], 2'400);
+  EXPECT_GT(largest(heard), 0.2);
+  EXPECT_NEAR(middle(heard) / kRate, 1.5 - 0.025, 0.030);
+}
+
+TEST(Mixer, ChangesTheSoundOfAClipThatRunsBackwards) {
+  const SoundFile file("burst", 4, both([](std::int64_t i) { return burst_at(2 * kRate, i); }));
+  const auto heard = [&](const json& more) {
+    json track = audio({clip("x", "a", 0, 1000, 3000, backwards(more))});
+    track["kind"] = "video";
+    return mix(plan_of({track}), {{"a", file.path()}}, 0, 2 * kRate);
+  };
+  const Samples plain = heard(json::object());
+  EXPECT_NEAR(middle(plain) / kRate, 1 - 0.025, 0.030);
+  // Without a speed in the chain: the burst stays where it is, and has an echo.
+  const Samples echo = heard(sound_effects({{{"type", "echo"}, {"time_ms", 400}}}));
+  const auto after = [](const Samples& samples) {
+    return largest(Samples(samples.begin() + 2 * (kRate * 13 / 10), samples.end()));
+  };
+  EXPECT_LT(after(plain), 0.001);
+  EXPECT_GT(after(echo), 0.01);
+  const Samples left = heard({{"pan_percent", -100}});
+  double right = 0;
+  for (std::size_t i = 1; i < left.size(); i += 2)
+    right = std::max<double>(right, std::abs(left[i]));
+  EXPECT_LT(right, 0.001);
+  EXPECT_GT(largest(left), 0.2);
+}
+
 TEST(Mixer, PlaysAClipAtItsSpeedWithItsVolume) {
   const SoundFile file("burst", 4, both([](std::int64_t i) { return burst_at(2 * kRate, i); }));
   const json fast = {{"retime", {{"speed_percent", 200}, {"duration_ms", 2000}}},
@@ -555,6 +605,25 @@ TEST(Loudness, AddsUpWhatIsHeard) {
   half["volume_percent"] = 50;
   EXPECT_EQ(mix_loudness(document({audio({half})}), index), -260);
   EXPECT_EQ(mix_loudness(document({audio({one}, {{"muted", true}})}), index), std::nullopt);
+}
+
+TEST(Loudness, KnowsWhereAClipWithPointsIs) {
+  // 10 s of -20 LUFS, then of -40. The freeze of the quiet part isn't heard.
+  std::vector<int> windows(100, -200);
+  windows.resize(200, -400);
+  const editor::FootageIndexes index = {{"a", measured(windows)}};
+  const auto loudness = [&](const Jsons& points, int out, int length) {
+    json track = audio({clip(
+        "x", "a", 0, 0, out,
+        {{"retime", {{"speed_percent", 100}, {"duration_ms", length}, {"points", points}}}})});
+    track["kind"] = "video";
+    return editor::mix_loudness(document({track}), index);
+  };
+  const auto point = [](int at, int source) { return json{{"at_ms", at}, {"source_ms", source}}; };
+  EXPECT_EQ(loudness({point(0, 5000), point(5000, 0)}, 5000, 5000), -200);
+  EXPECT_EQ(loudness({point(0, 0), point(1000, 1000), point(9000, 1000), point(10'000, 2000)}, 2000,
+                     10'000),
+            -200);
 }
 
 TEST(Loudness, LeavesOutWhatIsMuchQuieter) {

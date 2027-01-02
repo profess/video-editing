@@ -55,11 +55,20 @@ class TrackBase(DocumentModel):
     )
 
 
+class TimePoint(DocumentModel):
+    """What a clip shows at a moment, counted from its start."""
+
+    at_ms: Ms
+    source_ms: Ms
+    jump: bool | None = None
+
+
 class Retime(DocumentModel):
     """The speed of a clip, and its length on the timeline."""
 
     speed_percent: int = Field(ge=10, le=1600)
     duration_ms: Ms
+    points: list[TimePoint] | None = None
 
 
 class Keyframe(DocumentModel):
@@ -109,8 +118,17 @@ def animated(item: "MediaClip | TextItem | ShapeItem", name: str) -> Animation |
 class TransitionIn(DocumentModel):
     """What was asked for; the app plays it only right behind another clip."""
 
-    type: Literal["dissolve", "dip_to_black", "dip_to_white", "crossfade"]
+    type: Literal[
+        "dissolve", "dip_to_black", "dip_to_white", "crossfade", "wipe", "clock_wipe",
+        "barn_doors", "iris", "blinds", "noise_wipe", "push", "slide", "whip", "zoom_in",
+        "zoom_out", "spin", "dip_to_color", "film_dissolve", "flash", "blur_dissolve",
+        "glitch_cut",
+    ]  # fmt: skip
     duration_ms: Ms
+    # Absent at the usual value (src/document/transition_kinds.cpp).
+    angle_degrees: int | None = None
+    color: str | None = None
+    easing: str | None = None
 
 
 class AreaPlace(DocumentModel):

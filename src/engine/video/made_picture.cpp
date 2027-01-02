@@ -34,6 +34,12 @@ std::int64_t picture_time_us(std::int64_t source_frame, double source_ms, Rate r
   return std::max<std::int64_t>(us - made->starts_at_ms * 1000, 0);
 }
 
+std::int64_t picture_time_us(const VideoLayer& layer, Rate rate, const MadeFile* made,
+                             bool smooth) {
+  const double picture_ms = layer.backwards ? 1000.0 * rate.den / rate.num : 0;
+  return picture_time_us(layer.source_frame, layer.source_ms - picture_ms, rate, made, smooth);
+}
+
 namespace {
 constexpr std::string_view kOutlineEnding = ":person";
 }  // namespace
@@ -45,11 +51,11 @@ bool shows_person(const VideoLayer& layer) {
          });
 }
 
-std::string outline_key(const std::string& clip_id) {
-  return clip_id + std::string(kOutlineEnding);
+std::string outline_key(const std::string& decoder) {
+  return decoder + std::string(kOutlineEnding);
 }
 
-std::string clip_of_key(const std::string& key) {
+std::string picture_key(const std::string& key) {
   return key.ends_with(kOutlineEnding) ? key.substr(0, key.size() - kOutlineEnding.size()) : key;
 }
 

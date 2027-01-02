@@ -108,6 +108,25 @@ TEST(Recipe, MakesOnlyThePicturesThatSlowMotionLacks) {
   }
 }
 
+json with_points(const json& points, int length_ms) {
+  return {{"retime", {{"speed_percent", 100}, {"duration_ms", length_ms}, {"points", points}}}};
+}
+
+TEST(Recipe, CountsTheSlowestPartOfAClipWithPoints) {
+  const auto point = [](int at, int source) { return json{{"at_ms", at}, {"source_ms", source}}; };
+  const auto recipe = [&](const json& points, int length_ms) {
+    const auto document = document_with({{"smooth_motion", true}}, with_points(points, length_ms));
+    return recipe_of(clip_of(document), MadeKind::picture,
+                     {.source = {60, 1}, .can_smooth_motion = true});
+  };
+  // 200 %, then 50 %.
+  EXPECT_EQ(recipe({point(0, 0), point(1000, 2000), point(5000, 4000)}, 5000), "smooth=2");
+  EXPECT_EQ(recipe({point(0, 4000), point(8000, 0)}, 8000), "smooth=2");
+  // A freeze needs none.
+  EXPECT_EQ(recipe({point(0, 0), point(2000, 2000), point(3000, 2000), point(5000, 4000)}, 5000),
+            "");
+}
+
 TEST(MadeRange, LeavesRoomForSmallTrims) {
   struct Case {
     Ms in, out, before, after, length;

@@ -7,6 +7,7 @@
 
 #include "document/document_json.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "operations/describe.hpp"
 
 namespace editor {
@@ -113,6 +114,25 @@ DragResult overlay_drag(const ProjectDocument& document, const EditContext& cont
   return preview(document, context, {{words.operation, rfl::Generic(std::move(params))}});
 }
 
+/// For a clip with points: it can only get shorter, so an edge stops where it is now.
+std::vector<OperationRequest> trim_points_to(const ProjectDocument& document, const Clip& clip,
+                                             DragKind edge, Ms to, bool ripple) {
+  const Ms least = min_duration_ms(document);
+  const Ms start = clip.timeline_start_ms;
+  const Ms end = end_ms(clip);
+  if (edge == DragKind::trim_end) {
+    to = std::min(std::max(to, start + least), end);
+    if (to == end) return {};
+    return {request("trim_clip", {{"clip_id", clip.id}, {"new_end_ms", to}, {"ripple", ripple}})};
+  }
+  to = std::max(std::min(to, end - least), start);
+  if (to == start) return {};
+  OperationRequest trim =
+      request("trim_clip", {{"clip_id", clip.id}, {"new_start_ms", to}, {"ripple", ripple}});
+  if (ripple) return {std::move(trim)};
+  return {std::move(trim), request("move_clip", {{"clip_id", clip.id}, {"timeline_start_ms", to}})};
+}
+
 }  // namespace
 
 std::vector<OperationRequest> trim_to(const ProjectDocument& document, const EditContext& context,
@@ -123,6 +143,7 @@ std::vector<OperationRequest> trim_to(const ProjectDocument& document, const Edi
   const auto span = [&](Ms length) { return std::max(least, length * speed / 100); };
   // Checked first: `span` of an unchanged length can differ by a few ms.
   if (to == (edge == DragKind::trim_end ? end_ms(clip) : clip.timeline_start_ms)) return {};
+  if (has_time_map(clip)) return trim_points_to(document, clip, edge, to, ripple);
   const AssetInfo* asset = find_asset(context.assets, clip.asset_id);
   const SourceLimits file = asset ? source_limits(*asset) : SourceLimits{0, clip.source_out_ms};
   if (edge == DragKind::trim_end) {

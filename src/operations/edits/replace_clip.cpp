@@ -59,6 +59,7 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
   const std::string op = "replace_clip";
   auto [track, clip] = find_clip(document, op, p.clip_id.value());
   check_unlocked(op, track);
+  check_no_time_map(op, clip, "clip_id");
   const AssetInfo& asset = usable_asset(op, track, p.asset_id.value(), context);
   const Ms in = raw(p.source_in_ms);
   if (asset.id == clip.asset_id && in == clip.source_in_ms) {

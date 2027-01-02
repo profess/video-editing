@@ -1,4 +1,4 @@
-"""Agent evaluation: 36 requests on made-up projects, against the real model.
+"""Agent evaluation: 39 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -184,6 +184,42 @@ def check_dissolve(doc: ProjectDocument, applied: int) -> str | None:
         return "the video was changed"
     types = [clip.transition_in.type if clip.transition_in else None for clip in clips]
     return None if types[0] is None and "dissolve" in types[1:] else f"transitions {types}"
+
+
+def check_whip_pans(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 26: every cut of Main has a whip pan, and nothing else changed."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    types = [c.transition_in.type if c.transition_in else None for c in doc.main_track.clips]
+    return None if types == [None, "whip", "whip"] else f"transitions {types}"
+
+
+def time_points(doc: ProjectDocument) -> list[list[tuple[int, int]]]:
+    """Of each clip of Main: when it shows which moment of its source."""
+    return [
+        [(p.at_ms, p.source_ms) for p in (c.retime.points if c.retime else None) or []]
+        for c in doc.main_track.clips
+    ]
+
+
+def check_backwards(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 27: the second clip runs from its end to its start, and nothing else changed."""
+    if segments(doc) != ORIGINAL:
+        return f"video {segments(doc)}"
+    points = time_points(doc)
+    return None if points == [[], [(0, 20000), (20000, 0)], []] else f"points {points}"
+
+
+def check_frozen_end(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 28: the video is 2 s longer, and shows its last picture all that time."""
+    if segments(doc)[:2] != ORIGINAL[:2] or doc.duration_ms != 47000:
+        return f"video {segments(doc)}, {doc.duration_ms} ms"
+    points = time_points(doc)[-1]
+    if len(points) < 2:
+        return "nothing stands still"
+    (start, shown), (end, shown_last) = points[-2:]
+    still = end - start == 2000 and shown == shown_last and 9900 <= shown <= 10000
+    return None if still else f"points {points}"
 
 
 def check_b_roll(doc: ProjectDocument, applied: int) -> str | None:
@@ -515,7 +551,7 @@ def check_cut_out(doc: ProjectDocument, applied: int) -> str | None:
 
 
 def check_blurred_background(doc: ProjectDocument, applied: int) -> str | None:
-    """Case 36: each clip is blurred, but not its persons."""
+    """Case 39: each clip is blurred, but not its persons."""
     if _without_looks(doc).model_dump() != start_project().document().model_dump():
         return "something else was changed"
     for clip in doc.main_track.clips:
@@ -632,6 +668,9 @@ CASES = [
         "behind it",
         check_green_screen,
     ),
+    Case("Put a whip pan between all clips", check_whip_pans),
+    Case("Play the second clip backwards", check_backwards),
+    Case("Freeze the last picture for 2 seconds", check_frozen_end),
     Case("Blur the background", check_blurred_background),
 ]
 
