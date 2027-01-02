@@ -115,3 +115,22 @@ jobs:
           path: .ccache
           key: ${{ steps.compiled.outputs.cache-primary-key }}
       - run: ctest --preset app -j3
+
+      # A test that crashes says nothing about where. macOS writes that down a moment later.
+      - name: Show where tests crashed
+        if: failure()
+        run: |
+          sleep 15
+          python3 - <<'END'
+          import json, pathlib
+          for path in pathlib.Path("~/Library/Logs/DiagnosticReports").expanduser().glob("*_tests*.ips"):
+              report = json.loads(path.read_text().split("\n", 1)[1])
+              images = report["usedImages"]
+              print("##", path.name, report.get("exception"), report.get("asi", ""))
+              for number, thread in enumerate(report["threads"]):
+                  crashed = "crashed" if thread.get("triggered") else ""
+                  print("thread", number, thread.get("name", ""), thread.get("queue", ""), crashed)
+                  for frame in thread["frames"][:40 if crashed else 12]:
+                      image = images[frame["imageIndex"]].get("name", "?")
+                      print("   ", image, frame.get("symbol", "?")[:150])
+          END

@@ -1,6 +1,7 @@
 // Files made from originals (plan 29): which ones a document needs, the calm path of a camera, and
 // small files made for real.
 #include <gtest/gtest.h>
+#include <sys/sysctl.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -673,8 +674,18 @@ TEST_F(MadeFilesTest, TakesNoiseOutOfThePicture) {
   EXPECT_LT(difference(after[14], after[15]), 0.5 * difference(before[14], before[15]));
 }
 
+/// Whether this Mac is a virtual machine, like the one GitHub runs the tests on.
+bool is_virtual_mac() {
+  int is_virtual = 0;
+  std::size_t size = sizeof(is_virtual);
+  return sysctlbyname("kern.hv_vmm_present", &is_virtual, &size, nullptr, 0) == 0 &&
+         is_virtual != 0;
+}
+
 TEST_F(MadeFilesTest, MakesPicturesInBetween) {
   if (!editor::can_smooth_motion()) GTEST_SKIP() << "needs macOS 15.4";
+  // There macOS says that it can, and then fails: the scaler of the processor is missing.
+  if (is_virtual_mac()) GTEST_SKIP() << "a virtual Mac can't make pictures in between";
   // A light square moves by 8 pixels a picture, and jumps back at a cut to another scene.
   const fs::path original = video("slow.mp4", 640, 360, {30, 1}, 20, [](int i, int x, int y) {
     const bool second = i >= 10;

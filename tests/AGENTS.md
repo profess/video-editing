@@ -20,7 +20,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags, and the commands of `quick_edits`.
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
 - `sound_test.cpp`: each sound effect on tones and bursts, jumps, speeds, and the mixer: pan, echo, ducking, limiter, loudness. The expected values are those of plan 25 §4.9. In this file a list of tracks or clips is a `Jsons`, because `{x}` alone would be a copy of `x`.
-- `processing_test.cpp`: files made from originals (plan 29): recipes and ranges, the calm path, and small files of each kind made for real. What a machine lacks (the voice unit, macOS 15.4) is skipped.
+- `processing_test.cpp`: files made from originals (plan 29): recipes and ranges, the calm path, and small files of each kind made for real. What a machine lacks (the voice unit, macOS 15.4) is skipped; so are smooth pictures on a virtual Mac, where macOS says it can make them and fails. So GitHub never tests them.
 - `face_test.cpp`: joining and covering faces, `blur_faces` and `follow_face`, checked at every frame through `scene_at`, and Vision on a small video. `FACE_VIDEO=<file>` measures the search.
 - `app_made_test.cpp`: making them in the background, their cache, and an export that waits for them.
 - Persons (plan 31) are tested in all these suites with outlines made by hand, whose column n is white in picture n, so that a wrong pair is seen. Only `RemembersThatNobodyIsThere` and `MadePerson` use Vision, and skip without it. **Nothing here says how good Vision finds people:** there is no footage of any.
