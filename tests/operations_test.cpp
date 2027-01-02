@@ -464,6 +464,44 @@ TEST(Operations, BlockedRippleNamesTheTrackAndClip) {
   }
 }
 
+TEST(Operations, MasksThatMoveAndStabilisingNameEveryClip) {
+  const json place = {{"y_percent", 50}, {"width_percent", 20}, {"height_percent", 20}};
+  json first = place;
+  first.update({{"at_ms", 0}, {"x_percent", 20}});
+  json second = place;
+  second.update({{"at_ms", 1000}, {"x_percent", 80}});
+  const auto mask = [&](const char* id, int from) {
+    json areas = {{{"shape", "ellipse"}, {"places", {first, second}}}};
+    for (json& at : areas[0]["places"]) at["at_ms"] = at["at_ms"].get<int>() + from;
+    return json{{"clip_ids", {id}}, {"mask", {{"areas", areas}}}};
+  };
+  const auto refused = [](const json& document, const char* op, const json& params) {
+    try {
+      apply(document, op, params);
+    } catch (const editor::OperationError& error) {
+      EXPECT_EQ(error.rule, "mask_moves_when_stabilised");
+      return std::string(error.what());
+    }
+    return std::string("accepted");
+  };
+  const auto after = [](const json& document, const char* op, const json& params) {
+    return json::parse(editor::write_document(apply(document, op, params).document));
+  };
+  const json start = two_clips();
+  const json& clips = start["tracks"][0]["clips"];
+  const auto start_of = [&](std::size_t i) { return clips[i]["timeline_start_ms"].get<int>(); };
+  json moving = after(start, "set_mask", mask("c1", start_of(0)));
+  moving = after(moving, "set_mask", mask("c2", start_of(1)));
+  EXPECT_EQ(
+      refused(moving, "set_processing", {{"clip_ids", {"c1", "c2"}}, {"stabilise_percent", 50}}),
+      "c1, c2 have masks that move; remove them first (blurred faces: blur_faces with remove), or "
+      "leave these clips out");
+  const json calm =
+      after(start, "set_processing", {{"clip_ids", {"c1"}}, {"stabilise_percent", 50}});
+  EXPECT_EQ(refused(calm, "set_mask", mask("c1", start_of(0))),
+            "c1 is stabilised; set stabilise_percent to 0 first");
+}
+
 TEST(Operations, AddTextNeedsAnOverlayTrack) {
   json document = two_clips();
   document["tracks"].erase(2);

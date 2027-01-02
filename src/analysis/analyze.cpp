@@ -10,6 +10,7 @@
 
 #include "analysis/beats.hpp"
 #include "analysis/captions.hpp"
+#include "analysis/faces.hpp"
 #include "analysis/loudness.hpp"
 #include "analysis/motion.hpp"
 #include "analysis/shots.hpp"
@@ -68,6 +69,7 @@ class Analysis {
       measure(LayerName::motion, layers_.motion, kMotionVersion, [&](const auto& on_position) {
         return measure_motion(path_, on_position, analyzers_.stop);
       });
+      if (analyzers_.faces) make_faces();
       make_captions();
     } else {
       measure(LayerName::beats, layers_.beats, kBeatsVersion, [&](const auto& on_position) {
@@ -77,6 +79,7 @@ class Analysis {
       layers_.shots = skipped<ShotsData>(kShotsVersion, "no video");
       layers_.captions = skipped<CaptionsData>(kCaptionsVersion, "no video");
       layers_.motion = skipped<MotionData>(kMotionVersion, "no video");
+      layers_.faces = skipped<FacesData>(kFacesVersion, "no video");
     }
     if (speech.valid()) speech.get();
     return std::move(layers_);
@@ -90,6 +93,7 @@ class Analysis {
     layers_.loudness = skipped<LoudnessData>(kLoudnessVersion, "no audio");
     layers_.beats = skipped<BeatsData>(kBeatsVersion, "no audio");
     layers_.motion = skipped<MotionData>(kMotionVersion, "a picture");
+    layers_.faces = skipped<FacesData>(kFacesVersion, "a picture");
     if (!layers_.shots.ready()) {
       layers_.shots = {
           .status = LayerStatus::ready,
@@ -203,12 +207,32 @@ class Analysis {
   void make_shots() {
     if (layers_.shots.ready()) return;
     make(LayerName::shots, layers_.shots, kShotsVersion, [&] {
-      ShotsData shots = detect_shots(
+      cuts_ = detect_cuts(
           path_, facts_.duration_ms, [&](double share) { progress(LayerName::shots, share); },
           analyzers_.stop);
+      ShotsData shots = build_shots(*cuts_, facts_.duration_ms);
       const std::scoped_lock lock(mutex_);
       layers_.shots.data = std::move(shots);
       layers_.captions = {};  // they belong to the shots
+    });
+  }
+
+  /// The layer `shots` can't say where the cuts are: it also splits long shots and joins short
+  /// ones.
+  std::vector<Ms> find_cuts() {
+    if (cuts_) return *cuts_;
+    try {
+      return detect_cuts(path_, facts_.duration_ms, nullptr, analyzers_.stop);
+    } catch (const Stopped&) {
+      throw;
+    } catch (const std::exception&) {
+      return {};  // faces are worth having all the same
+    }
+  }
+
+  void make_faces() {
+    measure(LayerName::faces, layers_.faces, kFacesVersion, [&](const auto& on_position) {
+      return find_faces(path_, facts_.duration_ms, find_cuts(), on_position, analyzers_.stop);
     });
   }
 
@@ -262,6 +286,8 @@ class Analysis {
   const Analyzers& analyzers_;
   std::mutex mutex_;  // for `layers_` once there are two lanes, and for the callbacks
   FootageLayers layers_;
+  /// Those of this run, if it looked for them.
+  std::optional<std::vector<Ms>> cuts_;
 };
 
 }  // namespace
@@ -271,9 +297,11 @@ FootageLayers analyze(const std::filesystem::path& path, const MediaFacts& facts
   return Analysis(path, facts, analyzers, std::move(known)).run();
 }
 
-bool has_work(const FootageLayers& layers, bool with_transcriber, bool with_vision) {
+bool has_work(const FootageLayers& layers, bool with_transcriber, bool with_vision,
+              bool with_faces) {
   return layers.silences.is_pending() || layers.shots.is_pending() || is_pending(layers.loudness) ||
          is_pending(layers.motion) || is_pending(layers.beats) ||
+         (with_faces && is_pending(layers.faces)) ||
          (with_transcriber && layers.transcript.is_pending()) ||
          (with_vision && (layers.captions.is_pending() || was_cut_off(layers.captions)));
 }

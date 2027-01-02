@@ -7,6 +7,7 @@
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/shown_picture.hpp"
 #include "document/text_style.hpp"
 #include "document/time_map.hpp"
 #include "document/transition_kinds.hpp"
@@ -44,63 +45,9 @@ Facts facts_of(const std::vector<AssetInfo>& assets) {
 
 namespace {
 
-/// A moment of a clip with points.
-struct Moment {
-  std::vector<TimeLine> lines;
-  std::size_t line = 0;
-  /// Since the clip's start, in ms times fps: whole at every frame.
-  std::int64_t scaled = 0;
-  int round = 0;
-
-  const TimeLine& now() const { return lines[line]; }
-};
-
+/// Of a clip with points.
 Moment moment_at(const Clip& clip, std::int64_t frame, int fps) {
-  Moment moment{.lines = lines_of(clip)};
-  moment.scaled = (frame - project_frame(clip.timeline_start_ms, fps)) * 1000;
-  while (moment.line + 1 < moment.lines.size() && moment.scaled >= moment.now().end_ms * fps) {
-    ++moment.line;
-  }
-  if (moment.now().jump) {  // it shows where it leads to
-    ++moment.line;
-    moment.scaled = moment.now().at_ms * fps;
-  }
-  for (std::size_t i = 0; i < moment.line; ++i) moment.round += moment.lines[i].jump ? 1 : 0;
-  return moment;
-}
-
-/// The file's frame for a clip with points (plan 27 §4.7).
-std::int64_t frame_on_lines(const Clip& clip, std::int64_t frame, int fps,
-                            const SourceFacts& facts) {
-  /// The frame nearest to `part / whole` ms. The products don't fit into 64 bits.
-  const auto nearest = [&](__int128 part, __int128 whole) {
-    const __int128 a = std::max<__int128>(part, 0) * facts.rate.num;
-    const __int128 b = whole * 1000 * facts.rate.den;
-    return static_cast<std::int64_t>((2 * a + b) / (2 * b));
-  };
-  const Moment moment = moment_at(clip, frame, fps);
-  const TimeLine& line = moment.now();
-  const std::int64_t whole = line.length() * fps;
-  const __int128 part = static_cast<__int128>(line.source_ms) * whole +
-                        static_cast<__int128>(line.source_end_ms - line.source_ms) *
-                            (moment.scaled - line.at_ms * fps);
-  std::int64_t shown = nearest(part, whole);
-  const bool only_freeze = std::ranges::all_of(moment.lines, [&](const TimeLine& l) {
-    return l.stands_still() && l.source_ms == line.source_ms;
-  });
-  if (only_freeze) {
-    if (line.source_ms == clip.source_out_ms) --shown;
-  } else {
-    // A range ends before its out point, so backwards it begins one picture before it.
-    if (line.goes_down()) --shown;
-    const bool inside = frame >= project_frame(clip.timeline_start_ms, fps) &&
-                        frame < project_frame(end_ms(clip), fps);
-    if (inside || line.stands_still()) {
-      const std::int64_t first = nearest(clip.source_in_ms, 1);
-      shown = std::clamp(shown, first, std::max(first, nearest(clip.source_out_ms, 1) - 1));
-    }
-  }
-  return std::clamp<std::int64_t>(shown, 0, facts.frame_count - 1);
+  return moment_after(clip, frame - project_frame(clip.timeline_start_ms, fps), fps);
 }
 
 }  // namespace
@@ -129,13 +76,8 @@ std::optional<std::int64_t> next_round(const Clip& clip, std::int64_t frame, int
 }
 
 std::int64_t source_frame(const Clip& clip, std::int64_t frame, int fps, const SourceFacts& facts) {
-  if (has_time_map(clip)) return frame_on_lines(clip, frame, fps, facts);
   const std::int64_t first = project_frame(clip.timeline_start_ms, fps);
-  // From the clip's start, so that its first frame is its in point (DECISIONS 018).
-  const std::int64_t hundredths =
-      clip.source_in_ms * fps * 100 + (frame - first) * 1000 * speed_percent(clip);
-  const std::int64_t index =
-      divide(hundredths * facts.rate.num, std::int64_t{100'000} * fps * facts.rate.den);
+  const std::int64_t index = picture_after(clip, frame - first, fps, facts.rate);
   return std::clamp<std::int64_t>(index, 0, facts.frame_count - 1);
 }
 

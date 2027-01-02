@@ -1,7 +1,6 @@
 #include "document/made_needs.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 
 #include "document/generic.hpp"
 #include "document/properties.hpp"
@@ -9,18 +8,9 @@
 #include "document/transitions.hpp"
 
 namespace editor {
-namespace {
 
-struct Beyond {
-  Ms before = 0;
-  Ms after = 0;
-};
-/// The source time that clips[i] shows outside of its range while it and the next clip come in.
 Beyond beyond(const std::vector<Clip>& clips, std::size_t i, Ms min_ms) {
-  Ms speed = 1;  // the fastest
-  for (const TimeLine& line : lines_of(clips[i])) {
-    if (!line.jump) speed = std::max<Ms>(speed, std::abs(line_speed(line)));
-  }
+  const Ms speed = fastest_speed(clips[i]);
   const auto shown = [&](std::size_t at) -> Ms {
     const auto transition = active_transition(clips, at, min_ms);
     return transition ? transition->duration_ms * speed / 200 + 1 : 0;
@@ -30,8 +20,6 @@ Beyond beyond(const std::vector<Clip>& clips, std::size_t i, Ms min_ms) {
   const Ms most = std::max(result.before, result.after);
   return has_time_map(clips[i]) ? Beyond{most, most} : result;
 }
-
-}  // namespace
 
 std::vector<MadeNeed> made_needs(const ProjectDocument& document,
                                  const std::vector<AssetInfo>& assets, bool can_smooth_motion) {

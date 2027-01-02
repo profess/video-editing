@@ -712,7 +712,7 @@ TEST(Analyze, KeepsFinishedLayersWhenStoppedAndGoesOnFromThere) {
   std::set<editor::LayerName> made;
   for (const auto& [layer, share] : steps) made.insert(layer);
   EXPECT_EQ(made, (std::set{editor::LayerName::loudness, editor::LayerName::shots,
-                            editor::LayerName::motion}));
+                            editor::LayerName::motion, editor::LayerName::faces}));
   EXPECT_EQ(steps.front().second, 0);
   EXPECT_EQ(steps.back().second, 1);
   EXPECT_GT(steps.size(), 10U);

@@ -43,6 +43,7 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - `changeMask` sends the soft edge and `inverted` alone, without areas, if the mask moves or has several areas. Otherwise its places would be lost.
 - `EditorSession.captions` says for the window whether captions can be made and why not. `makeCaptions` uses `plan_captions` of `src/agent/tools`, so the dialog and the agent give the same.
 - `matchLoudness`, `loudness` and `setLoudness` use `src/agent/tools/loudness_tools`, because this folder may not include `src/footage/`. The dialog asks for the loudness only while it is open.
+- `blurFaces` and `followFace` use `src/agent/tools/face_tools` in the same way; the window shows what the tool says, also "please check". `AppController` tells the session and the library whether finding faces is switched off (`set_faces_off`).
 - `changeText` sends text and times through `update_text` for the text selected last, and `style` through `set_text_style` for all selected texts.
 - `changeShape` sends times and the kind for the shape selected last, and `style` for all selected shapes, as one edit. Sizes of shapes have decimals: `generic` in `editor_session.cpp` keeps them, and a `ValueSlider` shows them if it has `decimals`.
 - On overlay tracks a click on the only selected item selects the next one under it, and a drag takes the selected one. Otherwise one of two equal shapes could never be reached.

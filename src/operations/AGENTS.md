@@ -41,6 +41,7 @@ Every edit as a pure function over the project document, registered by name with
   - `effect_choice.hpp/.cpp`: which effect of a clip is meant by a type and a place in the list.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `effect_list.hpp`: what both lists of effects share: checking settings against the table, changing the lists, describing the types.
+  - `steady.hpp/.cpp`: `check_steady`: a clip is stabilised or has masks that move, never both (plan 29 §4.8a). Called at the end of the operations that could make the pair.
   - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
@@ -52,7 +53,7 @@ Write one module in `edits/` with a params struct, a function and `<name>_spec()
 
 ## Gotchas
 - Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline. It also shifts those of the effects' amounts.
-- `set_effects` changes only settings: an effect keeps its mask and its keyframes. An amount for an effect that has keyframes is refused (`amount_is_animated`); only `set_keyframes` with `effect_amount` changes or ends them. With `replace`, `was` says which present effect an entry is; the window always sends it. `add` and `remove` leave alone an effect whose mask has `searched`, or a face would be seen.
+- `set_effects` changes only settings: an effect keeps its mask and its keyframes. An amount for an effect that has keyframes is refused (`amount_is_animated`); only `set_keyframes` with `effect_amount` changes or ends them. With `replace`, `was` says which present effect an entry is; the window always sends it. `add` and `remove` leave alone an effect whose mask has `searched`, or a face would be seen; `was` may change such an effect between `blur` and `pixelate`.
 - `searched` of `set_mask` is only for the app's own planned edits. The model doesn't see it, and a call with it is refused (`src/agent/`).
 - An operation that puts another file into a clip calls `forget_clip_mask_times` and `forget_effect_mask_times`.
 - **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request. The model sees its fields only in `set_text_style` (D-052).

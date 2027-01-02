@@ -49,6 +49,8 @@ class Indexer : public QObject {
   const ModelSettings* settings_;
   const SpeechModel* speech_;
   std::string current_;
+  /// Whether faces are looked for in the current file.
+  bool with_faces_ = true;
   std::set<std::string> retry_;
   /// Tried, but still not done. They wait for a change.
   std::set<std::string> given_up_;

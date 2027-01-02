@@ -18,6 +18,7 @@ AppDialog {
         agentModel.text = settings.agentModel;
         visionModel.text = settings.visionModel;
         seesImages.checked = settings.agentSeesImages;
+        findFaces.checked = settings.findFaces;
         key.clear();
         problem = "";
         kept.visible = false;
@@ -128,6 +129,35 @@ AppDialog {
             Layout.topMargin: 12
         }
 
+        RowLayout {
+            Layout.topMargin: 8
+            spacing: 8
+
+            AppSwitch {
+                id: findFaces
+
+                objectName: "findFaces"
+                Accessible.name: qsTr("Find faces in videos")
+            }
+
+            ColumnLayout {
+                spacing: 0
+
+                Caption {
+                    text: qsTr("Find faces in videos")
+                    color: Theme.text
+                }
+
+                Caption {
+                    text: qsTr("Happens on this Mac. Needed to blur or follow faces.")
+                }
+            }
+        }
+
+        Divider {
+            Layout.topMargin: 12
+        }
+
         Label {
             text: qsTr("Improved footage (stabilised, without noise …)")
         }
@@ -211,8 +241,10 @@ AppDialog {
                 primary: true
                 onClicked: {
                     dialog.problem = dialog.settings.save(server.text, agentModel.text, visionModel.text, seesImages.checked, key.text);
-                    if (dialog.problem === "")
-                        dialog.accept();
+                    if (dialog.problem !== "")
+                        return;
+                    dialog.settings.findFaces = findFaces.checked;
+                    dialog.accept();
                 }
             }
         }

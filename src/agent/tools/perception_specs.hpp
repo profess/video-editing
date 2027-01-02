@@ -15,5 +15,6 @@ PerceptionTool view_frames_spec();
 PerceptionTool get_clips_spec();
 PerceptionTool get_beats_spec();
 PerceptionTool find_highlights_spec();
+PerceptionTool list_faces_spec();
 
 }  // namespace editor

@@ -70,7 +70,7 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
   - `operations/`: every edit and read-only tool, registered by name.
   - `footage/`: the footage index and its place on the timeline.
   - `model/`: talking to a language model. `agent/`: the editing agent and its tools.
-  - `media/`: reading media files with FFmpeg's libraries. `analysis/`: makes the footage index: silences, transcript, shots, captions.
+  - `media/`: reading media files with FFmpeg's libraries. `analysis/`: makes the footage index: silences, transcript, shots, faces, captions.
   - `processing/`: files made from originals: stabilised, without noise, only the voice.
   - `project/`: the open project and its file: history, media, saving.
   - `playback/`: works out what is on the screen and in the sound at each moment. `timeline/`: snapping and drags.

@@ -308,4 +308,12 @@ int line_speed(const TimeLine& line) {
   return source < 0 ? -speed : speed;
 }
 
+int fastest_speed(const Clip& clip) {
+  int speed = 1;
+  for (const TimeLine& line : lines_of(clip)) {
+    if (!line.jump) speed = std::max(speed, std::abs(line_speed(line)));
+  }
+  return speed;
+}
+
 }  // namespace editor

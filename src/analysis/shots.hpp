@@ -12,8 +12,12 @@ namespace editor {
 
 inline constexpr int kShotsVersion = 2;
 
-/// Compares the keyframes first, and all pictures only where those say that there may be a cut.
-/// `on_progress` gets 0 to 1.
+/// The times of the first pictures after hard cuts. Compares the keyframes first, and all pictures
+/// only where those say that there may be a cut. `on_progress` gets 0 to 1.
+std::vector<Ms> detect_cuts(const std::filesystem::path& path, Ms duration_ms,
+                            const std::function<void(double)>& on_progress = nullptr,
+                            const StopFlag* stop = nullptr);
+/// Shots made from these cuts.
 ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
                        const std::function<void(double)>& on_progress = nullptr,
                        const StopFlag* stop = nullptr);

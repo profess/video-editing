@@ -103,6 +103,31 @@ UNEVEN_SPEECH = Footage(
     }
 )
 
+FACES = Footage(
+    indexes={
+        name: replace(
+            index,
+            status={**index.status, "faces": "ready"},
+            measured={
+                "faces": {
+                    "faces": [
+                        {
+                            "id": 1,
+                            "boxes": [
+                                {"at_ms": at_ms, "x": 700, "y": 400, "width": 120, "height": 210}
+                                for at_ms in range(0, 20000, 200)
+                            ],
+                        }
+                    ],
+                    "cuts": [],
+                }
+            },
+        )
+        for name, index in SPEECH.indexes.items()
+    }
+)
+"""One person to the right of the middle, in every file from beginning to end."""
+
 Segments = list[tuple[int, int, str, int]]
 
 
@@ -282,6 +307,25 @@ def blurred_between(start_ms: int, end_ms: int) -> Callable[[ProjectDocument, in
         return None
 
     return check
+
+
+def check_blurred_faces(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 16: every clip has the effect of blur_faces, and nothing else."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    for clip in doc.main_track.clips:
+        effects = clip.effects or []
+        if len(effects) != 1 or effects[0].mask is None or effects[0].mask.searched is None:
+            return f"{clip.id} has {[effect.type for effect in effects]}"
+    return None
+
+
+def check_follows_speaker(doc: ProjectDocument, applied: int) -> str | None:
+    """The face at 0.7 of a wide picture is in the middle of a vertical one."""
+    if (wrong := check_vertical(doc, applied)) is not None:
+        return wrong
+    places = [clip.x_percent for clip in doc.main_track.clips]
+    return None if all(x == -63 for x in places) else f"x_percent {places}"
 
 
 def check_flip(doc: ProjectDocument, applied: int) -> str | None:
@@ -568,7 +612,7 @@ CASES = [
     Case("Remove the background", check_unsupported),
     Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
     Case("Blur the last 5 seconds", blurred_between(40000, 45000)),
-    Case("Blur the face of the person", check_unsupported),
+    Case("Blur the face of the person", check_blurred_faces, footage=FACES),
     Case("Mirror the second clip", check_flip),
     Case(
         "The cut between the first and the second clip comes half a second too early, but keep the "
@@ -625,6 +669,11 @@ CASES = [
     Case("Put a whip pan between all clips", check_whip_pans),
     Case("Play the second clip backwards", check_backwards),
     Case("Freeze the last picture for 2 seconds", check_frozen_end),
+    Case(
+        "Make this vertical, and keep the speaker in the picture",
+        check_follows_speaker,
+        footage=FACES,
+    ),
 ]
 
 

@@ -130,7 +130,8 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
     if (is_disabled(clip)) continue;  // nobody sees or hears it
     const auto found = indexes.find(clip.asset_id);
     if (found == indexes.end()) continue;
-    const auto& [filename, layers] = found->second;
+    const std::string& filename = found->second.filename;
+    const FootageLayers& layers = found->second.layers;
     if (auto missing = pending_layers(layers); !missing.empty()) {
       result.pending.emplace(filename, std::move(missing));  // the first file of a name wins
     }

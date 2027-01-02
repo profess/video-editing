@@ -81,5 +81,7 @@ bool words_are_heard(const Clip& clip);
 std::optional<int> constant_speed(const Clip& clip);
 /// The line's speed in percent, rounded: below 0 backwards, 0 for a freeze.
 int line_speed(const TimeLine& line);
+/// The speed of the clip's fastest part in percent, backwards too; at least 1.
+int fastest_speed(const Clip& clip);
 
 }  // namespace editor

@@ -17,6 +17,8 @@ Rectangle {
     required property bool disabled
     required property bool hasSound
     required property bool silent
+    /// Its blur on faces covers the whole picture, because it shows more of its file now.
+    required property bool unsearched
     /// An icon for time that doesn't run evenly forwards, or empty.
     required property string timeSign
 
@@ -140,7 +142,7 @@ Rectangle {
 
         Row {
             width: parent.width
-            visible: block.detail !== ""
+            visible: detail.text !== ""
             spacing: 4
 
             Icon {
@@ -154,9 +156,12 @@ Rectangle {
             }
 
             Text {
+                id: detail
+
+                objectName: "detail"
                 width: parent.width - (sign.visible ? sign.width + parent.spacing : 0)
-                text: block.detail
-                color: "#b3ffffff"
+                text: block.unsearched ? qsTr("Blur faces again") : block.detail
+                color: block.unsearched ? "#fbbf24" : "#b3ffffff"
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }

@@ -25,6 +25,8 @@ QString describe(LayerName layer) {
       return Indexer::tr("Beats");
     case LayerName::motion:
       return Indexer::tr("Motion");
+    case LayerName::faces:
+      return Indexer::tr("Finding faces");
     case LayerName::shots:
       return Indexer::tr("Shots");
     case LayerName::captions:
@@ -100,8 +102,8 @@ bool Indexer::wants(const MediaEntry& entry) const {
   const std::string& id = entry.info.id;
   if (entry.missing) return false;
   if (retry_.contains(id)) return true;
-  return !given_up_.contains(id) &&
-         has_work(session_->project().footage(id), speech_->ready(), settings_->has_key());
+  return !given_up_.contains(id) && has_work(session_->project().footage(id), speech_->ready(),
+                                             settings_->has_key(), settings_->find_faces());
 }
 
 bool Indexer::wants(const std::string& asset_id) const {
@@ -122,13 +124,15 @@ void Indexer::next() {
 void Indexer::start(const MediaEntry& entry) {
   current_ = entry.info.id;
   retry_.erase(current_);
+  with_faces_ = settings_->find_faces();
   session_->library()->show_indexing(current_, tr("Indexing…"));
   if (speech_->ready() && !transcriber_) {
     transcriber_ = std::make_unique<Transcriber>(speech_->model(), speech_->vad_model());
   }
   pool_.start([this, path = entry.path, facts = facts_of(entry.info),
                known = session_->project().footage(current_),
-               vision = std::shared_ptr<LlmClient>(settings_->vision_client(&stop_))]() mutable {
+               vision = std::shared_ptr<LlmClient>(settings_->vision_client(&stop_)),
+               with_faces = with_faces_]() mutable {
     // The destructor waits for this thread, so `this` outlives every call here.
     const auto in_window = [this](auto call) {
       QMetaObject::invokeMethod(this, std::move(call), Qt::QueuedConnection);
@@ -155,6 +159,7 @@ void Indexer::start(const MediaEntry& entry) {
       FootageLayers layers = analyze(path, facts,
                                      {.transcriber = transcriber_.get(),
                                       .vision = vision.get(),
+                                      .faces = with_faces,
                                       .stop = &stop_,
                                       .on_thread = yield_to_the_user,
                                       .on_change = on_change,
@@ -173,7 +178,8 @@ void Indexer::finish(const FootageLayers& layers) {
   session_->library()->put_footage(id, layers);
   session_->library()->show_heard({});
   session_->library()->show_indexing({}, {});
-  if (has_work(layers, speech_->ready(), settings_->has_key())) given_up_.insert(id);
+  // Faces may have been switched on meanwhile: then it is their turn now.
+  if (has_work(layers, speech_->ready(), settings_->has_key(), with_faces_)) given_up_.insert(id);
   next();
   emit finished(QString::fromStdString(id));
 }

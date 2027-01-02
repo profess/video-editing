@@ -114,7 +114,8 @@ rfl::Generic ToolRunner::edit(const OperationSpec& operation, const Generic& arg
 }
 
 rfl::Generic ToolRunner::planned_edit(const PlannedEditTool& tool, const Generic& arguments) {
-  const PlannedEdit edit = tool.plan(result.document, arguments, perception_.footage);
+  const PlannedEdit edit =
+      tool.plan(result.document, arguments, perception_.footage, context_.assets);
   Object answer;
   answer["ok"] = Generic(true);
   if (edit.removed_ms) {

@@ -487,7 +487,8 @@ TEST(Describe, SaysWhatAQuickEditDid) {
   for (const char* rule :
        {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid", "cannot_split_text",
         "no_captions", "caption_track", "texts_between", "not_on_this_mac", "amount_is_animated",
-        "effect_not_found", "effect_ambiguous", "mask_is_searched", "places_not_increasing"}) {
+        "effect_not_found", "effect_ambiguous", "mask_is_searched", "places_not_increasing",
+        "mask_moves_when_stabilised"}) {
     const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
     EXPECT_FALSE(message.empty());
     EXPECT_EQ(message.find("internal"), std::string::npos) << rule;

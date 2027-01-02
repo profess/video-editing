@@ -22,6 +22,8 @@ ColumnLayout {
     property bool limitable: false
     readonly property int most: 8
     readonly property bool several: (session.selection.clips ?? 0) > 1
+    /// Faces are blurred in one of several clips, perhaps not in the one shown.
+    readonly property bool blurredFaces: limitable && several && (session.selection.blurredFaces ?? false)
 
     /// `mode` is "add", "replace" or "remove".
     signal changed(var effects, string mode)
@@ -92,7 +94,7 @@ ColumnLayout {
     PropertyHeading {
         text: panel.title
         readOnly: panel.readOnly
-        resettable: panel.effects.length > 0
+        resettable: panel.effects.length > 0 || panel.blurredFaces
         onReset: panel.changed([], "replace")
     }
 
@@ -122,6 +124,7 @@ ColumnLayout {
             readonly property bool limited: (effect.mask ?? ({})).shape !== undefined
 
             objectName: panel.name + index
+            visible: !(panel.blurredFaces && (effect.searched ?? false))
             spacing: 6
 
             RowLayout {
@@ -232,6 +235,29 @@ ColumnLayout {
                 mask: row.effect.mask ?? ({})
                 readOnly: panel.readOnly
             }
+        }
+    }
+
+    RowLayout {
+        objectName: panel.limitable ? "blurredFaces" : ""
+        visible: panel.blurredFaces
+        spacing: 2
+
+        Caption {
+            Layout.fillWidth: true
+            text: qsTr("Blurred faces")
+            color: Theme.text
+            elide: Text.ElideRight
+        }
+
+        AppButton {
+            objectName: panel.limitable ? "showFaces" : ""
+            implicitWidth: 22
+            implicitHeight: 22
+            iconName: "x"
+            tip: qsTr("Remove the blur on faces")
+            enabled: !panel.readOnly
+            onClicked: panel.session.showFaces()
         }
     }
 

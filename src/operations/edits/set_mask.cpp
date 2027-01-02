@@ -12,6 +12,7 @@
 #include "operations/support/common.hpp"
 #include "operations/support/effect_choice.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/steady.hpp"
 
 namespace editor {
 namespace {
@@ -241,6 +242,7 @@ CreatedIds set_mask(ProjectDocument& document, const SetMaskParams& p, const Edi
          p.mask.value() ? "the mask is exactly like this already" : "there is no mask to remove",
          "mask");
   }
+  check_steady(kOp, "mask", targets);
   return {};
 }
 

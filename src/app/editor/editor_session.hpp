@@ -174,6 +174,15 @@ class EditorSession : public QObject {
   /// Brings the whole video to this loudness, in LUFS.
   Q_INVOKABLE void setLoudness(int target);
 
+  /// Blurs the faces in the selected clips, or without one in all clips of the main track.
+  Q_INVOKABLE void blurFaces();
+  /// Takes the blur off the faces in the selected clips.
+  Q_INVOKABLE void showFaces();
+  /// Keeps the largest face of each shot in the picture, in the selected clips.
+  Q_INVOKABLE void followFace();
+  /// Whether the user has switched off looking for faces; then the commands above say so.
+  void set_faces_off(bool off);
+
   static constexpr int kMaxBrief = 1000;
   Q_INVOKABLE void setBrief(const QString& brief);
 
@@ -271,7 +280,10 @@ class EditorSession : public QObject {
   /// What is known about the sound and picture of every file.
   FootageIndexes footage() const;
   /// Applies what was worked out, and tells the user what couldn't be done.
-  void apply_loudness(const std::function<PlannedEdit(const FootageIndexes&)>& plan);
+  void apply_planned(const std::function<PlannedEdit(const FootageIndexes&)>& plan,
+                     const QString& nothing = {});
+  /// The selected clips, or without one all of the main track. Empty if there is no picture.
+  std::vector<std::string> clips_with_picture() const;
   /// Edits unless there is nothing to do.
   void run(const Requests& requests);
   void copy_to(const std::vector<std::string>& ids, Ms to);
@@ -291,6 +303,7 @@ class EditorSession : public QObject {
   QVariantMap captions_;
   std::set<std::string> solo_;
   int shown_mask_ = -1;
+  bool faces_off_ = false;
   TrackModel tracks_;
   HistoryModel history_;
   MediaLibrary library_;

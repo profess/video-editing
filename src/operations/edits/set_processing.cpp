@@ -6,6 +6,7 @@
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
 #include "operations/support/processing_common.hpp"
+#include "operations/support/steady.hpp"
 
 namespace editor {
 namespace {
@@ -103,6 +104,7 @@ CreatedIds run(ProjectDocument& document, const SetProcessingParams& p,
     throw OperationError(kOp, "nothing_to_change",
                          "give at least one field that differs from what the clips have");
   }
+  check_steady(kOp, "stabilise_percent", targets);
   return {};
 }
 
