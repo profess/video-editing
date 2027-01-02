@@ -501,8 +501,8 @@ struct FrameDrawer::State {
   std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const auto& part,
                                             std::unique_ptr<QRhiGraphicsPipeline>& pipeline,
                                             const QString& fragment, VideoBlock block,
-                                            const PreviewFrame& frame,
-                                            QRhiCommandBuffer* commands) {
+                                            const PreviewFrame& frame, QRhiCommandBuffer* commands,
+                                            const PersonTexture& person) {
     std::shared_ptr<WorkPicture> picture = effects.take();
     block.more[0] = 1;  // the result gets the opacity
     QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
@@ -514,7 +514,7 @@ struct FrameDrawer::State {
     commands->beginPass(picture->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
     record(commands, {pipeline.get(), part.bindings.get()});
     commands->endPass();
-    return effects.apply(std::move(picture), layer, frame, commands);
+    return effects.apply(std::move(picture), layer, frame, commands, person);
   }
 
   void record(QRhiCommandBuffer* commands, const Draw& part) const {
@@ -615,14 +615,22 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
     used.push_back(part);
     draw_picture(part, QStringLiteral("video"), s.video_pipeline, s.work_pipeline, block);
   };
+  // The outline of the persons in a clip, if one of its masks needs it.
+  const auto person_of = [&](const LayerPicture& shown) -> PersonTexture {
+    const auto outline = shown.person ? s.video_part(*shown.person, s.videos) : nullptr;
+    if (!outline) return {};
+    videos.push_back(outline);
+    used.push_back(outline);
+    return {outline, outline->textures[0].get()};
+  };
   // One side of a transition, with its effects and without its opacity.
   const auto side = [&](const std::optional<LayerPicture>& shown) {
     std::pair<std::shared_ptr<void>, QRhiTexture*> result;
     if (shown) {
       with_picture(*shown, [&](const auto& part, const QString& fragment, auto&,
                                auto& work_pipeline, const VideoBlock& block) {
-        const auto picture =
-            s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands);
+        const auto picture = s.with_effects(*shown, *part, work_pipeline, fragment, block, frame,
+                                            commands, person_of(*shown));
         result = {picture, picture->texture.get()};
       });
     }
@@ -637,7 +645,8 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
       with_picture(*shown, [&](const auto& part, const QString& fragment, auto& pipeline,
                                auto& work_pipeline, const VideoBlock& block) {
         if (!shown->effects.empty() || shown->mask) {
-          draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands),
+          draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands,
+                                    person_of(*shown)),
                      {0, 0, 1, 1}, shown->place.opacity);
           return;
         }

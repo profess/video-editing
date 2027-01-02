@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/time_map.hpp"
 #include "engine/sound/mixer.hpp"
@@ -20,14 +21,39 @@ constexpr std::int64_t kAheadUs = 200'000;
 constexpr std::int64_t kOpenAheadUs = 1'500'000;
 /// Playback counts as falling behind after this many seconds without the right picture.
 constexpr double kBehind = 0.5;
+/// While playing, an outline may be this far from its picture.
+constexpr std::int64_t kOutlineOffUs = 100'000;
 
 /// The file of a clip with a speed runs faster or slower than the clock.
 constexpr std::int64_t ahead(int speed_percent) { return kAheadUs * speed_percent / 100; }
+
+/// What can be shown of a layer without its outline; false if it is nothing. The background that
+/// should be gone must not be seen.
+bool without_outline(VideoLayer& layer) {
+  if (layer.mask && layer.mask->person) return false;
+  std::erase_if(layer.effects,
+                [](const LayerEffect& effect) { return effect.mask && effect.mask->person; });
+  return true;
+}
 
 /// How many pictures a clip may keep.
 std::size_t room_for(bool backwards, const SourceFacts& facts) {
   return backwards ? pictures_backwards(facts.width, facts.height)
                    : pictures_for(facts.width, facts.height);
+}
+/// The same of its outline.
+std::size_t outline_room(bool backwards, const SourceFacts& facts) {
+  return backwards ? room_for(true, facts) : kOutlinePictures;
+}
+
+/// Asks for what comes next while playing. The decoder keeps `room` pictures.
+void want_next(VideoSource& source, std::int64_t us, bool backwards, int speed_percent,
+               std::size_t room, Rate rate) {
+  if (backwards) {
+    source.want_before(us, frame_time_us(step_backwards(room), rate));
+  } else {
+    source.want(us, ahead(speed_percent));
+  }
 }
 
 }  // namespace
@@ -43,6 +69,7 @@ void Preview::set_project(ProjectDocument document, const std::vector<AssetInfo>
   files_ = std::move(files);
   made_ = std::move(made);
   unreadable_.clear();
+  outline_errors_.clear();
   smooth_ = smooth_clips(document_);
   duration_ = duration_ms(document_);
   at_ = std::min(at, duration_);
@@ -89,6 +116,40 @@ const MadeFile* Preview::made_for(const std::string& clip_id) const {
   return made && !unreadable_.contains(made->path) ? made : nullptr;
 }
 
+const MadeFile* Preview::outline_for(const std::string& clip_id) const {
+  const auto made = made_.find(clip_id);
+  if (made == made_.end()) return nullptr;
+  const std::optional<MadeFile>& outline = made->second.person;
+  // It was found in the made picture, so it doesn't fit the original.
+  if (made->second.picture && !made_for(clip_id)) return nullptr;
+  return outline && !unreadable_.contains(outline->path) ? &*outline : nullptr;
+}
+
+VideoSource::Shown Preview::outline_at(const VideoLayer& layer, const MadeFile& outline,
+                                       std::int64_t us, const VideoSource::Shown& shown,
+                                       const SourceFacts& facts) {
+  const std::size_t room = outline_room(layer.ever_backwards, facts);
+  const SourcePool::Entry entry =
+      pool_.get(outline_key(decoder_id(layer.clip_id, layer.round)), outline.path, room);
+  if (!entry.source) return {};
+  const MadeFile* made = made_for(layer.clip_id);
+  const std::int64_t wanted = outline_time_us(us, made, outline);
+  if (playing_) {
+    want_next(*entry.source, wanted, layer.backwards, layer.speed_percent, room, facts.rate);
+  } else {
+    entry.source->want(wanted, 0);
+  }
+  if (!shown.picture) return {};
+  const std::int64_t at = outline_time_us(shown.picture->us, made, outline);
+  VideoSource::Shown found = entry.source->picture_at(at);
+  // One of another moment would cut the picture out along the wrong edge.
+  if (found.picture && !found.exact &&
+      (!playing_ || std::abs(found.picture->us - at) > kOutlineOffUs)) {
+    found.picture.reset();
+  }
+  return found;
+}
+
 void Preview::prepare(const Clip& clip, std::int64_t frame, const std::filesystem::path& file,
                       const SourceFacts& facts, std::set<std::string>& in_use) {
   const int fps = fps_of(document_);
@@ -98,14 +159,19 @@ void Preview::prepare(const Clip& clip, std::int64_t frame, const std::filesyste
   const std::size_t room = room_for(runs_backwards(clip), facts);
   const MadeFile* made = made_for(clip.id);
   const auto entry = pool_.get(id, made ? made->path : file, room);
-  if (!entry.source) return;
   const std::int64_t us =
       picture_time_us(source_frame(clip, frame, fps, facts), 0, facts.rate, made, false);
-  if (motion.backwards) {
-    entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
-  } else {
-    entry.source->want(us, ahead(motion.speed_percent));
-  }
+  const auto want = [&](const SourcePool::Entry& from, std::int64_t at, std::size_t pictures) {
+    if (!from.source) return;
+    want_next(*from.source, at, motion.backwards, motion.speed_percent, pictures, facts.rate);
+  };
+  want(entry, us, room);
+  const MadeFile* outline = has_person(clip) ? outline_for(clip.id) : nullptr;
+  if (!outline) return;
+  const std::string key = outline_key(id);
+  in_use.insert(key);
+  const std::size_t outlines = outline_room(runs_backwards(clip), facts);
+  want(pool_.get(key, outline->path, outlines), outline_time_us(us, made, *outline), outlines);
 }
 
 /// Opens the files of clips that begin soon and decodes their first pictures. Reads their stills.
@@ -137,19 +203,20 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
   }
 }
 
-std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, PreviewFrame& frame,
+std::optional<LayerPicture> Preview::picture_of(VideoLayer video, PreviewFrame& frame,
                                                 std::set<std::string>& in_use) {
   const auto file = files_.find(video.asset_id);
   if (file == files_.end()) return std::nullopt;  // missing
   const SourceFacts& facts = facts_.at(video.asset_id);
-  const auto with = [&](Picture picture, int rotation) {
+  const auto with = [&](Picture picture, int rotation, std::optional<Picture> person = {}) {
     return LayerPicture{.place = video.place,
                         .rotation = rotation,
                         .picture = std::move(picture),
                         .look = video.look,
                         .mask = video.mask,
                         .effects = video.effects,
-                        .source_ms = video.source_ms};
+                        .source_ms = video.source_ms,
+                        .person = std::move(person)};
   };
   if (facts.is_still) {
     std::optional<Picture> picture = stills_.get(video.asset_id, file->second);
@@ -161,7 +228,15 @@ std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, Preview
     frame.exact = frame.complete = false;
     return std::nullopt;
   }
-  for (const int round : {0, 1}) in_use.insert(decoder_id(video.clip_id, round));
+  const MadeFile* outline = outline_for(video.clip_id);
+  // Before the file is opened: nothing of it can be seen.
+  if (!outline && !without_outline(video)) return std::nullopt;
+  const bool has_outline = outline && shows_person(video);
+  for (const int round : {0, 1}) {
+    const std::string id = decoder_id(video.clip_id, round);
+    in_use.insert(id);
+    if (has_outline) in_use.insert(outline_key(id));
+  }
   const std::size_t room = room_for(video.ever_backwards, facts);
   const auto open = [&](const MadeFile* made) {
     return pool_.get(decoder_id(video.clip_id, video.round), made ? made->path : file->second,
@@ -176,7 +251,19 @@ std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, Preview
     unreadable_.insert(made->path);
     made = nullptr;
     entry = open(made);
+    outline = outline_for(video.clip_id);
   }
+  if (outline && shows_person(video)) {
+    const std::string why =
+        error_of(pool_.get(outline_key(decoder_id(video.clip_id, video.round)), outline->path,
+                           outline_room(video.ever_backwards, facts)));
+    if (!why.empty()) {  // then as if there were none
+      unreadable_.insert(outline->path);
+      outline_errors_[video.clip_id] = why;
+      outline = nullptr;
+    }
+  }
+  if (!outline && !without_outline(video)) return std::nullopt;
   const std::string error = error_of(entry);
   if (!error.empty()) {
     errors_[video.asset_id] = error;
@@ -185,14 +272,19 @@ std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, Preview
   if (entry.source) {
     const std::int64_t us =
         picture_time_us(video, facts.rate, made, smooth_.contains(video.clip_id));
-    if (playing_ && video.backwards) {
-      entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
+    if (playing_) {
+      want_next(*entry.source, us, video.backwards, video.speed_percent, room, facts.rate);
     } else {
-      entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
+      entry.source->want(us, 0);
     }
     VideoSource::Shown shown = entry.source->picture_at(us);
-    frame.exact = frame.exact && shown.exact;
-    if (shown.picture) return with(std::move(*shown.picture), entry.source->rotation());
+    const bool with_person = outline && shows_person(video);
+    VideoSource::Shown person;
+    if (with_person) person = outline_at(video, *outline, us, shown, facts);
+    frame.exact = frame.exact && shown.exact && (!with_person || person.exact);
+    if (shown.picture && (!with_person || person.picture)) {
+      return with(std::move(*shown.picture), entry.source->rotation(), std::move(person.picture));
+    }
   }
   frame.exact = frame.complete = false;
   return std::nullopt;

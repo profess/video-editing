@@ -1,6 +1,6 @@
 # Results: transitions, speed and time (plan 27)
 
-[Plan](../27-transitions-and-time.md). Decisions: D-P27-1 (transitions), D-P27-2 (speed as points), D-P27-3 (its sound).
+[Plan](../27-transitions-and-time.md). Decisions: D-068 (transitions), D-069 (speed as points), D-070 (its sound).
 
 ## Part 1: transitions (2027-01-01)
 

@@ -12,7 +12,7 @@ Stage E of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `76e3c0b7a63ab9eafd3188facd97738577c2af35` (round 3 and its follow-up check; after it only this block and where one test puts its burst changed) |
 | review_evidence | [Round 1](critiques/25-sound-goldfish-round-1.md), 2026-12-30: changes needed, all worked in. [Round 2](critiques/25-sound-goldfish-round-2.md), 2027-01-01: changes needed (two places that weren't named), all worked in. [Round 3](critiques/25-sound-goldfish-round-3.md), 2027-01-01, on what had changed: changes needed (two sentences), worked in and confirmed by the same reviewer in a follow-up check. |
 | blocked_by | none |
-| next_action | Listen to it (§4.9, by ear), then move this file to `completed/` and update the catalog |
+| next_action | Listen to it (§4.9, by ear), then move this file to `completed/` |
 
 **Read first:** [plan 21](completed/21-effect-list.md) §4.2, §4.4 and §4.6, whose pattern this plan repeats; the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/footage`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 

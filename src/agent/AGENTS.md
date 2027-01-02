@@ -45,7 +45,7 @@ Talks to the model through `src/model/`. Edits only through `src/operations/regi
 - **Captions never reach the model one by one.** The project shows their number and look, an edit counts the changed ones, and the prompt to revise shortens `add_captions`. `find_texts` lists them in pages. A new view of the project must leave them out too.
 - The planned edits (`cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`, `level_clips`, `set_loudness`, `blur_faces`, `follow_face`) are the one exception to rule 3 of the root AGENTS.md (one tool call, one operation): the app works out the places, and the document gets ordinary operations (D-023, D-040, D-043).
 - `PlannedEdit::made` names the part of the answer that says what was made: `captions`, `loudness`, `faces`.
-- **A face that should be blurred is never uncovered** (D-P28-3). In `face_areas.cpp` round so that an area is rather too large or too long, and test it frame by frame through `scene_at`, as `face_test.cpp` does.
+- **A face that should be blurred is never uncovered** (D-066). In `face_areas.cpp` round so that an area is rather too large or too long, and test it frame by frame through `scene_at`, as `face_test.cpp` does.
 - The views have `shapes` only if there are any, so that projects without them look as before.
 - `get_silences` and `find_fillers` differ from the web app's: at most 100 ranges, and always a `total`.
 - A layer can be there in part. Say so in every answer that depends on it (`partly_indexed`): "nothing found" is only true for what was indexed.

@@ -286,6 +286,6 @@ Masks and faces (plan 28) are measured in the original, and stabilising moves th
 
 - **R2-1: the project knows what the Mac can** and refuses to switch smooth slow motion on where it can't be made; repeating an accepted proposal doesn't ask (§4.8).
 - **R2-3: a setting for smooth slow motion can always be seen and taken away.** It blocks an export only where it would change the picture (§4.4, §4.8).
-- **R2-4: copying leaves out what the other clip can't have** and doesn't refuse the rest (§4.8, D-P29-3).
+- **R2-4: copying leaves out what the other clip can't have** and doesn't refuse the rest (§4.8, D-062).
 - **Stabilising measures every picture at 4K too**, although it takes longer than the limit of §4.6, because leaving out measurements would save little ([results](results/29-files-from-originals.md)).
 - **The scale for picture noise stays as planned**, without a check on real dark footage.

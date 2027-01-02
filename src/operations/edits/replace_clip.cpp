@@ -6,6 +6,7 @@
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/person_mask.hpp"
 #include "operations/support/placement.hpp"
 #include "operations/support/processing_common.hpp"
 
@@ -73,6 +74,7 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
     check_source_range(op, asset, in, in + duration_ms(clip), "source_in_ms");
     show_still(clip, in);
     clip.asset_id = asset.id;
+    check_person(op, "asset_id", clip, context);
     return {};
   }
   const Ms length = clip.source_out_ms - clip.source_in_ms;

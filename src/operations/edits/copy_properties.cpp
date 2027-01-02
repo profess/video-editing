@@ -10,6 +10,7 @@
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/person_mask.hpp"
 #include "operations/support/processing_common.hpp"
 #include "operations/support/steady.hpp"
 
@@ -166,6 +167,7 @@ CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams
     if (animate) copy_animation(from, *target.clip);
     for (const std::string& part : parts) copy_part(part, from, *target.clip);
     copy_processing(parts, from, target, context);
+    check_person(kOp, "parts", *target.clip, context);
   }
   check_steady(kOp, "parts", targets);
   return {};

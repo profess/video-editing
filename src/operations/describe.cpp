@@ -151,6 +151,17 @@ std::string describe_effects(const Params& p, const std::vector<Kind>& kinds,
   return mode == "remove" ? "Removed " + what + " of " + clips : "Added " + what + " to " + clips;
 }
 
+/// Whether a `mask` in params is a person: 1, or -1 for everything else. 0 for other areas.
+int person_in(const Params& p) {
+  const auto given = p.get("mask");
+  if (!given) return 0;
+  const Params mask(*given);
+  const auto areas = mask.get("areas");
+  const auto list = areas ? areas->to_array().value_or(Generic::Array()) : Generic::Array();
+  if (list.empty() || Params(list.front()).text("shape") != "person") return 0;
+  return mask.flag("inverted") ? -1 : 1;
+}
+
 std::string describe_mask(const Params& p) {
   const std::string clips = counted(p, "clip_ids", "clip");
   const std::string type = p.text("effect");
@@ -158,6 +169,13 @@ std::string describe_mask(const Params& p) {
     return type.empty() ? "Removed the crop of " + clips
                         : "Let the " + effect_name(effect_kinds(), type) +
                               " cover the whole picture of " + clips;
+  }
+  if (const int person = person_in(p)) {
+    if (!type.empty()) {
+      return "Limited the " + effect_name(effect_kinds(), type) + " of " + clips +
+             (person > 0 ? " to the person" : " to the background");
+    }
+    return person > 0 ? "Cut out the person in " + clips : "Took the person out of " + clips;
   }
   return type.empty() ? "Cropped " + clips
                       : "Limited the " + effect_name(effect_kinds(), type) + " of " + clips +

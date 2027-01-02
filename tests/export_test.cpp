@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <thread>
 
 #include "analysis/loudness.hpp"
@@ -537,6 +538,76 @@ TEST_F(ExportMade, NeedsEveryMadeFile) {
   EXPECT_EQ(refusal(), "tone.m4a: the improved sound of clip c2 isn't ready");
   request.made["c2"].sound = {folder / "no.m4a", 0};
   EXPECT_TRUE(refusal().starts_with("tone.m4a: "));
+}
+
+/// A clip with the outline of its persons: column n % 8 of outline n is white (plan 31).
+class ExportPerson : public ExportMade {
+ protected:
+  void SetUp() override {
+    ExportMade::SetUp();
+    outline = write_gray_video(
+        folder / "outline.mp4", 96, 96, {30, 1}, 360,
+        [](int i, int x, int) { return x / 12 == i % 8 ? 235 : 16; }, true);
+    show({{"mask", {{"areas", {{{"shape", "person"}, {"places", json::array()}}}}}}});
+  }
+  /// Each frame shows the picture that `number` says, and of it only the column of its outline.
+  void expect_pictures(const std::function<int(int)>& number) {
+    int frame = 0;
+    editor::run_filters(
+        request.output, editor::MediaKind::video, "format=yuv420p",
+        [&](const AVFrame& picture, std::int64_t) {
+          const int shown = number(frame);
+          // The clip's picture is 192 wide, so a column is 24.
+          for (int column = 0; column < 8; ++column) {
+            const int luma = picture.data[0][picture.linesize[0] * 54 + column * 24 + 12];
+            EXPECT_NEAR(luma, column == shown % 8 ? shade(shown) : 16, 5) << frame << " " << column;
+          }
+          ++frame;
+          return true;
+        });
+    EXPECT_EQ(frame, 30);
+  }
+  fs::path outline;
+};
+
+TEST_F(ExportPerson, CutsEveryPictureWithItsOwnOutline) {
+  request.made["c1"].person = {outline, 0};
+  const fs::path moved = folder / "moved.mp4";
+  // Opened once: after the first frames the file is gone.
+  ASSERT_TRUE(editor::export_video(request, [&](double done) {
+    if (done > 0.1 && fs::exists(outline)) fs::rename(outline, moved);
+    return true;
+  }));
+  EXPECT_TRUE(fs::exists(moved));
+  expect_pictures([](int frame) { return 309 + frame; });
+}
+
+TEST_F(ExportPerson, FollowsAClipBackwards) {
+  request.made["c1"].person = {outline, 0};
+  editor::Retime turned{.duration_ms = 1000};
+  turned.points = std::optional(std::vector<editor::TimePoint>{
+      {.at_ms = 0, .source_ms = 11'300}, {.at_ms = 1000, .source_ms = 10'300}});
+  editor::clips_of(request.document.tracks.at(0))->at(0).retime = turned;
+  ASSERT_EQ(refusal(), "");
+  expect_pictures([](int frame) { return 338 - frame; });
+}
+
+TEST_F(ExportPerson, IsRefusedWithoutAnOutline) {
+  EXPECT_EQ(refusal(), "a.mp4: the person in clip c1 isn't cut out yet");
+  request.use_original = {"c1"};  // would show the background
+  EXPECT_EQ(refusal(), "a.mp4: the person in clip c1 isn't cut out yet");
+  EXPECT_FALSE(fs::exists(request.output));
+  const fs::path broken = folder / "broken.mp4";
+  std::ofstream(broken) << "this is no video";
+  request.made["c1"].person = {broken, 0};
+  EXPECT_TRUE(refusal().starts_with("a.mp4: "));
+  // Nobody is there: the clip isn't to be seen, and that is no error.
+  request.made["c1"].person = {
+      write_gray_video(
+          folder / "black.mp4", 96, 96, {30, 1}, 360, [](int, int, int) { return 16; }, true),
+      0, true};
+  EXPECT_EQ(refusal(), "");
+  EXPECT_NEAR(shades().at(14), 16, 2);
 }
 
 TEST_F(ExportMade, RefusesSmoothMotionThatCannotBeMade) {

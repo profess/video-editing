@@ -56,11 +56,15 @@ class Playback : public QObject {
   bool playing() const { return preview_->playing(); }
   bool falling_behind() const { return preview_->falling_behind(); }
   QString note() const { return note_; }
+  /// Why the outline of the persons in a clip can't be read, or empty.
+  QString outline_error(const std::string& clip_id) const;
 
  signals:
   void playheadChanged();
   void playingChanged();
   void noteChanged();
+  /// `outline_error` may say something else.
+  void outlineErrorsChanged();
   /// For the user, for a few seconds.
   void message(const QString& text);
 
@@ -75,6 +79,7 @@ class Playback : public QObject {
   std::vector<MediaEntry> media_;
   Ms playhead_ = 0;
   QString note_;
+  std::size_t outline_errors_ = 0;
   QTimer timer_;
   QPointer<PreviewItem> view_;
   std::shared_ptr<Preview> preview_;  // shared with the view

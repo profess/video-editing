@@ -91,7 +91,16 @@ void Playback::tick() {
   update_note();
 }
 
+QString Playback::outline_error(const std::string& clip_id) const {
+  const auto error = preview_->outline_errors().find(clip_id);
+  return error == preview_->outline_errors().end() ? QString() : text(error->second);
+}
+
 void Playback::update_note() {
+  if (const std::size_t count = preview_->outline_errors().size(); count != outline_errors_) {
+    outline_errors_ = count;
+    emit outlineErrorsChanged();
+  }
   QStringList notes;
   std::set<std::string> named;
   for (const Track& track : document_.tracks) {

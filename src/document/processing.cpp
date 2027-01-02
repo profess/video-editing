@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/time_map.hpp"
 
 namespace editor {
@@ -67,6 +68,7 @@ std::string recipe_of(const Clip& clip, MadeKind kind, const RecipeFacts& facts)
     if (const int voice = isolate_voice_percent(clip)) add("voice=" + std::to_string(voice));
     return recipe;
   }
+  if (kind == MadeKind::person && !has_person(clip)) return recipe;
   if (is_deinterlaced(clip)) add("deinterlace");
   if (const int noise = picture_noise_percent(clip)) add("noise=" + std::to_string(noise));
   if (const int calm = stabilise_percent(clip)) add("stabilise=" + std::to_string(calm));
@@ -74,6 +76,7 @@ std::string recipe_of(const Clip& clip, MadeKind kind, const RecipeFacts& facts)
     const int times = smooth_factor(clip, facts.source, facts.project_fps);
     if (times > 1) add("smooth=" + std::to_string(times));
   }
+  if (kind == MadeKind::person) add("person=1");
   return recipe;
 }
 

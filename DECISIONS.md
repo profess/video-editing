@@ -1868,7 +1868,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If a third kind of item comes (stickers, drawings): then one list with a kind for each may cost less.
 
-## D-P26-1. Export options aren't part of the document
+## D-055. Export options aren't part of the document
 
 **Date:** 2027-01-01
 
@@ -1882,7 +1882,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If users want their own presets, or the agent is to export.
 
-## D-P26-2. A vertical version is a copy
+## D-056. A vertical version is a copy
 
 **Date:** 2027-01-01
 
@@ -1896,7 +1896,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** With plan 28 (following a subject), or if nested timelines come.
 
-## D-P25-1. Clips with a speed are heard
+## D-057. Clips with a speed are heard
 
 **Date:** 2027-01-01
 
@@ -1910,7 +1910,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If slow speech sounds bad enough that people mute it.
 
-## D-P25-2. Ducking is live
+## D-058. Ducking is live
 
 **Date:** 2027-01-01
 
@@ -1924,7 +1924,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people want to choose which tracks count.
 
-## D-P25-3. Loudness is a volume in the document
+## D-059. Loudness is a volume in the document
 
 **Date:** 2027-01-01
 
@@ -1938,7 +1938,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If estimates with many effects are too far off: then measure the mixed sound instead.
 
-## D-P29-1. Made files are a cache; the document holds the recipe
+## D-060. Made files are a cache; the document holds the recipe
 
 **Date:** 2027-01-02
 
@@ -1952,7 +1952,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people change strengths so often that waiting hurts: then stabilise while drawing, with a stored path of the camera.
 
-## D-P29-2. A folder `processing/`
+## D-061. A folder `processing/`
 
 **Date:** 2027-01-02
 
@@ -1966,7 +1966,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If a made file needs something from the footage index.
 
-## D-P29-3. What a clip can't have is left out when its properties are copied
+## D-062. What a clip can't have is left out when its properties are copied
 
 **Date:** 2027-01-02. Decided while building, not confirmed by the user.
 
@@ -1980,7 +1980,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people miss a message.
 
-## D-P28-1. Masks are measured in the file's picture
+## D-063. Masks are measured in the file's picture
 
 **Date:** 2027-01-01
 
@@ -1994,7 +1994,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If a mask should stay where it is on the canvas while the clip moves below it.
 
-## D-P29-4. A clip is stabilised or has masks that move, never both
+## D-064. A clip is stabilised or has masks that move, never both
 
 **Date:** 2027-01-02. Agreed with the user (plan 29 §4.8a).
 
@@ -2008,7 +2008,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people want both often.
 
-## D-P28-2. Tracking fills in ordinary masks and keyframes
+## D-065. Tracking fills in ordinary masks and keyframes
 
 **Date:** 2027-01-02. Agreed with the user (plan 28 §2).
 
@@ -2022,7 +2022,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people want to follow other things than faces.
 
-## D-P28-3. Where faces weren't looked for, everything is blurred
+## D-066. Where faces weren't looked for, everything is blurred
 
 **Date:** 2027-01-02. Agreed with the user (plan 28 §2); how it works at a full cut was decided while building and isn't confirmed.
 
@@ -2036,7 +2036,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If people are confused by it although the clip says "Blur faces again".
 
-## D-P28-4. The usual blur on a face grows with the face
+## D-067. The usual blur on a face grows with the face
 
 **Date:** 2027-01-02. Decided while building, not confirmed by the user.
 
@@ -2050,7 +2050,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** After trying it on real close-ups.
 
-## D-P27-1. Transitions get both pictures
+## D-068. Transitions get both pictures
 
 **Date:** 2027-01-01
 
@@ -2064,7 +2064,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If a transition needs more than one pass.
 
-## D-P27-2. Changing speed is a list of points
+## D-069. Changing speed is a list of points
 
 **Date:** 2027-01-02
 
@@ -2078,7 +2078,7 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 
 **Revisit:** If users want to edit the curve itself, or if 4K backwards has to be smooth (then a file made for it, plan 29).
 
-## D-P27-3. Sound along points has a stretcher of its own
+## D-070. Sound along points has a stretcher of its own
 
 **Date:** 2027-01-02
 
@@ -2091,3 +2091,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** About 250 lines of our own. Below 100 % a short sound can be up to 23 ms early. Nobody has listened to it yet.
 
 **Revisit:** If it sounds rough with music or footsteps: longer or shorter pieces. If it is better than `atempo`, use it for constant speeds too.
+
+## D-071. A person is cut out with a second video
+
+**Date:** 2027-01-02
+
+**Decision:** For the document a person is one more shape of a mask, `person`, an area without places. Where the person is, is a small grey video beside the picture: Vision makes it once in the background, by the mechanism of plan 29, and preview and export play it together with the picture. It is found in the picture that is shown and used only with that one. Until it is there, a clip without its background isn't shown, and the export waits.
+
+**Options:** find persons while playing; store the outline as shapes in the document; take the outline from the original and move it along with the stabilising; show the whole clip until it is ready.
+
+**Why:** Finding a person takes about 20 ms a picture, and at 60 fps there are 16 ms for everything. An outline is a picture and not a shape, and for a minute of video it would make the document many megabytes large. As one more shape everything that masks can do already works: limiting any effect, inverting, copying, undoing. Every step that moves the picture, such as stabilising, would otherwise have to tell the outline how. And a clip that is shown whole shows just what should be gone.
+
+**Accepted downsides:** A clip needs two decoders, and four in a dissolve. Another strength of stabilising makes a new outline too. A long clip can't be seen for minutes. All persons count, nobody can be picked, and photos don't work. An effect that moves the picture, such as a mirror, must come after the one that is limited to a person.
+
+**Revisit:** When the app no longer has to run on macOS 13: `VNGeneratePersonInstanceMaskRequest` separates persons. If the outline looks too rough on real footage: the setting `accurate`, one line in `person.mm` (and the maker's version).

@@ -20,7 +20,8 @@ bool has_picture_processing(const Clip& clip);
 /// Changes what is asked for. Takes `processing` away if nothing is left.
 void set_processing(Clip& clip, Processing wanted);
 
-enum class MadeKind { picture, sound };
+/// `person` is the outline of the persons, a grey video.
+enum class MadeKind { picture, sound, person };
 
 struct RecipeFacts {
   Rate source;
@@ -28,7 +29,7 @@ struct RecipeFacts {
   bool can_smooth_motion = false;
 };
 /// Canonical text of the fields that matter for this kind, or empty: "deinterlace;stabilise=50;
-/// smooth=2".
+/// smooth=2". That of a person is the recipe of the picture it is found in, and then "person=1".
 std::string recipe_of(const Clip& clip, MadeKind kind, const RecipeFacts& facts);
 
 /// How many times the pictures of the source smooth slow motion needs: 2 or 4, or 1 if the file

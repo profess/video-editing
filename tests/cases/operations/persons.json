@@ -1,0 +1,2127 @@
+{
+ "description": "Masks of persons (plan 31 \u00a74.2).",
+ "cases": [
+  {
+   "id": "cut out persons",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "c2"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     },
+     "c2": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "take the persons away",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "inverted": true
+      }
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "inverted": true
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "inverted later, without areas",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "inverted": true
+      }
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "inverted": true
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "and back",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "inverted": true
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "inverted": false
+      }
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "a rectangle instead of a person",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "rectangle",
+         "width_percent": 50,
+         "height_percent": 50
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "rectangle",
+         "x_percent": 50,
+         "y_percent": 50,
+         "width_percent": 50,
+         "height_percent": 50
+        }
+       ]
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "remove it",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "remove": true
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {}
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "a person with a width",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person",
+         "width_percent": 50
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person with a place",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person",
+         "x_percent": 50
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person with places",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person",
+         "places": [
+          {
+           "at_ms": 0,
+           "x_percent": 50,
+           "y_percent": 50,
+           "width_percent": 50,
+           "height_percent": 50
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person with corners",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person",
+         "corner_percent": 0
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person with a rotation",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person",
+         "rotation_degrees": 5
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person beside a rectangle",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        },
+        {
+         "shape": "rectangle",
+         "width_percent": 50,
+         "height_percent": 50
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.0"
+   }
+  },
+  {
+   "id": "a person after a rectangle",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "rectangle",
+         "width_percent": 50,
+         "height_percent": 50
+        },
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.areas.1"
+   }
+  },
+  {
+   "id": "a person with a soft edge",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "feather_percent": 10
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "mask.feather_percent"
+   }
+  },
+  {
+   "id": "a soft edge later",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "feather_percent": 10
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 1,
+    "rule": "params_invalid",
+    "field": "mask.feather_percent"
+   }
+  },
+  {
+   "id": "searched with a person",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mode": "add",
+      "effects": [
+       {
+        "type": "blur"
+       }
+      ]
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ],
+       "searched": {
+        "start_ms": 0,
+        "end_ms": 5000
+       }
+      },
+      "effect": "blur"
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 1,
+    "rule": "params_invalid",
+    "field": "mask.searched"
+   }
+  },
+  {
+   "id": "the same person",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 1,
+    "rule": "nothing_to_change",
+    "field": "mask"
+   }
+  },
+  {
+   "id": "a person on a photo",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "pic",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c2"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "mask"
+   }
+  },
+  {
+   "id": "a photo among videos",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "pic",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "c2"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "mask"
+   }
+  },
+  {
+   "id": "effects with a person copied to a photo",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "effects": [
+         {
+          "type": "blur",
+          "mask": {
+           "areas": [
+            {
+             "shape": "person",
+             "places": []
+            }
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "pic",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "copy_properties",
+     "params": {
+      "from_clip_id": "c1",
+      "clip_ids": [
+       "c2"
+      ],
+      "parts": [
+       "effects"
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "parts"
+   }
+  },
+  {
+   "id": "the place with a person copied to a photo",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "mask": {
+         "areas": [
+          {
+           "shape": "person",
+           "places": []
+          }
+         ]
+        }
+       },
+       {
+        "id": "c2",
+        "asset_id": "pic",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "copy_properties",
+     "params": {
+      "from_clip_id": "c1",
+      "clip_ids": [
+       "c2"
+      ],
+      "parts": [
+       "place"
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "parts"
+   }
+  },
+  {
+   "id": "a photo instead of a video with a person",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "mask": {
+         "areas": [
+          {
+           "shape": "person",
+           "places": []
+          }
+         ]
+        }
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "replace_clip",
+     "params": {
+      "clip_id": "c1",
+      "asset_id": "pic",
+      "source_in_ms": 0
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "asset_id"
+   }
+  },
+  {
+   "id": "also with the effect switched off",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "effects": [
+         {
+          "type": "blur",
+          "mask": {
+           "areas": [
+            {
+             "shape": "person",
+             "places": []
+            }
+           ]
+          },
+          "enabled": false
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "replace_clip",
+     "params": {
+      "clip_id": "c1",
+      "asset_id": "pic",
+      "source_in_ms": 0
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "property_not_applicable",
+    "field": "asset_id"
+   }
+  },
+  {
+   "id": "copied to another video",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "mask": {
+         "areas": [
+          {
+           "shape": "person",
+           "places": []
+          }
+         ]
+        }
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "copy_properties",
+     "params": {
+      "from_clip_id": "c1",
+      "clip_ids": [
+       "c2"
+      ],
+      "parts": [
+       "place"
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     },
+     "c2": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "a split and a trim keep it",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true,
+     "original_filename": "f.mp4",
+     "has_video": true
+    },
+    "pic": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false,
+     "original_filename": "p.png",
+     "has_video": true,
+     "is_still": true
+    }
+   },
+   "operations": [
+    {
+     "name": "set_mask",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "split_clip",
+     "params": {
+      "clip_id": "c1",
+      "at_ms": 2000
+     }
+    },
+    {
+     "name": "trim_clip",
+     "params": {
+      "clip_id": "n1",
+      "source_out_ms": 4000
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {
+     "main": "[c1 0s-2s a1@0s] [n1 2s-4s a1@2s] [gap 4s-5s] [c2 5s-10s a1@0s]"
+    },
+    "properties": {
+     "c1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     },
+     "n1": {
+      "mask": {
+       "areas": [
+        {
+         "shape": "person"
+        }
+       ]
+      }
+     }
+    },
+    "created_ids": [
+     "n1"
+    ]
+   }
+  }
+ ]
+}

@@ -227,9 +227,9 @@ class EditorSession : public QObject {
   void set_can_smooth_motion(bool can) { project_.set_can_smooth_motion(can); }
   /// The files to be made for a version of this project.
   std::vector<NeededFile> needed_files(const ProjectDocument& document) const;
-  /// Shows files made from originals in their place. Null: never. It must outlive this, or be
-  /// taken away.
-  void use_made(const MadeCache* cache);
+  /// Shows files made from originals in their place: `find` says which of them are there. Null:
+  /// never.
+  void use_made(std::function<MadeByClip(const std::vector<NeededFile>&)> find);
   /// Looks again which of them are there.
   void show_made();
 
@@ -293,7 +293,7 @@ class EditorSession : public QObject {
   void refresh();
   void refresh_lists();
 
-  const MadeCache* made_ = nullptr;
+  std::function<MadeByClip(const std::vector<NeededFile>&)> made_;
   Project project_;
   std::optional<ProjectDocument> proposal_;
   std::optional<ProjectDocument> drag_;

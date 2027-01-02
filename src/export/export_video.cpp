@@ -46,48 +46,78 @@ class ExactPictures {
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
     const MadeFile* made = made_picture(request_.made, layer.clip_id);
-    auto& source = sources_[decoder_id(layer.clip_id, layer.round)];
-    try {
-      if (!source) {
-        source = std::make_unique<VideoSource>(
-            made ? made->path : request_.files.at(layer.asset_id), kPictures, [this] {
-              const std::scoped_lock lock(mutex_);
-              changed_.notify_all();
-            });
-      }
-    } catch (const std::exception& error) {
-      fail(layer.asset_id, error.what());
-    }
+    const std::string id = decoder_id(layer.clip_id, layer.round);
+    VideoSource& source =
+        open(id, layer.asset_id, made ? made->path : request_.files.at(layer.asset_id));
     const Rate rate = facts_.at(layer.asset_id).rate;
     const std::int64_t us = picture_time_us(layer, rate, made, smooth_.contains(layer.clip_id));
-    if (layer.backwards) {
-      source->want_before(us, frame_time_us(step_backwards(kPictures), rate));
-    } else {
-      source->want(us, kAheadUs);
-    }
-    const auto until = std::chrono::steady_clock::now() + kPatience;
-    while (true) {
-      std::unique_lock lock(mutex_);
-      VideoSource::Shown shown = source->picture_at(us);
-      if (shown.exact && shown.picture) {
-        return with(layer, std::move(*shown.picture), source->rotation());
+    const auto want = [&](VideoSource& from, std::int64_t at) {
+      if (layer.backwards) {
+        from.want_before(at, frame_time_us(step_backwards(kPictures), rate));
+      } else {
+        from.want(at, kAheadUs);
       }
-      const std::string error = source->error();
-      if (!error.empty()) fail(layer.asset_id, error);
-      if (std::chrono::steady_clock::now() > until) fail(layer.asset_id, "it can't be decoded");
-      changed_.wait_for(lock, std::chrono::milliseconds(20));
+    };
+    want(source, us);
+    if (!shows_person(layer)) {
+      return with(layer, exact(source, us, layer.asset_id), source.rotation());
     }
+
+    const auto entry = request_.made.find(layer.clip_id);
+    const std::optional<MadeFile> found =
+        entry == request_.made.end() ? std::nullopt : entry->second.person;
+    if (!found) {
+      fail(layer.asset_id, "the person in clip " + layer.clip_id + " isn't cut out yet");
+    }
+    const MadeFile& outline = *found;
+    VideoSource& person = open(outline_key(id), layer.asset_id, outline.path);
+    want(person, outline_time_us(us, made, outline));
+    LayerPicture result = with(layer, exact(source, us, layer.asset_id), source.rotation());
+    result.person =
+        exact(person, outline_time_us(result.picture.us, made, outline), layer.asset_id);
+    return result;
   }
 
   /// Closes the files of clips that are over, and forgets the stills that weren't used since the
   /// last call.
   void keep_only(const std::set<std::string>& decoders) {
-    std::erase_if(sources_, [&](const auto& entry) { return !decoders.contains(entry.first); });
+    std::erase_if(sources_,
+                  [&](const auto& entry) { return !decoders.contains(picture_key(entry.first)); });
     std::erase_if(stills_, [&](const auto& entry) { return !stills_used_.contains(entry.first); });
     stills_used_.clear();
   }
 
  private:
+  VideoSource& open(const std::string& key, const std::string& asset_id,
+                    const std::filesystem::path& file) {
+    auto& source = sources_[key];
+    try {
+      if (!source) {
+        source = std::make_unique<VideoSource>(file, kPictures, [this] {
+          const std::scoped_lock lock(mutex_);
+          changed_.notify_all();
+        });
+      }
+    } catch (const std::exception& error) {
+      fail(asset_id, error.what());
+    }
+    return *source;
+  }
+
+  /// Waits for the picture that belongs to the time.
+  Picture exact(const VideoSource& source, std::int64_t us, const std::string& asset_id) {
+    const auto until = std::chrono::steady_clock::now() + kPatience;
+    while (true) {
+      std::unique_lock lock(mutex_);
+      VideoSource::Shown shown = source.picture_at(us);
+      if (shown.exact && shown.picture) return std::move(*shown.picture);
+      const std::string error = source.error();
+      if (!error.empty()) fail(asset_id, error);
+      if (std::chrono::steady_clock::now() > until) fail(asset_id, "it can't be decoded");
+      changed_.wait_for(lock, std::chrono::milliseconds(20));
+    }
+  }
+
   static LayerPicture with(const VideoLayer& layer, Picture picture, int rotation) {
     return {.place = layer.place,
             .rotation = rotation,
@@ -123,7 +153,7 @@ class ExactPictures {
   std::condition_variable changed_;
   std::map<std::string, Picture> stills_;  // by asset id
   std::set<std::string> stills_used_;
-  std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by clip id; closed first
+  std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by key; closed first
 };
 
 std::string name_of(const ExportRequest& request, const std::string& asset_id) {
@@ -143,13 +173,23 @@ void check_made(const ExportRequest& request) {
                              (smooth.size() == 1 ? " clip" : " clips") + " to export");
   }
   for (const MadeNeed& need : made_needs(request.document, request.assets, true)) {
-    if (request.use_original.contains(need.clip->id) ||
+    // Even with the original the background must not be seen.
+    const bool person = need.kind == MadeKind::person;
+    if ((!person && request.use_original.contains(need.clip->id)) ||
         !uses_made(request.options, request.document, need.clip->id, need.kind)) {
       continue;
     }
     const auto made = request.made.find(need.clip->id);
     const bool sound = need.kind == MadeKind::sound;
-    if (made != request.made.end() && (sound ? made->second.sound : made->second.picture)) continue;
+    if (made != request.made.end() && (sound    ? made->second.sound
+                                       : person ? made->second.person
+                                                : made->second.picture)) {
+      continue;
+    }
+    if (person) {
+      throw std::runtime_error(name_of(request, need.clip->asset_id) + ": the person in clip " +
+                               need.clip->id + " isn't cut out yet");
+    }
     throw std::runtime_error(name_of(request, need.clip->asset_id) + ": the improved " +
                              (sound ? "sound" : "picture") + " of clip " + need.clip->id +
                              " isn't ready");

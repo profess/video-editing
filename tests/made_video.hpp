@@ -17,17 +17,19 @@ extern "C" {
 /// The brightness of picture, x and y.
 using Shade = std::function<double(int, int, int)>;
 
-/// Writes a video of gray pictures as the files of plan 29 are written.
+/// Writes a video of gray pictures as the files of plan 29 are written, or as the outlines of
+/// plan 31.
 inline std::filesystem::path write_gray_video(const std::filesystem::path& path, int width,
                                               int height, editor::Rate rate, int count,
-                                              const Shade& shade) {
+                                              const Shade& shade, bool outline = false) {
   editor::PictureWriter writer(
       path, {.width = width,
              .height = height,
              .rate = static_cast<double>(rate.num) / static_cast<double>(rate.den),
              .matrix = AVCOL_SPC_BT709,
              .primaries = AVCOL_PRI_BT709,
-             .transfer = AVCOL_TRC_BT709});
+             .transfer = AVCOL_TRC_BT709,
+             .h264 = outline});
   for (int i = 0; i < count; ++i) {
     const editor::PixelBuffer picture =
         editor::make_buffer(width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);

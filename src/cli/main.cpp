@@ -191,11 +191,12 @@ struct MakeAnswer {
 };
 
 std::string run_make_command(const std::vector<std::string>& arguments) {
-  const MadeRequest request{
-      .original = arguments[1],
-      .recipe = arguments[2],
-      .kind = arguments[2].starts_with("voice=") ? MadeKind::sound : MadeKind::picture,
-      .range = {std::stoll(arguments[3]), std::stoll(arguments[4])}};
+  const MadeRequest request{.original = arguments[1],
+                            .recipe = arguments[2],
+                            .kind = arguments[2].starts_with("voice=")   ? MadeKind::sound
+                                    : arguments[2].ends_with("person=1") ? MadeKind::person
+                                                                         : MadeKind::picture,
+                            .range = {std::stoll(arguments[3]), std::stoll(arguments[4])}};
   MadeCache cache(arguments[5]);
   const auto start = std::chrono::steady_clock::now();
   cache.make(request, [](double) { return true; });

@@ -77,6 +77,7 @@ add_library(operations STATIC
   src/operations/edits/resize_project.cpp
   src/operations/support/text_common.cpp
   src/operations/support/effect_choice.cpp
+  src/operations/support/person_mask.cpp
   src/operations/edits/shapes.cpp
   src/operations/edits/tracks.cpp
   src/operations/edits/retime_clip.cpp
@@ -193,14 +194,15 @@ add_library(processing STATIC
   src/processing/made_files.cpp
   src/processing/made_writer.cpp
   src/processing/needed_files.cpp
+  src/processing/person.mm
   src/processing/picture_drawer.mm
   src/processing/picture_maker.cpp
   src/processing/picture_steps.cpp
   src/processing/smooth_motion.mm
   src/processing/stabilise.mm
   src/processing/voice.cpp)
-set_source_files_properties(src/processing/picture_drawer.mm src/processing/smooth_motion.mm
-  src/processing/stabilise.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+set_source_files_properties(src/processing/picture_drawer.mm src/processing/person.mm
+  src/processing/smooth_motion.mm src/processing/stabilise.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 target_link_libraries(processing PUBLIC media "-framework AudioToolbox" "-framework CoreImage"
   "-framework CoreMedia" "-framework Foundation" "-framework Metal" "-framework VideoToolbox"
   "-framework Vision")
@@ -379,7 +381,7 @@ if(BUILD_TESTING)
   target_link_libraries(processing_tests PRIVATE processing)
   if(EDITOR_APP)
     add_suite(drawing_tests tests/drawing_test.cpp)
-    target_link_libraries(drawing_tests PRIVATE drawing)
+    target_link_libraries(drawing_tests PRIVATE processing drawing)
     add_suite(export_tests tests/export_test.cpp)
     target_link_libraries(export_tests PRIVATE processing video_export)
     add_suite(export_format_tests tests/export_formats_test.cpp)

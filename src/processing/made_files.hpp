@@ -23,6 +23,10 @@ struct MadeRequest {
   MadeRange range;
 };
 
+/// An outline is found in the picture that is shown: the request for the made one, or null if that
+/// is the original.
+std::optional<MadeRequest> picture_of(const MadeRequest& outline);
+
 /// Can be used on several threads at once, but only one may `make`.
 class MadeCache {
  public:
@@ -36,7 +40,8 @@ class MadeCache {
   /// Reads the original's ends, so that `find` and `name` know it. Throws MediaError.
   void learn(const std::filesystem::path& original);
 
-  /// Blocks. Writes to "<name>.part" and renames. False if stopped. Throws MediaError.
+  /// Blocks. Writes to "<name>.part" and renames. False if stopped. Throws MediaError, also for an
+  /// outline whose picture, see `picture_of`, isn't there yet.
   bool make(const MadeRequest& request, const std::function<bool(double)>& on_progress);
 
   /// Deletes the longest unused files until the folder holds at most this much; never those of

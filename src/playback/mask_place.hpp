@@ -29,6 +29,8 @@ struct MaskNow {
   /// Of the height of the drawn picture.
   double feather = 0;
   bool inverted = false;
+  /// It is the persons in the picture, and there are no areas.
+  bool person = false;
 };
 
 /// Null if the mask counts as the whole picture at this time. `source_ms` must lie in the file.

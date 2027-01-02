@@ -10,7 +10,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `frame_times.hpp/.cpp`: time to frame number and back, at a file's nominal rate.
   - `picture.hpp`: one decoded picture in memory the GPU reads directly, and how its colours are stored.
   - `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
-  - `made_picture.hpp/.cpp`: files that take the place of an original, and which time to ask them for (plan 29).
+  - `made_picture.hpp/.cpp`: files that take the place of an original, and which time to ask them for (plan 29). The same for the outline of a person (plan 31).
   - `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
   - `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
   - `still_store.hpp/.cpp`: the pictures of stills, read on a thread of its own. Keeps those in use and the last four others, as one can take 64 MB.
@@ -19,7 +19,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time: clips, tracks, ducking, limiter.
-  - `line_stretch.hpp/.cpp`: the sound of a clip with points, with its pitch kept: short overlapping pieces of the file (D-P27-3).
+  - `line_stretch.hpp/.cpp`: the sound of a clip with points, with its pitch kept: short overlapping pieces of the file (D-070).
   - `sound_chain.hpp/.cpp`: the FFmpeg filters of a clip's sound effects and speed, as text, with how long they must run in.
   - `sound_filter.hpp/.cpp`: runs such filters over a `SoundSource`, from any sample on.
 - **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects, `transition` for the transitions that mix two pictures.
@@ -41,7 +41,7 @@ The library `engine` has everything without Qt (`tests/engine_test.cpp`, `previe
 The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.
 
 ## Effects
-A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects and mask is drawn in one step. The clip's own mask is a pass before the effects, so a glow shines over the cut edge. The mask of an effect is applied in its last pass, which then needs the picture from before the effect.
+A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects and mask is drawn in one step. The clip's own mask is a pass before the effects, so a glow shines over the cut edge. The mask of an effect is applied in its last pass, which then needs the picture from before the effect. For a person the mask comes from the outline's brightness, binding 3 of `effect.frag`; without one a black pixel is bound.
 
 **To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag` (one that makes parts see-through also needs `transparent` in its row), a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
@@ -77,6 +77,8 @@ Each side is drawn into a work picture with its effects, at opacity 1, and `tran
 - All times are µs from the start of the **file** (D-007).
 - **A made file begins at `starts_at_ms` of the original** and is upright. Ask it for `picture_time_us`, never `frame_time_us`. With smooth slow motion it has pictures between the original's frames, so the exact source time counts.
 - If a made file can't be read, `Preview` and the mixer use the original. The export refuses instead.
+- **A person needs a second decoder,** `<decoder of the picture>:person`, with the same rounds, direction and, backwards, as many pictures. It is asked for the time of the picture that is shown, never of the one that is wanted. Without the outline of that moment the last frame stays.
+- Without an outline a clip that is cut out isn't drawn and an effect that is limited to a person is left out: the background that should be gone is never shown. Nor is an outline used with another picture than its own.
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
 - 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.
 - Backwards, files can only be decoded in steps that begin at a key frame: `want_before`. Such a clip keeps far more pictures (`pictures_backwards`), or most of the decoding is in vain.

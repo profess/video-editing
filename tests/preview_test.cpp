@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <functional>
 #include <nlohmann/json.hpp>
 #include <set>
@@ -620,6 +621,263 @@ TEST_F(MadePreview, ShowsThePicturesInBetween) {
     preview.show(frame * 1000 / 30 + 1);
     EXPECT_NEAR(shade_of(wait_for_exact(preview)), 30 + frame % 16 * 10, 2) << frame;
   }
+}
+
+// --- persons (plan 31) ---
+
+/// In a picture of the outline, which 12 pixels wide column is white.
+int column_of(const editor::Picture& outline) {
+  const auto& pixels = outline.pixels;
+  CVPixelBufferLockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+  const auto* luma =
+      static_cast<const std::uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(pixels.get(), 0));
+  const auto* row = luma + CVPixelBufferGetBytesPerRowOfPlane(pixels.get(), 0) * 50;
+  int column = 0;
+  while (column < 8 && row[column * 12 + 6] < 128) ++column;
+  CVPixelBufferUnlockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+  return column;
+}
+
+class PersonPreview : public MadePreview {
+ protected:
+  void SetUp() override {
+    MadePreview::SetUp();
+    // Column n % 8 of outline n is white, as picture n has shade n % 8. Of the original and of the
+    // made picture, which begins at 10 s.
+    whole = {outline("whole.mp4", 360, 0), 0};
+    part = {outline("part.mp4", 60, 300), 10'000};
+  }
+  fs::path outline(const std::string& name, int count, int first) {
+    return write_gray_video(
+        folder / name, 96, 96, {30, 1}, count,
+        [first](int i, int x, int) { return x / 12 == (first + i) % 8 ? 235 : 16; }, true);
+  }
+  static json person(bool inverted = false) {
+    json mask = {{"areas", {{{"shape", "person"}, {"places", json::array()}}}}};
+    if (inverted) mask["inverted"] = true;
+    return mask;
+  }
+  static json cut_out(json clip, bool inverted = false) {
+    clip["mask"] = person(inverted);
+    return clip;
+  }
+  /// A frame whose picture and outline belong together; it says which picture.
+  static int pair_of(const PreviewFrame& frame, bool inverted_picture = false) {
+    const auto& layer = std::get<editor::LayerPicture>(frame.layers.at(0));
+    EXPECT_TRUE(layer.person);
+    if (!layer.person) return -1;
+    const int column = column_of(*layer.person);
+    const int expected = inverted_picture ? 255 - shade(column) : shade(column);
+    EXPECT_NEAR(shade_of(frame), expected, 3);
+    return column;
+  }
+  editor::MadeFile whole;
+  editor::MadeFile part;
+};
+
+TEST_F(PersonPreview, ShowsThePictureWithItsOutline) {
+  Preview preview([] {});
+  const auto project = document({{cut_out(clip("c1", "a", 0, 10'300, 11'600))}});
+  const auto shown = [&](int frame, bool inverted) {
+    preview.show(frame * 1000 / 30 + 1);
+    return pair_of(wait_for_exact(preview), inverted);
+  };
+  preview.set_project(project, {info}, {{"a", original}},
+                      {{"c1", {.picture = made, .person = part}}});
+  for (const int frame : {0, 19, 38}) EXPECT_EQ(shown(frame, true), (309 + frame) % 8) << frame;
+  // The outline of the original may begin elsewhere than the made picture would.
+  preview.set_project(project, {info}, {{"a", original}}, {{"c1", {.person = whole}}});
+  for (const int frame : {0, 19, 38}) EXPECT_EQ(shown(frame, false), (309 + frame) % 8) << frame;
+  preview.set_project(project, {info}, {{"a", original}}, {{"c1", {.person = part}}});
+  for (const int frame : {0, 19, 38}) EXPECT_EQ(shown(frame, false), (309 + frame) % 8) << frame;
+}
+
+TEST_F(PersonPreview, FollowsAClipBackwardsAndInRounds) {
+  Preview preview([] {});
+  const auto set = [&](const json& one) {
+    preview.set_project(document({{cut_out(one)}}), {info}, {{"a", original}},
+                        {{"c1", {.person = whole}}});
+  };
+  const auto shown = [&](int frame) {
+    preview.show(frame * 1000 / 30 + 1);
+    return pair_of(wait_for_exact(preview));
+  };
+  // Picture 347 is the last one before 11.6 s.
+  const json turned =
+      with_points(clip("c1", "a", 0, 10'300, 11'600), {{0, 11'600}, {1300, 10'300}});
+  set(turned);
+  for (const int frame : {0, 1, 19, 38}) EXPECT_EQ(shown(frame), (347 - frame) % 8) << frame;
+  // A second from 2 s on, twice.
+  set(with_points(clip("c1", "a", 0, 2000, 3000),
+                  {{0, 2000}, {1000, 3000, 1}, {1001, 2000}, {2001, 3000}}));
+  for (const int frame : {0, 29, 31, 59}) EXPECT_EQ(shown(frame), (60 + frame % 30) % 8) << frame;
+
+  set(turned);
+  preview.show(0);
+  wait_for_exact(preview);
+  try {
+    preview.play();
+  } catch (const std::runtime_error&) {
+    GTEST_SKIP() << "this machine has no sound output";
+  }
+  const auto start = std::chrono::steady_clock::now();
+  std::set<std::int64_t> seen;
+  while (preview.position() < 1000) {
+    ASSERT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    const PreviewFrame frame = preview.current();
+    if (!frame.layers.empty()) {
+      const auto& layer = std::get<editor::LayerPicture>(frame.layers[0]);
+      ASSERT_TRUE(layer.person);
+      EXPECT_LE(std::abs(layer.picture.us - layer.person->us), 100'000);
+      seen.insert(layer.picture.us);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+  }
+  EXPECT_GE(seen.size(), 5U);
+}
+
+/// Both sides of a transition that a shader mixes have their own outline, or are missing.
+TEST_F(PersonPreview, GoesThroughATransition) {
+  Preview preview([] {});
+  json second = cut_out(clip("c2", "a", 1000, 5000, 6000));
+  second["transition_in"] = {{"type", "push"}, {"duration_ms", 600}};
+  const auto project = document({{cut_out(clip("c1", "a", 0, 2000, 3000)), second}});
+  preview.set_project(project, {info}, {{"a", original}},
+                      {{"c1", {.person = whole}}, {"c2", {.person = whole}}});
+  preview.show(1000);
+  auto both = std::get<editor::TransitionPicture>(wait_for_exact(preview).layers.at(0));
+  ASSERT_TRUE(both.before && both.before->person);
+  ASSERT_TRUE(both.after && both.after->person);
+  EXPECT_EQ(column_of(*both.before->person), 90 % 8);
+  EXPECT_EQ(column_of(*both.after->person), 150 % 8);
+  preview.set_project(project, {info}, {{"a", original}}, {{"c2", {.person = whole}}});
+  both = std::get<editor::TransitionPicture>(wait_for_exact(preview).layers.at(0));
+  EXPECT_FALSE(both.before);
+  ASSERT_TRUE(both.after);
+  EXPECT_EQ(column_of(*both.after->person), 150 % 8);
+}
+
+TEST_F(PersonPreview, NeverShowsAnOutlineOfAnotherMoment) {
+  Preview preview([] {});
+  preview.set_project(document({{cut_out(clip("c1", "a", 0, 0, 12'000))}}), {info},
+                      {{"a", original}}, {{"c1", {.person = whole}}});
+  bool plays = true;
+  for (const bool playing : {false, true}) {
+    preview.show(2000);
+    wait_for_exact(preview);
+    if (playing) {
+      try {
+        preview.play();
+      } catch (const std::runtime_error&) {
+        plays = false;
+        break;
+      }
+    }
+    preview.show(8000);
+    const auto start = std::chrono::steady_clock::now();
+    bool arrived = false;
+    while (!arrived && std::chrono::steady_clock::now() - start < std::chrono::seconds(10)) {
+      const PreviewFrame frame = preview.current();
+      if (!frame.complete) {
+        EXPECT_TRUE(frame.layers.empty());  // the last frame stays
+      } else {
+        const auto& layer = std::get<editor::LayerPicture>(frame.layers.at(0));
+        ASSERT_TRUE(layer.person);
+        EXPECT_LE(std::abs(layer.picture.us - layer.person->us), playing ? 100'000 : 100);
+        arrived = frame.exact;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(arrived);
+    preview.pause();
+  }
+  if (!plays) GTEST_SKIP() << "this machine has no sound output";
+}
+
+TEST_F(PersonPreview, HidesTheClipWithoutAnOutline) {
+  Preview preview([] {});
+  const json below = clip("c0", "footage.mkv", 0, 0, 1000);
+  auto facts = assets();
+  facts.push_back(info);
+  auto files = kFiles;
+  files["a"] = original;
+  for (const bool inverted : {false, true}) {
+    preview.set_project(document({{below}, {cut_out(clip("c1", "a", 0, 0, 1000), inverted)}}),
+                        facts, files);
+    const PreviewFrame frame = wait_for_exact(preview);
+    EXPECT_TRUE(frame.complete);
+    ASSERT_EQ(frame.layers.size(), 1U);
+    EXPECT_EQ(picture_us(frame), footage_us(0));
+  }
+  // Only an effect needs it: the clip without this effect.
+  json blurred = clip("c1", "a", 0, 0, 1000);
+  blurred["effects"] = {{{"type", "blur"}, {"mask", person(true)}}, {{"type", "invert"}}};
+  preview.set_project(document({{blurred}}), facts, files);
+  PreviewFrame frame = wait_for_exact(preview);
+  ASSERT_EQ(frame.layers.size(), 1U);
+  EXPECT_EQ(std::get<editor::LayerPicture>(frame.layers[0]).effects.size(), 1U);
+  preview.set_project(document({{blurred}}), facts, files, {{"c1", {.person = whole}}});
+  frame = wait_for_exact(preview);
+  EXPECT_EQ(std::get<editor::LayerPicture>(frame.layers.at(0)).effects.size(), 2U);
+  EXPECT_EQ(pair_of(frame), 0);
+}
+
+TEST_F(PersonPreview, TakesABrokenOutlineForNone) {
+  Preview preview([] {});
+  const auto project = document({{cut_out(clip("c1", "a", 0, 10'300, 11'600))}});
+  const fs::path broken = folder / "broken.mp4";
+  std::ofstream(broken) << "this is no video";
+  preview.set_project(project, {info}, {{"a", original}},
+                      {{"c1", {.person = editor::MadeFile{broken, 0}}}});
+  const auto wait_for_error = [&] {
+    for (int tries = 0; tries < 5000 && preview.outline_errors().empty(); ++tries) {
+      preview.current();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return preview.outline_errors().contains("c1");
+  };
+  EXPECT_TRUE(wait_for_error());
+  PreviewFrame frame = preview.current();
+  EXPECT_TRUE(frame.complete);
+  EXPECT_TRUE(frame.layers.empty());
+  preview.set_project(project, {info}, {{"a", original}}, {{"c1", {.person = whole}}});
+  EXPECT_TRUE(preview.outline_errors().empty());
+  EXPECT_EQ(pair_of(wait_for_exact(preview)), 309 % 8);
+  // The made picture can't be read, so the original is shown, and the outline doesn't fit it.
+  preview.set_project(
+      project, {info}, {{"a", original}},
+      {{"c1", {.picture = editor::MadeFile{folder / "no.mp4", 10'000}, .person = part}}});
+  frame = wait_for_exact(preview);
+  EXPECT_TRUE(frame.layers.empty());
+}
+
+TEST_F(PersonPreview, OpensTheNextOutlineBeforeItIsNeeded) {
+  Preview preview([] {});
+  preview.set_project(
+      document({{clip("c1", "a", 0, 0, 700), cut_out(clip("c2", "a", 700, 5000, 8000))}}), {info},
+      {{"a", original}}, {{"c2", {.person = whole}}});
+  wait_for_exact(preview);
+  try {
+    preview.play();
+  } catch (const std::runtime_error&) {
+    GTEST_SKIP() << "this machine has no sound output";
+  }
+  const auto start = std::chrono::steady_clock::now();
+  int held = 0;
+  bool seen = false;
+  while (preview.position() < 1200) {
+    ASSERT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    const PreviewFrame frame = preview.current();
+    if (!frame.complete) ++held;
+    if (!frame.layers.empty()) {
+      const auto& layer = std::get<editor::LayerPicture>(frame.layers[0]);
+      seen = seen || layer.person.has_value();
+      if (layer.person) EXPECT_LE(std::abs(layer.picture.us - layer.person->us), 100'000);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(8));
+  }
+  EXPECT_EQ(held, 0);
+  EXPECT_TRUE(seen);
 }
 
 }  // namespace

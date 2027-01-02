@@ -111,7 +111,7 @@ Rectangle {
     // How far its file is, or that it failed.
     Rectangle {
         objectName: "makingBar"
-        visible: block.work.text !== undefined
+        visible: block.work.text !== undefined && !block.work.nobody
         width: parent.width
         height: 3
         color: block.work.failed ? Theme.destructive : "#66000000"
@@ -142,7 +142,7 @@ Rectangle {
 
         Row {
             width: parent.width
-            visible: detail.text !== ""
+            visible: info.text !== ""
             spacing: 4
 
             Icon {
@@ -156,11 +156,11 @@ Rectangle {
             }
 
             Text {
-                id: detail
+                id: info
 
-                objectName: "detail"
+                objectName: "blockDetail"
                 width: parent.width - (sign.visible ? sign.width + parent.spacing : 0)
-                text: block.unsearched ? qsTr("Blur faces again") : block.detail
+                text: block.unsearched ? qsTr("Blur faces again") : block.work.text ?? block.detail
                 color: block.unsearched ? "#fbbf24" : "#b3ffffff"
                 font.pixelSize: 10
                 elide: Text.ElideRight

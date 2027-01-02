@@ -14,17 +14,17 @@ Every edit as a pure function over the project document, registered by name with
 - **`edits/`**: one module per operation, and the read tools.
   - `add_clip`, `move_clip`, `trim_clip`, `split_clip`, `delete_clip`, `remove_ranges`: the clip operations, one file each.
   - `set_clip_properties`: speed, volume, mute, fades, picture; for many clips at once.
-  - `retime_clip`: how time runs in a clip: ramps, backwards, freezes, loops, an exact length (D-P27-2).
+  - `retime_clip`: how time runs in a clip: ramps, backwards, freezes, loops, an exact length (D-069).
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
   - `set_transition`, `set_keyframes`: how clips come in, and values that change over time. The description of `set_transition` is made from the table in `src/document/transition_kinds.cpp`.
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
   - `set_sound_effects`: the same for the effects of the sound. `set_master_volume`: the volume of the whole video.
   - `set_processing`: what should be done to the files of clips, such as stabilising (plan 29).
-  - `set_mask`: shows only a part of clips' pictures, or limits one of their effects to it.
+  - `set_mask`: shows only a part of clips' pictures, or limits one of their effects to it. The shape `person` is everybody in a video.
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
-  - `resize_project`: another size for the whole project; clips that filled the picture fill it again, and font sizes follow (D-P26-2).
+  - `resize_project`: another size for the whole project; clips that filled the picture fill it again, and font sizes follow (D-056).
   - `add_text`, `update_text`, `delete_text`: the text operations.
   - `shapes.cpp`: `add_shape`, `update_shape`, `delete_shape`.
   - `add_captions`: puts given captions on the caption track, up to 500 at a time.
@@ -43,6 +43,7 @@ Every edit as a pure function over the project document, registered by name with
   - `effect_list.hpp`: what both lists of effects share: checking settings against the table, changing the lists, describing the types.
   - `steady.hpp/.cpp`: `check_steady`: a clip is stabilised or has masks that move, never both (plan 29 §4.8a). Called at the end of the operations that could make the pair.
   - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
+  - `person_mask.hpp/.cpp`: `check_person` refuses a photo with a person in a mask, also of an effect that is switched off. Every operation that gives a clip a mask, effects or another file calls it.
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
 ## How it fits in

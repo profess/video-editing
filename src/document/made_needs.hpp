@@ -23,9 +23,9 @@ struct Beyond {
 /// The source time that clips[i] shows outside of its range while it and the next clip come in.
 Beyond beyond(const std::vector<Clip>& clips, std::size_t i, Ms min_duration_ms);
 
-/// In order of the tracks; a clip's picture before its sound. Leaves out what is neither seen nor
-/// heard: clips that are switched off, pictures on hidden tracks, muted sound. Valid as long as the
-/// document.
+/// In order of the tracks; a clip's picture, then the outline of its persons, then its sound.
+/// Leaves out what is neither seen nor heard: clips that are switched off, pictures on hidden
+/// tracks, muted sound. Valid as long as the document.
 std::vector<MadeNeed> made_needs(const ProjectDocument& document,
                                  const std::vector<AssetInfo>& assets, bool can_smooth_motion);
 

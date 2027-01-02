@@ -16,6 +16,13 @@ ColumnLayout {
 
     readonly property bool exists: (mask ?? ({})).shape !== undefined
     readonly property bool fixed: exists && mask.fixed
+    readonly property bool person: exists && mask.shape === "person"
+    /// An effect before this one that moves the picture away from the outline of the person.
+    readonly property var mover: {
+        if (!person || effect < 0)
+            return undefined;
+        return (session.selection.effects ?? []).slice(0, effect).find(other => other.enabled && ["mirror", "glitch", "wave", "zoom_blur"].includes(other.type));
+    }
     readonly property double aspect: session.selection.pictureAspect ?? 1
     readonly property bool square: fixed && mask.shape === "rectangle" && Math.abs(mask.width * aspect - mask.height) < 0.2
 
@@ -47,7 +54,8 @@ ColumnLayout {
     }
 
     Segmented {
-        visible: !panel.exists || panel.fixed
+        objectName: "maskShape"
+        visible: !panel.exists || panel.fixed || panel.person
         enabled: !panel.readOnly
         value: !panel.exists ? "none" : panel.square ? "square" : panel.mask.shape
         options: [
@@ -66,6 +74,11 @@ ColumnLayout {
             {
                 value: "ellipse",
                 label: qsTr("Ellipse")
+            },
+            {
+                value: "person",
+                label: qsTr("Person"),
+                disabled: panel.session.selection.anyStill ?? false
             }
         ]
         onChosen: value => {
@@ -73,7 +86,7 @@ ColumnLayout {
                 if (panel.exists)
                     panel.session.removeMask(panel.effect);
             } else if (value === "square") {
-                const height = Math.min(panel.exists ? panel.mask.height : 60, 300 * panel.aspect);
+                const height = Math.min(panel.fixed ? panel.mask.height : 60, 300 * panel.aspect);
                 panel.change({
                     shape: "rectangle",
                     height: height,
@@ -90,8 +103,14 @@ ColumnLayout {
         }
     }
 
+    Caption {
+        objectName: "personOnlyVideos"
+        visible: panel.session.selection.anyStill ?? false
+        text: qsTr("Person: only for videos")
+    }
+
     RowLayout {
-        visible: panel.exists && !panel.fixed
+        visible: panel.exists && !panel.fixed && !panel.person
 
         Caption {
             Layout.fillWidth: true
@@ -170,10 +189,18 @@ ColumnLayout {
     }
 
     Number {
-        visible: panel.exists
+        visible: panel.exists && !panel.person
         label: qsTr("Soft edge")
         field: "feather"
         to: 50
+    }
+
+    Caption {
+        objectName: "personOrder"
+        Layout.fillWidth: true
+        visible: panel.mover !== undefined
+        wrapMode: Text.Wrap
+        text: qsTr("Move it above %1, or the outline lies beside the person").arg(panel.mover?.label ?? "")
     }
 
     RowLayout {
@@ -181,14 +208,14 @@ ColumnLayout {
 
         Caption {
             Layout.fillWidth: true
-            text: qsTr("Everything but this area")
+            text: panel.person ? qsTr("Everything but the person") : qsTr("Everything but this area")
             color: Theme.text
         }
 
         AppSwitch {
             checked: panel.mask?.inverted ?? false
             enabled: !panel.readOnly
-            Accessible.name: qsTr("Everything but this area")
+            Accessible.name: panel.person ? qsTr("Everything but the person") : qsTr("Everything but this area")
             onToggled: {
                 panel.change({
                     inverted: checked

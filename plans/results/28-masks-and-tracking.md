@@ -4,7 +4,7 @@
 
 ## Part 1: masks (2027-01-02)
 
-Decision: D-P28-1.
+Decision: D-063.
 
 ### Tests
 
@@ -109,7 +109,7 @@ The wording was changed after looking at the failures of this same case, and the
 
 ## Part 4: faces (2027-01-02)
 
-Built: the layer `faces` of the footage index (Apple's Vision, 5 pictures per second, on this Mac), the tools `list_faces`, `blur_faces` and `follow_face`, "Blur Faces" and "Follow the Face" in the menu Clip, the row "Blurred faces" for several clips, "Blur faces again" on a clip that shows more than was searched, the switch in the settings, and the rule `faces_not_searched` for the agent. Decisions: D-P28-2 to D-P28-4.
+Built: the layer `faces` of the footage index (Apple's Vision, 5 pictures per second, on this Mac), the tools `list_faces`, `blur_faces` and `follow_face`, "Blur Faces" and "Follow the Face" in the menu Clip, the row "Blurred faces" for several clips, "Blur faces again" on a clip that shows more than was searched, the switch in the settings, and the rule `faces_not_searched` for the agent. Decisions: D-065 to D-067.
 
 ### Tests
 

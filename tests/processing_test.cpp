@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <numbers>
@@ -20,6 +21,7 @@
 #include "processing/made_files.hpp"
 #include "processing/made_writer.hpp"
 #include "processing/needed_files.hpp"
+#include "processing/person.hpp"
 #include "processing/picture_steps.hpp"
 #include "processing/smooth_motion.hpp"
 #include "support.hpp"
@@ -180,6 +182,42 @@ TEST(MadeNeeds, FollowsTransitions) {
   ASSERT_EQ(needs.size(), 1U);
   EXPECT_EQ(needs[0].range.start_ms, 0);
   EXPECT_EQ(needs[0].range.end_ms, 30'000);  // 17 000 + 2000 + 2000
+}
+
+// --- persons (plan 31) ---
+
+const json kPerson = {{"areas", {{{"shape", "person"}, {"places", json::array()}}}}};
+json blur_of_background(bool enabled = true) {
+  json mask = kPerson;
+  mask["inverted"] = true;
+  json blur = {{"type", "blur"}, {"mask", mask}};
+  if (!enabled) blur["enabled"] = false;
+  return blur;
+}
+
+TEST(Recipe, OfAPersonFollowsThePicture) {
+  const json nothing = json::object();
+  const json calm = {{"stabilise_percent", 50}};
+  const auto recipe = [](const json& processing, const json& more) {
+    return recipe_of(clip_of(document_with(processing, more)), MadeKind::person,
+                     {.source = {30, 1}, .can_smooth_motion = true});
+  };
+  EXPECT_EQ(recipe(calm, nothing), "");
+  EXPECT_EQ(recipe({{"deinterlace", true}}, {{"effects", {blur_of_background(false)}}}), "");
+  EXPECT_EQ(recipe({{"isolate_voice_percent", 50}}, {{"mask", kPerson}}), "person=1");
+  EXPECT_EQ(recipe(calm, {{"mask", kPerson}}), "stabilise=50;person=1");
+  json slow = at_speed(50);
+  slow["mask"] = kPerson;
+  EXPECT_EQ(recipe({{"smooth_motion", true}}, slow), "smooth=4;person=1");
+  // One file, however many masks have a person.
+  const auto needs = made_needs(
+      document_with(calm,
+                    {{"mask", kPerson}, {"effects", {blur_of_background(), blur_of_background()}}}),
+      {asset_of(30, 1)}, true);
+  ASSERT_EQ(needs.size(), 2U);
+  EXPECT_EQ(needs[0].kind, MadeKind::picture);
+  EXPECT_EQ(needs[1].kind, MadeKind::person);
+  EXPECT_EQ(needs[1].recipe, "stabilise=50;person=1");
 }
 
 // --- the calm path ---
@@ -664,6 +702,191 @@ TEST_F(MadeFilesTest, MakesPicturesInBetween) {
   }
   // Nothing is made across the cut.
   EXPECT_LT(difference(pictures[19], originals[9]), 3);
+}
+
+// --- outlines of persons (plan 31) ---
+
+/// Needs a made file by its name only.
+class Outlines : public MadeFilesTest {
+ protected:
+  void SetUp() override {
+    MadeFilesTest::SetUp();
+    original = folder / "a.mp4";
+    fs::copy(kMedia / "interlaced.mp4", original);
+    cache().learn(original);
+  }
+  std::vector<editor::NeededFile> needed(int strength) {
+    const json processing = strength > 0 ? json{{"stabilise_percent", strength}} : json::object();
+    return needed_files(document_with(processing, {{"mask", kPerson}}), {asset_of(30, 1)},
+                        {{"a", original}}, true);
+  }
+  void put(const editor::MadeRequest& request, const std::string& ending) {
+    std::ofstream(folder / "made" / (*cache().name(request) + ending)) << "x";
+    reopen();
+    cache().learn(original);
+  }
+  fs::path original;
+};
+
+TEST_F(Outlines, AreOnlyUsedWithTheirPicture) {
+  const auto at_50 = needed(50);
+  ASSERT_EQ(at_50.size(), 2U);
+  EXPECT_EQ(at_50[1].request.recipe, "stabilise=50;person=1");
+  put(at_50[1].request, ".0.mp4");
+  EXPECT_FALSE(find_made(cache(), at_50)["c1"].person);  // its picture is missing
+  put(at_50[0].request, ".0.mp4");
+  auto made = find_made(cache(), at_50)["c1"];
+  EXPECT_TRUE(made.picture && made.person);
+  // Another strength has neither. Back at the first one, both are found.
+  made = find_made(cache(), needed(80))["c1"];
+  EXPECT_FALSE(made.picture || made.person);
+  made = find_made(cache(), at_50)["c1"];
+  EXPECT_TRUE(made.picture && made.person);
+}
+
+TEST_F(Outlines, OfTheOriginalNeedNoPicture) {
+  auto files = needed(50);
+  put(files[0].request, ".0.mp4");
+  find_in_originals(files, {"c2"});
+  EXPECT_EQ(files[1].request.recipe, "stabilise=50;person=1");
+  find_in_originals(files, {"c1"});
+  EXPECT_EQ(files[1].request.recipe, "person=1");
+  EXPECT_FALSE(editor::picture_of(files[1].request));
+  put(files[1].request, ".0.nobody.mp4");
+  const auto made = find_made(cache(), files)["c1"];
+  // The made picture would not fit this outline.
+  EXPECT_FALSE(made.picture);
+  ASSERT_TRUE(made.person);
+  EXPECT_TRUE(made.person->nobody);
+  EXPECT_EQ(made.person->starts_at_ms, 0);
+}
+
+TEST_F(Outlines, KeepTheirNameWhenThePictureIsMadeAgain) {
+  const editor::MadeRequest picture{original, "deinterlace", MadeKind::picture, {0, 800}};
+  const editor::MadeRequest outline{original, "deinterlace;person=1", MadeKind::person, {0, 800}};
+  EXPECT_THROW(cache().make(outline, go_on), editor::MediaError);  // the picture comes first
+  const auto name = cache().name(outline);
+  const fs::path made = make(picture).path;
+  fs::remove(made);
+  make(picture);
+  EXPECT_EQ(cache().name(outline), name);
+  EXPECT_NE(cache().name(picture), name);
+}
+
+/// Finds a white left part, which grows by 8 columns with each picture of the shot.
+class CountingFinder : public editor::PersonFinder {
+ public:
+  explicit CountingFinder(bool sees) : sees_(sees) {}
+  editor::PixelBuffer find(const editor::PixelBuffer& picture) override {
+    EXPECT_EQ(CVPixelBufferGetWidth(picture.get()), 320U);
+    if (!sees_) return nullptr;
+    ++count_;
+    auto outline = editor::make_buffer(128, 96, kCVPixelFormatType_OneComponent8);
+    CVPixelBufferLockBaseAddress(outline.get(), 0);
+    auto* bytes = static_cast<std::uint8_t*>(CVPixelBufferGetBaseAddress(outline.get()));
+    const std::size_t stride = CVPixelBufferGetBytesPerRow(outline.get());
+    for (std::size_t y = 0; y < 96; ++y) {
+      for (std::size_t x = 0; x < 128; ++x) bytes[y * stride + x] = x < count_ * 8 ? 255 : 0;
+    }
+    CVPixelBufferUnlockBaseAddress(outline.get(), 0);
+    return outline;
+  }
+
+ private:
+  bool sees_;
+  std::size_t count_ = 0;
+};
+
+TEST_F(MadeFilesTest, LooksAtEveryShotAnew) {
+  const fs::path original = video("cut.mp4", 320, 180, {30, 1}, 20, [](int i, int x, int y) {
+    return i < 10 ? texture(x, y) - 30 : 255 - texture(x, y);
+  });
+  const fs::path output = folder / "outline.mp4";
+  int finders = 0;
+  const auto made = editor::make_person(original, std::nullopt, output, go_on, [&] {
+    ++finders;
+    return std::make_unique<CountingFinder>(true);
+  });
+  ASSERT_TRUE(made);
+  EXPECT_EQ(finders, 2);
+  EXPECT_FALSE(made->nobody);
+  const auto pictures = gray_pictures(output);
+  ASSERT_EQ(pictures.size(), 20U);
+  EXPECT_EQ(pictures[0].width, 128);
+  for (std::size_t i = 0; i < 20; ++i) {
+    EXPECT_NEAR(static_cast<double>(pictures[i].us), static_cast<double>(i) * 1e6 / 30, 100);
+    // The second shot begins with picture 10, and there with 8 columns again.
+    const int white = (static_cast<int>(i) % 10 + 1) * 8;
+    EXPECT_GT(pictures[i].at(white - 4, 50), 225) << i;
+    EXPECT_LT(pictures[i].at(white + 3, 50), 30) << i;
+  }
+}
+
+TEST_F(MadeFilesTest, FindsNobodyOrFails) {
+  const fs::path original =
+      video("plain.mp4", 320, 180, {30, 1}, 20, [](int, int, int) { return 100; });
+  // One picture in ten that can't be looked at gets the outline before it.
+  class Blinking : public CountingFinder {
+   public:
+    explicit Blinking(int every) : CountingFinder(true), every_(every) {}
+    editor::PixelBuffer find(const editor::PixelBuffer& picture) override {
+      return ++seen_ % every_ == 0 ? nullptr : CountingFinder::find(picture);
+    }
+
+   private:
+    int every_;
+    int seen_ = 0;
+  };
+  const fs::path output = folder / "outline.mp4";
+  const auto with = [&](int every) {
+    return editor::make_person(original, std::nullopt, output, go_on,
+                               [&] { return std::make_unique<Blinking>(every); });
+  };
+  ASSERT_TRUE(with(10));
+  const auto pictures = gray_pictures(output);
+  ASSERT_EQ(pictures.size(), 20U);
+  EXPECT_LT(difference(pictures[9], pictures[8]), 1);
+  EXPECT_GT(difference(pictures[10], pictures[9]), 5);
+  EXPECT_THROW(with(3), editor::MediaError);
+  EXPECT_THROW(editor::make_person(original, std::nullopt, output, go_on,
+                                   [] { return std::make_unique<CountingFinder>(false); }),
+               editor::MediaError);
+  EXPECT_FALSE(editor::make_person(
+      original, std::nullopt, output, [](double done) { return done < 0.5; },
+      [] { return std::make_unique<CountingFinder>(true); }));
+}
+
+/// With Vision itself.
+TEST_F(MadeFilesTest, RemembersThatNobodyIsThere) {
+  // As in KnowsTheTimeOfItsFirstPicture, the made picture begins at 10 010.
+  const fs::path original = video("long.mp4", 192, 108, {60'000, 1001}, 660,
+                                  [](int i, int, int) { return 40 + i % 16 * 12; });
+  const editor::MadeRequest picture{original, "deinterlace", MadeKind::picture, {10'000, 11'000}};
+  const editor::MadeRequest outline{
+      original, "deinterlace;person=1", MadeKind::person, {10'000, 11'000}};
+  const auto made = make(picture);
+  try {
+    cache().make(outline, go_on);
+  } catch (const editor::MediaError& error) {
+    GTEST_SKIP() << error.what();
+  }
+  reopen();
+  cache().learn(original);
+  const auto found = cache().find(outline);
+  ASSERT_TRUE(found);
+  EXPECT_TRUE(found->nobody);
+  EXPECT_EQ(found->starts_at_ms, 10'010);
+  const auto times = [](const fs::path& path) {
+    std::vector<std::int64_t> result;
+    for (const GrayPicture& one : gray_pictures(path)) result.push_back(one.us);
+    return result;
+  };
+  const auto expected = times(made.path);
+  const auto got = times(found->path);
+  ASSERT_EQ(got.size(), expected.size());
+  for (std::size_t i = 0; i < got.size(); ++i) {
+    EXPECT_NEAR(static_cast<double>(got[i]), static_cast<double>(expected[i]), 100) << i;
+  }
 }
 
 }  // namespace

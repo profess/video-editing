@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/time_map.hpp"
 #include "document/transitions.hpp"
@@ -34,7 +35,7 @@ std::vector<MadeNeed> made_needs(const ProjectDocument& document,
     });
     for (std::size_t i = 0; i < clips->size(); ++i) {
       const Clip& clip = (*clips)[i];
-      if (!clip.processing.value() || is_disabled(clip)) continue;
+      if (is_disabled(clip) || (!clip.processing.value() && !has_person(clip))) continue;
       const AssetInfo* asset = find_asset(assets, clip.asset_id);
       if (!asset) continue;
       const RecipeFacts facts{.source = {asset->fps_num, asset->fps_den},
@@ -47,7 +48,10 @@ std::vector<MadeNeed> made_needs(const ProjectDocument& document,
         const MadeRange range = made_range(clip, more.before, more.after, asset->duration_ms);
         needs.push_back({&clip, kind, std::move(recipe), range});
       };
-      if (seen && is_video(track)) add(MadeKind::picture);
+      if (seen && is_video(track)) {
+        add(MadeKind::picture);
+        if (!asset->is_still) add(MadeKind::person);
+      }
       if (!is_muted(track) && !is_silent(clip) && asset->has_audio) add(MadeKind::sound);
     }
   }
@@ -58,7 +62,8 @@ std::vector<std::string> clips_with_smooth_motion(const ProjectDocument& documen
                                                   const std::vector<AssetInfo>& assets) {
   std::vector<std::string> ids;
   for (const MadeNeed& need : made_needs(document, assets, true)) {
-    if (need.recipe.find("smooth=") != std::string::npos) ids.push_back(need.clip->id);
+    if (need.kind == MadeKind::picture && need.recipe.find("smooth=") != std::string::npos)
+      ids.push_back(need.clip->id);
   }
   return ids;
 }

@@ -12,7 +12,7 @@ Stage G of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `0601ca87b312b9401c2bc4613f5b0d35d0d16192` (last look of round 4: part 2; after it only this block and the table of parts changed); part 1 retains round 2 evidence |
 | review_evidence | [Round 1](critiques/27-transitions-and-time-goldfish-round-1.md), 2027-01-01: both parts need changes. All findings are worked in. [Round 2](critiques/27-transitions-and-time-goldfish-round-2.md), 2027-01-01: part 1 passed, part 2 needs changes. All findings are worked in, and the sound of clips with a changing speed is new (§4.7a). [Round 3](critiques/27-transitions-and-time-goldfish-round-3.md), 2027-01-01: part 2 needs changes. All five findings are worked in. [Round 4](critiques/27-transitions-and-time-goldfish-round-4.md), 2027-01-01: changes needed, all local. All are worked in. Its follow-up check, same day, on `33e341e8`: 2a to 2d and 2f can start; 2e after one change to rule 5 of §4.7a. Its last look on `0601ca87`: part 2 passed. |
 | blocked_by | none |
-| next_action | Listen to the sound of part 2, and join it with plan 25 after the merge (see the end of this file) |
+| next_action | Both parts are built and joined with plans 25, 28 and 29. The user listens to the sound of part 2 |
 
 | Part | Content | Status | Goldfish |
 |---|---|---|---|

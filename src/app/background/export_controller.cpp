@@ -24,6 +24,7 @@ void ExportController::stop() {
   request_.reset();
   needed_.clear();
   failed_clips_.clear();
+  failed_persons_.clear();
   if (maker_) maker_->hold({});
 }
 
@@ -60,9 +61,18 @@ std::vector<std::string> ExportController::smooth_clips_to_change() const {
   return clips_with_smooth_motion(session_->project().document(), session_->project().assets());
 }
 
+std::vector<std::string> ExportController::blocking_clips() const {
+  std::vector<std::string> clips = smooth_clips_to_change();
+  if (!clips.empty() || !session_) return clips;
+  std::ranges::copy_if(failed_persons_, std::back_inserter(clips), [&](const std::string& id) {
+    return find_clip_in(session_->project().document(), id) != nullptr;
+  });
+  return clips;
+}
+
 void ExportController::selectBlocking() {
   QStringList ids;
-  for (const std::string& id : smooth_clips_to_change()) ids << QString::fromStdString(id);
+  for (const std::string& id : blocking_clips()) ids << QString::fromStdString(id);
   if (session_ && !ids.isEmpty()) session_->selectAll(ids);
 }
 
@@ -192,6 +202,17 @@ void ExportController::exportWithOriginal() {
   if (!request_ || state_ != QStringLiteral("failed")) return;
   request_->use_original.merge(failed_clips_);
   failed_clips_.clear();
+  // With a person they get the whole original, and the outline that fits it.
+  const std::set<std::string>& originals = request_->use_original;
+  find_in_originals(needed_, originals);
+  std::set<std::string> with_person;
+  for (const NeededFile& file : needed_) {
+    if (file.request.kind == MadeKind::person) with_person.insert(file.clip_id);
+  }
+  std::erase_if(needed_, [&](const NeededFile& file) {
+    return file.request.kind == MadeKind::picture && originals.contains(file.clip_id) &&
+           with_person.contains(file.clip_id);
+  });
   wait();
 }
 
@@ -214,8 +235,25 @@ void ExportController::go_on() {
   if (maker_) {
     MadeFilesMaker::Outlook outlook = maker_->outlook(needed_);
     std::erase_if(outlook.failed, [&](const MadeFilesMaker::Failure& failure) {
-      return request_->use_original.contains(failure.clip_id);
+      return !failure.person && request_->use_original.contains(failure.clip_id);
     });
+    const auto person = std::ranges::find(outlook.failed, true, &MadeFilesMaker::Failure::person);
+    if (person != outlook.failed.end()) {
+      for (const auto& failure : outlook.failed) {
+        if (failure.person) failed_persons_.insert(failure.clip_id);
+      }
+      state_ = QStringLiteral("failed");
+      const std::size_t count = failed_persons_.size();
+      error_ = count == 1
+                   ? tr("The person in 1 clip %1. Remove the mask to export.").arg(person->text)
+                   : tr("The person in %1 clips %2. Remove the mask to export.")
+                         .arg(count)
+                         .arg(person->text);
+      if (single_picture_) return finish(state_, QString(error_));
+      emit changed();
+      emit blockerChanged();
+      return;
+    }
     if (!outlook.failed.empty()) {
       for (const auto& failure : outlook.failed) failed_clips_.insert(failure.clip_id);
       state_ = QStringLiteral("failed");
