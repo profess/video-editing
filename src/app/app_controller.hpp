@@ -9,6 +9,8 @@
 #include <memory>
 
 #include "app/background/indexer.hpp"
+#include "app/background/made_storage.hpp"
+#include "app/background/maker.hpp"
 #include "app/background/speech_model.hpp"
 #include "app/conversation/agent_controller.hpp"
 #include "app/editor/editor_session.hpp"
@@ -28,6 +30,9 @@ class AppController : public QObject {
   /// The agent and the indexer of the open project, or null.
   Q_PROPERTY(editor::AgentController* agent READ agent NOTIFY sessionChanged)
   Q_PROPERTY(editor::Indexer* indexer READ indexer NOTIFY sessionChanged)
+  /// Makes files from the originals of the open project, or null.
+  Q_PROPERTY(editor::MadeFilesMaker* maker READ maker NOTIFY sessionChanged)
+  Q_PROPERTY(editor::MadeStorage* madeFiles READ made_files CONSTANT)
   Q_PROPERTY(editor::ModelSettings* settings READ settings CONSTANT)
   Q_PROPERTY(editor::SpeechModel* speech READ speech CONSTANT)
   /// Newest first: `name`, `folder`, `url`, `missing`.
@@ -53,6 +58,8 @@ class AppController : public QObject {
   EditorSession* session() const { return open_.session.get(); }
   AgentController* agent() const { return open_.agent.get(); }
   Indexer* indexer() const { return open_.indexer.get(); }
+  MadeFilesMaker* maker() const { return open_.maker.get(); }
+  MadeStorage* made_files() { return &made_files_; }
   ModelSettings* settings() { return &settings_; }
   SpeechModel* speech() { return &speech_; }
   QVariantList recent_projects() const;
@@ -78,10 +85,12 @@ class AppController : public QObject {
     std::unique_ptr<EditorSession> session;
     std::unique_ptr<AgentController> agent;
     std::unique_ptr<Indexer> indexer;
+    std::unique_ptr<MadeFilesMaker> maker;  // uses the indexer too
   };
 
   ModelSettings settings_;
   SpeechModel speech_;
+  MadeStorage made_files_;
   OpenProject open_;
 };
 

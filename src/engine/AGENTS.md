@@ -10,6 +10,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `frame_times.hpp/.cpp`: time to frame number and back, at a file's nominal rate.
   - `picture.hpp`: one decoded picture in memory the GPU reads directly, and how its colours are stored.
   - `picture_store.hpp/.cpp`: decoded pictures around the playhead, and which one is closest to a time.
+  - `made_picture.hpp/.cpp`: files that take the place of an original, and which time to ask them for (plan 29).
   - `video_decoder.hpp/.cpp`: pictures in order from any key frame, with VideoToolbox or else FFmpeg's own decoders.
   - `video_source.hpp/.cpp`: a decoder on a thread of its own that fills the store around the wanted time.
   - `still_store.hpp/.cpp`: the pictures of stills, read on a thread of its own. Keeps those in use and the last four others, as one can take 64 MB.
@@ -66,6 +67,8 @@ One clip: reader, channels, speed, effects, volume with fades, pan. Then its tra
 - A clip with a speed needs pictures faster than real time: `ahead(speed)` in `preview.cpp` asks for them further ahead.
 - Pictures may be turned and half transparent, so both pipelines blend. A picture that only covers is drawn the same way.
 - All times are µs from the start of the **file** (D-007).
+- **A made file begins at `starts_at_ms` of the original** and is upright. Ask it for `picture_time_us`, never `frame_time_us`. With smooth slow motion it has pictures between the original's frames, so the exact source time counts.
+- If a made file can't be read, `Preview` and the mixer use the original. The export refuses instead.
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
 - 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.
 - `SoundOutput::fill` runs on the real-time audio thread: no locks, no memory allocation, no files.

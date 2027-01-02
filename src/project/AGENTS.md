@@ -21,4 +21,5 @@ Edits go through `src/operations/apply_group`. `EditorSession` in `src/app/` is 
 - A proposal is replayed with the ids it used and must lead to the document that was reviewed, or it throws `ProposalMismatch`.
 - A higher format number than ours is refused. Raise it when the tables change, and upgrade older files in `ProjectFile::open`, in the same transaction as the new number.
 - Format 3 has the columns `is_still` and `transparent_permille` (plan 24). Finding a still again checks its size, as its length says nothing.
+- `set_can_smooth_motion` says what this Mac can make, for new edits. It isn't saved, and repeating a proposal doesn't ask.
 - The brief is not part of the document: undo doesn't touch it, and it doesn't raise the version.

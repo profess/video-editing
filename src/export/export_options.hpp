@@ -5,6 +5,7 @@
 #include <string>
 #include <utility>
 
+#include "document/processing.hpp"
 #include "document/timeline.hpp"
 
 namespace editor {
@@ -54,6 +55,11 @@ FrameRange frames_of(const ExportOptions& options, const ProjectDocument& docume
 
 /// How long the output is.
 Ms length_of(const ExportOptions& options, const ProjectDocument& document);
+
+/// Whether the picture or the sound of this clip gets into the output, so that a file made from its
+/// original is needed (plan 29).
+bool uses_made(const ExportOptions& options, const ProjectDocument& document,
+               const std::string& clip_id, MadeKind kind);
 
 /// Throws std::runtime_error with a reason for the user.
 void check_options(const ExportOptions& options, const ProjectDocument& document);

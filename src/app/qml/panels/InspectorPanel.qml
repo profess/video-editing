@@ -9,6 +9,7 @@ Flickable {
     id: inspector
 
     required property EditorSession session
+    required property MadeFilesMaker maker
     readonly property var item: session.selection
     readonly property bool readOnly: session.proposed
     readonly property int clips: item.clips ?? 0
@@ -194,6 +195,7 @@ Flickable {
             ClipProperties {
                 Layout.fillWidth: true
                 session: inspector.session
+                maker: inspector.maker
             }
         }
 

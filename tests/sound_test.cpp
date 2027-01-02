@@ -411,6 +411,20 @@ TEST(Mixer, PansAndChoosesChannels) {
   EXPECT_EQ(heard({}, {}, {{"sound", {{"volume_percent", 200}}}}), Sides(0.8F, 0.2F));
 }
 
+TEST(Mixer, PlaysAMadeSoundThroughTheSpeed) {
+  // The made file begins at 1 s of the source, so its burst at 1 s is at 2 s of the source.
+  const SoundFile original("original", 4, both([](std::int64_t) { return 0.0; }));
+  const SoundFile made("made", 3, both([](std::int64_t i) { return burst_at(kRate, i); }));
+  const json fast = {{"retime", {{"speed_percent", 200}, {"duration_ms", 1000}}}};
+  editor::Mixer mixer(plan_of({audio({clip("x", "a", 0, 1500, 3500, fast)})}),
+                      {{"a", original.path()}},
+                      {{"x", {.picture = {}, .sound = editor::MadeFile{made.path(), 1000}}}});
+  Samples heard(static_cast<std::size_t>(kRate * 2));
+  for (std::int64_t at = 0; at < kRate; at += 2'400) mixer.render(at, &heard[at * 2], 2'400);
+  EXPECT_GT(largest(heard), 0.2);
+  EXPECT_NEAR(middle(heard) / kRate, 0.25 + 0.0125, 0.030);
+}
+
 TEST(Mixer, PlaysAClipAtItsSpeedWithItsVolume) {
   const SoundFile file("burst", 4, both([](std::int64_t i) { return burst_at(2 * kRate, i); }));
   const json fast = {{"retime", {{"speed_percent", 200}, {"duration_ms", 2000}}},

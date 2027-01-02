@@ -36,6 +36,11 @@ class Project {
   /// For EditContext.
   std::vector<AssetInfo> assets() const;
 
+  /// Whether this Mac can make pictures in between for slow motion, for new edits. Off until it is
+  /// said. What `apply_proposal`, `undo` and `redo` repeat was checked before.
+  void set_can_smooth_motion(bool can) { can_smooth_motion_ = can; }
+  bool can_smooth_motion() const { return can_smooth_motion_; }
+
   /// Applies the group and saves it as one step of the history. Throws OperationError too.
   std::vector<AppliedOperation> commit(Actor actor, const std::vector<OperationRequest>& requests);
 
@@ -82,6 +87,7 @@ class Project {
   int head_ = 0;
   std::vector<HistoryEntry> history_;
   std::string brief_;
+  bool can_smooth_motion_ = false;
   std::vector<MediaEntry> media_;
   std::map<std::string, FootageLayers> footage_;
 };

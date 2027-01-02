@@ -96,17 +96,26 @@ void Indexer::retry(const QString& asset_id) {
   next();
 }
 
+bool Indexer::wants(const MediaEntry& entry) const {
+  const std::string& id = entry.info.id;
+  if (entry.missing) return false;
+  if (retry_.contains(id)) return true;
+  return !given_up_.contains(id) &&
+         has_work(session_->project().footage(id), speech_->ready(), settings_->has_key());
+}
+
+bool Indexer::wants(const std::string& asset_id) const {
+  const auto& media = session_->project().media();
+  const auto entry =
+      std::ranges::find(media, asset_id, [](const MediaEntry& one) { return one.info.id; });
+  return asset_id == current_ || (entry != media.end() && wants(*entry));
+}
+
 void Indexer::next() {
   if (busy() || stop_) return;
-  const Project& project = session_->project();
-  const auto& media = project.media();
-  const auto wanted = std::ranges::find_if(media, [&](const MediaEntry& entry) {
-    const std::string& id = entry.info.id;
-    if (entry.missing) return false;
-    if (retry_.contains(id)) return true;
-    return !given_up_.contains(id) &&
-           has_work(project.footage(id), speech_->ready(), settings_->has_key());
-  });
+  const auto& media = session_->project().media();
+  const auto wanted =
+      std::ranges::find_if(media, [&](const MediaEntry& entry) { return wants(entry); });
   if (wanted != media.end()) start(*wanted);
 }
 
@@ -166,6 +175,7 @@ void Indexer::finish(const FootageLayers& layers) {
   session_->library()->show_indexing({}, {});
   if (has_work(layers, speech_->ready(), settings_->has_key())) given_up_.insert(id);
   next();
+  emit finished(QString::fromStdString(id));
 }
 
 }  // namespace editor

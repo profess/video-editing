@@ -24,7 +24,7 @@ SilencesData detect_silences(const std::filesystem::path& path, Ms duration_ms,
   };
   const Ms end =
       run_filters(path, MediaKind::audio, "silencedetect=noise=-35dB:d=0.5,aformat=sample_fmts=s16",
-                  [&](const AVFrame& frame) {
+                  [&](const AVFrame& frame, std::int64_t) {
                     const auto begins = time(frame, "lavfi.silence_start");
                     const auto ends = time(frame, "lavfi.silence_end");
                     // One long frame can end a silence and begin the next.

@@ -43,7 +43,7 @@ class Playback : public QObject {
   /// What to play. With solo tracks only those are seen and heard, but the length stays that of
   /// the whole document.
   void show(const ProjectDocument& document, const std::set<std::string>& solo,
-            const std::vector<MediaEntry>& media);
+            const std::vector<MediaEntry>& media, MadeByClip made = {});
   /// After `show`: moves the playhead back if it is behind the end.
   void stay_inside();
 
@@ -54,6 +54,7 @@ class Playback : public QObject {
 
   qint64 playhead_ms() const { return playhead_; }
   bool playing() const { return preview_->playing(); }
+  bool falling_behind() const { return preview_->falling_behind(); }
   QString note() const { return note_; }
 
  signals:

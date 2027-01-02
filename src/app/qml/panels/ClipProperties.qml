@@ -8,6 +8,7 @@ ColumnLayout {
     id: panel
 
     required property EditorSession session
+    required property MadeFilesMaker maker
     readonly property var item: session.selection
     readonly property bool readOnly: session.proposed
     readonly property bool isVideo: item.trackKind === "video"
@@ -300,6 +301,12 @@ ColumnLayout {
                     shake_percent: value
                 })
         }
+    }
+
+    ClipImprove {
+        Layout.fillWidth: true
+        session: panel.session
+        maker: panel.maker
     }
 
     EffectList {

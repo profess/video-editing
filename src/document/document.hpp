@@ -213,6 +213,19 @@ using SoundEffectsField =
     rfl::Description<"What is done to the sound, in this order. Absent if there is nothing.",
                      std::optional<std::vector<SoundEffect>>>;
 
+/// What a file made from the original should be like (plan 29). Absent fields: nothing.
+/// `document/processing.hpp` reads them.
+struct Processing {
+  rfl::Description<"How calm a shaky picture becomes.", std::optional<IntBetween<1, 100>>>
+      stabilise_percent = {};
+  rfl::Description<"How much of the picture's noise goes.", std::optional<IntBetween<1, 100>>>
+      picture_noise_percent = {};
+  rfl::Description<"Whole pictures from interlaced ones.", std::optional<bool>> deinterlace = {};
+  rfl::Description<"More pictures for slow motion.", std::optional<bool>> smooth_motion = {};
+  rfl::Description<"How much of all but the voice goes.", std::optional<IntBetween<1, 100>>>
+      isolate_voice_percent = {};
+};
+
 /// A range of a source asset placed on a video or audio track.
 struct Clip {
   std::string id;
@@ -248,6 +261,9 @@ struct Clip {
                    std::optional<TransitionIn>>
       transition_in = std::optional<TransitionIn>();
   AnimationsField animations = {};
+  rfl::Description<"Files to make from the original. Absent if there are none.",
+                   std::optional<Processing>>
+      processing = std::optional<Processing>();
 };
 
 // Of a whole track's sound. Absent at the usual value; `sound_of` in `document/properties.hpp`

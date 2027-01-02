@@ -1,4 +1,4 @@
-"""Agent evaluation: 28 requests on made-up projects, against the real model.
+"""Agent evaluation: 32 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -398,6 +398,29 @@ def check_less_noise(doc: ProjectDocument, applied: int) -> str | None:
     return None
 
 
+def _processing(doc: ProjectDocument) -> list[dict[str, object]]:
+    return [
+        clip.processing.model_dump(exclude_none=True) if clip.processing else {}
+        for clip in doc.main_track.clips
+    ]
+
+
+def check_stabilised(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 31: only the first clip, and nothing but stabilising."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    first, *others = _processing(doc)
+    return None if set(first) == {"stabilise_percent"} and not any(others) else f"{first}, {others}"
+
+
+def check_voice(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 32: all clips have speech. Nothing is cut."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    got = _processing(doc)
+    return None if all(set(p) == {"isolate_voice_percent"} for p in got) else f"{got}"
+
+
 @dataclass
 class Case:
     prompt: str
@@ -492,6 +515,8 @@ CASES = [
         footage=SPEECH,
     ),
     Case("Remove the background noise", check_less_noise, footage=SPEECH),
+    Case("The first clip is shaky, fix that", check_stabilised),
+    Case("One can hardly hear the speaker over the wind", check_voice, footage=SPEECH),
 ]
 
 

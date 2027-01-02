@@ -133,6 +133,16 @@ class SoundEffect(DocumentModel):
     semitones: int | None = None
 
 
+class Processing(DocumentModel):
+    """Files to make from the original. Absent fields: nothing."""
+
+    stabilise_percent: int | None = None
+    picture_noise_percent: int | None = None
+    deinterlace: bool | None = None
+    smooth_motion: bool | None = None
+    isolate_voice_percent: int | None = None
+
+
 class MediaClip(DocumentModel):
     """A range of a source asset placed on a video or audio track (07 §3)."""
 
@@ -166,6 +176,7 @@ class MediaClip(DocumentModel):
     sound_effects: list[SoundEffect] | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None
+    processing: Processing | None = None
 
     @property
     def speed_percent(self) -> int:

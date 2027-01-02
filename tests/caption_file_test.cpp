@@ -246,4 +246,29 @@ TEST(Options, GiveTheEnding) {
   EXPECT_EQ(editor::extension_of({.kind = Kind::gif}), "gif");
 }
 
+TEST(ExportOptions, NeedOnlyTheMadeFilesInTheOutput) {
+  using Kind = ExportOptions::Kind;
+  using editor::MadeKind;
+  const auto document = parse(json::parse(R"({"settings": {"fps": 30}, "tracks": [
+    {"kind": "video", "id": "v", "name": "V", "clips": [
+      {"id": "c1", "asset_id": "a", "timeline_start_ms": 20000, "source_in_ms": 0,
+       "source_out_ms": 10000}]}]})"));
+  const auto needs = [&](const ExportOptions& options, MadeKind kind) {
+    return editor::uses_made(options, document, "c1", kind);
+  };
+  EXPECT_TRUE(needs({}, MadeKind::picture));
+  EXPECT_TRUE(needs({}, MadeKind::sound));
+  EXPECT_FALSE(needs({.kind = Kind::sound}, MadeKind::picture));
+  EXPECT_TRUE(needs({.kind = Kind::sound}, MadeKind::sound));
+  EXPECT_FALSE(needs({.kind = Kind::gif}, MadeKind::sound));
+  const auto picture_at = [](editor::Ms at) {
+    return ExportOptions{.kind = Kind::picture, .range = std::pair{at, at + 1}};
+  };
+  EXPECT_TRUE(needs(picture_at(25'000), MadeKind::picture));
+  EXPECT_FALSE(needs(picture_at(25'000), MadeKind::sound));
+  EXPECT_FALSE(needs(picture_at(5'000), MadeKind::picture));
+  EXPECT_FALSE(needs({.range = std::pair{0, 10'000}}, MadeKind::picture));
+  EXPECT_TRUE(needs({.range = std::pair{0, 21'000}}, MadeKind::picture));
+}
+
 }  // namespace

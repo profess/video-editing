@@ -3,6 +3,8 @@
 
 #include <filesystem>
 #include <functional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "engine/preview.hpp"
@@ -16,6 +18,12 @@ struct ExportRequest {
   std::vector<AssetInfo> assets;
   MediaFiles files;
   std::filesystem::path output;
+  /// Files made from originals (plan 29). Every clip in the output that needs one must have it
+  /// here, unless it is in `use_original`.
+  MadeByClip made;
+  std::set<std::string> use_original;
+  /// Without it, a clip that needs smooth slow motion can't be exported at all.
+  bool can_smooth_motion = false;
   ExportOptions options = {};
 };
 

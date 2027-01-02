@@ -23,5 +23,6 @@ Uses the same playback rules (`src/playback/`), decoders, mixer and `FrameDrawer
 - A caption track in an MP4 shows one text at a time, so `without_overlaps` cuts them first. Its `extradata` must hold a look, or players may show nothing.
 - The cues are read before the caption track is hidden.
 - The GIF encoder drops the length of the last picture without `AV_CODEC_FLAG_FRAME_DURATION`.
+- Every clip that needs a file made from its original and is in the output (`uses_made`) must have it in `made`, or the export fails and names the clip; `use_original` makes exceptions. Smooth slow motion that this Mac can't make is always refused (plan 29 §4.4).
 - macOS's AAC encoder takes only 16-bit samples.
 - Each frame is drawn in an autorelease pool; without it Metal's memory grows until the end.

@@ -8,6 +8,7 @@ AppDialog {
 
     required property ModelSettings settings
     required property SpeechModel speech
+    required property MadeStorage madeFiles
     property string problem
 
     title: qsTr("Settings")
@@ -19,6 +20,8 @@ AppDialog {
         seesImages.checked = settings.agentSeesImages;
         key.clear();
         problem = "";
+        kept.visible = false;
+        madeFiles.refresh();
         settings.clearTest();
     }
     onClosed: key.clear()
@@ -119,6 +122,52 @@ AppDialog {
             Layout.fillWidth: true
             Layout.topMargin: 8
             speech: dialog.speech
+        }
+
+        Divider {
+            Layout.topMargin: 12
+        }
+
+        Label {
+            text: qsTr("Improved footage (stabilised, without noise …)")
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Caption {
+                objectName: "madeUsed"
+                Layout.fillWidth: true
+                text: qsTr("Uses %1 of at most").arg(dialog.madeFiles.used)
+            }
+
+            AppComboBox {
+                objectName: "madeLimit"
+                options: dialog.madeFiles.limits.map(gigabytes => ({
+                            value: gigabytes,
+                            label: qsTr("%1 GB").arg(gigabytes)
+                        }))
+                current: dialog.madeFiles.limit
+                Accessible.name: qsTr("Room for improved footage")
+                onChosen: gigabytes => dialog.madeFiles.limit = gigabytes
+            }
+
+            AppButton {
+                objectName: "emptyMade"
+                text: qsTr("Empty now")
+                outlined: true
+                onClicked: kept.visible = dialog.madeFiles.emptyNow()
+            }
+        }
+
+        Caption {
+            id: kept
+
+            Layout.fillWidth: true
+            visible: false
+            wrapMode: Text.Wrap
+            text: qsTr("What the open project or an export needs was kept.")
         }
 
         Text {

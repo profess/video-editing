@@ -92,6 +92,27 @@ Ms length_of(const ExportOptions& options, const ProjectDocument& document) {
   return frame_time(std::max<std::int64_t>(frames.end - frames.first, 0), fps_of(document));
 }
 
+bool uses_made(const ExportOptions& options, const ProjectDocument& document,
+               const std::string& clip_id, MadeKind kind) {
+  if (options.kind == Kind::sound && kind == MadeKind::picture) return false;
+  if ((options.kind == Kind::picture || options.kind == Kind::gif) && kind == MadeKind::sound) {
+    return false;
+  }
+  const FrameRange frames = frames_of(options, document);
+  const int fps = fps_of(document);
+  for (const Track& track : document.tracks) {
+    const std::vector<Clip>* clips = clips_of(track);
+    if (!clips) continue;
+    const auto clip = std::ranges::find(*clips, clip_id, &Clip::id);
+    if (clip == clips->end()) continue;
+    // A transition also shows the clips beyond their edges, and the end of an echo sounds on.
+    constexpr Ms kBeyond = 5000;
+    return clip->timeline_start_ms - kBeyond < frame_time(frames.end, fps) &&
+           end_ms(*clip) + kBeyond > frame_time(frames.first, fps);
+  }
+  return false;
+}
+
 void check_options(const ExportOptions& options, const ProjectDocument& document) {
   const std::int64_t count = frame_count(document);
   require(count > 0, "The project is empty.");

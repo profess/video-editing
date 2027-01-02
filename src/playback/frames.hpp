@@ -3,15 +3,10 @@
 
 #include <cstdint>
 
+#include "document/rate.hpp"
 #include "document/timeline.hpp"
 
 namespace editor {
-
-/// Frames per second as a fraction.
-struct Rate {
-  std::int64_t num = 0;
-  std::int64_t den = 1;
-};
 
 /// The project frame closest to a time.
 constexpr std::int64_t project_frame(Ms ms, int fps) { return divide(ms * fps, 1000); }

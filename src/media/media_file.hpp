@@ -1,6 +1,7 @@
 // Reading media files with FFmpeg's libraries, in-process.
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -36,8 +37,8 @@ MediaFacts probe(const std::filesystem::path& path);
 
 enum class MediaKind { audio, video };
 
-/// Gets each frame that leaves the filters. Returns whether to go on.
-using FrameSink = std::function<bool(const AVFrame&)>;
+/// Gets each frame that leaves the filters, and its time in µs. Returns whether to go on.
+using FrameSink = std::function<bool(const AVFrame&, std::int64_t us)>;
 
 /// Which part of a file to read.
 struct ReadRange {

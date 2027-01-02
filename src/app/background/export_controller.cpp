@@ -10,6 +10,7 @@
 
 #include "app/background/export_settings.hpp"
 #include "document/generic.hpp"
+#include "document/made_needs.hpp"
 #include "document/properties.hpp"
 #include "export/export_video.hpp"
 
@@ -20,11 +21,19 @@ ExportController::~ExportController() { stop(); }
 void ExportController::stop() {
   cancelled_ = true;
   if (thread_.joinable()) thread_.join();
+  request_.reset();
+  needed_.clear();
+  failed_clips_.clear();
+  if (maker_) maker_->hold({});
 }
 
 void ExportController::set_session(EditorSession* session) {
   if (session_ == session) return;
   stop();
+  if (state_ == QStringLiteral("waiting")) {
+    state_.clear();
+    emit changed();
+  }
   if (session_) session_->disconnect(this);
   session_ = session;
   if (session_) {
@@ -32,6 +41,37 @@ void ExportController::set_session(EditorSession* session) {
   }
   emit sessionChanged();
   emit blockerChanged();
+}
+
+void ExportController::set_maker(MadeFilesMaker* maker) {
+  if (maker_ == maker) return;
+  if (maker_) maker_->disconnect(this);
+  maker_ = maker;
+  if (maker_) {
+    connect(maker_, &MadeFilesMaker::changed, this, &ExportController::preparingChanged);
+    connect(maker_, &MadeFilesMaker::changed, this, &ExportController::go_on);
+  }
+  emit makerChanged();
+  emit preparingChanged();
+}
+
+std::vector<std::string> ExportController::smooth_clips_to_change() const {
+  if (!session_ || session_->can_smooth_motion()) return {};
+  return clips_with_smooth_motion(session_->project().document(), session_->project().assets());
+}
+
+void ExportController::selectBlocking() {
+  QStringList ids;
+  for (const std::string& id : smooth_clips_to_change()) ids << QString::fromStdString(id);
+  if (session_ && !ids.isEmpty()) session_->selectAll(ids);
+}
+
+QString ExportController::preparing() const {
+  if (!session_ || !maker_) return {};
+  const auto needed = request_ ? needed_ : session_->needed_files(session_->project().document());
+  const std::size_t count = maker_->outlook(needed).waiting.size();
+  if (count == 0) return {};
+  return count == 1 ? tr("Still preparing 1 clip…") : tr("Still preparing %1 clips…").arg(count);
 }
 
 QString ExportController::blocker() const {
@@ -52,9 +92,17 @@ QString ExportController::blocker() const {
       missing << QString::fromStdString(entry.info.original_filename);
     }
   }
-  if (missing.isEmpty()) return {};
-  return tr("These files are missing: %1. Locate them in the library first.")
-      .arg(missing.join(QStringLiteral(", ")));
+  if (!missing.isEmpty()) {
+    return tr("These files are missing: %1. Locate them in the library first.")
+        .arg(missing.join(QStringLiteral(", ")));
+  }
+  const std::size_t smooth = smooth_clips_to_change().size();
+  if (smooth == 0) return {};
+  return smooth == 1
+             ? tr("Smooth slow motion needs macOS 15.4. Switch it off for 1 clip to export.")
+             : tr("Smooth slow motion needs macOS 15.4. Switch it off for %1 clips to "
+                  "export.")
+                   .arg(smooth);
 }
 
 QVariantList ExportController::caption_tracks() const {
@@ -115,24 +163,84 @@ QVariantMap ExportController::describe(const QVariantMap& given, const QUrl& fil
 QVariantMap ExportController::lastOptions() const { return last_export_options(); }
 
 void ExportController::start(const QUrl& file, const QVariantMap& options) {
-  if (!session_ || state_ == QStringLiteral("running") || !blocker().isEmpty()) return;
+  if (!session_ || state_ == QStringLiteral("running") || state_ == QStringLiteral("waiting") ||
+      !blocker().isEmpty()) {
+    return;
+  }
   stop();
-  cancelled_ = false;
   file_ = file;
   const ExportOptions wanted = export_options(options);
   single_picture_ = wanted.kind == ExportOptions::Kind::picture;
   if (!single_picture_) remember_export_options(options);
-  progress_ = 0;
+  const Project& project = session_->project();
+  request_ = ExportRequest{.document = project.document(),
+                           .assets = project.assets(),
+                           .files = session_->files(),
+                           .output = file.toLocalFile().toStdString(),
+                           .made = {},
+                           .use_original = {},
+                           .can_smooth_motion = session_->can_smooth_motion(),
+                           .options = wanted};
+  needed_ = session_->needed_files(project.document());
+  std::erase_if(needed_, [&](const NeededFile& file) {
+    return !uses_made(wanted, request_->document, file.clip_id, file.request.kind);
+  });
+  wait();
+}
+
+void ExportController::exportWithOriginal() {
+  if (!request_ || state_ != QStringLiteral("failed")) return;
+  request_->use_original.merge(failed_clips_);
+  failed_clips_.clear();
+  wait();
+}
+
+void ExportController::wait() {
   error_.clear();
+  state_ = QStringLiteral("waiting");
+  emit changed();
+  if (maker_) {
+    maker_->hold(needed_);  // tells at once how far it is
+    if (single_picture_ && state_ == QStringLiteral("waiting")) {
+      emit session_->message(tr("The picture is saved as soon as its clips are prepared."));
+    }
+  } else {
+    go_on();
+  }
+}
+
+void ExportController::go_on() {
+  if (state_ != QStringLiteral("waiting") || !request_) return;
+  if (maker_) {
+    MadeFilesMaker::Outlook outlook = maker_->outlook(needed_);
+    std::erase_if(outlook.failed, [&](const MadeFilesMaker::Failure& failure) {
+      return request_->use_original.contains(failure.clip_id);
+    });
+    if (!outlook.failed.empty()) {
+      for (const auto& failure : outlook.failed) failed_clips_.insert(failure.clip_id);
+      state_ = QStringLiteral("failed");
+      const QString& why = outlook.failed.front().text;
+      error_ =
+          failed_clips_.size() == 1
+              ? tr("One clip %1").arg(why)
+              : tr("%1 clips can't be prepared. The first %2").arg(failed_clips_.size()).arg(why);
+      if (single_picture_) return finish(state_, QString(error_));  // as a message
+      emit changed();
+      return;
+    }
+    if (!outlook.waiting.empty()) return;
+    request_->made = maker_->made(needed_);
+  }
+  write();
+}
+
+void ExportController::write() {
+  cancelled_ = false;
+  progress_ = 0;
   state_ = QStringLiteral("running");
   emit progressChanged();
   emit changed();
-  ExportRequest request{.document = session_->project().document(),
-                        .assets = session_->project().assets(),
-                        .files = session_->files(),
-                        .output = file.toLocalFile().toStdString(),
-                        .options = wanted};
-  thread_ = std::thread([this, request = std::move(request)] {
+  thread_ = std::thread([this, request = *request_] {
     // The destructor waits for this thread, so `this` outlives every call here.
     QString state = QStringLiteral("done");
     QString error;
@@ -162,7 +270,7 @@ void ExportController::start(const QUrl& file, const QVariantMap& options) {
 }
 
 void ExportController::finish(const QString& state, const QString& error) {
-  if (thread_.joinable()) thread_.join();
+  stop();
   state_ = state;
   error_ = error;
   if (single_picture_) {
@@ -174,9 +282,13 @@ void ExportController::finish(const QString& state, const QString& error) {
     }
   }
   emit changed();
+  emit preparingChanged();
 }
 
-void ExportController::cancel() { cancelled_ = true; }
+void ExportController::cancel() {
+  cancelled_ = true;
+  if (state_ == QStringLiteral("waiting")) finish({}, {});
+}
 
 void ExportController::showInFinder() const {
   QProcess::startDetached(QStringLiteral("/usr/bin/open"),

@@ -67,7 +67,8 @@ TEST_P(SharedOperationCase, MatchesTheWebApp) {
   const json& data = GetParam().data;
   ASSERT_NE(data.contains("expect"), data.contains("reject"));
   editor::ProjectDocument document = parse(data.at("document"));
-  const editor::EditContext context = make_context(data.at("assets"));
+  editor::EditContext context = make_context(data.at("assets"));
+  context.can_smooth_motion = data.value("can_smooth_motion", false);
   std::vector<std::string> created;
 
   for (std::size_t i = 0; i < data.at("operations").size(); ++i) {

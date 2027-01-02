@@ -112,6 +112,13 @@ std::optional<rfl::Generic::Object> properties_view(
   add("flip_x", clip.flip_x);
   add("flip_y", clip.flip_y);
   add("disabled", clip.disabled);
+  if (const auto& processing = clip.processing.value()) {
+    add("stabilise_percent", processing->stabilise_percent);
+    add("picture_noise_percent", processing->picture_noise_percent);
+    add("deinterlace", processing->deinterlace);
+    add("smooth_motion", processing->smooth_motion);
+    add("isolate_voice_percent", processing->isolate_voice_percent);
+  }
   if (!effects_of(clip).empty()) {
     view["effects"] = effects_view(effects_of(clip), effect_settings());
   }

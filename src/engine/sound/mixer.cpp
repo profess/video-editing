@@ -41,13 +41,15 @@ void route(const Channels& channels, float* samples, std::int64_t frames) {
   }
 }
 
-/// Of a file, from any sample on; silent before `least`.
-void read_from(SoundReader& reader, const Channels& channels, std::int64_t least, std::int64_t from,
-               float* out, std::int64_t frames) {
+/// Of a file that begins with the source's sample `starts_at`, from any sample of the source on;
+/// silent before `least`.
+void read_from(SoundReader& reader, std::int64_t starts_at, const Channels& channels,
+               std::int64_t least, std::int64_t from, float* out, std::int64_t frames) {
+  least = std::max(least, starts_at);
   const std::int64_t silent = std::clamp<std::int64_t>(least - from, 0, frames);
   std::fill_n(out, silent * kChannels, 0.0F);
   if (silent == frames) return;
-  reader.read(from + silent, out + silent * kChannels, frames - silent);
+  reader.read(from + silent - starts_at, out + silent * kChannels, frames - silent);
   route(channels, out + silent * kChannels, frames - silent);
 }
 
@@ -65,9 +67,10 @@ SoundChain chain_of(const AudioPlanEntry& entry) {
   return chain_of(entry.effects, static_cast<int>(std::lround(entry.rate * 100)));
 }
 
-Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
+Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files, MadeByClip made)
     : plan_(std::move(plan)),
       files_(std::move(files)),
+      made_(std::move(made)),
       ducks_(std::ranges::any_of(plan_.tracks,
                                  [](const TrackMix& track) { return track.ducked < 1; })),
       step_(static_cast<std::size_t>(kStep * kChannels)),
@@ -76,20 +79,33 @@ Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
           [this](std::int64_t from, float* out, std::int64_t frames) { sum(from, out, frames); })) {
 }
 
+bool Mixer::open(Voice& voice, const std::filesystem::path& file, std::int64_t starts_at) {
+  voice.file = file;
+  voice.starts_at = starts_at;
+  // Cuts often continue with the same file: then its reader only has to seek.
+  if (const auto idle = idle_.find(file); idle != idle_.end()) {
+    voice.reader = std::move(idle->second);
+    idle_.erase(idle);
+    return true;
+  }
+  try {
+    voice.reader = std::make_unique<SoundReader>(file);
+  } catch (const std::exception&) {
+    return false;
+  }
+  return true;
+}
+
 Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
   const auto found = voices_.find(entry.clip_id);
   if (found != voices_.end()) return found->second;
-  Voice voice{.asset_id = entry.asset_id, .reader = nullptr, .filter = nullptr};
-  // Cuts often continue with the same file: then its reader only has to seek.
-  if (const auto idle = idle_.find(entry.asset_id); idle != idle_.end()) {
-    voice.reader = std::move(idle->second);
-    idle_.erase(idle);
-  } else if (const auto file = files_.find(entry.asset_id); file != files_.end()) {
-    try {
-      voice.reader = std::make_unique<SoundReader>(file->second);
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
-      // Silent.
-    }
+  Voice voice;
+  const auto made = made_.find(entry.clip_id);
+  const bool opened = made != made_.end() && made->second.sound &&
+                      open(voice, made->second.sound->path,
+                           made->second.sound->starts_at_ms * (kSampleRate / 1000));
+  if (const auto file = files_.find(entry.asset_id); !opened && file != files_.end()) {
+    open(voice, file->second, 0);  // silent if that fails
   }
   if (const SoundChain chain = chain_of(entry); voice.reader && !chain.filters.empty()) {
     const std::int64_t least =
@@ -98,8 +114,9 @@ Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
       voice.filter = std::make_unique<SoundFilter>(
           chain, entry.rate,
           [reader = voice.reader.get(), start = entry.source_start_sample, least,
+           starts_at = voice.starts_at,
            channels = entry.channels](std::int64_t from, float* out, std::int64_t frames) {
-            read_from(*reader, channels, least, start + from, out, frames);
+            read_from(*reader, starts_at, channels, least, start + from, out, frames);
           });
     } catch (const std::exception&) {
       voice.reader.reset();  // silent
@@ -129,8 +146,8 @@ void Mixer::add_tracks(bool ducked, std::int64_t from, float* out, std::int64_t 
         if (voice.filter) {
           voice.filter->read(at, block_.data(), last - first);
         } else {
-          read_from(*voice.reader, entry.channels, 0, entry.source_start_sample + at, block_.data(),
-                    last - first);
+          read_from(*voice.reader, voice.starts_at, entry.channels, 0,
+                    entry.source_start_sample + at, block_.data(), last - first);
         }
         float* to = out + (first - from) * kChannels;
         const bool unchanged = is_unchanged(entry);
@@ -152,7 +169,7 @@ void Mixer::add_tracks(bool ducked, std::int64_t from, float* out, std::int64_t 
     }
     if (last == entry.start_sample + entry.length_samples) {
       voice.filter.reset();
-      if (voice.reader) idle_.emplace(entry.asset_id, std::move(voice.reader));
+      if (voice.reader) idle_.emplace(voice.file, std::move(voice.reader));
       voices_.erase(entry.clip_id);
     }
   }
@@ -207,11 +224,12 @@ void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
                 [](float& sample) { sample = std::clamp(sample, -1.0F, 1.0F); });
 }
 
-SoundFeed mixed_sound(AudioPlan plan, std::map<std::string, std::filesystem::path> files) {
-  return [plan = std::move(plan), files = std::move(files)](std::int64_t from,
-                                                            const SoundSink& write) {
+SoundFeed mixed_sound(AudioPlan plan, std::map<std::string, std::filesystem::path> files,
+                      MadeByClip made) {
+  return [plan = std::move(plan), files = std::move(files), made = std::move(made)](
+             std::int64_t from, const SoundSink& write) {
     constexpr std::int64_t kBlock = 2400;
-    Mixer mixer(plan, files);
+    Mixer mixer(plan, files, made);
     std::vector<float> samples(static_cast<std::size_t>(kBlock * kChannels));
     for (std::int64_t at = from; at < mixer.total_samples(); at += kBlock) {
       mixer.render(at, samples.data(), kBlock);

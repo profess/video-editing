@@ -1,16 +1,15 @@
 #include "engine/video/video_decoder.hpp"
 
 #include <algorithm>
-#include <array>
 #include <utility>
 
 #include "media/libav.hpp"
 #include "media/media_file.hpp"
+#include "media/pixel_buffer.hpp"
 
 extern "C" {
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
-#include <libswscale/swscale.h>
 }
 
 namespace editor {
@@ -76,10 +75,6 @@ Colour colour_of(const AVFrame& frame) {
   return colour;
 }
 
-using Pixels = decltype(Picture::pixels);
-
-Pixels keep(CVPixelBufferRef buffer) { return {buffer, CVPixelBufferRelease}; }
-
 }  // namespace
 
 struct VideoDecoder::State {
@@ -93,7 +88,7 @@ struct VideoDecoder::State {
   std::int64_t origin = 0;  // of the file, in stream time
   /// How far the time a frame is decoded lies before the time it is shown, in stream time.
   std::int64_t reorder = 0;
-  std::unique_ptr<SwsContext, decltype(&sws_freeContext)> scaler{nullptr, sws_freeContext};
+  PixelCopier copier;
 
   std::int64_t to_us(std::int64_t time) const {
     return av_rescale_q(time - origin, stream->time_base, kMicroseconds);
@@ -125,50 +120,11 @@ struct VideoDecoder::State {
   }
 
   /// The frame's picture in memory the GPU can read: as it is from the hardware, else copied.
-  Pixels pixels() {
+  PixelBuffer pixels() {
     if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
-      return keep(CVPixelBufferRetain(reinterpret_cast<CVPixelBufferRef>(frame->data[3])));
+      return keep_buffer(CVPixelBufferRetain(reinterpret_cast<CVPixelBufferRef>(frame->data[3])));
     }
-    const auto* format = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(frame->format));
-    const bool deep = format->comp[0].depth > 8;
-    const bool full = frame->color_range == AVCOL_RANGE_JPEG;
-    const OSType type = deep ? (full ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
-                                     : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
-                             : (full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
-                                     : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
-    CFDictionaryRef empty =
-        CFDictionaryCreate(nullptr, nullptr, nullptr, 0, &kCFTypeDictionaryKeyCallBacks,
-                           &kCFTypeDictionaryValueCallBacks);
-    const void* key = kCVPixelBufferIOSurfacePropertiesKey;
-    const void* value = empty;
-    CFDictionaryRef options = CFDictionaryCreate(
-        nullptr, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    CVPixelBufferRef buffer = nullptr;
-    const CVReturn made =
-        CVPixelBufferCreate(nullptr, frame->width, frame->height, type, options, &buffer);
-    CFRelease(options);
-    CFRelease(empty);
-    if (made != kCVReturnSuccess) throw std::bad_alloc();
-    Pixels result = keep(buffer);
-
-    const auto source = static_cast<AVPixelFormat>(frame->format);
-    scaler.reset(sws_getCachedContext(
-        scaler.release(), frame->width, frame->height, source, frame->width, frame->height,
-        deep ? AV_PIX_FMT_P010 : AV_PIX_FMT_NV12, SWS_BILINEAR, nullptr, nullptr, nullptr));
-    if (!scaler) throw MediaError("the file's format is not supported");
-    const int* matrix = sws_getCoefficients(SWS_CS_DEFAULT);
-    sws_setColorspaceDetails(scaler.get(), matrix, full, matrix, full, 0, 1 << 16, 1 << 16);
-    CVPixelBufferLockBaseAddress(buffer, 0);
-    std::array<std::uint8_t*, 4> planes{};
-    std::array<int, 4> strides{};
-    for (std::size_t i = 0; i < 2; ++i) {
-      planes[i] = static_cast<std::uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(buffer, i));
-      strides[i] = static_cast<int>(CVPixelBufferGetBytesPerRowOfPlane(buffer, i));
-    }
-    sws_scale(scaler.get(), frame->data, frame->linesize, 0, frame->height, planes.data(),
-              strides.data());
-    CVPixelBufferUnlockBaseAddress(buffer, 0);
-    return result;
+    return copier.copy(*frame);
   }
 
   void rewind_to(std::int64_t lookup) {

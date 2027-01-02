@@ -1937,3 +1937,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** It is an estimate without effects, pan, ducking and the limiter, and a later edit doesn't keep it. In the test the exported file is within 1.5 LU of the estimate.
 
 **Revisit:** If estimates with many effects are too far off: then measure the mixed sound instead.
+
+## D-P29-1. Made files are a cache; the document holds the recipe
+
+**Date:** 2027-01-02
+
+**Decision:** Stabilising, picture noise, deinterlacing, smooth slow motion and voice isolation are a few numbers in `Clip.processing`. The app makes the files for them in the background, in `~/Library/Caches`, named by a hash of the original's content, the recipe and the range. They hold only the part of the file that the clip shows, with 2 s more on both sides.
+
+**Options:** put each made file into the media library; work on whole files; stabilise while drawing.
+
+**Why:** Transcript, beats and clips belong to the original, and each change of a strength would leave a file behind in the library. An hour of footage would be worked on for a clip of ten seconds. A cache can be deleted at any time, needs no table in the project file, and a project that moves to another Mac works there. One mechanism serves pictures and sound.
+
+**Accepted downsides:** The first look at a change takes as long as the work. An export has to wait for files, or fail. Encoding once more costs some quality. Smooth slow motion can't be made again on a Mac before macOS 15.4, so such a project can't be exported there until it is switched off.
+
+**Revisit:** If people change strengths so often that waiting hurts: then stabilise while drawing, with a stored path of the camera.
+
+## D-P29-2. A folder `processing/`
+
+**Date:** 2027-01-02
+
+**Decision:** What makes files from originals is in `src/processing/`. It may include `document` and `media`; `app` and `cli` may include it. The engine and the export get only paths, through a plain struct in `media/`. Which clips need a file is a question about the document, so it is answered in `document/`, and the export can ask it too.
+
+**Options:** put it into `media/`, `engine/` or `analysis/`.
+
+**Why:** D-021 asks for a decision before a new dependency. `media/` reads files and has no Vision, Metal or audio units. The engine plays in real time and would depend on slow makers. `analysis/` finds out about footage and changes nothing.
+
+**Accepted downsides:** The camera's movement is measured here although shots and motion are measured in `analysis/`, and cuts are found a second time.
+
+**Revisit:** If a made file needs something from the footage index.
+
+## D-P29-3. What a clip can't have is left out when its properties are copied
+
+**Date:** 2027-01-02. Decided while building, not confirmed by the user.
+
+**Decision:** `copy_properties` and `replace_clip` leave out processing that the clip can't have (picture fields on a still, the voice of a file without sound, smooth slow motion new to a clip on a Mac that can't make it) and do the rest. `set_processing` refuses such a field. Taking something away is always allowed.
+
+**Options:** refuse the whole copy; copy it anyway.
+
+**Why:** Who copies a look wants the look, and one clip among forty that is a photo shouldn't stop it. Who sets one field names it, so an error helps. Copying smooth slow motion anyway would block the export on this Mac.
+
+**Accepted downsides:** Nothing says what was left out; the inspector shows it.
+
+**Revisit:** If people miss a message.

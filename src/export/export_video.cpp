@@ -15,10 +15,12 @@
 #include <utility>
 
 #include "document/generic.hpp"
+#include "document/made_needs.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/sound/sound_filter.hpp"
 #include "engine/video/frame_times.hpp"
+#include "engine/video/made_picture.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/caption_file.hpp"
 #include "export/gif_writer.hpp"
@@ -38,15 +40,16 @@ constexpr std::chrono::seconds kPatience{30};
 class ExactPictures {
  public:
   ExactPictures(const ExportRequest& request, const Facts& facts)
-      : request_(request), facts_(facts) {}
+      : request_(request), facts_(facts), smooth_(smooth_clips(request.document)) {}
 
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
+    const MadeFile* made = made_picture(request_.made, layer.clip_id);
     auto& source = sources_[layer.clip_id];
     try {
       if (!source) {
-        source =
-            std::make_unique<VideoSource>(request_.files.at(layer.asset_id), kPictures, [this] {
+        source = std::make_unique<VideoSource>(
+            made ? made->path : request_.files.at(layer.asset_id), kPictures, [this] {
               const std::scoped_lock lock(mutex_);
               changed_.notify_all();
             });
@@ -54,7 +57,9 @@ class ExactPictures {
     } catch (const std::exception& error) {
       fail(layer.asset_id, error.what());
     }
-    const std::int64_t us = frame_time_us(layer.source_frame, facts_.at(layer.asset_id).rate);
+    const std::int64_t us =
+        picture_time_us(layer.source_frame, layer.source_ms, facts_.at(layer.asset_id).rate, made,
+                        smooth_.contains(layer.clip_id));
     source->want(us, kAheadUs);
     const auto until = std::chrono::steady_clock::now() + kPatience;
     while (true) {
@@ -108,6 +113,7 @@ class ExactPictures {
 
   const ExportRequest& request_;
   const Facts& facts_;
+  const std::set<std::string> smooth_;
   std::mutex mutex_;
   std::condition_variable changed_;
   std::map<std::string, Picture> stills_;  // by asset id
@@ -115,19 +121,52 @@ class ExactPictures {
   std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by clip id; closed first
 };
 
+std::string name_of(const ExportRequest& request, const std::string& asset_id) {
+  const AssetInfo* asset = find_asset(request.assets, asset_id);
+  return asset ? asset->original_filename : asset_id;
+}
+
+/// A clip must not look or sound other than the user set it without being told.
+void check_made(const ExportRequest& request) {
+  auto smooth = clips_with_smooth_motion(request.document, request.assets);
+  std::erase_if(smooth, [&](const std::string& id) {
+    return !uses_made(request.options, request.document, id, MadeKind::picture);
+  });
+  if (!request.can_smooth_motion && !smooth.empty()) {
+    throw std::runtime_error("smooth slow motion needs macOS 15.4; switch it off for " +
+                             std::to_string(smooth.size()) +
+                             (smooth.size() == 1 ? " clip" : " clips") + " to export");
+  }
+  for (const MadeNeed& need : made_needs(request.document, request.assets, true)) {
+    if (request.use_original.contains(need.clip->id) ||
+        !uses_made(request.options, request.document, need.clip->id, need.kind)) {
+      continue;
+    }
+    const auto made = request.made.find(need.clip->id);
+    const bool sound = need.kind == MadeKind::sound;
+    if (made != request.made.end() && (sound ? made->second.sound : made->second.picture)) continue;
+    throw std::runtime_error(name_of(request, need.clip->asset_id) + ": the improved " +
+                             (sound ? "sound" : "picture") + " of clip " + need.clip->id +
+                             " isn't ready");
+  }
+}
+
 /// The mixer plays unreadable files and impossible effects as silence, which must not happen
 /// unnoticed here.
 void check_sound(const ExportRequest& request, const AudioPlan& plan) {
-  std::set<std::string> seen;
+  std::set<std::filesystem::path> seen;
   for (const AudioPlanEntry& entry : plan.entries) {
     const SoundChain chain = chain_of(entry);
-    if (chain.filters.empty() && !seen.insert(entry.asset_id).second) continue;
+    const auto made = request.made.find(entry.clip_id);
     try {
-      const SoundReader reader(request.files.at(entry.asset_id));
+      const std::filesystem::path& file = made != request.made.end() && made->second.sound
+                                              ? made->second.sound->path
+                                              : request.files.at(entry.asset_id);
+      if (!seen.insert(file).second && chain.filters.empty()) continue;
+      const SoundReader reader(file);
       if (!chain.filters.empty()) const SoundFilter filter(chain, entry.rate, {});
     } catch (const std::exception& error) {
-      throw std::runtime_error(find_asset(request.assets, entry.asset_id)->original_filename +
-                               ": " + error.what());
+      throw std::runtime_error(name_of(request, entry.asset_id) + ": " + error.what());
     }
   }
 }
@@ -236,6 +275,7 @@ bool write_output(const ExportRequest& request, const std::filesystem::path& pat
   const Facts facts = facts_of(request.assets);
 
   if (options.kind == ExportOptions::Kind::picture) {
+    check_made(request);
     if (!on_progress(0)) return false;
     Frames frames(request, facts, size);
     const QImage image(frames.draw(range.first), size.width, size.height, qsizetype{size.width} * 4,
@@ -249,11 +289,12 @@ bool write_output(const ExportRequest& request, const std::filesystem::path& pat
   const bool gif = options.kind == ExportOptions::Kind::gif;
   const bool sound_only = options.kind == ExportOptions::Kind::sound;
   const AudioPlan plan = gif ? AudioPlan{} : audio_plan(document, facts);
+  check_made(request);
   check_sound(request, plan);
   std::optional<Frames> frames;
   if (!sound_only) frames.emplace(request, facts, size);
   const std::unique_ptr<Writer> writer = writer_for(request, path, size, range, cues);
-  Mixer mixer(plan, request.files);
+  Mixer mixer(plan, request.files, request.made);
   std::vector<float> sound;
   const std::int64_t every = gif ? GifWriter::every(fps) : 1;
   std::int64_t heard = range.first * kSampleRate / fps;

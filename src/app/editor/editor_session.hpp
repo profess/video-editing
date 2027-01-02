@@ -17,6 +17,7 @@
 #include "app/editor/media_library.hpp"
 #include "app/editor/models.hpp"
 #include "app/editor/playback.hpp"
+#include "processing/needed_files.hpp"
 #include "project/project.hpp"
 #include "timeline/quick_edits.hpp"
 
@@ -58,6 +59,8 @@ class EditorSession : public QObject {
   Q_PROPERTY(QVariantMap can READ can NOTIFY canChanged)
   /// The agent's proposal is shown instead of the project. Nothing can be edited then.
   Q_PROPERTY(bool proposed READ proposed NOTIFY proposedChanged)
+  /// Whether this Mac can make pictures in between for slow motion.
+  Q_PROPERTY(bool canSmoothMotion READ can_smooth_motion CONSTANT)
   /// What the video is for. Sent to the agent with every request.
   Q_PROPERTY(QString brief READ brief NOTIFY briefChanged)
 
@@ -71,6 +74,7 @@ class EditorSession : public QObject {
   Q_INVOKABLE void toggleSelected(const QString& id);
   /// Selects everything on its track between the one selected last and this one.
   Q_INVOKABLE void selectTo(const QString& id);
+  Q_INVOKABLE void selectAll(const QStringList& ids);
   /// Splits the selected clip or text at the playhead (a shape can't be split), or else the topmost
   /// clip there.
   Q_INVOKABLE void split();
@@ -123,6 +127,8 @@ class EditorSession : public QObject {
   /// How the same clips come in, but for those without one before them; `type` as in
   /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
+  /// How the files of the same clips are improved. `changes` has params of `set_processing`.
+  Q_INVOKABLE void changeProcessing(const QVariantMap& changes);
   /// Gives a property of the selected item a keyframe at the playhead.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
@@ -187,6 +193,17 @@ class EditorSession : public QObject {
   EditContext context() const;
   MediaFiles files() const { return files_of(project_.media()); }
 
+  bool can_smooth_motion() const { return project_.can_smooth_motion(); }
+  /// For tests: as on another Mac.
+  void set_can_smooth_motion(bool can) { project_.set_can_smooth_motion(can); }
+  /// The files to be made for a version of this project.
+  std::vector<NeededFile> needed_files(const ProjectDocument& document) const;
+  /// Shows files made from originals in their place. Null: never. It must outlive this, or be
+  /// taken away.
+  void use_made(const MadeCache* cache);
+  /// Looks again which of them are there.
+  void show_made();
+
   /// The only way to edit. Tells the user and returns null if the edit is refused.
   std::optional<std::vector<AppliedOperation>> edit(const std::vector<OperationRequest>& requests);
   /// Saves what the agent did. False if the project has changed since `base_version`, or it failed.
@@ -241,6 +258,7 @@ class EditorSession : public QObject {
   void refresh();
   void refresh_lists();
 
+  const MadeCache* made_ = nullptr;
   Project project_;
   std::optional<ProjectDocument> proposal_;
   std::optional<ProjectDocument> drag_;

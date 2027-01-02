@@ -94,7 +94,7 @@ std::string grab_frame(const std::filesystem::path& path, Ms source_ms) {
   try {
     if (const auto still = still_size(path)) return grab_still(path, *still);
     run_filters(path, MediaKind::video, "scale=384:-2:out_range=full,format=yuv420p",
-                [&](const AVFrame& frame) {
+                [&](const AVFrame& frame, std::int64_t) {
                   jpeg = encode_jpeg(frame);
                   return false;
                 },

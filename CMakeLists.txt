@@ -16,7 +16,9 @@ add_library(document STATIC
   src/document/effects.cpp
   src/document/generic.cpp
   src/document/invariants.cpp
+  src/document/made_needs.cpp
   src/document/notation.cpp
+  src/document/processing.cpp
   src/document/properties.cpp
   src/document/text.cpp
   src/document/shapes.cpp
@@ -50,6 +52,8 @@ add_library(operations STATIC
   src/operations/edits/set_effects.cpp
   src/operations/edits/set_master_volume.cpp
   src/operations/edits/set_sound_effects.cpp
+  src/operations/edits/set_processing.cpp
+  src/operations/support/processing_common.cpp
   src/operations/edits/set_keyframes.cpp
   src/operations/edits/split_clip.cpp
   src/operations/edits/roll_slip_slide.cpp
@@ -143,7 +147,7 @@ target_link_libraries(agent PUBLIC footage model operations)
 # Media files through FFmpeg's libraries (LGPL parts only, plans/12 D2).
 find_package(FFMPEG REQUIRED)
 add_library(media STATIC src/media/frames.cpp src/media/libav.cpp src/media/media_file.cpp
-  src/media/sound_reader.cpp src/media/still.mm)
+  src/media/pixel_buffer.cpp src/media/sound_reader.cpp src/media/still.mm)
 set_source_files_properties(src/media/still.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
 target_include_directories(media SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(media PUBLIC ${FFMPEG_LIBRARY_DIRS})
@@ -169,13 +173,32 @@ add_library(analysis STATIC
   src/analysis/transcript.cpp)
 target_link_libraries(analysis PUBLIC media model whisper)
 
+# Files made from originals, such as a calm picture, with what macOS and FFmpeg offer. No Qt.
+add_library(processing STATIC
+  src/processing/camera_path.cpp
+  src/processing/made_files.cpp
+  src/processing/made_writer.cpp
+  src/processing/needed_files.cpp
+  src/processing/picture_drawer.mm
+  src/processing/picture_maker.cpp
+  src/processing/picture_steps.cpp
+  src/processing/smooth_motion.mm
+  src/processing/stabilise.mm
+  src/processing/voice.cpp)
+set_source_files_properties(src/processing/picture_drawer.mm src/processing/smooth_motion.mm
+  src/processing/stabilise.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+target_link_libraries(processing PUBLIC media "-framework AudioToolbox" "-framework CoreImage"
+  "-framework CoreMedia" "-framework Foundation" "-framework Metal" "-framework VideoToolbox"
+  "-framework Vision")
+
 add_executable(editor-cli src/cli/main.cpp)
-target_link_libraries(editor-cli PRIVATE agent analysis)
+target_link_libraries(editor-cli PRIVATE agent analysis processing)
 
 # Decoding, the preview, and sound output. No Qt.
 add_library(engine STATIC
   src/engine/drawing/colour.cpp
   src/engine/video/frame_times.cpp
+  src/engine/video/made_picture.cpp
   src/engine/sound/mixer.cpp
   src/engine/sound/sound_chain.cpp
   src/engine/sound/sound_filter.cpp
@@ -248,6 +271,8 @@ if(EDITOR_APP)
       src/app/background/export_controller.cpp src/app/background/export_controller.hpp
       src/app/background/export_settings.cpp src/app/background/export_settings.hpp
       src/app/background/indexer.cpp src/app/background/indexer.hpp
+      src/app/background/made_storage.cpp src/app/background/made_storage.hpp
+      src/app/background/maker.cpp src/app/background/maker.hpp
       src/app/settings/key_store.cpp src/app/settings/key_store.hpp
       src/app/editor/media_importer.cpp src/app/editor/media_importer.hpp
       src/app/editor/media_library.cpp src/app/editor/media_library.hpp
@@ -263,7 +288,7 @@ if(EDITOR_APP)
   target_include_directories(editor_ui PUBLIC src/app src/app/background src/app/conversation
     src/app/editor src/app/playback_test src/app/settings src/engine
     src/engine/playback_test)  # Qt's generated code needs them
-  target_link_libraries(editor_ui PUBLIC agent analysis video_export project timeline
+  target_link_libraries(editor_ui PUBLIC agent analysis processing video_export project timeline
     Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickControls2
     "-framework CoreFoundation" "-framework Security")
   if(EDITOR_DEV_ENV)
@@ -325,12 +350,15 @@ if(BUILD_TESTING)
   add_suite(engine_tests tests/engine_test.cpp)
   add_suite(preview_tests tests/preview_test.cpp)
   add_suite(sound_tests tests/sound_test.cpp)
+  target_link_libraries(preview_tests PRIVATE processing)
   add_suite(project_tests tests/project_test.cpp)
+  add_suite(processing_tests tests/processing_test.cpp)
+  target_link_libraries(processing_tests PRIVATE processing)
   if(EDITOR_APP)
     add_suite(drawing_tests tests/drawing_test.cpp)
     target_link_libraries(drawing_tests PRIVATE drawing)
     add_suite(export_tests tests/export_test.cpp)
-    target_link_libraries(export_tests PRIVATE video_export)
+    target_link_libraries(export_tests PRIVATE processing video_export)
     add_suite(export_format_tests tests/export_formats_test.cpp)
     target_link_libraries(export_format_tests PRIVATE video_export)
     add_suite(caption_file_tests tests/caption_file_test.cpp ONE_PROGRAM)
@@ -339,6 +367,8 @@ if(BUILD_TESTING)
     target_link_libraries(app_export_tests PRIVATE editor_ui)
     add_suite(app_tests tests/app_test.cpp)
     target_link_libraries(app_tests PRIVATE editor_ui)
+    add_suite(app_made_tests tests/app_made_test.cpp)
+    target_link_libraries(app_made_tests PRIVATE editor_ui)
     add_suite(app_agent_tests tests/app_agent_test.cpp)
     target_link_libraries(app_agent_tests PRIVATE editor_ui)
     find_package(Qt6 6.10 REQUIRED COMPONENTS Test)

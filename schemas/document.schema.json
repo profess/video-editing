@@ -563,6 +563,17 @@
                             "type": "null"
                         }
                     ]
+                },
+                "processing": {
+                    "description": "Files to make from the original. Absent if there are none.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__Processing"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -805,6 +816,94 @@
                 "id",
                 "name"
             ]
+        },
+        "editor__Processing": {
+            "type": "object",
+            "properties": {
+                "stabilise_percent": {
+                    "description": "How calm a shaky picture becomes.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "picture_noise_percent": {
+                    "description": "How much of the picture's noise goes.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "deinterlace": {
+                    "description": "Whole pictures from interlaced ones.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "smooth_motion": {
+                    "description": "More pictures for slow motion.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "isolate_voice_percent": {
+                    "description": "How much of all but the voice goes.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 1,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": []
         },
         "editor__ProjectDocument": {
             "type": "object",
