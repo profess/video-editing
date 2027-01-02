@@ -1,6 +1,6 @@
 # Results: files made from originals (plan 29)
 
-2027-01-02. [Plan](../29-files-from-originals.md). Everything is built except §4.8a (masks on a stabilised clip), which needs plan 28. Decisions: D-P29-1 to D-P29-3.
+2027-01-02. [Plan](../29-files-from-originals.md). Everything is built; §4.8a (masks on a stabilised clip) came after plan 28. Decisions: D-P29-1 to D-P29-4.
 
 ## Tests
 

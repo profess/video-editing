@@ -8,7 +8,9 @@ from typing import Any, Literal, get_args
 from evals.support.types import AssetId, Ms
 from pydantic import BaseModel
 
-LayerName = Literal["silences", "transcript", "shots", "captions", "loudness", "motion", "beats"]
+LayerName = Literal[
+    "silences", "transcript", "shots", "captions", "loudness", "motion", "beats", "faces"
+]  # fmt: skip
 LayerStatus = Literal["pending", "running", "ready", "failed", "skipped"]
 LAYERS: tuple[LayerName, ...] = get_args(LayerName)
 """Every layer, in the order the analyze job runs them."""
@@ -81,4 +83,4 @@ class FootageIndex:
     """Shots with captions merged in (caption None if captions are not ready)."""
     status: Mapping[LayerName, LayerStatus]
     measured: Mapping[LayerName, dict[str, Any]] = field(default_factory=dict)
-    """Loudness, motion and beats, as the app stores them."""
+    """Loudness, motion, beats and faces, as the app stores them."""

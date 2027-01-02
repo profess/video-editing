@@ -29,6 +29,9 @@ class ModelSettings : public QObject {
   Q_PROPERTY(bool hasKey READ has_key NOTIFY changed)
   /// The key is in the Keychain, not from the environment.
   Q_PROPERTY(bool keySaved READ key_saved NOTIFY changed)
+  /// Faces are looked for in new videos, on this Mac. Nothing to do with the model, but it is the
+  /// other thing the user can decide about what happens to the footage.
+  Q_PROPERTY(bool findFaces READ find_faces WRITE set_find_faces NOTIFY changed)
   /// Of the "Test" button: "", "running", "ok" or "failed".
   Q_PROPERTY(QString testState READ test_state NOTIFY testChanged)
   Q_PROPERTY(QString testError READ test_error NOTIFY testChanged)
@@ -49,6 +52,8 @@ class ModelSettings : public QObject {
   QString agent_model() const;
   QString vision_model() const;
   bool agent_sees_images() const;
+  bool find_faces() const;
+  void set_find_faces(bool find);
   bool has_key() const { return has_key_; }
   bool key_saved() const { return key_saved_; }
   QString test_state() const { return test_state_; }

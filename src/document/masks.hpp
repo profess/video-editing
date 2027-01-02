@@ -43,6 +43,9 @@ bool is_moving(const Mask& mask);
 bool moves(const Mask& mask);
 /// The clip's own mask or that of any effect moves, also of one that is switched off.
 bool has_moving_mask(const Clip& clip);
+/// The clip shows a part of its file in which nobody has looked for faces, so its whole picture is
+/// blurred there. What is switched off doesn't count.
+bool shows_unsearched(const Clip& clip);
 
 /// Absent instead of usual values, and the time 0 for single places, so that equal masks have
 /// equal JSON.

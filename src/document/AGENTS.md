@@ -8,7 +8,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `document_json.hpp/.cpp`: `parse_document` (JSON to document, or an error), `write_document`, `document_schema`. The only file here that includes `rfl/json.hpp`, which is slow to compile.
 - `generic.hpp/.cpp`: small helpers for JSON values: `object({...})`, and `raw` for the value inside a described field.
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, `AssetInfo`, and what is different about stills.
-- `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
+- `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, which picture of the file is shown (`picture_after`, for playback and faces alike), and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `sound_effects.hpp/.cpp`: the same table for the effects of a clip's sound: types, settings, limits, usual values. The filters are in `src/engine/sound/sound_chain.cpp`.
 - `masks.hpp/.cpp`: a part of a picture, for a clip or one of its effects: where its areas are at a time of the source, what happens to those times in another file, and whether a mask `moves`, which doesn't go together with stabilising.
@@ -35,7 +35,7 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - An effect's setting is absent at its usual value. Read it with `values_of`, and store only what `normal` gives (D-037).
 - **Once released, an effect's usual values, formula and `code` don't change, and limits only get wider:** projects don't store usual values, so a new one would change them.
 - Ask `is_speed_heard` whether a speed has sound (25 to 400 %), and `sound_of(track)` for a track's volume, pan and ducking. Both are absent at their usual values.
-- **A mask is measured in the file's upright picture,** in thousandths, at source times (D-P28-1). Read it through `masks.hpp`. An area whose width is 0 isn't there; an effect with `searched` belongs to `blur_faces`, and outside that range its mask means the whole picture.
+- **A mask is measured in the file's upright picture,** in thousandths, at source times (D-P28-1). Read it through `masks.hpp`. An area whose width is 0 isn't there; an effect with `searched` belongs to `blur_faces`, and outside that range its mask means the whole picture. `shows_unsearched` says whether a clip shows such a part.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
 - A text's style field is absent at its usual value too. Read it through `text_style.hpp`, and store only what `normal` gives. Usual values don't change once released.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).

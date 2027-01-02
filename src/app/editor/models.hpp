@@ -34,6 +34,8 @@ struct ItemRow {
   bool ghost = false;
   /// How long the transition from the clip before it plays, or 0.
   qint64 transition_ms = 0;
+  /// It has blurred faces, but shows a part of its file in which nobody has looked for them.
+  bool unsearched = false;
   /// Where it has keyframes, in ms from its start.
   QVariantList keyframes;
   static const std::vector<Role<ItemRow>>& roles();
@@ -116,6 +118,8 @@ class MediaModel : public RowModel<MediaRow> {
     std::string asset_id;
     QString steps;
     QString heard;
+    /// The user doesn't want faces to be looked for, so nobody waits for them.
+    bool faces_off = false;
   };
   void show(const Project& project, const Indexing& indexing);
 };

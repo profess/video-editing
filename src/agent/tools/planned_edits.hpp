@@ -36,12 +36,13 @@ struct PlannedEditTool {
   std::string description;
   rfl::Generic params_schema;
   /// Checks the arguments and works out the edit. Throws OperationError as operations do.
-  std::function<PlannedEdit(const ProjectDocument&, const rfl::Generic&, const FootageIndexes&)>
+  std::function<PlannedEdit(const ProjectDocument&, const rfl::Generic&, const FootageIndexes&,
+                            const std::vector<AssetInfo>&)>
       plan;
 };
 
-/// `cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`, `level_clips` and
-/// `set_loudness`.
+/// `cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`, `level_clips`, `set_loudness`,
+/// `blur_faces` and `follow_face`.
 const std::vector<PlannedEditTool>& planned_edit_tools();
 
 }  // namespace editor

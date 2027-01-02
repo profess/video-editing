@@ -101,6 +101,13 @@ Ms timeline_at(const Clip& clip, Ms s) {
   return clip.timeline_start_ms + std::min(at, length);
 }
 
+std::int64_t picture_after(const Clip& clip, std::int64_t frames, int fps, const Rate& rate) {
+  // From the clip's start, so that its first frame is its in point (DECISIONS 018).
+  const std::int64_t hundredths =
+      clip.source_in_ms * fps * 100 + frames * 1000 * speed_percent(clip);
+  return divide(hundredths * rate.num, std::int64_t{100'000} * fps * rate.den);
+}
+
 Clip piece(const Clip& clip, Ms from, Ms to) {
   Clip result = clip;
   result.timeline_start_ms = from;

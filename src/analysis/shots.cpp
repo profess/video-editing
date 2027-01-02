@@ -111,8 +111,8 @@ std::vector<Stretch> choose_stretches(const std::vector<KeyPicture>& keyframes, 
   return stretches;
 }
 
-ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
-                       const std::function<void(double)>& on_progress, const StopFlag* stop) {
+std::vector<Ms> detect_cuts(const std::filesystem::path& path, Ms duration_ms,
+                            const std::function<void(double)>& on_progress, const StopFlag* stop) {
   constexpr double kFirstPass = 0.2;  // of the progress
   const auto report = [&](double share) {
     if (on_progress) on_progress(std::min(share, 1.0));
@@ -145,7 +145,12 @@ ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
     throw_if_stopped(stop);
     done += static_cast<double>(stretch.end_ms - stretch.read_from_ms);
   }
-  return build_shots(std::move(cuts), duration_ms);
+  return cuts;
+}
+
+ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
+                       const std::function<void(double)>& on_progress, const StopFlag* stop) {
+  return build_shots(detect_cuts(path, duration_ms, on_progress, stop), duration_ms);
 }
 
 }  // namespace editor

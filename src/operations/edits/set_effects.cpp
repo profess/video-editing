@@ -62,7 +62,13 @@ struct SetEffectsParams {
   DefaultVal<Mode> mode = Mode(rfl::Literal<"add", "replace", "remove">::make<"add">());
 };
 
-/// `was` names an effect that is there, of the same type, and none twice.
+/// `blur_faces` can change between these two: the faces stay covered.
+bool hides_faces(const EffectType& type) {
+  return type.name() == "blur" || type.name() == "pixelate";
+}
+
+/// `was` names an effect that is there, of the same type, and none twice. Only the one on faces may
+/// get the other type that hides them.
 void check_places(const std::vector<EffectParams>& given, const std::string& mode,
                   const std::vector<Target>& targets) {
   std::set<int> named;
@@ -77,7 +83,11 @@ void check_places(const std::vector<EffectParams>& given, const std::string& mod
     if (targets.size() != 1) fail("was is for one clip only");
     const std::vector<Effect>& effects = effects_of(*targets.front().clip);
     const auto place = static_cast<std::size_t>(was->value());
-    if (place >= effects.size() || effects[place].type.value() != given[i].type.value()) {
+    const bool found = place < effects.size() &&
+                       (effects[place].type.value() == given[i].type.value() ||
+                        (is_searched(effects[place]) && hides_faces(effects[place].type) &&
+                         hides_faces(given[i].type)));
+    if (!found) {
       fail("the clip has no " + given[i].type.name() + " at " + std::to_string(place));
     }
     if (!named.insert(was->value()).second) fail("another effect has the same was");

@@ -12,6 +12,7 @@
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
@@ -110,6 +111,7 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
                       .silent = is_silent(clip) || is_disabled(clip),
                       .ghost = is_preview(clip.id),
                       .transition_ms = transition ? transition->duration_ms : 0,
+                      .unsearched = shows_unsearched(clip),
                       .keyframes = keyframe_places(clip)});
     }
   } else {
@@ -136,7 +138,7 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
 }
 
 /// The badge of a file whose index is not being made at the moment.
-void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) {
+void describe_index(const FootageLayers& layers, Ms duration_ms, bool faces_off, MediaRow& row) {
   QStringList details;
   bool failed = false;
   bool waiting = false;
@@ -178,6 +180,7 @@ void describe_index(const FootageLayers& layers, Ms duration_ms, MediaRow& row) 
   measured("Loudness", layers.loudness);
   measured("Motion", layers.motion);
   measured("Beats", layers.beats);
+  if (!faces_off || !is_pending(layers.faces)) measured("Faces", layers.faces);
   row.index_detail = details.join(u'\n');
   row.index_state = failed    ? QStringLiteral("failed")
                     : waiting ? QStringLiteral("waiting")
@@ -205,6 +208,7 @@ const std::vector<Role<ItemRow>>& ItemRow::roles() {
       {"disabled", field<&ItemRow::disabled>},
       {"hasSound", field<&ItemRow::has_sound>},
       {"silent", field<&ItemRow::silent>},
+      {"unsearched", field<&ItemRow::unsearched>},
       {"ghost", field<&ItemRow::ghost>},
       {"transitionMs", field<&ItemRow::transition_ms>},
       {"keyframes", field<&ItemRow::keyframes>},
@@ -322,7 +326,7 @@ void MediaModel::show(const Project& project, const Indexing& indexing) {
                  .is_still = info.is_still,
                  .silent = !info.has_audio && !info.is_still,
                  .missing = entry.missing};
-    describe_index(project.footage(info.id), info.duration_ms, row);
+    describe_index(project.footage(info.id), info.duration_ms, indexing.faces_off, row);
     if (info.id == indexing.asset_id) {
       row.index_state = QStringLiteral("busy");
       row.index_label = indexing.steps;

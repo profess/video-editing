@@ -85,6 +85,26 @@ struct BeatsData {
 };
 inline constexpr Ms kWindowMs = 100;
 
+/// Where a face is, in thousandths of the file's upright picture; x and y are the middle.
+struct FaceBox {
+  Ms at_ms = 0;
+  int x = 0;
+  int y = 0;
+  int width = 0;
+  int height = 0;
+};
+/// One person as long as they stay in view. Nobody is recognised again later.
+struct Face {
+  int id = 0;
+  std::vector<FaceBox> boxes;  // in order of time, `kFaceStepMs` apart or more
+};
+struct FacesData {
+  std::vector<Face> faces;
+  /// Where the picture really changes, as the analyzer found it. Not the borders of `ShotsData`.
+  std::vector<Ms> cuts;
+};
+inline constexpr Ms kFaceStepMs = 200;
+
 enum class LayerStatus { pending, running, ready, failed, skipped };
 
 template <class Data>
@@ -120,6 +140,7 @@ struct FootageLayers {
   std::optional<Layer<LoudnessData>> loudness;
   std::optional<Layer<MotionData>> motion;
   std::optional<Layer<BeatsData>> beats;
+  std::optional<Layer<FacesData>> faces;  // plan 28
 };
 
 template <class Data>
@@ -134,6 +155,8 @@ bool is_pending(const std::optional<Layer<Data>>& layer) {
 struct FootageIndex {
   std::string filename;
   FootageLayers layers;
+  /// The user doesn't want faces to be looked for. Those found before can still be used.
+  bool faces_off = false;
 };
 
 /// Indexes by asset id.

@@ -211,7 +211,7 @@ bool AgentController::start(std::string prompt, bool plan,
   PerceptionContext perception{.view_calls_left = kViewCalls};
   for (const MediaEntry& entry : project.media()) {
     perception.footage[entry.info.id] = {entry.info.original_filename,
-                                         project.footage(entry.info.id)};
+                                         project.footage(entry.info.id), !settings_->find_faces()};
   }
   std::shared_ptr<AssetFrames> frames;
   if (settings_->agent_sees_images()) frames = std::make_shared<AssetFrames>(session_->files());

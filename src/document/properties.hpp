@@ -3,6 +3,7 @@
 
 #include <string>
 
+#include "document/rate.hpp"
 #include "document/timeline.hpp"
 
 namespace editor {
@@ -58,6 +59,11 @@ constexpr Ms timeline_length(Ms source_ms, int speed_percent) {
 Ms source_at(const Clip& clip, Ms t);
 /// Where source time `s` lies on the timeline, limited to the clip.
 Ms timeline_at(const Clip& clip, Ms s);
+
+/// Which picture of its file the clip shows so many frames of the project after its first one, not
+/// limited to the pictures there are. Playback and the tools that place something at a cut of the
+/// file must agree on it.
+std::int64_t picture_after(const Clip& clip, std::int64_t frames, int fps, const Rate& rate);
 
 /// The part of the clip from timeline time `from` to `to`; both inside it or at its edges.
 Clip piece(const Clip& clip, Ms from, Ms to);

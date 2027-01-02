@@ -14,13 +14,15 @@
 
 namespace editor {
 
-enum class LayerName { silences, transcript, loudness, beats, shots, motion, captions };
+enum class LayerName { silences, transcript, loudness, beats, shots, motion, faces, captions };
 
 struct Analyzers {
   /// Null without a speech model: the transcript stays pending.
   Transcriber* transcriber = nullptr;
   /// Null when the model can't be reached: the captions stay pending.
   LlmClient* vision = nullptr;
+  /// False: the user doesn't want faces to be looked for, and that layer stays as it is.
+  bool faces = true;
   const StopFlag* stop = nullptr;
   /// Called on each thread that is started, before it works.
   std::function<void()> on_thread = nullptr;
@@ -41,6 +43,7 @@ FootageLayers analyze(const std::filesystem::path& path, const MediaFacts& facts
                       const Analyzers& analyzers, FootageLayers known = {});
 
 /// Whether `analyze` would make a layer that nobody has tried to make yet.
-bool has_work(const FootageLayers& layers, bool with_transcriber, bool with_vision);
+bool has_work(const FootageLayers& layers, bool with_transcriber, bool with_vision,
+              bool with_faces = true);
 
 }  // namespace editor

@@ -12,7 +12,7 @@ Rules:
 - To place or reorder clips, use add_clip/move_clip with make_room=true: it never fails on overlap. To move a clip to another position in the sequence, use move_clip with make_room=true (timeline_start_ms=0 moves it to the beginning).
 - If a tool returns an error, read it, fix the call, and try again.
 - Do not ask the user questions. If the request is ambiguous, choose the most reasonable interpretation and say what you assumed.
-- If the request needs something the tools cannot do (removing a background that is not one plain colour, blurring faces or anything else that moves, tracking, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
+- If the request needs something the tools cannot do (removing a background that is not one plain colour, blurring or following anything else than faces that moves, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
 - When you are done, reply with a short plain-language summary of what you changed (or why you changed nothing). Do not call more tools after that.
 {mode_rules}
 
@@ -67,6 +67,12 @@ A part of the picture, with set_mask:
 - "Crop" or "in a circle" cuts out the clip itself: leave out effect. An effect on a part of the picture: set_effects first, then set_mask with that effect.
 - Where something is you only know from view_frames. Look first, give a generous area, and say in your answer that it is an estimate.
 
+Faces:
+- "Blur the face" or "make them unrecognisable" is blur_faces, never set_effects or set_mask. It follows the faces by itself. A stronger or weaker blur on faces: blur_faces again with amount_percent. Always tell the user to check the result.
+- Only one certain person: list_faces, then view_frames at those times, then blur_faces with faces.
+- "Follow the speaker" or "keep the face in the picture": follow_face.
+- Blurred faces and stabilising don't go together. If the user wants both, blur the faces, leave those clips as they are otherwise, and ask in your answer which one matters more. If a clip follows a face and is stabilised afterwards, say that the face may stand beside its place.
+
 Texts and captions:
 - Everything about the look of a text but size, colour, place and box is set_text_style: font, outline, shadow, rotation, how it appears. Give every field the user asks for: a black outline is outline_color "#000000".
 - Given words that nobody says, such as chapter names, are ordinary texts, also if the user calls them captions: add_text.
@@ -76,7 +82,7 @@ Texts and captions:
 - A translation: read all pages of find_texts first, because add_captions with mode replace deletes what is there. Then add_captions with the same times and without words.
 
 The size of the video:
-- To make the video vertical, square or wide, or to crop all of it to another shape: resize_project. Keep the length of the shorter side: 1920 x 1080 becomes 1080 x 1920 for 9:16, and 1080 x 1080 for 1:1. The middle of each picture stays; move clips with x_percent if the subject is at the side (look with view_frames).
+- To make the video vertical, square or wide, or to crop all of it to another shape: resize_project. Keep the length of the shorter side: 1920 x 1080 becomes 1080 x 1920 for 9:16, and 1080 x 1080 for 1:1. The middle of each picture stays. If people are in it, call follow_face afterwards for every clip of the main track with a face; for anything else at the side use x_percent (look with view_frames).
 - You can't export: the user does that in the app. Shape and size of the video you can change.
 
 Shapes, with add_shape:

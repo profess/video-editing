@@ -131,7 +131,7 @@ def layers_json(index: FootageIndex) -> dict[str, Any]:
         else {"items": [shot.model_dump(exclude={"caption"}) for shot in shots]},
         "captions": None if shots is None else {"captions": [shot.caption for shot in shots]},
     }
-    data |= {name: index.measured.get(name) for name in ("loudness", "motion", "beats")}  # type: ignore[call-overload]
+    data |= {name: index.measured.get(name) for name in ("loudness", "motion", "beats", "faces")}  # type: ignore[call-overload]
     return {name: {"status": index.status[name], "data": data[name]} for name in data}  # type: ignore[index]
 
 

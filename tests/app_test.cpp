@@ -1,4 +1,5 @@
 // What the window binds to, without a window: commands, lists, drags and messages.
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "editor_fixture.hpp"
@@ -459,6 +460,85 @@ TEST_F(Editor, ChangesTheSoundOfClipsAndOfTheWholeVideo) {
   EXPECT_EQ(rows()[1].volume_percent, 80);
   EXPECT_EQ(rows()[1].pan_percent, 10);
   EXPECT_EQ(rows()[1].duck_percent, 70);
+}
+
+/// A face in the middle for the first 5 s of a file.
+editor::FootageLayers with_face() {
+  editor::Face face{.id = 1};
+  for (int at = 0; at <= 5000; at += 200) {
+    face.boxes.push_back({.at_ms = at, .x = 300, .y = 500, .width = 100, .height = 200});
+  }
+  editor::FootageLayers layers;
+  layers.faces = editor::Layer<editor::FacesData>{.status = editor::LayerStatus::ready,
+                                                  .data = editor::FacesData{.faces = {face}}};
+  return layers;
+}
+
+TEST_F(Editor, BlursAndFollowsFaces) {
+  session().addToTimeline(footage);
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  session().library()->put_footage(footage.toStdString(), {});
+  said.clear();
+  session().blurFaces();
+  ASSERT_EQ(said.size(), 1);
+  EXPECT_TRUE(said[0].contains("not searched for faces yet")) << said[0].toStdString();
+  app.settings()->set_find_faces(false);
+  session().blurFaces();
+  EXPECT_TRUE(said.last().contains("turned off in the settings")) << said.last().toStdString();
+
+  session().library()->put_footage(footage.toStdString(), with_face());
+  const int steps = session().history()->rowCount();
+  session().blurFaces();
+  EXPECT_TRUE(said.last().contains("please check")) << said.last().toStdString();
+  EXPECT_EQ(session().selection()["blurredFaces"], true);
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+  session().changeEffects({QVariantMap{{"type", "blur"}}}, "remove");  // must not uncover a face
+  EXPECT_EQ(session().selection()["blurredFaces"], true);
+  session().showFaces();
+  EXPECT_EQ(session().selection()["blurredFaces"], false);
+  session().undo();
+  EXPECT_EQ(session().selection()["blurredFaces"], true);
+
+  session().resize(720, 1280);
+  session().followFace();
+  EXPECT_EQ(session().selection()["xPercent"], 63);  // 0.2 * 316
+  app.settings()->set_find_faces(true);
+}
+
+TEST_F(Editor, SaysOnTheClipThatFacesAreToBeBlurredAgain) {
+  session().addToTimeline(footage);
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  session().library()->put_footage(footage.toStdString(), with_face());
+  session().blurFaces();
+  const auto unsearched = [&] { return rows().back().items->rows()[0].unsearched; };
+  EXPECT_FALSE(unsearched());
+  editor::ProjectDocument changed = session().document();
+  editor::Clip& clip = editor::clips_of(editor::main_track(changed))->front();
+  std::vector<editor::Effect> effects = editor::effects_of(clip);
+  editor::Mask mask = *effects.at(0).mask.value();
+  mask.searched = std::optional(editor::SearchedRange{.start_ms = 0, .end_ms = 5000});
+  effects[0].mask = std::optional(mask);
+  clip.effects = std::optional(effects);
+  session().show_proposal(changed);  // it goes on to 7.5 s
+  EXPECT_TRUE(unsearched());
+}
+
+/// What a file's badge says while faces aren't looked for.
+TEST_F(Editor, NobodyWaitsForFacesThatAreSwitchedOff) {
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy(); }));
+  const auto row = [&] { return session().library()->media()->rows()[0]; };
+  EXPECT_TRUE(row().index_detail.contains("Faces: ready")) << row().index_detail.toStdString();
+  // Everything else is there.
+  editor::FootageLayers layers = session().project().footage(footage.toStdString());
+  layers.transcript = {.status = editor::LayerStatus::skipped};
+  layers.captions = {.status = editor::LayerStatus::skipped};
+  layers.faces.reset();
+  app.settings()->set_find_faces(false);
+  session().library()->put_footage(footage.toStdString(), layers);
+  EXPECT_EQ(row().index_label, "Indexed");
+  EXPECT_FALSE(app.indexer()->wants(footage.toStdString()));
+  app.settings()->set_find_faces(true);
+  EXPECT_TRUE(wait([&] { return row().index_detail.contains("Faces: ready"); }));
 }
 
 TEST_F(Editor, ManagesTracks) {

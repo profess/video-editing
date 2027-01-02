@@ -15,6 +15,7 @@ const QString kServer = QStringLiteral("model/server");
 const QString kAgentModel = QStringLiteral("model/agent");
 const QString kVisionModel = QStringLiteral("model/vision");
 const QString kSeesImages = QStringLiteral("model/agentSeesImages");
+const QString kFindFaces = QStringLiteral("footage/findFaces");
 
 QString from_environment(const char* name, const char* fallback) {
   const QString value = environment(name);
@@ -91,6 +92,14 @@ QString ModelSettings::vision_model() const {
 }
 bool ModelSettings::agent_sees_images() const {
   return QSettings().value(kSeesImages, default_sees_images()).toBool();
+}
+
+bool ModelSettings::find_faces() const { return QSettings().value(kFindFaces, true).toBool(); }
+
+void ModelSettings::set_find_faces(bool find) {
+  if (find == find_faces()) return;
+  remember(kFindFaces, find, true);
+  emit changed();
 }
 
 std::string ModelSettings::key() const {

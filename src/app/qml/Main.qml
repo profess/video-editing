@@ -307,6 +307,18 @@ ApplicationWindow {
                 onTriggered: window.session.matchLoudness()
             }
 
+            Action {
+                text: qsTr("Blur Faces")
+                enabled: window.canEdit
+                onTriggered: window.session.blurFaces()
+            }
+
+            Action {
+                text: qsTr("Follow the Face")
+                enabled: window.canEdit
+                onTriggered: window.session.followFace()
+            }
+
             MenuSeparator {}
 
             Action {

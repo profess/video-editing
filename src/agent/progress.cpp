@@ -50,6 +50,7 @@ std::string activity_of(const std::string& tool) {
       {"view_frames", "Looking at the picture"},
       {"get_beats", "Listening for the beat"},
       {"find_highlights", "Looking for highlights"},
+      {"list_faces", "Looking for faces"},
       // Clips
       {"add_clip", "Adding a clip"},
       {"place_clips", "Placing clips"},
@@ -75,6 +76,8 @@ std::string activity_of(const std::string& tool) {
       {"set_mask", "Choosing a part of the picture"},
       {"set_transition", "Working on the transitions"},
       {"set_processing", "Improving the footage"},
+      {"blur_faces", "Blurring faces"},
+      {"follow_face", "Following a face"},
       {"set_keyframes", "Animating clips, texts and shapes"},
       // Texts
       {"add_text", "Adding a text"},

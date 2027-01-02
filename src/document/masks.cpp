@@ -7,6 +7,7 @@
 
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/properties.hpp"
 
 namespace editor {
 namespace {
@@ -88,6 +89,16 @@ bool has_moving_mask(const Clip& clip) {
   return moving(clip.mask.value()) ||
          std::ranges::any_of(effects_of(clip),
                              [&](const Effect& effect) { return moving(effect.mask.value()); });
+}
+
+bool shows_unsearched(const Clip& clip) {
+  if (is_disabled(clip)) return false;
+  return std::ranges::any_of(effects_of(clip), [&](const Effect& effect) {
+    const std::optional<Mask>& mask = effect.mask.value();
+    return is_enabled(effect) && mask &&
+           !(is_known_at(*mask, static_cast<double>(clip.source_in_ms)) &&
+             is_known_at(*mask, static_cast<double>(clip.source_out_ms)));
+  });
 }
 
 Mask normal(Mask mask) {

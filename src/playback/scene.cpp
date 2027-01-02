@@ -41,11 +41,7 @@ Facts facts_of(const std::vector<AssetInfo>& assets) {
 
 std::int64_t source_frame(const Clip& clip, std::int64_t frame, int fps, const SourceFacts& facts) {
   const std::int64_t first = project_frame(clip.timeline_start_ms, fps);
-  // From the clip's start, so that its first frame is its in point (DECISIONS 018).
-  const std::int64_t hundredths =
-      clip.source_in_ms * fps * 100 + (frame - first) * 1000 * speed_percent(clip);
-  const std::int64_t index =
-      divide(hundredths * facts.rate.num, std::int64_t{100'000} * fps * facts.rate.den);
+  const std::int64_t index = picture_after(clip, frame - first, fps, facts.rate);
   return std::clamp<std::int64_t>(index, 0, facts.frame_count - 1);
 }
 

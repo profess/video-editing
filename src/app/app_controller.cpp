@@ -28,6 +28,9 @@ QString project_path(const QUrl& file) {
 AppController::AppController(std::unique_ptr<KeyStore> keys, QObject* parent)
     : QObject(parent), settings_(std::move(keys)) {
   qApp->installEventFilter(this);
+  connect(&settings_, &ModelSettings::changed, this, [this] {
+    if (session()) session()->set_faces_off(!settings_.find_faces());
+  });
 }
 
 AppController::~AppController() = default;
@@ -35,6 +38,7 @@ AppController::~AppController() = default;
 void AppController::set_session(std::unique_ptr<EditorSession> session) {
   OpenProject next;
   if (session) {
+    session->set_faces_off(!settings_.find_faces());
     next.agent = std::make_unique<AgentController>(session.get(), &settings_);
     next.indexer = std::make_unique<Indexer>(session.get(), &settings_, &speech_);
     next.maker = std::make_unique<MadeFilesMaker>(session.get(), &made_files_, next.indexer.get());

@@ -2007,3 +2007,45 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** An area that stands still can lie beside its subject too; the window and the agent say that it must be checked.
 
 **Revisit:** If people want both often.
+
+## D-P28-2. Tracking fills in ordinary masks and keyframes
+
+**Date:** 2027-01-02. Agreed with the user (plan 28 §2).
+
+**Decision:** Finding faces is a layer of the footage index, made once. `blur_faces` and `follow_face` turn it into an effect with a mask that has places, and into keyframes for size and place. The document doesn't know what a face is, and has no connection to the index.
+
+**Options:** a "follow this face" in the document that is worked out while drawing; keyframes made by a tracker for any object.
+
+**Why:** Preview and export need nothing new, the user can change each place by hand, and a project opens the same way if the index is missing or a later version of macOS finds other faces. Trimming and undo work as for every mask.
+
+**Accepted downsides:** If the faces are found anew, the clips don't change until the tool runs again. Many places make the document larger (0.5 MB for 100 clips of a long interview). Who is blurred already has to be worked out from where the mask is.
+
+**Revisit:** If people want to follow other things than faces.
+
+## D-P28-3. Where faces weren't looked for, everything is blurred
+
+**Date:** 2027-01-02. Agreed with the user (plan 28 §2); how it works at a full cut was decided while building and isn't confirmed.
+
+**Decision:** The mask of blurred faces stores the part of the file that was searched, and outside it the effect covers the whole picture. Where eight areas aren't enough on both sides of a cut, two faces share a larger one. Taking this effect off is only possible with `blur_faces` or by removing it in the list.
+
+**Options:** no blur outside; only a warning; blur less exactly at a cut.
+
+**Why:** Too much blur is seen at once and repaired with one click. A face that should have been hidden is noticed by somebody else, after the export.
+
+**Accepted downsides:** A clip that is trimmed by more than 30 s suddenly is blurred as a whole. A clip in which no face was found gets nothing, so there a face can appear without a warning.
+
+**Revisit:** If people are confused by it although the clip says "Blur faces again".
+
+## D-P28-4. The usual blur on a face grows with the face
+
+**Date:** 2027-01-02. Decided while building, not confirmed by the user.
+
+**Decision:** A new blur on faces has an amount of a fifth of the largest face's height in thousandths of the picture, between 60 and 100. If 100 isn't enough, or a smaller amount was asked for, the answer says that the face may still be recognised.
+
+**Options:** always 60, as planned; always 100; a blur whose radius goes by the size of its mask.
+
+**Why:** The radius goes by the picture. At 60, a real face over half of the picture high could be recognised. Always 100 would look coarse on small faces. Another radius would change the effect itself, which is fixed once released (D-037).
+
+**Accepted downsides:** Two clips of one person can be blurred to different degrees. Even 100 doesn't hide a face that fills the picture; `pixelate` hides more.
+
+**Revisit:** After trying it on real close-ups.

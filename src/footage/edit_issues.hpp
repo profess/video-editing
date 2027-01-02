@@ -11,7 +11,8 @@
 namespace editor {
 
 struct EditIssue {
-  /// `cut_in_word`, `short_clip`, `no_picture`, `text_past_video` or `fade_past_video`.
+  /// `cut_in_word`, `short_clip`, `no_picture`, `text_past_video`, `fade_past_video` or
+  /// `faces_not_searched`.
   std::string rule;
   /// The clip or text; empty for `no_picture`.
   std::string item_id;

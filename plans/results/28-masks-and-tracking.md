@@ -106,3 +106,45 @@ The wording was changed after looking at the failures of this same case, and the
 
 - A real recording with hair over a photo, and tuning the constants with it.
 - Trying it by hand in the real window.
+
+## Part 4: faces (2027-01-02)
+
+Built: the layer `faces` of the footage index (Apple's Vision, 5 pictures per second, on this Mac), the tools `list_faces`, `blur_faces` and `follow_face`, "Blur Faces" and "Follow the Face" in the menu Clip, the row "Blurred faces" for several clips, "Blur faces again" on a clip that shows more than was searched, the switch in the settings, and the rule `faces_not_searched` for the agent. Decisions: D-P28-2 to D-P28-4.
+
+### Tests
+
+`face_tests`: 43 cases, among them every project frame around a cut with one and with five faces on each side, clips that begin at 0, 7 and 16 ms and speeds of 50, 100, 130 and 230 % (R4-1). Vision runs for real on `tests/fixtures/media/face.mp4`. The whole suite of the preset `app` ran once: 357 of 359 passed, `Window.DrawsNewPicturesWhilePlaying` was skipped (it needs a display), and one test of `analyze` didn't know the new layer; it was corrected and passes.
+
+### Measured
+
+Debug build, MacBook with other work running at the same time (load about 20), one run each. `FACE_VIDEO=<file> face_tests --gtest_filter='*MeasuresAVideo'` repeats it.
+
+| File | `motion` | cuts | `faces` |
+|---|---|---|---|
+| 1670 × 1080, 60 fps, 30 s | 5.7 s | 13.0 s | 11.4 s |
+| 3456 × 2234, 120 fps, 122 s | 79.7 s | 14.6 s | 64.9 s |
+
+- This is over half the time of `motion`, where the plan says 3 pictures per second instead of 5. But Vision takes only 12.5 ms per picture (measured alone), about 2 s of the 11.4; the rest is reading and decoding every picture. 3 per second would save under a tenth, so it stays at 5.
+- Both files are screen recordings without people. No face was found in them, which is right.
+- **Size:** an interview of 30 minutes, a face that always moves, cut into 100 clips: blurring all adds 0.5 MB to the document. Every later edit stores the document again, so the 20 MB of the plan are reached after about 40 edits. 2.1 s in the debug build.
+
+### A face that fills the picture
+
+The plan asked whether it can be recognised at amount 60. **Yes, it can** with `blur` (looked at with a face that takes over half of the picture's height), and at 90 it is hard to tell. `pixelate` hides more at the same amount. So the usual amount now grows with the face, up to 100, and for a face over half of the height the answer says that it may still be recognised.
+
+### Evaluation
+
+`gemma4-12b` on NRP, only the affected cases, before the amount for large faces was added. No full run.
+
+| Case | Result |
+|---|---|
+| 16 "Blur the face of the person" (now it must be blurred) | 2/2 |
+| 36 "Make this vertical, and keep the speaker in the picture" (new) | 2/2 |
+| 26 "Make this a vertical video for TikTok" | 2/2 |
+| 31 "The first clip is shaky, fix that" | 2/2 |
+
+### Not done
+
+- **No real footage of people was tried:** there is none in `data/`. An interview, two people walking past each other, and a crowd are still to be looked at by hand. How many faces Vision misses there is not known.
+- Trying it by hand in the real window.
+- **Stabilising (plan 29 §4.8a):** `blur_faces` leaves stabilised clips out and names them; `follow_face` works on them and adds a note.

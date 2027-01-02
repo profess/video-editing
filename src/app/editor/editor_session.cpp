@@ -9,7 +9,9 @@
 #include <utility>
 
 #include "agent/tools/caption_tools.hpp"
+#include "agent/tools/face_tools.hpp"
 #include "agent/tools/loudness_tools.hpp"
+#include "agent/tools/notes.hpp"
 #include "app/editor/attempt.hpp"
 #include "app/editor/caption_import.hpp"
 #include "document/animation.hpp"
@@ -614,6 +616,10 @@ QVariantMap EditorSession::selection() const {
       }
     }
     result["animatedEffects"] = animated_effects;
+    result["blurredFaces"] = std::ranges::any_of(alike(), [](const PlacedItem& item) {
+      return std::ranges::any_of(effects_of(*item.clip),
+                                 [](const Effect& effect) { return is_searched(effect); });
+    });
     // Of all the clips, because stabilising is set for all of them.
     result["maskMoves"] = std::ranges::any_of(
         alike(), [](const PlacedItem& item) { return has_moving_mask(*item.clip); });
@@ -1190,20 +1196,21 @@ void EditorSession::update_captions() {
 FootageIndexes EditorSession::footage() const {
   FootageIndexes footage;
   for (const MediaEntry& entry : project_.media()) {
-    footage[entry.info.id] = {entry.info.original_filename, project_.footage(entry.info.id)};
+    footage[entry.info.id] = {entry.info.original_filename, project_.footage(entry.info.id),
+                              faces_off_};
   }
   return footage;
 }
 
-void EditorSession::apply_loudness(
-    const std::function<PlannedEdit(const FootageIndexes&)>& plan_edit) {
+void EditorSession::apply_planned(
+    const std::function<PlannedEdit(const FootageIndexes&)>& plan_edit, const QString& nothing) {
   if (proposed()) return;
   attempt(this, [&] {
     const PlannedEdit plan = plan_edit(footage());
     run(plan.requests);
     const auto note = plan.notes.get("note");
     QString said = note ? text(note->to_string().value_or("")) : QString();
-    if (said.isEmpty() && plan.requests.empty()) said = tr("no clip with speech was found");
+    if (said.isEmpty() && plan.requests.empty()) said = nothing;
     if (said.isEmpty()) return;
     said[0] = said[0].toUpper();
     emit message(said + u'.');
@@ -1211,8 +1218,56 @@ void EditorSession::apply_loudness(
 }
 
 void EditorSession::matchLoudness() {
-  apply_loudness([&](const FootageIndexes& indexes) {
-    return plan_levels(document(), indexes, ids_of(alike()), kSpeechLufs);
+  apply_planned(
+      [&](const FootageIndexes& indexes) {
+        return plan_levels(document(), indexes, ids_of(alike()), kSpeechLufs);
+      },
+      tr("no clip with speech was found"));
+}
+
+void EditorSession::set_faces_off(bool off) {
+  faces_off_ = off;
+  library_.set_faces_off(off);
+}
+
+std::vector<std::string> EditorSession::clips_with_picture() const {
+  const std::vector<PlacedItem> selected = alike();
+  if (!selected.empty()) {
+    return is_video(*selected.front().track) ? ids_of(selected) : std::vector<std::string>();
+  }
+  std::vector<std::string> ids;
+  for (const Clip& clip : *clips_of(main_track(document()))) ids.push_back(clip.id);
+  return ids;
+}
+
+void EditorSession::blurFaces() {
+  apply_planned([&](const FootageIndexes& indexes) {
+    return plan_blur_faces(document(), indexes, context().assets,
+                           {.clip_ids = clips_with_picture()});
+  });
+}
+
+void EditorSession::showFaces() {
+  apply_planned([&](const FootageIndexes& indexes) {
+    return plan_blur_faces(document(), indexes, context().assets,
+                           {.clip_ids = clips_with_picture(), .remove = true});
+  });
+}
+
+void EditorSession::followFace() {
+  apply_planned([&](const FootageIndexes& indexes) {
+    PlannedEdit all;
+    Notes notes;
+    std::set<std::string> said;
+    for (const std::string& id : clips_with_picture()) {
+      PlannedEdit one = plan_follow_face(document(), indexes, context().assets, {.clip_id = id});
+      std::ranges::move(one.requests, std::back_inserter(all.requests));
+      const auto note = one.notes.get("note");
+      const std::string why = note ? note->to_string().value_or("") : "";
+      if (!why.empty() && said.insert(why).second) notes.add(why);
+    }
+    notes.write(all.notes);
+    return all;
   });
 }
 
@@ -1224,7 +1279,7 @@ QVariantMap EditorSession::loudness() const {
 }
 
 void EditorSession::setLoudness(int target) {
-  apply_loudness(
+  apply_planned(
       [&](const FootageIndexes& indexes) { return plan_loudness(document(), indexes, target); });
 }
 

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "document/animation.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text.hpp"
@@ -155,6 +156,17 @@ std::vector<EditIssue> find_issues(const ProjectDocument& document, const Footag
       if (is_disabled(clip)) continue;
       if (is_video(track) && is_picture(clip, &track == std::to_address(main), assets)) {
         shown.emplace_back(clip.timeline_start_ms, end_ms(clip));
+      }
+      if (shows_unsearched(clip)) {
+        issues.push_back({.rule = "faces_not_searched",
+                          .item_id = clip.id,
+                          .start_ms = clip.timeline_start_ms,
+                          .end_ms = end_ms(clip),
+                          .message = "Clip " + clip.id + " at " + number(clip.timeline_start_ms) +
+                                     " ms has blurred faces, but now shows a part of its file that "
+                                     "wasn't searched for them, and there the whole picture is "
+                                     "blurred. Call blur_faces for it again.",
+                          .key = clip.id});
       }
       if (duration_ms(clip) >= kShortClip) continue;
       issues.push_back({.rule = "short_clip",

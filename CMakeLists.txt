@@ -132,6 +132,8 @@ add_library(agent STATIC
   src/agent/tools/caption_tools.cpp
   src/agent/tools/planned_edits.cpp
   src/agent/tools/cut_ranges.cpp
+  src/agent/tools/face_areas.cpp
+  src/agent/tools/face_tools.cpp
   src/agent/tools/frame_tools.cpp
   src/agent/json_text.cpp
   src/agent/prompts/library_summary.cpp
@@ -170,13 +172,16 @@ add_library(analysis STATIC
   src/analysis/analyze.cpp
   src/analysis/beats.cpp
   src/analysis/captions.cpp
+  src/analysis/faces.mm
+  src/analysis/join_faces.cpp
   src/analysis/loudness.cpp
   src/analysis/motion.cpp
   src/analysis/shots.cpp
   src/analysis/silences.cpp
   src/analysis/sound_parts.cpp
   src/analysis/transcript.cpp)
-target_link_libraries(analysis PUBLIC media model whisper)
+set_source_files_properties(src/analysis/faces.mm PROPERTIES COMPILE_OPTIONS -fobjc-arc)
+target_link_libraries(analysis PUBLIC media model whisper "-framework Foundation" "-framework Vision")
 
 # Files made from originals, such as a calm picture, with what macOS and FFmpeg offer. No Qt.
 add_library(processing STATIC
@@ -346,6 +351,8 @@ if(BUILD_TESTING)
   add_suite(operation_tests tests/operations_test.cpp ONE_PROGRAM)
   add_suite(footage_tests tests/footage_test.cpp ONE_PROGRAM)
   add_suite(agent_tests tests/agent_test.cpp ONE_PROGRAM)
+  add_suite(face_tests tests/face_test.cpp ONE_PROGRAM)
+  target_link_libraries(face_tests PRIVATE processing)
   add_suite(stream_parser_tests tests/stream_parser_test.cpp ONE_PROGRAM)
   add_suite(chat_client_tests tests/chat_client_test.cpp)
   add_suite(claude_client_tests tests/claude_client_test.cpp)

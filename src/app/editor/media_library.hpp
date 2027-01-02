@@ -40,6 +40,8 @@ class MediaLibrary : public QObject {
   void show_heard(const QString& text);
   /// Shows the project's files as they are now.
   void refresh();
+  /// Faces are not looked for, so a file without them is indexed all the same.
+  void set_faces_off(bool off);
 
  signals:
   void importingChanged();
@@ -57,6 +59,7 @@ class MediaLibrary : public QObject {
   MediaModel media_;
   std::string indexing_;
   QString indexing_step_;
+  bool faces_off_ = false;
   QString heard_;
   MediaImporter importer_;
 };

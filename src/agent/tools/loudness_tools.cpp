@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "agent/tools/cut_ranges.hpp"
+#include "agent/tools/notes.hpp"
 #include "agent/tools/planned_edit_tool.hpp"
 #include "document/animation.hpp"
 #include "document/properties.hpp"
@@ -44,34 +45,11 @@ struct SetLoudnessParams {
   DefaultVal<Target> target_lufs = Target(Lufs(kVideoLufs));
 };
 
-/// "c1, c2 and 5 more"
-std::string listed(const std::vector<std::string>& ids) {
-  constexpr std::size_t kMost = 10;
-  std::string text;
-  for (std::size_t i = 0; i < std::min(ids.size(), kMost); ++i) {
-    text += (i == 0 ? "" : ", ") + ids[i];
-  }
-  if (ids.size() > kMost) text += " and " + std::to_string(ids.size() - kMost) + " more";
-  return text;
-}
-
 std::string in_lufs(double lufs) {
   const long long tenths = std::llround(std::abs(lufs) * 10);
   return (lufs < 0 && tenths > 0 ? "-" : "") + std::to_string(tenths / 10) + "." +
          std::to_string(tenths % 10) + " LUFS";
 }
-
-/// Several notes in one field.
-class Notes {
- public:
-  void add(const std::string& note) { text_ += (text_.empty() ? "" : "; ") + note; }
-  void write(Generic::Object& notes) const {
-    if (!text_.empty()) notes["note"] = Generic(text_);
-  }
-
- private:
-  std::string text_;
-};
 
 constexpr const char* kLessExact =
     "sound effects, channels, pan and ducking don't count in the calculation, so the result can "

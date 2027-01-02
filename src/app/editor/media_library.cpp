@@ -17,7 +17,14 @@ MediaLibrary::MediaLibrary(Project* project, QObject* parent) : QObject(parent),
   connect(&importer_, &MediaImporter::busyChanged, this, &MediaLibrary::importingChanged);
 }
 
-void MediaLibrary::refresh() { media_.show(*project_, {indexing_, indexing_step_, heard_}); }
+void MediaLibrary::set_faces_off(bool off) {
+  faces_off_ = off;
+  refresh();
+}
+
+void MediaLibrary::refresh() {
+  media_.show(*project_, {indexing_, indexing_step_, heard_, faces_off_});
+}
 
 void MediaLibrary::addFiles(const QList<QUrl>& files) {
   for (const QUrl& file : files) {

@@ -5,15 +5,11 @@
 #include "document/transitions.hpp"
 
 namespace editor {
-namespace {
 
-/// The source time that clips[i] shows beyond one of its edges while clips[at] comes in.
 Ms beyond(const std::vector<Clip>& clips, std::size_t i, std::size_t at, Ms min_ms) {
   const auto transition = active_transition(clips, at, min_ms);
   return transition ? transition->duration_ms * speed_percent(clips[i]) / 200 + 1 : 0;
 }
-
-}  // namespace
 
 std::vector<MadeNeed> made_needs(const ProjectDocument& document,
                                  const std::vector<AssetInfo>& assets, bool can_smooth_motion) {

@@ -72,7 +72,7 @@ Truth = dict[str, Any]
 # --- the index, built by the app's analyzers ---
 
 
-MEASURED: tuple[LayerName, ...] = ("loudness", "motion", "beats")
+MEASURED: tuple[LayerName, ...] = ("loudness", "motion", "beats", "faces")
 
 
 async def build_index(name: str, info: AssetInfo, path: Path, captions: bool) -> FootageIndex:

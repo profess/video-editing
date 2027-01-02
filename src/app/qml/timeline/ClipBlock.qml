@@ -17,6 +17,8 @@ Rectangle {
     required property bool disabled
     required property bool hasSound
     required property bool silent
+    /// Its blur on faces covers the whole picture, because it shows more of its file now.
+    required property bool unsearched
 
     /// Its fill and edge, if all of its kind have the same.
     readonly property var colours: kind === "text" ? ["#4d8b5cf6", "#99a78bfa"] : kind === "shape" ? ["#4df59e0b", "#99fbbf24"] : null
@@ -138,9 +140,10 @@ Rectangle {
 
         Text {
             width: parent.width
-            visible: block.detail !== ""
-            text: block.detail
-            color: "#b3ffffff"
+            objectName: "detail"
+            visible: text !== ""
+            text: block.unsearched ? qsTr("Blur faces again") : block.detail
+            color: block.unsearched ? "#fbbf24" : "#b3ffffff"
             font.pixelSize: 10
             elide: Text.ElideRight
         }
