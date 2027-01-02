@@ -242,7 +242,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 29);
+  EXPECT_EQ(actual.size(), expected.size() + 30);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];

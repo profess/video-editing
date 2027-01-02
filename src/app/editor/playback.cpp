@@ -121,14 +121,14 @@ void Playback::update_note() {
 }
 
 void Playback::show(const ProjectDocument& document, const std::set<std::string>& solo,
-                    const std::vector<MediaEntry>& media) {
+                    const std::vector<MediaEntry>& media, MadeByClip made) {
   document_ = document;
   media_ = media;
   std::vector<AssetInfo> assets;
   assets.reserve(media.size());
   for (const MediaEntry& entry : media) assets.push_back(entry.info);
   if (!attempt(this, [&] {
-        preview_->set_project(with_solo(document, solo), assets, files_of(media));
+        preview_->set_project(with_solo(document, solo), assets, files_of(media), std::move(made));
       })) {
     timer_.stop();
     emit playingChanged();

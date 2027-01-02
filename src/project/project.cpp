@@ -79,8 +79,11 @@ std::vector<AssetInfo> Project::assets() const {
 
 std::vector<AppliedOperation> Project::commit(Actor actor,
                                               const std::vector<OperationRequest>& requests) {
-  GroupResult result =
-      apply_group(document_, requests, {.assets = assets(), .new_id = new_uuid, .actor = actor});
+  GroupResult result = apply_group(document_, requests,
+                                   {.assets = assets(),
+                                    .new_id = new_uuid,
+                                    .actor = actor,
+                                    .can_smooth_motion = can_smooth_motion_});
   std::vector<AppliedOperation> done = result.operations;
   if (!done.empty()) record(actor, std::move(result));
   return done;

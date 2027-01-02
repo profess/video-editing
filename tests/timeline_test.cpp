@@ -437,12 +437,22 @@ TEST(Describe, SaysWhatAQuickEditDid) {
       {"set_clip_properties",
        {{"clip_ids", {"a"}}, {"flip_x", true}},
        "Changed horizontal flip of a clip"},
+      {"set_processing",
+       {{"clip_ids", {"a", "b"}}, {"stabilise_percent", 50}, {"isolate_voice_percent", 100}},
+       "Gave 2 clips stabilising and voice isolation"},
+      {"set_processing",
+       {{"clip_ids", {"a"}}, {"stabilise_percent", 0}, {"smooth_motion", true}},
+       "Gave a clip smooth slow motion and took stabilising away"},
+      {"set_processing",
+       {{"clip_ids", {"a"}}, {"deinterlace", false}},
+       "Took deinterlacing away from a clip"},
   };
   for (const auto& [op, params, sentence] : rows) {
     EXPECT_EQ(editor::describe_operation(op, generic(params)), sentence);
   }
-  for (const char* rule : {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid",
-                           "cannot_split_text", "no_captions", "caption_track", "texts_between"}) {
+  for (const char* rule :
+       {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid", "cannot_split_text",
+        "no_captions", "caption_track", "texts_between", "not_on_this_mac"}) {
     const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
     EXPECT_FALSE(message.empty());
     EXPECT_EQ(message.find("internal"), std::string::npos) << rule;

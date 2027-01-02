@@ -32,6 +32,7 @@ OperationSpec replace_in_texts_spec();
 OperationSpec roll_slip_slide_spec();
 OperationSpec set_clip_properties_spec();
 OperationSpec set_effects_spec();
+OperationSpec set_processing_spec();
 OperationSpec set_text_style_spec();
 OperationSpec set_transition_spec();
 OperationSpec set_keyframes_spec();

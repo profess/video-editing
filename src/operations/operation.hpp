@@ -21,6 +21,9 @@ struct EditContext {
   /// The only source of new ids, so a caller can replay an edit with the same ids.
   std::function<std::string()> new_id;
   Actor actor = Actor::user;
+  /// Whether this Mac can make pictures in between for slow motion (plan 29). Only asked when
+  /// that is switched on.
+  bool can_smooth_motion = false;
 };
 
 /// An operation rejected its input. `rule` is a stable snake_case code shared with the web

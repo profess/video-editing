@@ -1,10 +1,12 @@
 #include <map>
 
+#include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
 #include "operations/support/placement.hpp"
+#include "operations/support/processing_common.hpp"
 
 namespace editor {
 namespace {
@@ -44,6 +46,12 @@ void show_still(Clip& clip, Ms in) {
   clip.source_out_ms = in + length;
 }
 
+/// What the new file can't have goes.
+void fit_processing(const Track& track, Clip& clip, const AssetInfo& asset) {
+  const Processing had = clip.processing.value().value_or(Processing());
+  set_processing(clip, fitting_processing(had, had, track, asset, false));
+}
+
 CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
                         const EditContext& context) {
   const std::string op = "replace_clip";
@@ -55,6 +63,7 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
     throw OperationError(op, "nothing_to_change", "the clip shows exactly this already");
   }
   if (asset.is_still) {
+    fit_processing(track, clip, asset);
     check_source_range(op, asset, in, in + duration_ms(clip), "source_in_ms");
     show_still(clip, in);
     clip.asset_id = asset.id;
@@ -73,6 +82,7 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
   clip.asset_id = asset.id;
   clip.source_in_ms = in;
   clip.source_out_ms = in + length;
+  fit_processing(track, clip, asset);
   return {};
 }
 

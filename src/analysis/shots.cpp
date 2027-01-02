@@ -67,7 +67,7 @@ std::vector<Stretch> find_stretches(const std::filesystem::path& path, Ms durati
   Ms at = 0;
   Ms unclear = 0;
   run_filters(path, MediaKind::video, kCompare,
-              [&](const AVFrame& frame) {
+              [&](const AVFrame& frame, std::int64_t) {
                 const char* difference = frame_metadata(frame, "lavfi.scd.mafd");
                 keyframes.push_back({at, difference ? std::strtod(difference, nullptr) : 100});
                 if (keyframes.size() > 1) {
@@ -129,7 +129,7 @@ ShotsData detect_shots(const std::filesystem::path& path, Ms duration_ms,
   for (const Stretch& stretch : stretches) {
     const bool to_the_end = stretch.end_ms >= duration_ms;
     run_filters(path, MediaKind::video, kCompare,
-                [&](const AVFrame& frame) {
+                [&](const AVFrame& frame, std::int64_t) {
                   if (const char* seconds = frame_metadata(frame, "lavfi.scd.time")) {
                     const Ms cut = seconds_to_ms(std::strtod(seconds, nullptr));
                     if (cut > stretch.start_ms && cut <= stretch.end_ms) cuts.push_back(cut);

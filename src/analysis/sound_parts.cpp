@@ -76,7 +76,7 @@ void read_sound_parts(const std::filesystem::path& media, Ms from_ms, Ms duratio
   run_filters(media, MediaKind::audio,
               "aresample=16000:async=1,"
               "aformat=sample_fmts=s16:sample_rates=16000:channel_layouts=mono",
-              [&](const AVFrame& frame) {
+              [&](const AVFrame& frame, std::int64_t) {
                 // The sound can begin after `from_ms`: by a little after seeking, or because of a
                 // hole.
                 const std::int64_t missing = frame.pts - part.start_ms * kSamplesPerMs -

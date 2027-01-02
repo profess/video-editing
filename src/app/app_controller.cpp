@@ -37,6 +37,7 @@ void AppController::set_session(std::unique_ptr<EditorSession> session) {
   if (session) {
     next.agent = std::make_unique<AgentController>(session.get(), &settings_);
     next.indexer = std::make_unique<Indexer>(session.get(), &settings_, &speech_);
+    next.maker = std::make_unique<MadeFilesMaker>(session.get(), &made_files_, next.indexer.get());
     next.session = std::move(session);
   }
   // QML lets go of the old one before it is deleted.

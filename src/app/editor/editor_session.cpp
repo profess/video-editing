@@ -11,12 +11,14 @@
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
+#include "processing/smooth_motion.hpp"
 #include "timeline/layout.hpp"
 
 namespace editor {
@@ -128,6 +130,11 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"flipX", is_flipped_x(clip)},
       {"flipY", is_flipped_y(clip)},
       {"disabled", is_disabled(clip)},
+      {"stabilisePercent", stabilise_percent(clip)},
+      {"pictureNoisePercent", picture_noise_percent(clip)},
+      {"deinterlace", is_deinterlaced(clip)},
+      {"smoothMotion", has_smooth_motion(clip)},
+      {"isolateVoicePercent", isolate_voice_percent(clip)},
       {"effects", effects_for_window(clip)},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
@@ -243,6 +250,7 @@ const ShapeItem* find_shape_in(const ProjectDocument& document, const std::strin
 
 EditorSession::EditorSession(Project project, QObject* parent)
     : QObject(parent), project_(std::move(project)), library_(&project_) {
+  project_.set_can_smooth_motion(editor::can_smooth_motion());
   connect(&playback_, &Playback::message, this, &EditorSession::message);
   connect(&playback_, &Playback::playheadChanged, this, [this] {
     update_can();
@@ -285,7 +293,23 @@ QVariantList EditorSession::effect_kinds() const {
 }
 
 EditContext EditorSession::context() const {
-  return {.assets = project_.assets(), .new_id = new_uuid};
+  return {.assets = project_.assets(),
+          .new_id = new_uuid,
+          .can_smooth_motion = project_.can_smooth_motion()};
+}
+
+std::vector<NeededFile> EditorSession::needed_files(const ProjectDocument& document) const {
+  return editor::needed_files(document, project_.assets(), files(), project_.can_smooth_motion());
+}
+
+void EditorSession::use_made(const MadeCache* cache) {
+  made_ = cache;
+  show_made();
+}
+
+void EditorSession::show_made() {
+  playback_.show(document(), solo_, project_.media(),
+                 made_ ? find_made(*made_, needed_files(document())) : MadeByClip());
 }
 
 void EditorSession::refresh() {
@@ -293,7 +317,7 @@ void EditorSession::refresh() {
   const auto gone = [&](const std::string& id) { return !find_item(document(), id); };
   if (std::erase_if(selected_, gone) > 0) emit selectedIdsChanged();
   refresh_lists();
-  playback_.show(document(), solo_, project_.media());
+  show_made();
   history_.show(project_);
   update_captions();
   update_can();
@@ -393,6 +417,13 @@ void EditorSession::toggleSelected(const QString& id) {
   std::vector<std::string> ids = selected_;
   if (std::erase(ids, id.toStdString()) == 0) ids.push_back(id.toStdString());
   set_selected(std::move(ids));
+}
+
+void EditorSession::selectAll(const QStringList& ids) {
+  std::vector<std::string> wanted;
+  for (const QString& id : ids) wanted.push_back(id.toStdString());
+  std::erase_if(wanted, [&](const std::string& id) { return !find_item(document(), id); });
+  set_selected(std::move(wanted));
 }
 
 void EditorSession::selectTo(const QString& id) {
@@ -769,7 +800,7 @@ void EditorSession::toggleSolo(const QString& id) {
   const std::string track = id.toStdString();
   if (solo_.erase(track) == 0) solo_.insert(track);
   refresh_lists();
-  playback_.show(document(), solo_, project_.media());
+  show_made();
 }
 
 void EditorSession::moveClip(qint64 start_ms) {
@@ -785,6 +816,12 @@ void EditorSession::changeClip(const QVariantMap& changes) {
   auto params = generic(QVariant(changes)).to_object().value();
   params["clip_ids"] = id_list(ids_of(alike()));
   edit({{"set_clip_properties", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::changeProcessing(const QVariantMap& changes) {
+  auto params = generic(QVariant(changes)).to_object().value();
+  params["clip_ids"] = id_list(ids_of(alike()));
+  edit({{"set_processing", rfl::Generic(std::move(params))}});
 }
 
 void EditorSession::changeEffects(const QVariantList& effects, const QString& mode) {

@@ -31,8 +31,15 @@ class Indexer : public QObject {
   /// Goes on with what failed.
   Q_INVOKABLE void retry(const QString& asset_id);
   bool busy() const { return !current_.empty(); }
+  /// Whether it is working on this file or will.
+  bool wants(const std::string& asset_id) const;
+
+ signals:
+  /// It has done what it can for now, or gave up on the file.
+  void finished(const QString& asset_id);
 
  private:
+  bool wants(const MediaEntry& entry) const;
   /// Starts with the next file that needs it, unless one is being indexed.
   void next();
   void start(const MediaEntry& entry);

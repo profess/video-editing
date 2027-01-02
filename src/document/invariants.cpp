@@ -7,6 +7,7 @@
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
+#include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "document/text.hpp"
 
@@ -60,6 +61,17 @@ void check_animations(const Track& track, ItemKind kind, const std::string& id,
   }
 }
 
+/// Nothing is stored that asks for nothing.
+void check_processing(const Clip& clip) {
+  const std::optional<Processing>& wanted = clip.processing.value();
+  if (!wanted) return;
+  require(has_picture_processing(clip) || isolate_voice_percent(clip) > 0,
+          "clip " + clip.id + " stores processing without any");
+  require(
+      wanted->deinterlace.value().value_or(true) && wanted->smooth_motion.value().value_or(true),
+      "clip " + clip.id + " stores processing that is off");
+}
+
 void check_effects(const Clip& clip) {
   const std::optional<std::vector<Effect>>& effects = clip.effects.value();
   if (!effects) return;
@@ -97,6 +109,7 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
     check_properties(track, clip);
     check_effects(clip);
+    check_processing(clip);
     check_animations(track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
                      [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");

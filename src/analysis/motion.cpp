@@ -23,7 +23,7 @@ MotionData measure_motion(const std::filesystem::path& path,
   // `start_time`, because a picture can begin late.
   run_filters(path, MediaKind::video,
               "fps=10:start_time=0,scale=160:-2,format=gray,scdet=threshold=100",
-              [&](const AVFrame& frame) {
+              [&](const AVFrame& frame, std::int64_t) {
                 const char* difference = frame_metadata(frame, "lavfi.scd.mafd");
                 const double percent = difference ? std::strtod(difference, nullptr) : 0;
                 windows.push_back(static_cast<int>(std::lround(100 * percent)));

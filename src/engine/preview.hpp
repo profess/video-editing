@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <variant>
@@ -17,6 +18,7 @@
 #include "engine/video/picture.hpp"
 #include "engine/video/source_pool.hpp"
 #include "engine/video/still_store.hpp"
+#include "media/made_file.hpp"
 #include "playback/scene.hpp"
 
 namespace editor {
@@ -53,8 +55,10 @@ class Preview {
   explicit Preview(std::function<void()> on_change);
 
   /// What to show. While playing it goes on from the same time. Throws std::runtime_error.
-  void set_project(ProjectDocument document, const std::vector<AssetInfo>& assets,
-                   MediaFiles files);
+  /// `made` has files that take the place of a clip's original. One that can't be read is left out
+  /// until the next call.
+  void set_project(ProjectDocument document, const std::vector<AssetInfo>& assets, MediaFiles files,
+                   MadeByClip made = {});
 
   /// Goes to a time, and keeps playing if it was. The newest call counts.
   void show(Ms at);
@@ -78,11 +82,16 @@ class Preview {
 
  private:
   std::int64_t position_us() const;
+  /// The made file that takes the place of this clip's original, or null.
+  const MadeFile* made_for(const std::string& clip_id) const;
   void prepare_upcoming(std::int64_t now, std::set<std::string>& in_use);
 
   ProjectDocument document_;
   Facts facts_;
   MediaFiles files_;
+  MadeByClip made_;
+  std::set<std::filesystem::path> unreadable_;  // of the made ones
+  std::set<std::string> smooth_;                // clips with more pictures than their original
   Ms duration_ = 0;
   Ms at_ = 0;
   bool playing_ = false;

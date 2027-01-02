@@ -11,9 +11,14 @@
 #include "engine/preview.hpp"
 #include "engine/video/video_decoder.hpp"
 #include "export/export_video.hpp"
+#include "made_video.hpp"
 #include "media/media_file.hpp"
 #include "media/sound_reader.hpp"
 #include "support.hpp"
+
+extern "C" {
+#include <libavutil/frame.h>
+}
 
 namespace {
 
@@ -315,6 +320,107 @@ TEST_F(Export, KeepsASteadyToneSteadyInACrossfade) {
   }
   EXPECT_GT(loudness, 0);
   EXPECT_LT(error, loudness * 0.02);
+}
+
+// --- files made from originals (plan 29) ---
+
+class ExportMade : public Export {
+ protected:
+  static int shade(int picture) { return 30 + picture % 8 * 10; }
+
+  void SetUp() override {
+    Export::SetUp();
+    request.files["a"] = write_gray_video(folder / "a.mp4", 192, 108, {30, 1}, 360,
+                                          [](int i, int, int) { return shade(i); });
+    made.picture = {write_gray_video(folder / "made.mp4", 192, 108, {30, 1}, 60,
+                                     [](int i, int, int) { return 255 - shade(300 + i); }),
+                    10'000};
+    request.assets.push_back({.id = "a",
+                              .duration_ms = 12'000,
+                              .width = 192,
+                              .height = 108,
+                              .fps_num = 30,
+                              .fps_den = 1,
+                              .original_filename = "a.mp4",
+                              .has_video = true});
+  }
+  /// One clip from 10.3 s on; the middle of its picture has the shade of the video.
+  void show(const json& more) {
+    json clip = {{"id", "c1"},
+                 {"asset_id", "a"},
+                 {"timeline_start_ms", 0},
+                 {"source_in_ms", 10'300},
+                 {"source_out_ms", 11'300}};
+    clip.update(more);
+    request.document =
+        parse({{"settings", {{"width", 192}, {"height", 108}, {"fps", 30}}},
+               {"tracks", {{{"kind", "video"}, {"id", "v"}, {"name", "V"}, {"clips", {clip}}}}}});
+  }
+  std::vector<int> shades() {
+    std::vector<int> found;
+    editor::run_filters(request.output, editor::MediaKind::video, "format=yuv420p",
+                        [&](const AVFrame& frame, std::int64_t) {
+                          found.push_back(frame.data[0][frame.linesize[0] * 54 + 96]);
+                          return true;
+                        });
+    return found;
+  }
+  std::string refusal() {
+    try {
+      editor::export_video(request, [](double) { return true; });
+    } catch (const std::runtime_error& error) {
+      return error.what();
+    }
+    return "";
+  }
+  editor::MadeFiles made;
+};
+
+TEST_F(ExportMade, WritesTheMadePictures) {
+  show({{"processing", {{"stabilise_percent", 50}}}});
+  request.made["c1"] = made;
+  ASSERT_EQ(refusal(), "");
+  const auto written = shades();
+  ASSERT_EQ(written.size(), 30U);
+  for (const int frame : {0, 14, 29}) {
+    EXPECT_NEAR(written[static_cast<std::size_t>(frame)], 255 - shade(309 + frame), 4) << frame;
+  }
+}
+
+TEST_F(ExportMade, NeedsEveryMadeFile) {
+  show({{"processing", {{"stabilise_percent", 50}}}});
+  EXPECT_EQ(refusal(), "a.mp4: the improved picture of clip c1 isn't ready");
+  EXPECT_FALSE(fs::exists(request.output));
+  request.use_original = {"c1"};
+  EXPECT_EQ(refusal(), "");
+  EXPECT_NEAR(shades().at(14), shade(323), 4);
+  request.use_original.clear();
+  show({{"processing", {{"stabilise_percent", 50}}}, {"disabled", true}});
+  EXPECT_EQ(refusal(), "");
+  // Sound that can't be read would be silence.
+  request.document =
+      parse(json::parse(R"({"settings": {"width": 192, "height": 108, "fps": 30}, "tracks": [
+    {"kind": "video", "id": "v", "name": "V", "clips": []},
+    {"kind": "audio", "id": "s", "name": "S", "clips": [
+      {"id": "c2", "asset_id": "tone.m4a", "timeline_start_ms": 0, "source_in_ms": 0,
+       "source_out_ms": 1000, "processing": {"isolate_voice_percent": 50}}]}]})"));
+  EXPECT_EQ(refusal(), "tone.m4a: the improved sound of clip c2 isn't ready");
+  request.made["c2"].sound = {folder / "no.m4a", 0};
+  EXPECT_TRUE(refusal().starts_with("tone.m4a: "));
+}
+
+TEST_F(ExportMade, RefusesSmoothMotionThatCannotBeMade) {
+  const json slow = {{"speed_percent", 50}, {"duration_ms", 2000}};
+  show({{"retime", slow}, {"processing", {{"smooth_motion", true}}}});
+  request.use_original = {"c1"};
+  const std::string reason =
+      "smooth slow motion needs macOS 15.4; switch it off for 1 clip to export";
+  EXPECT_EQ(refusal(), reason);
+  show({{"retime", slow}});
+  EXPECT_EQ(refusal(), "");
+  show({{"processing", {{"smooth_motion", true}}}});  // at full speed it changes nothing
+  request.use_original.clear();
+  EXPECT_EQ(refusal(), "");
 }
 
 }  // namespace

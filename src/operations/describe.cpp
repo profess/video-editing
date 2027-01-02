@@ -145,6 +145,26 @@ std::string describe_transition(const Params& p) {
   return "Added a " + name->second + " to " + counted(p, "clip_ids", "cut");
 }
 
+std::string describe_processing(const Params& p) {
+  static const std::vector<std::pair<std::string, std::string>> names = {
+      {"stabilise_percent", "stabilising"},
+      {"picture_noise_percent", "picture noise reduction"},
+      {"deinterlace", "deinterlacing"},
+      {"smooth_motion", "smooth slow motion"},
+      {"isolate_voice_percent", "voice isolation"}};
+  std::vector<std::string> on, off;
+  for (const auto& [field, name] : names) {
+    const auto value = p.get(field);
+    if (!value) continue;
+    const bool given = value->to_bool().value_or(value->to_int64().value_or(0) != 0);
+    (given ? on : off).push_back(name);
+  }
+  const std::string clips = counted(p, "clip_ids", "clip");
+  if (on.empty()) return "Took " + listed(off) + " away from " + clips;
+  return "Gave " + clips + " " + listed(on) +
+         (off.empty() ? "" : " and took " + listed(off) + " away");
+}
+
 /// "0:00.5 later"
 std::string shift(const Params& p, const std::string& field) {
   const auto value = p.get(field);
@@ -203,6 +223,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   }
   if (op == "set_clip_properties") return describe_properties(p);
   if (op == "set_effects") return describe_effects(p);
+  if (op == "set_processing") return describe_processing(p);
   if (op == "set_transition") return describe_transition(p);
   if (op == "set_keyframes") {
     const auto keyframes = p.get("keyframes");
@@ -310,6 +331,7 @@ std::string plain_message(const OperationError& error) {
       {"caption_track", "Captions have a track of their own. Other texts can’t go there."},
       {"texts_between", "Another text starts between these."},
       {"property_not_applicable", "That doesn’t fit this kind of item."},
+      {"not_on_this_mac", "Smooth slow motion needs macOS 15.4."},
   };
   const auto found = messages.find(error.rule);
   return found == messages.end() ? "This edit isn’t possible: " + std::string(error.what()) + "."

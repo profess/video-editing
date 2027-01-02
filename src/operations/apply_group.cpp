@@ -44,7 +44,9 @@ GroupResult replay_group(const ProjectDocument& document,
       }
       return operation.created_ids[used++];
     };
-    const EditContext context{.assets = assets, .new_id = next_id, .actor = actor};
+    // What is repeated here was checked before, maybe on another Mac.
+    const EditContext context{
+        .assets = assets, .new_id = next_id, .actor = actor, .can_smooth_motion = true};
     result.document =
         apply_operation(result.document, operation.op, operation.params, context).document;
     if (used != operation.created_ids.size()) {

@@ -24,12 +24,14 @@ const std::map<std::string, Folders> kMayInclude = {
     {"agent", {"document", "footage", "model", "operations"}},
     {"project", {"document", "footage", "media", "operations"}},
     {"analysis", {"document", "footage", "media", "model"}},
+    {"processing", {"document", "media"}},
     {"engine", {"document", "media", "playback"}},
     {"export", {"document", "engine", "media", "playback"}},
-    {"cli", {"agent", "analysis", "document", "footage", "media", "model", "operations"}},
+    {"cli",
+     {"agent", "analysis", "document", "footage", "media", "model", "operations", "processing"}},
     {"app",
      {"agent", "analysis", "document", "engine", "export", "media", "model", "operations",
-      "project", "timeline"}},
+      "processing", "project", "timeline"}},
 };
 
 TEST(Layers, IncludeOnlyWhatTheyMay) {

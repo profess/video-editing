@@ -158,7 +158,7 @@ std::vector<int> average_color(const std::string& jpeg, const std::string& crop)
   std::vector<int> color;
   editor::run_filters(file, editor::MediaKind::video,
                       "crop=" + crop + ",scale=1:1:flags=area,format=rgb24",
-                      [&](const AVFrame& frame) {
+                      [&](const AVFrame& frame, std::int64_t) {
                         color.assign(frame.data[0], frame.data[0] + 3);
                         return true;
                       });

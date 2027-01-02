@@ -12,9 +12,11 @@
 #include <utility>
 
 #include "document/generic.hpp"
+#include "document/made_needs.hpp"
 #include "engine/drawing/offscreen.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
+#include "engine/video/made_picture.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/movie_writer.hpp"
 #include "media/still.hpp"
@@ -33,15 +35,16 @@ constexpr std::chrono::seconds kPatience{30};
 class ExactPictures {
  public:
   ExactPictures(const ExportRequest& request, const Facts& facts)
-      : request_(request), facts_(facts) {}
+      : request_(request), facts_(facts), smooth_(smooth_clips(request.document)) {}
 
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
+    const MadeFile* made = made_picture(request_.made, layer.clip_id);
     auto& source = sources_[layer.clip_id];
     try {
       if (!source) {
-        source =
-            std::make_unique<VideoSource>(request_.files.at(layer.asset_id), kPictures, [this] {
+        source = std::make_unique<VideoSource>(
+            made ? made->path : request_.files.at(layer.asset_id), kPictures, [this] {
               const std::scoped_lock lock(mutex_);
               changed_.notify_all();
             });
@@ -49,7 +52,9 @@ class ExactPictures {
     } catch (const std::exception& error) {
       fail(layer.asset_id, error.what());
     }
-    const std::int64_t us = frame_time_us(layer.source_frame, facts_.at(layer.asset_id).rate);
+    const std::int64_t us =
+        picture_time_us(layer.source_frame, layer.source_ms, facts_.at(layer.asset_id).rate, made,
+                        smooth_.contains(layer.clip_id));
     source->want(us, kAheadUs);
     const auto until = std::chrono::steady_clock::now() + kPatience;
     while (true) {
@@ -103,6 +108,7 @@ class ExactPictures {
 
   const ExportRequest& request_;
   const Facts& facts_;
+  const std::set<std::string> smooth_;
   std::mutex mutex_;
   std::condition_variable changed_;
   std::map<std::string, Picture> stills_;  // by asset id
@@ -110,16 +116,42 @@ class ExactPictures {
   std::map<std::string, std::unique_ptr<VideoSource>> sources_;  // by clip id; closed first
 };
 
+std::string name_of(const ExportRequest& request, const std::string& asset_id) {
+  const AssetInfo* asset = find_asset(request.assets, asset_id);
+  return asset ? asset->original_filename : asset_id;
+}
+
+/// A clip must not look or sound other than the user set it without being told.
+void check_made(const ExportRequest& request) {
+  const auto smooth = clips_with_smooth_motion(request.document, request.assets);
+  if (!request.can_smooth_motion && !smooth.empty()) {
+    throw std::runtime_error("smooth slow motion needs macOS 15.4; switch it off for " +
+                             std::to_string(smooth.size()) +
+                             (smooth.size() == 1 ? " clip" : " clips") + " to export");
+  }
+  for (const MadeNeed& need : made_needs(request.document, request.assets, true)) {
+    if (request.use_original.contains(need.clip->id)) continue;
+    const auto made = request.made.find(need.clip->id);
+    const bool sound = need.kind == MadeKind::sound;
+    if (made != request.made.end() && (sound ? made->second.sound : made->second.picture)) continue;
+    throw std::runtime_error(name_of(request, need.clip->asset_id) + ": the improved " +
+                             (sound ? "sound" : "picture") + " of clip " + need.clip->id +
+                             " isn't ready");
+  }
+}
+
 /// The mixer plays unreadable files as silence, which must not happen unnoticed here.
 void check_sound(const ExportRequest& request, const AudioPlan& plan) {
-  std::set<std::string> seen;
+  std::set<std::filesystem::path> seen;
   for (const AudioPlanEntry& entry : plan.entries) {
-    if (!seen.insert(entry.asset_id).second) continue;
+    const auto made = request.made.find(entry.clip_id);
     try {
-      const SoundReader reader(request.files.at(entry.asset_id));
+      const std::filesystem::path& file = made != request.made.end() && made->second.sound
+                                              ? made->second.sound->path
+                                              : request.files.at(entry.asset_id);
+      if (seen.insert(file).second) const SoundReader reader(file);
     } catch (const std::exception& error) {
-      throw std::runtime_error(find_asset(request.assets, entry.asset_id)->original_filename +
-                               ": " + error.what());
+      throw std::runtime_error(name_of(request, entry.asset_id) + ": " + error.what());
     }
   }
 }
@@ -133,11 +165,12 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
   const std::int64_t frames = frame_count(document);
   const Facts facts = facts_of(request.assets);
   const AudioPlan plan = audio_plan(document, facts);
+  check_made(request);
   check_sound(request, plan);
 
   Offscreen screen(width, height);
   MovieWriter movie(path, {.width = width, .height = height, .fps = fps, .quality = kQuality});
-  Mixer mixer(plan, request.files);
+  Mixer mixer(plan, request.files, request.made);
   ExactPictures pictures(request, facts);
   std::vector<float> sound;
   std::int64_t heard = 0;

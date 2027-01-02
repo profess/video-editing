@@ -110,7 +110,12 @@ class Filters {
       const int result = av_buffersink_get_frame(sink_, out.get());
       if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) return true;
       check(result, kWhat);
-      const bool go_on = sink(*out);
+      // Filters can change the time base.
+      const std::int64_t us =
+          out->pts == AV_NOPTS_VALUE
+              ? 0
+              : av_rescale_q(out->pts, av_buffersink_get_time_base(sink_), {1, 1'000'000});
+      const bool go_on = sink(*out, us);
       av_frame_unref(out.get());
       if (!go_on) return false;
     }

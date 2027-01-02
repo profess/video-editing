@@ -2,10 +2,12 @@
 #include <algorithm>
 
 #include "document/animation.hpp"
+#include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/processing_common.hpp"
 
 namespace editor {
 namespace {
@@ -24,8 +26,8 @@ struct CopyPropertiesParams {
       rfl::Validator<std::vector<Part>, rfl::Size<rfl::AllOf<rfl::Minimum<1>, rfl::Maximum<5>>>>;
   Description<
       "What to copy, each as a whole: what the first clip doesn't have, the others lose. place: "
-      "opacity, size, position, rotation, fit, flips. look: colours and shake. effects. sound: "
-      "volume, mute, fades. animation: all keyframes.",
+      "opacity, size, position, rotation, fit, flips. look: colours, shake, processing of the "
+      "picture. effects. sound: volume, mute, fades, isolated voice. animation: all keyframes.",
       Parts>
       parts = Parts(std::vector<Part>(1));
 };
@@ -75,6 +77,23 @@ void copy_part(const std::string& part, const Clip& from, Clip& to) {
   }
 }
 
+/// The processing of the picture goes with the look, that of the voice with the sound. What doesn't
+/// fit a clip isn't copied to it.
+void copy_processing(const std::vector<std::string>& parts, const Clip& from, const Target& target,
+                     const EditContext& context) {
+  const auto copies = [&](const char* part) {
+    return std::ranges::find(parts, part) != parts.end();
+  };
+  const AssetInfo* asset = find_asset(context.assets, target.clip->asset_id);
+  if (!asset || (!copies("look") && !copies("sound"))) return;
+  const Processing had = target.clip->processing.value().value_or(Processing());
+  const Processing given = from.processing.value().value_or(Processing());
+  Processing wanted = copies("look") ? given : had;
+  wanted.isolate_voice_percent = (copies("sound") ? given : had).isolate_voice_percent;
+  set_processing(*target.clip, fitting_processing(std::move(wanted), had, *target.track, *asset,
+                                                  context.can_smooth_motion));
+}
+
 /// Clips on audio tracks have only sound, and only their volume can be animated.
 void check_kind(const Track& track, const std::string& clip_id, const Clip& from,
                 const std::vector<std::string>& parts) {
@@ -98,7 +117,7 @@ void check_kind(const Track& track, const std::string& clip_id, const Clip& from
 }
 
 CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams& p,
-                           const EditContext&) {
+                           const EditContext& context) {
   std::vector<std::string> parts;
   for (const auto& part : raw(p.parts)) parts.push_back(part.name());
   const Clip* found = nullptr;
@@ -122,6 +141,7 @@ CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams
   for (const Target& target : targets) {
     if (animate) copy_animation(from, *target.clip);
     for (const std::string& part : parts) copy_part(part, from, *target.clip);
+    copy_processing(parts, from, target, context);
   }
   return {};
 }

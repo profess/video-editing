@@ -7,6 +7,7 @@
 #include "document/properties.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
+#include "engine/video/made_picture.hpp"
 
 namespace editor {
 namespace {
@@ -28,11 +29,14 @@ Preview::Preview(std::function<void()> on_change)
     : pool_(on_change), stills_(std::move(on_change)) {}
 
 void Preview::set_project(ProjectDocument document, const std::vector<AssetInfo>& assets,
-                          MediaFiles files) {
+                          MediaFiles files, MadeByClip made) {
   const Ms at = position();
   document_ = std::move(document);
   facts_ = facts_of(assets);
   files_ = std::move(files);
+  made_ = std::move(made);
+  unreadable_.clear();
+  smooth_ = smooth_clips(document_);
   duration_ = duration_ms(document_);
   at_ = std::min(at, duration_);
   if (!playing_) return;
@@ -50,7 +54,7 @@ void Preview::show(Ms at) {
 void Preview::play() {
   if (playing_) return;
   if (!sound_) sound_ = std::make_unique<SoundOutput>();
-  sound_->set_feed(mixed_sound(audio_plan(document_, facts_), files_));
+  sound_->set_feed(mixed_sound(audio_plan(document_, facts_), files_, made_));
   sound_->start(at_ * 1000);
   exact_at_ = SoundOutput::now();
   playing_ = true;
@@ -71,6 +75,11 @@ Ms Preview::position() const { return position_us() / 1000; }
 
 bool Preview::falling_behind() const {
   return playing_ && SoundOutput::now() - exact_at_ > kBehind;
+}
+
+const MadeFile* Preview::made_for(const std::string& clip_id) const {
+  const MadeFile* made = made_picture(made_, clip_id);
+  return made && !unreadable_.contains(made->path) ? made : nullptr;
 }
 
 /// Opens the files of clips that begin soon and decodes their first pictures. Reads their stills.
@@ -94,10 +103,13 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
         continue;
       }
       in_use.insert(clip.id);
-      const auto entry = pool_.get(clip.id, file->second, pictures_for(facts.width, facts.height));
+      const MadeFile* made = made_for(clip.id);
+      const auto entry = pool_.get(clip.id, made ? made->path : file->second,
+                                   pictures_for(facts.width, facts.height));
       if (!entry.source) continue;
       const std::int64_t first = source_frame(clip, start, fps, facts);
-      entry.source->want(frame_time_us(first, facts.rate), ahead(speed_percent(clip)));
+      entry.source->want(picture_time_us(first, 0, facts.rate, made, false),
+                         ahead(speed_percent(clip)));
     }
   }
 }
@@ -163,15 +175,28 @@ PreviewFrame Preview::current() {
       continue;
     }
     in_use.insert(video.clip_id);
-    const auto entry =
-        pool_.get(video.clip_id, file->second, pictures_for(facts.width, facts.height));
-    const std::string error = entry.source ? entry.source->error() : entry.error;
+    const auto open = [&](const MadeFile* made) {
+      return pool_.get(video.clip_id, made ? made->path : file->second,
+                       pictures_for(facts.width, facts.height));
+    };
+    const auto error_of = [](const SourcePool::Entry& entry) {
+      return entry.source ? entry.source->error() : entry.error;
+    };
+    const MadeFile* made = made_for(video.clip_id);
+    SourcePool::Entry entry = open(made);
+    if (made && !error_of(entry).empty()) {  // then the original, from now on
+      unreadable_.insert(made->path);
+      made = nullptr;
+      entry = open(made);
+    }
+    const std::string error = error_of(entry);
     if (!error.empty()) {
       errors_[video.asset_id] = error;
       continue;
     }
     if (entry.source) {
-      const std::int64_t us = frame_time_us(video.source_frame, facts.rate);
+      const std::int64_t us = picture_time_us(video.source_frame, video.source_ms, facts.rate, made,
+                                              smooth_.contains(video.clip_id));
       entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
       VideoSource::Shown shown = entry.source->picture_at(us);
       frame.exact = frame.exact && shown.exact;

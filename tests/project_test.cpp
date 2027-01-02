@@ -157,6 +157,30 @@ TEST_F(ProjectTest, ChangesNothingIfOneOperationIsRefused) {
   EXPECT_FALSE(project.can_undo());
 }
 
+TEST_F(ProjectTest, SwitchesSmoothMotionOnOnlyWhereItCanBeMade) {
+  Project project = Project::create(file(), {});
+  const std::string clip = add_clip(project, project.add_media(media("talk.mp4"), kTalk));
+  const auto set = [&](bool smooth) {
+    return request("set_processing",
+                   {{"clip_ids", rfl::Generic::Array{clip}}, {"smooth_motion", smooth}});
+  };
+  EXPECT_THROW(project.commit(Actor::user, {set(true)}), editor::OperationError);
+  // A proposal of the agent was checked when it was made; here it is repeated.
+  const editor::ProjectDocument before = project.document();
+  const auto run = editor::apply_group(before, {set(true)},
+                                       {.assets = project.assets(),
+                                        .new_id = editor::new_uuid,
+                                        .actor = Actor::agent,
+                                        .can_smooth_motion = true});
+  EXPECT_TRUE(project.apply_proposal(run.operations, run.document, project.version()));
+  EXPECT_NE(json(project), editor::write_document(before));
+  project.commit(Actor::user, {set(false)});  // can always be taken away
+  EXPECT_EQ(json(project), editor::write_document(before));
+  project.set_can_smooth_motion(true);
+  project.commit(Actor::user, {set(true)});
+  EXPECT_NE(json(project), editor::write_document(before));
+}
+
 TEST_F(ProjectTest, ChangesNothingIfSavingFails) {
   Project project = Project::create(file(), {});
   const std::string asset = project.add_media(media("talk.mp4"), kTalk);

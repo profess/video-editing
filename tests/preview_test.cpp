@@ -2,6 +2,7 @@
 #include "engine/preview.hpp"
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/video_decoder.hpp"
+#include "made_video.hpp"
 #include "media/media_file.hpp"
 #include "support.hpp"
 
@@ -79,7 +81,7 @@ TEST_P(ReadSound, GivesTheSameAsTheAnalyzersHear) {
   std::vector<float> expected(static_cast<std::size_t>(length) * 2);
   editor::run_filters(GetParam(), editor::MediaKind::audio,
                       "aresample=48000,aformat=sample_fmts=flt:channel_layouts=stereo",
-                      [&](const AVFrame& block) {
+                      [&](const AVFrame& block, std::int64_t) {
                         const auto* samples = reinterpret_cast<const float*>(block.data[0]);
                         for (std::int64_t i = 0; i < block.nb_samples; ++i) {
                           const std::int64_t at = block.pts + i;
@@ -190,6 +192,36 @@ TEST(Mixer, IsSilentWithoutAFile) {
   std::vector<float> block(200, 1.0F);
   mixer.render(0, block.data(), 100);
   EXPECT_TRUE(std::ranges::all_of(block, [](float sample) { return sample == 0; }));
+}
+
+/// A sound of half a second that always has the same value.
+fs::path steady_sound(const fs::path& path, float value) {
+  editor::SoundWriter writer(path);
+  const std::vector<float> samples(48'000, value);
+  writer.add(samples.data(), 24'000);
+  writer.finish();
+  return path;
+}
+
+TEST(Mixer, TakesTheMadeSoundOfAClip) {
+  const fs::path made = steady_sound(
+      fs::temp_directory_path() / ("mixer-" + std::to_string(getpid()) + ".m4a"), 0.25F);
+  // c1 shows the source from 1 s on, where the made file begins. c2 has one that can't be read.
+  const editor::AudioPlan plan{
+      .entries = {{"c1", "a", 0, 48'000, 20'000}, {"c2", "a", 20'000, 48'000, 20'000}},
+      .total_samples = 40'000};
+  editor::Mixer mixer(plan, {{"a", kSound}},
+                      {{"c1", {.picture = {}, .sound = editor::MadeFile{made, 900}}},
+                       {"c2", {.picture = {}, .sound = editor::MadeFile{kMedia / "no.m4a", 0}}}});
+  std::vector<float> mixed(80'000);
+  mixer.render(0, mixed.data(), 40'000);
+  fs::remove(made);
+  // The file ends 400 ms after the clip's first sample.
+  for (const std::size_t at : {100U, 10'000U, 19'000U}) EXPECT_NEAR(mixed[at * 2], 0.25, 1e-4);
+  EXPECT_NEAR(mixed[19'500 * 2], 0, 1e-4);
+  SoundReader reader(kSound);
+  const auto original = read_sound(reader, 48'000, 20'000);
+  EXPECT_LT(largest_difference(original, &mixed[40'000]), 0.01);
 }
 
 // --- the preview ---
@@ -432,6 +464,87 @@ TEST(Preview, PlaysWithTheSoundAsItsClock) {
   EXPECT_EQ(held, 0);  // the second clip was open before it began
   EXPECT_GE(due.size(), 15U);
   EXPECT_GE(shown.size() * 10, due.size() * 9);  // of 45
+}
+
+// --- files made from originals ---
+
+/// The brightness in the middle of the only layer.
+int shade_of(const PreviewFrame& frame) {
+  const auto& pixels = std::get<editor::LayerPicture>(frame.layers.at(0)).picture.pixels;
+  CVPixelBufferLockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+  const auto* luma =
+      static_cast<const std::uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(pixels.get(), 0));
+  const int shade = luma[CVPixelBufferGetBytesPerRowOfPlane(pixels.get(), 0) * 54 + 96];
+  CVPixelBufferUnlockBaseAddress(pixels.get(), kCVPixelBufferLock_ReadOnly);
+  return shade;
+}
+
+class MadePreview : public testing::Test {
+ protected:
+  static int shade(int picture) { return 30 + picture % 8 * 10; }
+
+  void SetUp() override {
+    folder = fs::temp_directory_path() / ("preview-test-" + std::to_string(getpid()));
+    fs::create_directories(folder);
+    // Each picture has its own shade. The made file begins at 10 s and is inverted.
+    original = write_gray_video(folder / "original.mp4", 192, 108, {30, 1}, 360,
+                                [](int i, int, int) { return shade(i); });
+    made = {write_gray_video(folder / "made.mp4", 192, 108, {30, 1}, 60,
+                             [](int i, int, int) { return 255 - shade(300 + i); }),
+            10'000};
+    info = {.id = "a",
+            .duration_ms = 12'000,
+            .width = 192,
+            .height = 108,
+            .fps_num = 30,
+            .fps_den = 1,
+            .original_filename = "original.mp4",
+            .has_video = true};
+  }
+  void TearDown() override { fs::remove_all(folder); }
+
+  fs::path folder;
+  fs::path original;
+  editor::MadeFile made;
+  editor::AssetInfo info;
+};
+
+TEST_F(MadePreview, ShowsTheRightPictures) {
+  Preview preview([] {});
+  const auto project = document({{clip("c1", "a", 0, 10'300, 11'600)}});
+  const auto shown = [&](editor::Ms at) {
+    preview.show(at);
+    return shade_of(wait_for_exact(preview));
+  };
+  preview.set_project(project, {info}, {{"a", original}}, {{"c1", {.picture = made, .sound = {}}}});
+  for (const int frame : {0, 19, 38}) {
+    EXPECT_NEAR(shown(frame * 1000 / 30 + 1), 255 - shade(309 + frame), 2) << frame;
+  }
+  preview.set_project(project, {info}, {{"a", original}});
+  EXPECT_NEAR(shown(634), shade(328), 2);
+  // One that can't be read: the original.
+  preview.set_project(
+      project, {info}, {{"a", original}},
+      {{"c1", {.picture = editor::MadeFile{folder / "no.mp4", 10'000}, .sound = {}}}});
+  EXPECT_NEAR(shown(634), shade(328), 2);
+}
+
+TEST_F(MadePreview, ShowsThePicturesInBetween) {
+  // At half the speed each picture of the original lasts two frames. The made file has one more
+  // between every two.
+  const editor::MadeFile smooth{write_gray_video(folder / "smooth.mp4", 192, 108, {60, 1}, 120,
+                                                 [](int i, int, int) { return 30 + i % 16 * 10; }),
+                                10'000};
+  json slow = clip("c1", "a", 0, 10'000, 11'000);
+  slow["retime"] = {{"speed_percent", 50}, {"duration_ms", 2000}};
+  slow["processing"] = {{"smooth_motion", true}};
+  Preview preview([] {});
+  preview.set_project(document({{slow}}), {info}, {{"a", original}},
+                      {{"c1", {.picture = smooth, .sound = {}}}});
+  for (const int frame : {0, 1, 2, 3, 30, 31, 58, 59}) {
+    preview.show(frame * 1000 / 30 + 1);
+    EXPECT_NEAR(shade_of(wait_for_exact(preview)), 30 + frame % 16 * 10, 2) << frame;
+  }
 }
 
 }  // namespace

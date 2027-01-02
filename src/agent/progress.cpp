@@ -71,6 +71,7 @@ std::string activity_of(const std::string& tool) {
       {"copy_properties", "Copying a look to other clips"},
       {"set_effects", "Changing the effects"},
       {"set_transition", "Working on the transitions"},
+      {"set_processing", "Improving the footage"},
       {"set_keyframes", "Animating clips, texts and shapes"},
       // Texts
       {"add_text", "Adding a text"},

@@ -27,7 +27,7 @@ LoudnessData measure_loudness(const std::filesystem::path& path,
   LoudnessData data;
   // Without `aresample`, a hole in the sound would move everything after it.
   run_filters(path, MediaKind::audio, "aresample=async=1:first_pts=0,ebur128=metadata=1",
-              [&](const AVFrame& frame) {
+              [&](const AVFrame& frame, std::int64_t) {
                 // The last frame has no values if it is shorter than 100 ms.
                 const int before = data.windows.empty() ? kSilent : data.windows.back();
                 data.windows.push_back(tenths(frame, "lavfi.r128.M", before));
