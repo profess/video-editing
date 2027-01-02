@@ -64,10 +64,12 @@ class ExactPictures {
     }
 
     const auto entry = request_.made.find(layer.clip_id);
-    if (entry == request_.made.end() || !entry->second.person) {
+    const std::optional<MadeFile> found =
+        entry == request_.made.end() ? std::nullopt : entry->second.person;
+    if (!found) {
       fail(layer.asset_id, "the person in clip " + layer.clip_id + " isn't cut out yet");
     }
-    const MadeFile& outline = *entry->second.person;
+    const MadeFile& outline = *found;
     VideoSource& person = open(outline_key(id), layer.asset_id, outline.path);
     want(person, outline_time_us(us, made, outline));
     LayerPicture result = with(layer, exact(source, us, layer.asset_id), source.rotation());

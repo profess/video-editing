@@ -7,12 +7,12 @@ The last part of stage H of the [editing catalog](editing-catalog.md#stages). It
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | ready |
+| status | implementing |
 | goldfish | passed |
 | reviewed_revision | git blob `9b22849914b7af2ab1b790a7f3a30a5f09ed1d69` (round 2) |
 | review_evidence | [Round 1](critiques/31-cut-out-persons-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in; the rule on masks and stabilising moved to [plan 29](29-files-from-originals.md) §4.8a. [Round 2](critiques/31-cut-out-persons-goldfish-round-2.md), 2027-01-01: passed, nothing blocking. Its five smaller findings (A1 to A5) were worked in afterwards, without another review. |
-| blocked_by | for building: steps 1 and 5 of [plan 29](29-files-from-originals.md), part 1 of [plan 28](28-masks-and-tracking.md). Step 0 can be done now. |
-| next_action | Step 0, the trial on real footage |
+| blocked_by | footage with real people, to judge the outlines (step 0) |
+| next_action | Everything is built ([results](results/31-cut-out-persons.md)). The user tries it with people in the picture and decides between `balanced` and `accurate`. |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/engine`, `src/export`, `src/media`, `src/processing` (new with plan 29), `src/app`, `src/agent`, `tests` and `tests/cases`; plan 28 §4.0 and §4.1; plan 29 §4.1 to §4.4, §4.6 and §4.8. All paths are from the repo root.
 
@@ -106,7 +106,7 @@ Nothing calls `area_at` for a person. Split, trim, slip, roll and `copy_items` n
 
 **Name.** As in plan 29 §4.2 from the **original**, this recipe and the range, with the maker's version of every step in the recipe. So an outline keeps its name when the picture was deleted from the cache and made again.
 
-**What it is made from.** `MadeRequest` gets `std::optional<MadeFile> from`: the made picture, which is read instead of the original. It doesn't go into the name. `starts_at_ms` of the outline is then that of `from`, because the pictures of a made file count from 0; without `from` it is worked out as in plan 29. The whole of `from` is read; its range is the same.
+**What it is made from.** `MadeCache` works out the request of the made picture from that of the outline (`picture_of`: the recipe without `person=1`) and reads its file instead of the original. `starts_at_ms` of the outline is then that of the picture, because the pictures of a made file count from 0; for the original it is worked out as in plan 29. The whole made picture is read; its range is the same.
 
 **Order.** The maker makes a clip's picture first, then its outline. An outline whose picture isn't there yet isn't started.
 
@@ -119,7 +119,7 @@ Nothing calls `area_at` for a person. Split, trim, slip, roll and `copy_items` n
 | a clip in `use_original` for another reason, such as its voice | its outline is the one of the original; the export waits for it if it isn't there |
 | a made picture can't be opened | the preview shows the original, so the outline counts as missing |
 
-"Counts as one without a picture recipe" is a parameter of the function (`bool original`), set for clips in `use_original` and for those whose picture's name is among the failed ones of `MadeFilesMaker`.
+"Counts as one without a picture recipe" is done by `find_in_originals`, which changes the recipe of the outline to `"person=1"`; `find_made` then gives the original, for clips in `use_original` and for those whose picture's name is among the failed ones of `MadeFilesMaker`.
 
 ### 4.4 Step 2: making it
 
@@ -142,9 +142,9 @@ All persons in the picture count, also passers-by.
 - the clip's own mask has a person: the layer is left out, also if the mask is inverted. The frame still counts as complete;
 - only effects have one: those effects are left out, the clip is drawn.
 
-**The second decoder** has the key `<clip id>:person`.
+**The second decoder** has the key `<decoder of the picture>:person`, one for each round of a loop (plan 27).
 
-- **Preview:** `SourcePool::get` with this key, the outline's path and at most 32 pictures; the key goes into `in_use`; `want` with the same look ahead as the picture. `prepare_upcoming` does the same for clips that begin soon.
+- **Preview:** `SourcePool::get` with this key, the outline's path and at most 32 pictures; the key goes into `in_use`; `want` with the same look ahead as the picture, backwards with as many pictures as that keeps. `prepare_upcoming` does the same for clips that begin soon.
 - **Export:** `ExactPictures` keeps the outlines in `sources_` under this key, and `keep_only` keeps every entry whose key or the part of it before `:person` is in `clips`. Otherwise it would be closed after every frame.
 - **Both show the same moment.** `want` gets the time that is wanted, as for the picture, so that both are decoded at the same time. `picture_at` gets the time of the picture that is **shown** (`Picture::us`), so that the outline never runs ahead of a picture that is late. Both times are turned into the outline's: `us + 1000 · (picture's starts_at_ms − outline's starts_at_ms)`, with 0 for an original.
 - **In the preview** the frame is exact only if both are. Nothing decoded yet of one of them: the frame isn't complete, and the last one stays, as for a picture today. An outline of another moment counts as nothing decoded: when paused, one that isn't `exact`; while playing, one more than 100 ms away from the picture. Otherwise a jump from 2 s to 8 s would show the new picture cut out with the old person. While playing the nearest is allowed, because the store drops pictures that are over, and a late picture would wait for its outline for ever. An outline that can't be opened or decoded counts as "no made outline" until the next `set_project`, and the block says why. This isn't the case "no made outline" above.
@@ -189,7 +189,7 @@ Run these two, and those on effects and masks, with `--cases`.
 
 ### 4.8 Step 4: window
 
-- **`MaskEditor.qml`** (plan 28) gets the choice "Person", for the clip and for effects. Place, size, corners and soft edge disappear then; "Invert" stays. No line is drawn on the preview. If a selected clip shows a photo, the choice is disabled: "Only for videos".
+- **`MaskEditor.qml`** (plan 28) gets the choice "Person", for the clip and for effects. Place, size, corners and soft edge disappear then; "Invert" stays. No line is drawn on the preview. If a selected clip shows a photo, the choice is disabled, and below it stands "Person: only for videos", because a button that is disabled shows no tooltip.
 - An effect limited to a person that stands behind `mirror`, `glitch`, `wave` or `zoom_blur` gets the line "Move it above Mirror, or the outline lies beside the person".
 - **On the clip block:** "Preparing" with the progress bar of plan 29 step 5, which covers picture and outline; "No person found", if `nobody`; after a failure, why. The same text in the panel.
 
@@ -249,3 +249,12 @@ Proposed in [round 1](critiques/31-cut-out-persons-goldfish-round-1.md) and acce
 - **Text behind a person isn't in the first version.**
 - **Photos aren't either.**
 - On stabilised clips, see plan 29 §4.8a.
+
+**Decided while building, not confirmed by the user:**
+
+- **Built with `balanced`.** The footage at hand shows no real people, so step 0 says nothing about how the outlines look ([results](results/31-cut-out-persons.md)).
+- **Vision always gets 8 bits**, also of HDR. It takes 10 bits without an error, but nobody could check whether it finds as much in them.
+- **A clip in `use_original` with a person shows its whole original,** although its made picture may be there, because the outline of the original wouldn't fit that.
+- **If persons and pictures of an export both could not be made, the persons are named first.** For them there is no way around it.
+- **From a person to another shape** begins with the usual area in the middle, and `inverted` stays.
+- **The playback test** got `--persons` and `--fps`, to measure §4.9.

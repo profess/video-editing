@@ -7,7 +7,7 @@ Reads media files with FFmpeg's libraries, inside the app.
 - `media_file.hpp/.cpp`: `probe` (duration, size, rate, streams) and `run_filters` (decode audio or video, all or a `ReadRange` of it, and pass it through FFmpeg filters).
 - `libav.hpp/.cpp`: opening files and other shared pieces around FFmpeg, also used by `src/engine/`.
 - `pixel_buffer.hpp/.cpp`: FFmpeg's pictures as `CVPixelBuffer`, for the GPU and the Mac's encoders.
-- `made_file.hpp`: a file made from an original, as the engine and the export get it (plan 29).
+- `made_file.hpp`: a file made from an original, as the engine and the export get it (plan 29). `person` is the outline of the persons in the picture that is shown.
 - `sound_reader.hpp/.cpp`: a file's sound from any time on, in the format of the mixer.
 - `still.hpp/.mm`: reads pictures with ImageIO (D-053): upright, in sRGB, with their transparency, at most 4096 pixels long, and how much of them is transparent. `probe` uses it.
 - `frames.hpp/.cpp`: one frame as a JPEG 384 pixels wide, and `AssetFrames`, the agent's `FrameSource`.

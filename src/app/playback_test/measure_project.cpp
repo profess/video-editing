@@ -19,6 +19,7 @@
 
 #include "agent/tools/caption_tools.hpp"
 #include "app/background/indexer.hpp"
+#include "app/background/maker.hpp"
 #include "app/editor/timeline_controller.hpp"
 #include "export/export_video.hpp"
 
@@ -38,6 +39,8 @@ struct ProjectReport {
   int speed_percent = 100;
   std::string transition;
   bool effects = false;
+  bool persons = false;
+  int fps = 30;
   int captions = 0;
   /// From asking for the project until the window shows it.
   double open_ms = 0;
@@ -200,6 +203,11 @@ bool change(EditorSession& session, const ProjectMeasurement& what) {
     for (const char* type : {"blur", "glow", "grain"}) effects.push_back(object({{"type", type}}));
     requests.push_back({"set_effects", object({{"clip_ids", all}, {"effects", effects}})});
   }
+  if (what.persons) {
+    const rfl::Generic::Array person{object({{"shape", "person"}})};
+    requests.push_back(
+        {"set_mask", object({{"clip_ids", all}, {"mask", object({{"areas", person}})}})});
+  }
   if (!what.transition.empty()) {
     all.erase(all.begin());  // nothing comes before the first one
     requests.push_back(
@@ -292,7 +300,7 @@ std::unique_ptr<KeyStore> no_keys() { return std::make_unique<NoKeys>(); }
 void measure_project(AppController* app, QQuickWindow* window, const ProjectMeasurement& what) {
   const QTemporaryDir folder;
   const QUrl file = QUrl::fromLocalFile(folder.filePath("measure.vproj"));
-  if (!app->create(file, 1920, 1080, 30)) return fail("can't make a project");
+  if (!app->create(file, 1920, 1080, what.fps)) return fail("can't make a project");
   QList<QUrl> files;
   for (const QString& path : what.files) files << QUrl::fromLocalFile(path);
   app->session()->library()->addFiles(files);
@@ -314,6 +322,14 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
     wait(1);
     wait(3600, [&] { return !app->indexer()->busy(); });
   }
+  const auto outlook = [&] {
+    return app->maker()->outlook(app->session()->needed_files(app->session()->document()));
+  };
+  if (what.persons) {
+    std::cerr << "waiting for the outlines\n";
+    wait(3600, [&] { return outlook().waiting.empty() || !outlook().failed.empty(); });
+    if (!outlook().failed.empty()) return fail("can't cut out the persons");
+  }
   if (what.only_export) {
     const EditorSession& session = *app->session();
     std::cerr << "exporting\n";
@@ -321,7 +337,8 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
     export_video({.document = session.document(),
                   .assets = session.context().assets,
                   .files = session.files(),
-                  .output = folder.filePath("measure.mp4").toStdString()},
+                  .output = folder.filePath("measure.mp4").toStdString(),
+                  .made = app->maker()->made(session.needed_files(session.document()))},
                  [](double) { return true; });
     const ExportReport report{.file = measured,
                               .clips = clips,
@@ -337,6 +354,8 @@ void measure_project(AppController* app, QQuickWindow* window, const ProjectMeas
                        .speed_percent = what.speed_percent,
                        .transition = what.transition,
                        .effects = what.effects,
+                       .persons = what.persons,
+                       .fps = what.fps,
                        .captions = count_captions(app->session()->document())};
 
   std::cerr << "opening\n";

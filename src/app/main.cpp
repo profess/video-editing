@@ -6,7 +6,7 @@
 //   editor --measure-backwards <video> measures decoding backwards and in a loop (plan 27 §4.7)
 //   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--transition
 //   <type>]
-//          [--effects] [--captions] [--seconds <n>] <video>
+//          [--effects] [--persons] [--captions] [--fps <n>] [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
 //   editor --measure-stills [--export] [--effects] <folder>
 //                                      the same for a slideshow of the pictures of a folder, 3 s
@@ -105,9 +105,11 @@ int main(int count, char** arguments) {
   const QCommandLineOption transition("transition", "At every cut, such as dissolve.", "type");
   const QCommandLineOption captions("captions", "Show captions, two words a second.");
   const QCommandLineOption effects("effects", "Give all clips a blur, a glow and film grain.");
+  const QCommandLineOption persons("persons", "Cut out the persons in all clips.");
+  const QCommandLineOption fps("fps", "Of the project.", "n", "30");
   const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
   parser.addOptions({testing, measuring, cuts, stills, backwards, indexing, exporting, speed,
-                     transition, effects, captions, seconds});
+                     transition, effects, persons, captions, fps, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
@@ -142,6 +144,8 @@ int main(int count, char** arguments) {
                                     .transition = parser.value(transition).toStdString(),
                                     .effects = parser.isSet(effects),
                                     .captions = parser.isSet(captions),
+                                    .persons = parser.isSet(persons),
+                                    .fps = parser.value(fps).toInt(),
                                     .play_seconds = parser.value(seconds).toInt()});
   }
   return run_editor(files);

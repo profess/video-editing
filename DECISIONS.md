@@ -2035,3 +2035,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** About 250 lines of our own. Below 100 % a short sound can be up to 23 ms early. Nobody has listened to it yet.
 
 **Revisit:** If it sounds rough with music or footsteps: longer or shorter pieces. If it is better than `atempo`, use it for constant speeds too.
+
+## D-P31-1. A person is cut out with a second video
+
+**Date:** 2027-01-02
+
+**Decision:** For the document a person is one more shape of a mask, `person`, an area without places. Where the person is, is a small grey video beside the picture: Vision makes it once in the background, by the mechanism of plan 29, and preview and export play it together with the picture. It is found in the picture that is shown and used only with that one. Until it is there, a clip without its background isn't shown, and the export waits.
+
+**Options:** find persons while playing; store the outline as shapes in the document; take the outline from the original and move it along with the stabilising; show the whole clip until it is ready.
+
+**Why:** Finding a person takes about 20 ms a picture, and at 60 fps there are 16 ms for everything. An outline is a picture and not a shape, and for a minute of video it would make the document many megabytes large. As one more shape everything that masks can do already works: limiting any effect, inverting, copying, undoing. Every step that moves the picture, such as stabilising, would otherwise have to tell the outline how. And a clip that is shown whole shows just what should be gone.
+
+**Accepted downsides:** A clip needs two decoders, and four in a dissolve. Another strength of stabilising makes a new outline too. A long clip can't be seen for minutes. All persons count, nobody can be picked, and photos don't work. An effect that moves the picture, such as a mirror, must come after the one that is limited to a person.
+
+**Revisit:** When the app no longer has to run on macOS 13: `VNGeneratePersonInstanceMaskRequest` separates persons. If the outline looks too rough on real footage: the setting `accurate`, one line in `person.mm` (and the maker's version).

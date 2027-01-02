@@ -4,7 +4,7 @@
 The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 and §4.2).
 
 ## Contents
-- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--transition <type>` and `--seconds <n>` (plan 10), `--effects` (plan 21), and `--captions` (plan 23). `--measure-stills <folder>` does the same with a slideshow of pictures (plan 24). `--measure-backwards <video>`: a clip that runs backwards, and a loop (plan 27).
+- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--transition <type>` and `--seconds <n>` (plan 10), `--effects` (plan 21), and `--captions` (plan 23). `--measure-stills <folder>` does the same with a slideshow of pictures (plan 24). `--measure-backwards <video>`: a clip that runs backwards, and a loop (plan 27). `--persons` and `--fps <n>` (plan 31): cuts out the persons in all clips, in a project of that rate.
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
   - `editor_session`: the open project for the window: selection (several clips, texts and shapes; most of what the window shows is about the one selected last), lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
@@ -41,6 +41,7 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - With one clip `EffectList` sends the whole list with `was`, the present place of each effect. Without it an effect would get the mask of another.
 - `shownMask` is a place in the list of effects, so whatever changes the order sets it to -1.
 - `changeMask` sends the soft edge and `inverted` alone, without areas, if the mask moves or has several areas. Otherwise its places would be lost.
+- For a person `changeMask` sends only the shape and `inverted`. Another shape after it begins with the usual place.
 - `EditorSession.captions` says for the window whether captions can be made and why not. `makeCaptions` uses `plan_captions` of `src/agent/tools`, so the dialog and the agent give the same.
 - `matchLoudness`, `loudness` and `setLoudness` use `src/agent/tools/loudness_tools`, because this folder may not include `src/footage/`. The dialog asks for the loudness only while it is open.
 - `changeText` sends text and times through `update_text` for the text selected last, and `style` through `set_text_style` for all selected texts.
@@ -57,6 +58,8 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
 - `show_made` shows the document again with the made files that are there now. The maker calls it when one is ready, but not while playing, or the picture would jump.
 - `MadeFilesMaker.revision` is what QML bindings on `stateOf` depend on.
+- `MadeFilesMaker.settled`: where the picture could not be made, the original is shown, so the outline of the persons is that of the original. Everything that asks which files are needed or there goes through it.
+- An export never offers the original for an outline that could not be made: that would show the background. It names the clips instead and can select them.
 - The maker leaves a file alone while `Indexer::wants` it, because the agent waits for the index.
 - `EditorSession` declares `library_` and `playback_` after `project_`, because `library_` points to it.
 - Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.

@@ -12,7 +12,7 @@ Rules:
 - To place or reorder clips, use add_clip/move_clip with make_room=true: it never fails on overlap. To move a clip to another position in the sequence, use move_clip with make_room=true (timeline_start_ms=0 moves it to the beginning).
 - If a tool returns an error, read it, fix the call, and try again.
 - Do not ask the user questions. If the request is ambiguous, choose the most reasonable interpretation and say what you assumed.
-- If the request needs something the tools cannot do (blurring faces or anything else that moves except persons, tracking, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
+- If the request needs something the tools cannot do (blurring a face, following anything that moves, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
 - When you are done, reply with a short plain-language summary of what you changed (or why you changed nothing). Do not call more tools after that.
 {mode_rules}
 
@@ -79,7 +79,7 @@ Persons, with set_mask and the single area {"shape": "person"}:
 - Such an effect must stand before mirror, glitch, wave and zoom_blur in the list: set_effects with mode replace and was.
 - Without named clips it is for every video clip of the main track; photos don't work. Look with view_frames whether there is a person. If you can't know, do it anyway and say that it needs a person in the picture.
 - Say that it is made in the background and takes a while, and that you can't check the result: view_frames shows the original. A clip without its background isn't to be seen until then.
-- All persons in the picture count. Not possible: only one of several persons, a person within another area, text behind a person.
+- All persons in the picture count. Not possible: only the face, only one of several persons, a person within another area, text behind a person.
 
 Texts and captions:
 - Everything about the look of a text but size, colour, place and box is set_text_style: font, outline, shadow, rotation, how it appears. Give every field the user asks for: a black outline is outline_color "#000000".

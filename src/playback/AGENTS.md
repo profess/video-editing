@@ -8,7 +8,7 @@ What belongs on the screen and in the sound at each moment. The playback rules, 
 - `scene.hpp/.cpp`: `scene_at`: the layers of one frame, bottom to top, which source frame each clip shows, its look, the effects that do something, and both clips during a transition: as two layers, one layer and a colour over it, or one `TransitionLayer` with both.
 - `shake.hpp/.cpp`: how far a shaking picture is from its place at a frame.
 - `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity. `contain_rect` is in `src/document/canvas`, because operations need it too.
-- `mask_place.hpp/.cpp`: `mask_now`: where a mask lies in the drawn picture at a moment. Null means the whole picture, no areas means nothing of it.
+- `mask_place.hpp/.cpp`: `mask_now`: where a mask lies in the drawn picture at a moment. Null means the whole picture, no areas means nothing of it. With `person` the areas are empty too, and the outline counts instead.
 - `shape_place.hpp/.cpp`: where a shape lies on the canvas, in pixels, and how much of it has grown (`reveal`).
 - `audio_plan.hpp/.cpp`: which piece of which file sounds when, how fast and how loud, with fades, pan, channels and effects, and how each track and the whole are mixed. Clips that are muted or have a constant speed outside 25 to 400 % are not in it. Those with points are, with their `lines`.
 - `text_layout.hpp/.cpp`: where the lines of a text go, given their measures, and where long lines are broken.

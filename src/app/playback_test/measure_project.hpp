@@ -25,6 +25,9 @@ struct ProjectMeasurement {
   bool effects = false;
   /// Captions that show the word being said, two words a second.
   bool captions = false;
+  /// Only the persons of every clip (plan 31). Waits for their outlines.
+  bool persons = false;
+  int fps = 30;
   int play_seconds = 120;
 };
 

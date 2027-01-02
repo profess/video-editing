@@ -20,7 +20,7 @@ Every edit as a pure function over the project document, registered by name with
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
   - `set_sound_effects`: the same for the effects of the sound. `set_master_volume`: the volume of the whole video.
   - `set_processing`: what should be done to the files of clips, such as stabilising (plan 29).
-  - `set_mask`: shows only a part of clips' pictures, or limits one of their effects to it.
+  - `set_mask`: shows only a part of clips' pictures, or limits one of their effects to it. The shape `person` is everybody in a video.
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
@@ -42,6 +42,7 @@ Every edit as a pure function over the project document, registered by name with
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `effect_list.hpp`: what both lists of effects share: checking settings against the table, changing the lists, describing the types.
   - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
+  - `person_mask.hpp/.cpp`: `check_person` refuses a photo with a person in a mask, also of an effect that is switched off. Every operation that gives a clip a mask, effects or another file calls it.
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
 ## How it fits in
