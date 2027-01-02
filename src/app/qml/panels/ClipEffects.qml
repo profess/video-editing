@@ -18,11 +18,14 @@ ColumnLayout {
 
     /// The list as `set_effects` takes it.
     function current() {
-        return effects.map(effect => {
+        return effects.map((effect, place) => {
             const entry = {
                 type: effect.type,
                 enabled: effect.enabled
             };
+            // Where it is now, so that it keeps its mask.
+            if (!several)
+                entry.was = place;
             for (const setting of effect.settings)
                 entry[setting.name] = setting.value;
             return entry;
@@ -41,6 +44,7 @@ ColumnLayout {
     function move(index, to) {
         const list = current();
         list.splice(to, 0, list.splice(index, 1)[0]);
+        session.shownMask = -1;
         session.changeEffects(list);
     }
 
@@ -53,6 +57,7 @@ ColumnLayout {
             return;
         }
         list.splice(index, 1);
+        session.shownMask = -1;
         session.changeEffects(list);
     }
 
@@ -90,11 +95,14 @@ ColumnLayout {
             readonly property var effect: panel.effects[index] ?? ({
                     label: "",
                     enabled: false,
+                    searched: false,
+                    mask: ({}),
                     settings: []
                 })
 
             // Several clips are changed by type, which must say which effect is meant.
-            readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1
+            readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1 || panel.several && effect.searched
+            readonly property bool limited: (effect.mask ?? ({})).shape !== undefined
 
             objectName: "effect" + index
             spacing: 6
@@ -116,7 +124,7 @@ ColumnLayout {
 
                 Caption {
                     Layout.fillWidth: true
-                    text: row.effect.label
+                    text: row.effect.searched ? qsTr("Blurred faces") : row.effect.label
                     color: Theme.text
                     elide: Text.ElideRight
                 }
@@ -175,6 +183,34 @@ ColumnLayout {
                     readOnly: panel.readOnly
                     onCommitted: value => panel.change(row.index, setting.name, value)
                 }
+            }
+
+            AppButton {
+                objectName: "onlyHere" + row.index
+                text: row.limited ? qsTr("Only on a part") : qsTr("Only here…")
+                tip: qsTr("Limit the effect to a part of the picture")
+                outlined: true
+                visible: row.effect.enabled && !row.unclear
+                checked: panel.session.shownMask === row.index
+                enabled: !panel.readOnly && !(panel.session.selection.twice ?? []).includes(row.effect.type)
+                onClicked: {
+                    if (panel.session.shownMask === row.index) {
+                        panel.session.shownMask = -1;
+                        return;
+                    }
+                    panel.session.shownMask = row.index;
+                    if (!row.limited)
+                        panel.session.changeMask({}, row.index);
+                }
+            }
+
+            MaskEditor {
+                Layout.fillWidth: true
+                visible: panel.session.shownMask === row.index && row.effect.enabled && !row.unclear
+                session: panel.session
+                effect: row.index
+                mask: row.effect.mask
+                readOnly: panel.readOnly
             }
         }
     }

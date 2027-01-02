@@ -135,6 +135,18 @@ std::string describe_effects(const Params& p) {
   return mode == "remove" ? "Removed " + what + " of " + clips : "Added " + what + " to " + clips;
 }
 
+std::string describe_mask(const Params& p) {
+  const std::string clips = counted(p, "clip_ids", "clip");
+  const std::string type = p.text("effect");
+  if (p.flag("remove")) {
+    return type.empty() ? "Removed the crop of " + clips
+                        : "Let the " + effect_name(type) + " cover the whole picture of " + clips;
+  }
+  return type.empty()
+             ? "Cropped " + clips
+             : "Limited the " + effect_name(type) + " of " + clips + " to a part of the picture";
+}
+
 std::string describe_transition(const Params& p) {
   static const std::map<std::string, std::string> names = {{"dissolve", "dissolve"},
                                                            {"dip_to_black", "dip to black"},
@@ -203,6 +215,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   }
   if (op == "set_clip_properties") return describe_properties(p);
   if (op == "set_effects") return describe_effects(p);
+  if (op == "set_mask") return describe_mask(p);
   if (op == "set_transition") return describe_transition(p);
   if (op == "set_keyframes") {
     const auto keyframes = p.get("keyframes");
@@ -302,6 +315,10 @@ std::string plain_message(const OperationError& error) {
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
       {"setting_not_available", "This effect doesn’t have that setting."},
       {"too_many_effects", "A clip can have at most 8 effects."},
+      {"effect_not_found", "A clip doesn’t have this effect."},
+      {"effect_ambiguous", "A clip has this effect twice. Change one clip at a time."},
+      {"mask_is_searched", "This area follows faces. It can only be softened or removed."},
+      {"places_not_increasing", "Two places of the area are at the same time."},
       {"words_mismatch", "The times of the words don’t fit the text."},
       {"words_invalid", "The times of the words don’t fit the text."},
       {"cannot_split_text",

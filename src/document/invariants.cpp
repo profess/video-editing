@@ -7,6 +7,7 @@
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/text.hpp"
 
@@ -60,6 +61,12 @@ void check_animations(const Track& track, ItemKind kind, const std::string& id,
   }
 }
 
+void check_mask(const std::string& name, const std::optional<Mask>& mask, bool of_effect) {
+  if (!mask) return;
+  const std::string problem = problem_of(*mask, of_effect);
+  require(problem.empty(), name + " has a mask with " + problem);
+}
+
 void check_effects(const Clip& clip) {
   const std::optional<std::vector<Effect>>& effects = clip.effects.value();
   if (!effects) return;
@@ -76,6 +83,7 @@ void check_effects(const Clip& clip) {
       require(*given >= range->least && *given <= range->most, name + " has an impossible value");
       require(*given != range->preset, name + " stores a usual value");
     }
+    check_mask(name, effect.mask.value(), true);
   }
 }
 
@@ -97,6 +105,7 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     require(clip.source_out_ms > clip.source_in_ms, "clip " + clip.id + " shows nothing");
     check_properties(track, clip);
     check_effects(clip);
+    check_mask("clip " + clip.id, clip.mask.value(), false);
     check_animations(track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
                      [&](const std::string& property) { return has_constant(clip, property); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");

@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "document/animation.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
@@ -24,7 +25,9 @@ struct CopyPropertiesParams {
       rfl::Validator<std::vector<Part>, rfl::Size<rfl::AllOf<rfl::Minimum<1>, rfl::Maximum<5>>>>;
   Description<
       "What to copy, each as a whole: what the first clip doesn't have, the others lose. place: "
-      "opacity, size, position, rotation, fit, flips. look: colours and shake. effects. sound: "
+      "opacity, size, position, rotation, fit, flips, and the mask that cuts out the clip. look: "
+      "colours and shake. effects, with "
+      "their masks. sound: "
       "volume, mute, fades. animation: all keyframes.",
       Parts>
       parts = Parts(std::vector<Part>(1));
@@ -59,6 +62,8 @@ void copy_part(const std::string& part, const Clip& from, Clip& to) {
     to.fit = from.fit;
     to.flip_x = from.flip_x;
     to.flip_y = from.flip_y;
+    to.mask = from.mask;
+    if (to.asset_id != from.asset_id) forget_clip_mask_times(to, from.source_in_ms);
   } else if (part == "look") {
     to.brightness_percent = from.brightness_percent;
     to.contrast_percent = from.contrast_percent;
@@ -67,6 +72,7 @@ void copy_part(const std::string& part, const Clip& from, Clip& to) {
     to.shake_percent = from.shake_percent;
   } else if (part == "effects") {
     to.effects = from.effects;
+    if (to.asset_id != from.asset_id) forget_effect_mask_times(to, from.source_in_ms);
   } else if (part == "sound") {
     copy_constant(from.volume_percent, to.volume_percent, to, "volume_percent");
     to.muted = from.muted;

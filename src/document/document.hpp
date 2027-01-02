@@ -169,6 +169,50 @@ using EffectAngle = rfl::Description<"Its direction, in degrees clockwise from t
                                      std::optional<IntBetween<0, 360>>>;
 using EffectHue =
     rfl::Description<"Its colour: 0 red, 120 green, 240 blue.", std::optional<IntBetween<0, 360>>>;
+using MaskShape = rfl::Literal<"rectangle", "ellipse">;
+/// In thousandths of the file's upright picture: 0 to 1000 is inside it. x and y are the middle. A
+/// width of 0 means that the area isn't there until the next place.
+struct AreaPlace {
+  /// A time of the source.
+  Ms at_ms = 0;
+  int x = 500;
+  int y = 500;
+  int width = 500;
+  int height = 500;
+};
+using MaskCorner = rfl::Description<"Round corners of a rectangle, of its shorter side.",
+                                    std::optional<IntBetween<0, 50>>>;
+using MaskRotation =
+    rfl::Description<"Clockwise; default 0.", std::optional<IntBetween<-360, 360>>>;
+struct MaskArea {
+  MaskShape shape;
+  /// By source time. A single one has the time 0 and never moves.
+  std::vector<AreaPlace> places;
+  MaskCorner corner_percent = {};
+  MaskRotation rotation_degrees = {};
+};
+using MaskFeather =
+    rfl::Description<"Soft edge, in percent of the picture's height, half of it on each side.",
+                     std::optional<IntBetween<0, 50>>>;
+using MaskInverted =
+    rfl::Description<"true: everything but the areas; default false.", std::optional<bool>>;
+/// The part of a file, in source time, in which the places are known; both ends belong to it. If
+/// they are equal nothing is known. Outside of it the mask counts as the whole picture.
+struct SearchedRange {
+  Ms start_ms = 0;
+  Ms end_ms = 0;
+};
+/// A part of a picture. `document/masks.hpp` reads it.
+struct Mask {
+  /// Together they are one area.
+  std::vector<MaskArea> areas;
+  MaskFeather feather_percent = {};
+  MaskInverted inverted = {};
+  /// Only on effects, for places that were found by looking at the pictures.
+  rfl::Description<"Where in the file the places are known.", std::optional<SearchedRange>>
+      searched = std::optional<SearchedRange>();
+};
+
 /// Something done to a clip's picture. `document/effects.hpp` says which settings a type has.
 struct Effect {
   EffectType type;
@@ -177,6 +221,8 @@ struct Effect {
   EffectSize size_percent = {};
   EffectAngle angle_degrees = {};
   EffectHue hue_degrees = {};
+  rfl::Description<"Where it works. Absent for the whole picture.", std::optional<Mask>> mask =
+      std::optional<Mask>();
 };
 using EffectsField = rfl::Description<
     "What is done to the picture, in this order. Absent if there is nothing. "
@@ -211,6 +257,10 @@ struct Clip {
   FlipY flip_y = {};
   Disabled disabled = {};
   EffectsField effects = {};
+  rfl::Description<
+      "The part of the picture that is shown. Absent for all of it. Video tracks only.",
+      std::optional<Mask>>
+      mask = std::optional<Mask>();
   rfl::Description<"How this clip follows the one before it. Absent for a hard cut.",
                    std::optional<TransitionIn>>
       transition_in = std::optional<TransitionIn>();

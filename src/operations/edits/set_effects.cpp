@@ -1,8 +1,11 @@
 // What is done to clips' pictures beyond the look: a list of effects (plan 21 §4.4). Which there
 // are, with their settings, comes from document/effects.hpp.
 #include <algorithm>
+#include <set>
+#include <utility>
 
 #include "document/effects.hpp"
+#include "document/masks.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -15,18 +18,44 @@ using rfl::Description;
 
 constexpr const char* kOp = "set_effects";
 
+/// The fields of the document's `Effect` that this operation changes. Its mask belongs to
+/// `set_mask`.
+struct EffectParams {
+  EffectType type;
+  EffectEnabled enabled;
+  EffectAmount amount_percent;
+  EffectSize size_percent;
+  EffectAngle angle_degrees;
+  EffectHue hue_degrees;
+  Description<
+      "For replace: the present place of this effect in the list, from 0. Then it keeps "
+      "its mask. Only for one clip.",
+      std::optional<IntBetween<0, kMaxEffects - 1>>>
+      was;
+};
+
+/// With nothing but the settings.
+Effect effect_from(const EffectParams& given) {
+  return normal({.type = given.type,
+                 .enabled = given.enabled,
+                 .amount_percent = given.amount_percent,
+                 .size_percent = given.size_percent,
+                 .angle_degrees = given.angle_degrees,
+                 .hue_degrees = given.hue_degrees});
+}
+
 struct SetEffectsParams {
   using Ids = rfl::Validator<std::vector<std::string>,
                              rfl::Size<rfl::AllOf<rfl::Minimum<1>, rfl::Maximum<500>>>>;
   Description<"Ids of the clips; all get the same change. Video tracks only.", Ids> clip_ids =
       Ids(std::vector<std::string>(1));
   Description<"The effects, in the order in which they are applied.",
-              rfl::Validator<std::vector<Effect>, rfl::Size<rfl::Maximum<kMaxEffects>>>>
+              rfl::Validator<std::vector<EffectParams>, rfl::Size<rfl::Maximum<kMaxEffects>>>>
       effects;
   using Mode = Description<
-      "add: an effect that the clip has already gets these settings as a whole, others go to the "
-      "end. replace: these are all effects of the clips; an empty list removes all. remove: takes "
-      "away the effects of these types.",
+      "add: an effect that the clip has already gets these settings as a whole and keeps its "
+      "mask, others go to the end. replace: these are all effects of the clips; an empty list "
+      "removes all. remove: takes away the effects of these types.",
       rfl::Literal<"add", "replace", "remove">>;
   DefaultVal<Mode> mode = Mode(rfl::Literal<"add", "replace", "remove">::make<"add">());
 };
@@ -40,7 +69,9 @@ std::string settings_of(const EffectKind& kind) {
   return names;
 }
 
-void check_settings(const std::vector<Effect>& effects) {
+void check_settings(const std::vector<EffectParams>& given) {
+  std::vector<Effect> effects;
+  for (const EffectParams& one : given) effects.push_back(effect_from(one));
   const auto each = [&](const auto& check) {
     for (std::size_t i = 0; i < effects.size(); ++i) {
       for (const EffectSetting& setting : effect_settings()) {
@@ -67,29 +98,99 @@ void check_settings(const std::vector<Effect>& effects) {
   });
 }
 
-std::vector<Effect> changed(std::vector<Effect> effects, const std::vector<Effect>& given,
+/// `was` names an effect that is there, of the same type, and none twice.
+void check_places(const std::vector<EffectParams>& given, const std::string& mode,
+                  const std::vector<Target>& targets) {
+  std::set<int> named;
+  for (std::size_t i = 0; i < given.size(); ++i) {
+    const auto& was = given[i].was.value();
+    if (!was) continue;
+    const std::string field = "effects." + std::to_string(i) + ".was";
+    const auto fail = [&](const std::string& message) {
+      throw OperationError(kOp, "params_invalid", message, field);
+    };
+    if (mode != "replace") fail("was is only for mode replace");
+    if (targets.size() != 1) fail("was is for one clip only");
+    const std::vector<Effect>& effects = effects_of(*targets.front().clip);
+    const auto place = static_cast<std::size_t>(was->value());
+    if (place >= effects.size() || effects[place].type.value() != given[i].type.value()) {
+      fail("the clip has no " + given[i].type.name() + " at " + std::to_string(place));
+    }
+    if (!named.insert(was->value()).second) fail("another effect has the same was");
+  }
+}
+
+/// The new settings on what was there, which keeps everything that isn't a setting.
+Effect with_settings(const Effect& before, const EffectParams& given) {
+  Effect effect = effect_from(given);
+  effect.mask = before.mask;
+  return effect;
+}
+
+/// Every entry takes over the mask of an effect of its type: of the one that `was` names, or else
+/// of the first that is left, those of `blur_faces` last.
+std::vector<Effect> replaced(const std::vector<Effect>& before,
+                             const std::vector<EffectParams>& given) {
+  std::vector<const Effect*> left;
+  for (const Effect& effect : before) left.push_back(&effect);
+  for (const EffectParams& entry : given) {
+    if (const auto& was = entry.was.value()) left[static_cast<std::size_t>(was->value())] = nullptr;
+  }
+  const auto take = [&](const EffectParams& entry) -> const Effect* {
+    if (const auto& was = entry.was.value()) return &before[static_cast<std::size_t>(was->value())];
+    for (const bool searched : {false, true}) {
+      const auto found = std::ranges::find_if(left, [&](const Effect* effect) {
+        return effect && effect->type.value() == entry.type.value() &&
+               is_searched(*effect) == searched;
+      });
+      if (found != left.end()) return std::exchange(*found, nullptr);
+    }
+    return nullptr;
+  };
+  std::vector<Effect> effects;
+  for (const EffectParams& entry : given) {
+    const Effect* from = take(entry);
+    effects.push_back(from ? with_settings(*from, entry) : effect_from(entry));
+  }
+  return effects;
+}
+
+/// An effect of `blur_faces` is never what add and remove mean: the faces would be seen.
+std::vector<Effect> changed(std::vector<Effect> effects, const std::vector<EffectParams>& given,
                             const std::string& mode) {
-  if (mode == "replace") effects.clear();
-  for (const Effect& effect : given) {
+  if (mode == "replace") return replaced(effects, given);
+  for (const EffectParams& entry : given) {
     const auto same = [&](const Effect& other) {
-      return other.type.value() == effect.type.value();
+      return other.type.value() == entry.type.value() && !is_searched(other);
     };
     if (mode == "remove") {
       std::erase_if(effects, same);
       continue;
     }
-    const auto there = mode == "add" ? std::ranges::find_if(effects, same) : effects.end();
+    const auto there = std::ranges::find_if(effects, same);
     if (there == effects.end()) {
-      effects.push_back(normal(effect));
+      effects.push_back(effect_from(entry));
     } else {
-      *there = normal(effect);
+      *there = with_settings(*there, entry);
     }
   }
   return effects;
 }
 
+/// Whether a clip has such an effect of `blur_faces`, which remove leaves alone.
+bool keeps_faces_blurred(const std::vector<Target>& targets,
+                         const std::vector<EffectParams>& given) {
+  return std::ranges::any_of(targets, [&](const Target& target) {
+    return std::ranges::any_of(effects_of(*target.clip), [&](const Effect& effect) {
+      return is_searched(effect) && std::ranges::any_of(given, [&](const EffectParams& entry) {
+               return entry.type.value() == effect.type.value();
+             });
+    });
+  });
+}
+
 CreatedIds set_effects(ProjectDocument& document, const SetEffectsParams& p, const EditContext&) {
-  const std::vector<Effect>& given = raw(p.effects);
+  const std::vector<EffectParams>& given = raw(p.effects);
   const std::string mode = p.mode.value().value().name();
   if (mode != "remove") check_settings(given);
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
@@ -100,6 +201,7 @@ CreatedIds set_effects(ProjectDocument& document, const SetEffectsParams& p, con
         "effects are for clips on video tracks; clip " + target.clip->id + " is on an audio track",
         target.field);
   }
+  check_places(given, mode, targets);
   bool any_change = false;
   for (const Target& target : targets) {
     std::vector<Effect> effects = changed(effects_of(*target.clip), given, mode);
@@ -116,7 +218,10 @@ CreatedIds set_effects(ProjectDocument& document, const SetEffectsParams& p, con
     target.clip->effects = field;
   }
   if (!any_change) {
-    throw OperationError(kOp, "nothing_to_change", "these clips have exactly these effects already",
+    throw OperationError(kOp, "nothing_to_change",
+                         mode == "remove" && keeps_faces_blurred(targets, given)
+                             ? "the blur on faces stays; blur_faces with remove takes it away"
+                             : "these clips have exactly these effects already",
                          "effects");
   }
   return {};
@@ -126,7 +231,8 @@ CreatedIds set_effects(ProjectDocument& document, const SetEffectsParams& p, con
 std::string description() {
   std::string text =
       "Add, change, reorder or remove effects of clips: things done to the whole picture for the "
-      "whole clip, one after another, at most 8. Settings that are left out get their usual value, "
+      "whole clip, unless set_mask limits them, one after another, at most 8. Settings that are "
+      "left out get their usual value, "
       "given in brackets below; they go from 0 to 100, or to 360 for degrees, unless it says "
       "otherwise. To have one type twice, or to change the order, use mode "
       "replace.\n";

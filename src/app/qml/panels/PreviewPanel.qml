@@ -28,6 +28,11 @@ Item {
                 height: Math.floor(width / stage.aspect)
                 Component.onCompleted: panel.session.playback.setView(view)
             }
+
+            MaskOutline {
+                anchors.fill: view
+                session: panel.session
+            }
         }
 
         Caption {

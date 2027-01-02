@@ -1,4 +1,6 @@
 #version 440
+#extension GL_GOOGLE_include_directive : enable
+#include "distance.glsl"
 layout(location = 0) in vec2 p;
 layout(location = 0) out vec4 result;
 layout(std140, binding = 0) uniform Block {  // see shape.vert
@@ -13,19 +15,6 @@ layout(std140, binding = 0) uniform Block {  // see shape.vert
   ivec4 options;
   vec4 corners[10];
 };
-
-float to_rectangle(vec2 h) {
-  float r = more.x;
-  vec2 q = abs(p) - h + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-float to_ellipse(vec2 h) {
-  float k = length(p / h);
-  float slope = length(p / (h * h));
-  if (slope < 1e-6) return -min(h.x, h.y);
-  return (k - 1.0) * k / slope;
-}
 
 float to_polygon() {
   float nearest = 1e12;
@@ -45,7 +34,7 @@ float to_polygon() {
 void main() {
   vec2 h = place.zw;
   float pixels = more.z;  // not fwidth(d), which jumps at the middle line of a flat ellipse
-  float d = options.x == 0 ? to_rectangle(h) : options.x == 1 ? to_ellipse(h) : to_polygon();
+  float d = options.x == 0 ? to_rectangle(p, h, more.x) : options.x == 1 ? to_ellipse(p, h) : to_polygon();
   float cover = clamp(0.5 - d * pixels, 0.0, 1.0);
 
   vec2 across = p / (2.0 * h);

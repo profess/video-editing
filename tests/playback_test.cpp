@@ -270,7 +270,7 @@ TEST(SceneAt, GivesEachClipItsEffects) {
   const auto types = [](const editor::SceneLayer& layer) {
     std::vector<std::string> names;
     for (const auto& effect : std::get<editor::VideoLayer>(layer).effects) {
-      names.push_back(effect.type.name());
+      names.push_back(effect.kind->type);
     }
     return names;
   };
@@ -282,6 +282,47 @@ TEST(SceneAt, GivesEachClipItsEffects) {
   ASSERT_EQ(both.size(), 2U);
   EXPECT_EQ(types(both[0]), (std::vector<std::string>{"mirror", "wave"}));
   EXPECT_EQ(types(both[1]), (std::vector<std::string>{"invert"}));
+}
+
+/// Times outside the file count as its ends, whose pictures are held there (plan 28 §4.1).
+TEST(SceneAt, KnowsMasksOnlyWhereTheyWereSearched) {
+  auto facts = kFacts;
+  facts["a1"].duration_ms = 5000;
+  const auto mask_at = [&](std::int64_t frame, std::size_t layer, editor::SearchedRange searched) {
+    editor::Mask mask{.areas = {{.shape = editor::MaskShape::make<"rectangle">(),
+                                 .places = {{.x = 250, .width = 500, .height = 1000}}}}};
+    mask.searched = std::optional(searched);
+    editor::Effect effect{.type = editor::EffectType::make<"invert">()};
+    effect.mask = std::optional(mask);
+    auto document = two_clips("video", "dissolve", 0);
+    for (editor::Clip& clip : *editor::clips_of(document.tracks[0])) {
+      clip.effects = std::optional(std::vector{effect});
+    }
+    const auto layers = editor::scene_at(document, frame, facts);
+    return std::get<editor::VideoLayer>(layers.at(layer)).effects.at(0).mask;
+  };
+  const editor::SearchedRange first_second{0, 1000}, last_second{4000, 5000}, nowhere{0, 0};
+  ASSERT_TRUE(mask_at(144, 1, first_second));  // 200 ms before the file begins
+  EXPECT_EQ(mask_at(144, 1, first_second)->areas.at(0).x, 0.25);
+  EXPECT_TRUE(mask_at(155, 0, last_second));  // after its end
+  EXPECT_TRUE(mask_at(30, 0, first_second));  // both ends belong to it
+  EXPECT_FALSE(mask_at(45, 0, first_second));
+  EXPECT_FALSE(mask_at(144, 1, last_second));
+  EXPECT_FALSE(mask_at(0, 0, nowhere));
+}
+
+TEST(SceneAt, KeepsTheOldClipBelowACroppedOne) {
+  const auto opacity = [](bool cropped) {
+    auto document = two_clips("video", "dissolve");
+    if (cropped) {
+      (*editor::clips_of(document.tracks[0]))[1].mask = std::optional(
+          editor::Mask{.areas = {{.shape = editor::MaskShape::make<"ellipse">(), .places = {{}}}}});
+    }
+    const auto layers = editor::scene_at(document, 150, kFacts);
+    return std::get<editor::VideoLayer>(layers.at(0)).place.opacity;
+  };
+  EXPECT_EQ(opacity(false), 1);
+  EXPECT_EQ(opacity(true), 0.5);
 }
 
 TEST(Disabled, ClipsAreNeitherSeenNorHeard) {

@@ -101,6 +101,12 @@ TEST_F(Export, MatchesThePreview) {
   clip.effects =
       std::optional(std::vector{editor::Effect{.type = editor::EffectType::make<"invert">()},
                                 editor::Effect{.type = editor::EffectType::make<"wave">()}});
+  const editor::Mask left{.areas = {{.shape = editor::MaskShape::make<"rectangle">(),
+                                     .places = {{.x = 250, .height = 1000}}}}};
+  const editor::Mask middle{.areas = {{.shape = editor::MaskShape::make<"ellipse">(),
+                                       .places = {{.width = 900, .height = 900}}}}};
+  clip.effects.value()->at(0).mask = std::optional(left);
+  clip.mask = std::optional(middle);
   double progress = 0;
   ASSERT_TRUE(editor::export_video(request, [&](double now) {
     EXPECT_GE(now, progress);

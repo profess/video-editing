@@ -47,6 +47,16 @@ Generic parse_arguments(const ToolCall& call) {
   return *arguments;
 }
 
+/// The model isn't told about `searched`: only the app knows where faces were looked for.
+void check_mask(const Generic& arguments) {
+  const Object fields = arguments.to_object().value();
+  if (fields.count("mask") == 0) return;
+  const auto mask = fields.at("mask").to_object();
+  if (mask && mask->count("searched") > 0) {
+    throw OperationError("set_mask", "params_invalid", "unknown field", "mask.searched");
+  }
+}
+
 }  // namespace
 
 ToolRunner::ToolRunner(const ProjectDocument& document, EditContext context,
@@ -76,6 +86,7 @@ rfl::Generic ToolRunner::dispatch(const ToolCall& call) {
   if (operation->read) {
     return success("data", run_read_tool(result.document, call.name, arguments, context_));
   }
+  if (call.name == "set_mask") check_mask(arguments);
   return edit(*operation, arguments);
 }
 

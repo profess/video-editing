@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 
 namespace editor {
 namespace {
@@ -203,6 +204,9 @@ Effect normal(Effect effect) {
   clear(effect.angle_degrees, kind.angle);
   clear(effect.hue_degrees, kind.hue);
   if (is_enabled(effect)) effect.enabled = EffectEnabled{};
+  if (const std::optional<Mask>& mask = effect.mask.value()) {
+    effect.mask = std::optional(normal(*mask));
+  }
   return effect;
 }
 
@@ -212,7 +216,7 @@ bool same_effects(const EffectsField& a, const EffectsField& b) {
   const std::vector<Effect>& second = b.value() ? *b.value() : none;
   return std::ranges::equal(first, second, [](const Effect& x, const Effect& y) {
     return x.type.value() == y.type.value() && is_enabled(x) == is_enabled(y) &&
-           values_of(x) == values_of(y);
+           values_of(x) == values_of(y) && same_masks(x.mask.value(), y.mask.value());
   });
 }
 

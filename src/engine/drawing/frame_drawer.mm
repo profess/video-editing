@@ -433,8 +433,9 @@ struct FrameDrawer::State {
     return pipeline;
   }
 
-  /// The layer's picture with its effects, on a transparent canvas. `part` is a VideoPart or the
-  /// ImageDraw of a still, and `pipeline` the one of these two that draws it into a work picture.
+  /// The layer's picture with its mask and effects, on a transparent canvas. `part` is a VideoPart
+  /// or the ImageDraw of a still, and `pipeline` the one of these two that draws it into a work
+  /// picture.
   std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const auto& part,
                                             std::unique_ptr<QRhiGraphicsPipeline>& pipeline,
                                             const QString& fragment, VideoBlock block,
@@ -536,7 +537,7 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
       const auto draw_picture = [&](const auto& part, const QString& fragment, auto& pipeline,
                                     auto& work_pipeline) {
         used.push_back(part);
-        if (!shown->effects.empty()) {
+        if (!shown->effects.empty() || shown->mask) {
           draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands),
                      {0, 0, 1, 1}, at.opacity);
           return;

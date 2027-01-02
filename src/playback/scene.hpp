@@ -7,8 +7,10 @@
 #include <variant>
 #include <vector>
 
+#include "document/effects.hpp"
 #include "document/transitions.hpp"
 #include "playback/frames.hpp"
+#include "playback/mask_place.hpp"
 #include "playback/placement.hpp"
 #include "playback/shape_place.hpp"
 #include "playback/text_motion.hpp"
@@ -19,6 +21,7 @@ namespace editor {
 struct SourceFacts {
   Rate rate;
   std::int64_t frame_count = 0;
+  Ms duration_ms = 0;
   int width = 0;
   int height = 0;
   bool has_video = false;
@@ -39,6 +42,16 @@ struct Look {
 };
 Look look_of(const Clip& clip);
 
+/// An effect at a moment.
+struct LayerEffect {
+  const EffectKind* kind = nullptr;
+  EffectValues values;
+  /// Where it works; null for the whole picture.
+  std::optional<MaskNow> mask = {};
+};
+/// Without a mask.
+LayerEffect layer_effect(const Effect& effect);
+
 struct VideoLayer {
   std::string clip_id;
   std::string asset_id;
@@ -46,13 +59,18 @@ struct VideoLayer {
   Placement place;
   int speed_percent = 100;
   Look look = {};
+  /// What is shown of the picture; null for all of it. Comes before the effects.
+  std::optional<MaskNow> mask = {};
   /// Only those that do something, in order.
-  std::vector<Effect> effects = {};
+  std::vector<LayerEffect> effects = {};
   /// The exact time of the source, for effects that move.
   double source_ms = 0;
   /// How much of a still isn't opaque.
   int transparent_permille = 0;
 };
+/// Hides everything below it, but for a still that isn't opaque.
+bool covers(const VideoLayer& layer, int canvas_width, int canvas_height);
+
 /// One colour over the whole canvas.
 struct SolidLayer {
   bool white = false;

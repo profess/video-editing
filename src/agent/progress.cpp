@@ -70,6 +70,7 @@ std::string activity_of(const std::string& tool) {
       {"set_clip_properties", "Adjusting the sound and picture"},
       {"copy_properties", "Copying a look to other clips"},
       {"set_effects", "Changing the effects"},
+      {"set_mask", "Choosing a part of the picture"},
       {"set_transition", "Working on the transitions"},
       {"set_keyframes", "Animating clips, texts and shapes"},
       // Texts

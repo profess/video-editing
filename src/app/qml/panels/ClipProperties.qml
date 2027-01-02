@@ -302,6 +302,29 @@ ColumnLayout {
         }
     }
 
+    // --- crop ---
+    ColumnLayout {
+        visible: panel.isVideo
+        spacing: 10
+
+        PropertyHeading {
+            readOnly: panel.readOnly
+            text: qsTr("Crop")
+            resettable: crop.exists
+            onReset: panel.session.removeMask()
+        }
+
+        MaskEditor {
+            id: crop
+
+            objectName: "crop"
+            Layout.fillWidth: true
+            session: panel.session
+            mask: panel.item.mask
+            readOnly: panel.readOnly
+        }
+    }
+
     // --- look ---
     ColumnLayout {
         visible: panel.isVideo

@@ -49,6 +49,21 @@ Generic with_style_as_in(const Generic& schema, const std::string& description) 
   return Generic(out);
 }
 
+/// Without a field that only the app's own planned edits give.
+Generic without(const Generic& schema, const std::string& property, const std::string& field) {
+  Generic::Object out = *as_object(schema);
+  Generic::Object properties = *as_object(out.at("properties"));
+  Generic::Object inner = *as_object(properties.at(property));
+  Generic::Object fields;
+  for (const auto& [name, value] : *as_object(inner.at("properties"))) {
+    if (name != field) fields.insert(name, value);
+  }
+  inner["properties"] = Generic(fields);
+  properties[property] = Generic(inner);
+  out["properties"] = Generic(properties);
+  return Generic(out);
+}
+
 template <class Spec>
 rfl::Generic definition(const Spec& spec) {
   Generic parameters = for_model(spec.params_schema);
@@ -58,6 +73,8 @@ rfl::Generic definition(const Spec& spec) {
   } else if (spec.name == "update_shape") {
     parameters =
         with_style_as_in(parameters, "Only what changes: the same fields as `style` of add_shape.");
+  } else if (spec.name == "set_mask") {
+    parameters = without(parameters, "mask", "searched");
   }
   return object({{"type", "function"},
                  {"function", object({{"name", spec.name},

@@ -1,7 +1,6 @@
 #include "playback/scene.hpp"
 
 #include <algorithm>
-#include <iterator>
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
@@ -22,6 +21,7 @@ Facts facts_of(const std::vector<AssetInfo>& assets) {
   Facts facts;
   for (const AssetInfo& asset : assets) {
     SourceFacts source{.rate = {asset.fps_num, asset.fps_den},
+                       .duration_ms = asset.duration_ms,
                        .width = asset.width,
                        .height = asset.height,
                        .has_video = asset.has_video,
@@ -54,6 +54,14 @@ Look look_of(const Clip& clip) {
           .contrast = contrast_percent(clip) / 100.0,
           .saturation = saturation_percent(clip) / 100.0,
           .warmth = warmth_percent(clip) / 100.0};
+}
+
+LayerEffect layer_effect(const Effect& effect) {
+  return {.kind = &kind_of(effect), .values = values_of(effect)};
+}
+
+bool covers(const VideoLayer& layer, int canvas_width, int canvas_height) {
+  return !layer.mask && covers(layer.place, canvas_width, canvas_height);
 }
 
 TransitionWindow transition_window(const Clip& clip, const ActiveTransition& transition, int fps) {
@@ -130,8 +138,20 @@ class TrackScene {
         .look = look_of(clip),
         .source_ms = source_ms,
         .transparent_permille = source.transparent_permille};
-    std::ranges::copy_if(effects_of(clip), std::back_inserter(result.effects),
-                         [](const Effect& effect) { return !does_nothing(effect); });
+    // Before the start and after the end the file's first or last picture is held, and with it
+    // what is known about that one.
+    const double shown_ms =
+        source.is_still ? source_ms
+                        : std::clamp(source_ms, 0.0, static_cast<double>(source.duration_ms));
+    const auto masked = [&](const std::optional<Mask>& mask) {
+      return mask ? mask_now(*mask, result.place, shown_ms) : std::nullopt;
+    };
+    result.mask = masked(clip.mask.value());
+    for (const Effect& effect : effects_of(clip)) {
+      if (does_nothing(effect)) continue;
+      result.effects.push_back(layer_effect(effect));
+      result.effects.back().mask = masked(effect.mask.value());
+    }
     shake(result.place, clip, source_ms, width_, height_);
     return result;
   }
@@ -142,8 +162,7 @@ class TrackScene {
       VideoLayer out = layer(*transition.before);
       VideoLayer in = layer(clip);
       // What sticks out behind the new picture fades instead of vanishing at the end.
-      const bool hides =
-          in.transparent_permille <= kOpaquePermille && covers(in.place, width_, height_);
+      const bool hides = in.transparent_permille <= kOpaquePermille && covers(in, width_, height_);
       if (!hides) out.place.opacity *= 1 - progress;
       in.place.opacity *= progress;
       layers.emplace_back(std::move(out));

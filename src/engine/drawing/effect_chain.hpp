@@ -10,6 +10,8 @@
 
 namespace editor {
 
+struct EffectBlock;
+
 /// A picture as large as the target, RGBA16F, colours multiplied by their opacity.
 struct WorkPicture {
   std::unique_ptr<QRhiTexture> texture;
@@ -28,8 +30,8 @@ class EffectChain {
   /// The same for all work pictures.
   QRhiRenderPassDescriptor* pass() const { return pass_.get(); }
 
-  /// Draws the layer's effects one after another and returns the last picture. Records passes, so
-  /// no other pass may be open.
+  /// Cuts out the layer's mask, draws its effects one after another and returns the last picture.
+  /// Records passes, so no other pass may be open.
   std::shared_ptr<WorkPicture> apply(std::shared_ptr<WorkPicture> picture,
                                      const LayerPicture& layer, const PreviewFrame& frame,
                                      QRhiCommandBuffer* commands);
@@ -51,6 +53,11 @@ class EffectChain {
   void give_back(const std::shared_ptr<WorkPicture>& picture);
   Pass& next_pass(const std::shared_ptr<WorkPicture>& picture,
                   const std::shared_ptr<WorkPicture>& before);
+  /// Draws `picture` into a new one, as the block says. `picture` stays taken.
+  std::shared_ptr<WorkPicture> draw(const EffectBlock& block,
+                                    const std::shared_ptr<WorkPicture>& picture,
+                                    const std::shared_ptr<WorkPicture>& before,
+                                    QRhiCommandBuffer* commands);
   void make_pipeline(QRhiShaderResourceBindings* bindings);
 
   QRhi* rhi_;

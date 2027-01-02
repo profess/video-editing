@@ -11,6 +11,7 @@
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text_style.hpp"
@@ -18,6 +19,7 @@
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
 #include "timeline/layout.hpp"
+#include "timeline/picture_place.hpp"
 
 namespace editor {
 namespace {
@@ -80,20 +82,50 @@ QVariantList settings_of(const EffectKind& kind, const Effect* effect = nullptr)
   return result;
 }
 
-QVariantList effects_for_window(const Clip& clip) {
+/// A mask with every value, in percent, as it is at a time of the source; empty without one.
+/// `fixed`: one area that doesn't move, so its place can be changed here.
+QVariantMap mask_for_window(const std::optional<Mask>& mask, Ms source_ms) {
+  if (!mask) return {};
+  const MaskArea& area = mask->areas.front();
+  const AreaAt at = area_at(area, static_cast<double>(source_ms));
+  return {{"shape", text(area.shape.name())},
+          {"x", at.x / 10},
+          {"y", at.y / 10},
+          {"width", at.width / 10},
+          {"height", at.height / 10},
+          {"corner", corner_percent(area)},
+          {"rotation", rotation_degrees(area)},
+          {"feather", feather_percent(*mask)},
+          {"inverted", is_inverted(*mask)},
+          {"moving", is_moving(*mask)},
+          {"areas", static_cast<int>(mask->areas.size())},
+          {"fixed", mask->areas.size() == 1 && !is_moving(*mask) && !is_searched(*mask)},
+          {"searched", is_searched(*mask)}};
+}
+
+bool has_moving_mask(const Clip& clip) {
+  const auto moves = [](const std::optional<Mask>& mask) { return mask && is_moving(*mask); };
+  return moves(clip.mask.value()) || std::ranges::any_of(effects_of(clip), [&](const Effect& e) {
+           return moves(e.mask.value());
+         });
+}
+
+QVariantList effects_for_window(const Clip& clip, Ms source_ms) {
   QVariantList result;
   for (const Effect& effect : effects_of(clip)) {
     const EffectKind& kind = kind_of(effect);
     result.append(QVariantMap{{"type", text(kind.type)},
                               {"label", text(kind.label)},
                               {"enabled", is_enabled(effect)},
+                              {"mask", mask_for_window(effect.mask.value(), source_ms)},
+                              {"searched", is_searched(effect)},
                               {"settings", settings_of(kind, &effect)}});
   }
   return result;
 }
 
 /// Every property of a clip, also those that are as usual.
-QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
+QVariantMap properties_of(const ProjectDocument& document, const Clip& clip, Ms source_ms) {
   const auto holds = [&](const Track& track) {
     const std::vector<Clip>* clips = clips_of(track);
     return clips && std::ranges::find(*clips, clip.id, &Clip::id) != clips->end();
@@ -128,7 +160,8 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"flipX", is_flipped_x(clip)},
       {"flipY", is_flipped_y(clip)},
       {"disabled", is_disabled(clip)},
-      {"effects", effects_for_window(clip)},
+      {"mask", mask_for_window(clip.mask.value(), source_ms)},
+      {"effects", effects_for_window(clip, source_ms)},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
       // 0 if there is no clip to come from.
@@ -250,8 +283,8 @@ EditorSession::EditorSession(Project project, QObject* parent)
     const TextItem* item = selected_text();
     const ShapeItem* shape = selected_shape();
     // The values of an animated item are other ones at another time.
-    if ((clip && clip->animations.value()) || (item && item->animations.value()) ||
-        (shape && shape->animations.value())) {
+    if ((clip && (clip->animations.value() || has_moving_mask(*clip))) ||
+        (item && item->animations.value()) || (shape && shape->animations.value())) {
       emit selectionChanged();
     }
   });
@@ -384,6 +417,10 @@ std::optional<PlacedItem> EditorSession::copied() const {
 void EditorSession::set_selected(std::vector<std::string> ids) {
   if (ids == selected_) return;
   selected_ = std::move(ids);
+  if (shown_mask_ != -1) {
+    shown_mask_ = -1;
+    emit shownMaskChanged();
+  }
   update_can();
   emit selectedIdsChanged();
   emit selectionChanged();
@@ -436,8 +473,9 @@ QVariantMap EditorSession::selection() const {
                        {"inMs", clip->source_in_ms},
                        {"outMs", clip->source_out_ms},
                        {"endMs", end_ms(*clip)}};
-    result.insert(properties_of(document(), *clip));
-    add_animations(clip->animations.value(), source_at(*clip, playback_.playhead_ms()), result);
+    const Ms source_ms = source_at(*clip, playback_.playhead_ms());
+    result.insert(properties_of(document(), *clip, source_ms));
+    add_animations(clip->animations.value(), source_ms, result);
     result.insert(counts);
     QStringList animated = result["animated"].toStringList();
     for (const PlacedItem& item : alike()) {
@@ -447,6 +485,23 @@ QVariantMap EditorSession::selection() const {
       }
     }
     result["animated"] = animated;
+    // Types of effects that one of the clips has twice: without a place nobody knows which is
+    // meant.
+    QStringList twice;
+    for (const PlacedItem& item : alike()) {
+      const std::vector<Effect>& effects = effects_of(*item.clip);
+      for (const Effect& effect : effects) {
+        const QString type = text(effect.type.name());
+        const bool several = std::ranges::count(effects, effect.type.value(),
+                                                [](const Effect& e) { return e.type.value(); }) > 1;
+        if (several && !twice.contains(type)) twice.append(type);
+      }
+    }
+    result["twice"] = twice;
+    if (const MediaEntry* entry = project_.find_media(clip->asset_id);
+        entry && entry->info.height > 0) {
+      result["pictureAspect"] = static_cast<double>(entry->info.width) / entry->info.height;
+    }
     const auto& rows = library_.media()->rows();
     const auto row = std::ranges::find(rows, text(clip->asset_id), &MediaRow::id);
     if (row != rows.end()) {
@@ -791,6 +846,89 @@ void EditorSession::changeEffects(const QVariantList& effects, const QString& mo
   edit({{"set_effects", object({{"clip_ids", id_list(ids_of(alike()))},
                                 {"effects", generic(QVariant(effects))},
                                 {"mode", mode.toStdString()}})}});
+}
+
+rfl::Generic::Object EditorSession::mask_params(int effect) const {
+  rfl::Generic::Object params;
+  const std::vector<PlacedItem> clips = alike();
+  params["clip_ids"] = id_list(ids_of(clips));
+  const Clip* last = selected_clip();
+  if (!last || effect < 0 || effect >= static_cast<int>(effects_of(*last).size())) return params;
+  params["effect"] = rfl::Generic(effects_of(*last)[static_cast<std::size_t>(effect)].type.name());
+  if (clips.size() == 1) params["effect_index"] = rfl::Generic(effect);
+  return params;
+}
+
+void EditorSession::changeMask(const QVariantMap& changes, int effect) {
+  const Clip* last = selected_clip();
+  if (!last || effect >= static_cast<int>(effects_of(*last).size())) return;
+  const std::string type =
+      effect < 0 ? "" : effects_of(*last)[static_cast<std::size_t>(effect)].type.name();
+  const auto has_mask = [&](const PlacedItem& item) {
+    if (type.empty()) return item.clip->mask.value().has_value();
+    return std::ranges::any_of(effects_of(*item.clip), [&](const Effect& e) {
+      return e.type.name() == type && e.mask.value();
+    });
+  };
+  QVariantMap mask =
+      mask_for_window(effect < 0 ? last->mask.value()
+                                 : effects_of(*last)[static_cast<std::size_t>(effect)].mask.value(),
+                      source_at(*last, playback_.playhead_ms()));
+  const bool is_new = mask.isEmpty();
+  const bool fixed = is_new || mask["fixed"].toBool();
+  const bool only_edge = std::ranges::all_of(changes.keys(), [](const QString& name) {
+    return name == QStringLiteral("feather") || name == QStringLiteral("inverted");
+  });
+  // The areas of other clips stay if only the edge changes, and so do those that move.
+  const bool keeps_areas = !fixed || (only_edge && std::ranges::all_of(alike(), has_mask));
+  if (is_new) {
+    mask = {{"shape", "rectangle"}, {"x", 50},      {"y", 50},
+            {"width", 60},          {"height", 60}, {"corner", 0},
+            {"rotation", 0},        {"feather", 0}, {"inverted", false}};
+  }
+  mask.insert(changes);
+  QVariantMap given;
+  if (keeps_areas) {
+    if (changes.contains("feather")) given["feather_percent"] = changes["feather"];
+    if (changes.contains("inverted")) given["inverted"] = changes["inverted"];
+  } else {
+    given["areas"] = QVariantList{QVariantMap{{"shape", mask["shape"]},
+                                              {"x_percent", mask["x"]},
+                                              {"y_percent", mask["y"]},
+                                              {"width_percent", mask["width"]},
+                                              {"height_percent", mask["height"]},
+                                              {"corner_percent", mask["corner"]},
+                                              {"rotation_degrees", mask["rotation"]}}};
+    given["feather_percent"] = mask["feather"];
+    given["inverted"] = mask["inverted"];
+  }
+  auto params = mask_params(effect);
+  params["mask"] = generic(QVariant(given));
+  edit({{"set_mask", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::removeMask(int effect) {
+  auto params = mask_params(effect);
+  params["remove"] = rfl::Generic(true);
+  edit({{"set_mask", rfl::Generic(std::move(params))}});
+}
+
+QPointF EditorSession::toPicture(const QString& clip_id, const QPointF& canvas) const {
+  const Clip* clip = find_clip_in(document(), clip_id.toStdString());
+  const MediaEntry* entry = clip ? project_.find_media(clip->asset_id) : nullptr;
+  if (!entry) return {};
+  const Point at = canvas_to_picture(*clip, entry->info, canvas_width(), canvas_height(),
+                                     playback_.playhead_ms(), {canvas.x(), canvas.y()});
+  return {at[0], at[1]};
+}
+
+QPointF EditorSession::fromPicture(const QString& clip_id, const QPointF& percent) const {
+  const Clip* clip = find_clip_in(document(), clip_id.toStdString());
+  const MediaEntry* entry = clip ? project_.find_media(clip->asset_id) : nullptr;
+  if (!entry) return {};
+  const Point at = picture_to_canvas(*clip, entry->info, canvas_width(), canvas_height(),
+                                     playback_.playhead_ms(), {percent.x(), percent.y()});
+  return {at[0], at[1]};
 }
 
 void EditorSession::changeTransition(const QString& type, qint64 ms) {

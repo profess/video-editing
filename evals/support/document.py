@@ -103,6 +103,37 @@ class TransitionIn(DocumentModel):
     duration_ms: Ms
 
 
+class AreaPlace(DocumentModel):
+    """In thousandths of the file's picture; x and y are the middle."""
+
+    at_ms: Ms
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+class MaskArea(DocumentModel):
+    shape: Literal["rectangle", "ellipse"]
+    places: list[AreaPlace]
+    corner_percent: int | None = None
+    rotation_degrees: int | None = None
+
+
+class SearchedRange(DocumentModel):
+    start_ms: Ms
+    end_ms: Ms
+
+
+class Mask(DocumentModel):
+    """A part of a picture (src/document/masks.cpp). Usual values are absent."""
+
+    areas: list[MaskArea]
+    feather_percent: int | None = None
+    inverted: bool | None = None
+    searched: SearchedRange | None = None
+
+
 class Effect(DocumentModel):
     """Something done to a clip's picture. Usual values are absent (src/document/effects.cpp)."""
 
@@ -117,6 +148,7 @@ class Effect(DocumentModel):
     size_percent: int | None = None
     angle_degrees: int | None = None
     hue_degrees: int | None = None
+    mask: Mask | None = None
 
 
 class MediaClip(DocumentModel):
@@ -147,6 +179,7 @@ class MediaClip(DocumentModel):
     flip_y: bool | None = None
     disabled: bool | None = None
     effects: list[Effect] | None = None
+    mask: Mask | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None
 

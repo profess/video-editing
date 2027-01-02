@@ -201,8 +201,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 20);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
-                                    // plan 24: 3
+            expected.size() + 21);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                                    // plan 24: 3, plan 28: 1
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {
@@ -343,6 +343,85 @@ TEST(Effects, MustBeValidInADocument) {
   }
 }
 
+TEST(Masks, MustBeValidInADocument) {
+  const json place = {{"at_ms", 0}, {"x", 500}, {"y", 500}, {"width", 500}, {"height", 500}};
+  const auto with = [&](const json& changes) {
+    json changed = place;
+    changed.update(changes);
+    return changed;
+  };
+  const auto mask = [](const json& places, const json& more = json::object(),
+                       const char* shape = "rectangle") {
+    json area = {{"shape", shape}, {"places", places}};
+    area.update(more);
+    return json{{"areas", json::array({area})}};
+  };
+  const auto also = [](json mask, const char* field, const json& value) {
+    mask[field] = value;
+    return mask;
+  };
+  const json good = mask(json::array({place}));
+  const json range = {{"start_ms", 0}, {"end_ms", 5}};
+  const auto is_valid = [](const json& mask, bool of_effect) {
+    json document = two_clips();
+    json& clip = document["tracks"][0]["clips"][0];
+    if (of_effect) {
+      clip["effects"] = {{{"type", "blur"}, {"mask", mask}}};
+    } else {
+      clip["mask"] = mask;
+    }
+    try {
+      editor::validate_document(parse(document), make_context(kAssets).assets);
+    } catch (const editor::InvariantViolation&) {
+      return false;
+    }
+    return true;
+  };
+  EXPECT_TRUE(is_valid(good, false));
+  EXPECT_TRUE(is_valid(good, true));
+  EXPECT_TRUE(is_valid(also(good, "searched", range), true));
+  EXPECT_FALSE(is_valid(also(good, "searched", range), false));
+  const std::vector<json> wrong = {
+      {{"areas", json::array()}},
+      {{"areas", json(9, good["areas"][0])}},
+      mask(json::array()),
+      mask(json::array({with({{"at_ms", 5}})})),
+      mask(json::array({place, place})),
+      mask(json::array({with({{"at_ms", 5}}), place})),
+      mask(json::array({with({{"x", -1001}})})),
+      mask(json::array({with({{"y", 2001}})})),
+      mask(json::array({with({{"width", -1}})})),
+      mask(json::array({with({{"height", 3001}})})),
+      mask(json::array({place}), {{"corner_percent", 0}}),
+      mask(json::array({place}), {{"rotation_degrees", 0}}),
+      mask(json::array({place}), {{"corner_percent", 5}}, "ellipse"),
+      also(good, "feather_percent", 0),
+      also(good, "inverted", false),
+      also(good, "searched", {{"start_ms", 6}, {"end_ms", 5}}),
+  };
+  for (const json& one : wrong) EXPECT_FALSE(is_valid(one, true)) << one;
+}
+
+/// Times of another file mean nothing: then the whole picture is blurred until somebody looks.
+TEST(Masks, OfFacesAreUnknownInAnotherFile) {
+  json start = two_clips();
+  start["tracks"][0]["clips"][0]["effects"] = json::parse(R"([{"type": "blur", "mask": {
+      "areas": [{"shape": "ellipse", "places": [
+        {"at_ms": 0, "x": 200, "y": 500, "width": 100, "height": 100},
+        {"at_ms": 2000, "x": 400, "y": 500, "width": 100, "height": 100}]}],
+      "searched": {"start_ms": 0, "end_ms": 20000}}}])");
+  const auto context = make_context(json{{"a", asset(20000)}, {"b", asset(20000)}});
+  const auto mask = [&](const json& params) {
+    const auto result = apply_operation(parse(start), "replace_clip", generic(params), context);
+    return effects_of_first(result.document)[0]["mask"];
+  };
+  const json other = mask({{"clip_id", "c1"}, {"asset_id", "b"}, {"source_in_ms", 3000}});
+  EXPECT_EQ(other["searched"], json::parse(R"({"start_ms": 0, "end_ms": 0})"));
+  EXPECT_EQ(other["areas"][0]["places"].size(), 1U);
+  const json same = mask({{"clip_id", "c1"}, {"asset_id", "a"}, {"source_in_ms", 3000}});
+  EXPECT_EQ(same, start["tracks"][0]["clips"][0]["effects"][0]["mask"]);
+}
+
 // --- single operations ---
 
 TEST(Operations, UpdateTextKeepsUnchangedStyleFields) {
@@ -479,6 +558,8 @@ TEST(QuickEdits, JoiningUndoesASplitExactly) {
   json start = three_clips();
   start["tracks"][0]["clips"][1].update(json::parse(R"({
     "fade_in_ms": 100, "fade_out_ms": 200, "scale_percent": 120, "effects": [{"type": "glow"}],
+    "mask": {"areas": [{"shape": "ellipse", "places": [
+      {"at_ms": 0, "x": 500, "y": 500, "width": 300, "height": 300}]}]},
     "transition_in": {"type": "dissolve", "duration_ms": 400}})"));
   const auto document = parse(start);
   const auto context = make_context(kTen);

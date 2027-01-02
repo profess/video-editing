@@ -2,10 +2,12 @@
 
 #include <cmath>
 #include <functional>
+#include <map>
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 
 namespace editor {
@@ -42,10 +44,63 @@ void add_animations(const std::optional<Animations>& animations, Ms start, Ms en
   view["keyframes"] = rfl::Generic(all);
 }
 
+/// Up to this many places of a mask are shown.
+constexpr std::size_t kPlacesShown = 10;
+
+void add_place(const AreaAt& at, rfl::Generic::Object& view) {
+  // Thousandths, in percent.
+  const auto percent = [](double value) { return rounded(value / 10); };
+  view["x_percent"] = percent(at.x);
+  view["y_percent"] = percent(at.y);
+  view["width_percent"] = percent(at.width);
+  view["height_percent"] = percent(at.height);
+}
+
+/// In the form that set_mask takes, with timeline times. The places at the clip's edges are
+/// filled in, so that the same movement comes out if they are given back.
+rfl::Generic mask_view(const Mask& mask, const Clip& clip) {
+  rfl::Generic::Array areas;
+  for (const MaskArea& area : mask.areas) {
+    rfl::Generic::Object one;
+    one["shape"] = rfl::Generic(area.shape.name());
+    if (area.places.size() == 1) {
+      add_place(area_at(area, 0), one);
+    } else if (area.places.size() > kPlacesShown) {
+      one["moving"] = rfl::Generic(true);
+      one["place_count"] = rfl::Generic(static_cast<std::int64_t>(area.places.size()));
+    } else {
+      std::map<Ms, AreaAt> inside;
+      for (const Ms at : {clip.source_in_ms, clip.source_out_ms}) {
+        inside[timeline_at(clip, at)] = area_at(area, static_cast<double>(at));
+      }
+      for (const AreaPlace& place : area.places) {
+        if (place.at_ms < clip.source_in_ms || place.at_ms > clip.source_out_ms) continue;
+        inside[timeline_at(clip, place.at_ms)] = area_at(area, static_cast<double>(place.at_ms));
+      }
+      rfl::Generic::Array places;
+      for (const auto& [at, place] : inside) {
+        rfl::Generic::Object entry;
+        entry["at_ms"] = rfl::Generic(at);
+        add_place(place, entry);
+        places.emplace_back(entry);
+      }
+      one["places"] = rfl::Generic(places);
+    }
+    if (const int corner = corner_percent(area)) one["corner_percent"] = rfl::Generic(corner);
+    if (const int turn = rotation_degrees(area)) one["rotation_degrees"] = rfl::Generic(turn);
+    areas.emplace_back(one);
+  }
+  rfl::Generic::Object view;
+  view["areas"] = rfl::Generic(areas);
+  if (const int feather = feather_percent(mask)) view["feather_percent"] = rfl::Generic(feather);
+  if (is_inverted(mask)) view["inverted"] = rfl::Generic(true);
+  return rfl::Generic(view);
+}
+
 /// With usual values, so that the agent need not know them.
-rfl::Generic effects_view(const std::vector<Effect>& effects) {
+rfl::Generic effects_view(const Clip& clip) {
   rfl::Generic::Array all;
-  for (const Effect& effect : effects) {
+  for (const Effect& effect : effects_of(clip)) {
     rfl::Generic::Object one;
     one["type"] = rfl::Generic(effect.type.name());
     const EffectKind& kind = kind_of(effect);
@@ -54,6 +109,8 @@ rfl::Generic effects_view(const std::vector<Effect>& effects) {
       if (kind.*setting.range) one[setting.name] = rfl::Generic(values.*setting.value);
     }
     if (!is_enabled(effect)) one["enabled"] = rfl::Generic(false);
+    if (const auto& mask = effect.mask.value()) one["mask"] = mask_view(*mask, clip);
+    if (is_searched(effect)) one["made_by"] = rfl::Generic("blur_faces");
     all.emplace_back(one);
   }
   return rfl::Generic(all);
@@ -108,7 +165,8 @@ std::optional<rfl::Generic::Object> properties_view(
   add("flip_x", clip.flip_x);
   add("flip_y", clip.flip_y);
   add("disabled", clip.disabled);
-  if (!effects_of(clip).empty()) view["effects"] = effects_view(effects_of(clip));
+  if (!effects_of(clip).empty()) view["effects"] = effects_view(clip);
+  if (const auto& mask = clip.mask.value()) view["mask"] = mask_view(*mask, clip);
   if (transition) {
     rfl::Generic::Object shown;
     shown["type"] = rfl::Generic(transition->type.name());

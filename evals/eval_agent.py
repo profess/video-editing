@@ -327,6 +327,22 @@ def check_slideshow(doc: ProjectDocument, applied: int) -> str | None:
     return None if times == expected else f"times {times}"
 
 
+def check_circle(doc: ProjectDocument, applied: int) -> str | None:
+    """Of pictures of 1920 x 1080: an ellipse that is as wide as it is high, in pixels."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    if [clip.id for clip in doc.main_track.clips if clip.mask] != ["c2"]:
+        return "expected a mask on the second clip only"
+    mask = doc.main_track.clips[1].mask
+    if mask is None or len(mask.areas) != 1 or mask.inverted:
+        return f"mask {mask}"
+    place = mask.areas[0].places[0]
+    if mask.areas[0].shape != "ellipse" or place.height == 0:
+        return f"area {mask.areas[0]}"
+    ratio = place.width * 1920 / (place.height * 1080)
+    return None if 0.9 <= ratio <= 1.1 else f"{ratio:.2f} times as wide as high"
+
+
 @dataclass
 class Case:
     prompt: str
@@ -405,6 +421,7 @@ CASES = [
         pictures=PHOTOS,
         empty=True,
     ),
+    Case("Show the second clip in a circle", check_circle),
 ]
 
 

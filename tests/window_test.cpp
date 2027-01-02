@@ -18,6 +18,7 @@
 
 #include "app/app_controller.hpp"
 #include "app/editor/timeline_controller.hpp"
+#include "document/effects.hpp"
 
 namespace {
 
@@ -125,6 +126,18 @@ class Window : public testing::Test {
 
   void type(const char* text) {
     for (; *text; ++text) QTest::keyClick(window, *text);
+  }
+
+  /// Also finds what a Repeater made, which has no parent but the item it is shown in.
+  QQuickItem* named(const QString& name) const {
+    std::function<QQuickItem*(QQuickItem*)> look = [&](QQuickItem* item) -> QQuickItem* {
+      if (item->objectName() == name) return item;
+      for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = look(child)) return found;
+      }
+      return nullptr;
+    };
+    return look(window->contentItem());
   }
 
   template <class T>
@@ -453,6 +466,115 @@ TEST_F(Window, EveryMenuEntryOfAClipWorks) {
   ASSERT_TRUE(menu);
   EXPECT_TRUE(entry("footage.mkv")->property("enabled").toBool());
   EXPECT_FALSE(entry("sound.m4a")->property("enabled").toBool());
+}
+
+TEST_F(Window, CutsOutAPartOfThePicture) {
+  open_example();
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  const QPoint main_row = tracks() + QPoint(60, 28 + 64 + 32);
+  const auto clips = [&] {
+    std::vector<editor::Clip> result;
+    for (const editor::Track& track : session().document().tracks) {
+      const auto* clips = editor::clips_of(track);
+      if (clips && editor::is_video(track)) {
+        result.insert(result.end(), clips->begin(), clips->end());
+      }
+    }
+    return result;
+  };
+  const auto place = [](const std::optional<editor::Mask>& mask) {
+    return mask ? mask->areas.at(0).places.at(0) : editor::AreaPlace{.width = -1};
+  };
+  QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
+  session().changeMask({{"shape", "ellipse"}, {"width", 33.4}, {"height", 50}});
+  EXPECT_EQ(place(clips()[0].mask.value()).width, 334);
+  auto* panel = window->findChild<QQuickItem*>("inspector");
+  const auto show = [&](const QQuickItem* item) {
+    QTest::qWait(100);
+    panel->setProperty("contentY", item->mapToItem(panel, {0, 0}).y() +
+                                       panel->property("contentY").toDouble() - 60);
+    QTest::qWait(100);
+  };
+  show(window->findChild<QQuickItem*>("crop"));
+  screenshot("crop");
+
+  // The middle handle, dragged by a quarter of the canvas to the left.
+  auto* handle = named("maskHandle11");
+  ASSERT_TRUE(handle);
+  auto* outline = handle->parentItem()->parentItem();
+  const QPoint from = scene(handle, {handle->width() / 2, handle->height() / 2});
+  const int by = static_cast<int>(outline->width() / 4);
+  QTest::mousePress(window, Qt::LeftButton, {}, from);
+  QTest::mouseMove(window, from - QPoint(by / 2, 0));
+  QTest::mouseMove(window, from - QPoint(by, 0));
+  QTest::mouseRelease(window, Qt::LeftButton, {}, from - QPoint(by, 0));
+  EXPECT_NEAR(place(clips()[0].mask.value()).x, 250, 3);
+  EXPECT_EQ(place(clips()[0].mask.value()).y, 500);
+  EXPECT_EQ(place(clips()[0].mask.value()).width, 334);
+
+  // The lower right corner: the upper left one stays.
+  QTest::qWait(50);
+  auto* corner = named("maskHandle22");
+  ASSERT_TRUE(corner);
+  const auto before = place(clips()[0].mask.value());
+  const QPoint start = scene(corner, {corner->width() / 2, corner->height() / 2});
+  const QPoint to = start + QPoint(static_cast<int>(outline->width() / 10), 0);
+  QTest::mousePress(window, Qt::LeftButton, {}, start);
+  QTest::mouseMove(window, start + QPoint(5, 0));
+  QTest::mouseMove(window, to);
+  QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+  const auto after = place(clips()[0].mask.value());
+  EXPECT_NEAR(after.width, 434, 4);
+  EXPECT_NEAR(after.height, 500, 2);
+  EXPECT_NEAR(after.x - after.width / 2, before.x - before.width / 2, 3);
+
+  session().changeMask({{"feather", 20}});
+  EXPECT_EQ(place(clips()[0].mask.value()).width, after.width);
+  session().removeMask();
+  EXPECT_FALSE(clips()[0].mask.value());
+
+  // Of two blurs the second is limited. It keeps its mask when it is changed, and when the first
+  // goes.
+  session().changeEffects({QVariantMap{{"type", "blur"}, {"amount_percent", 10}},
+                           QVariantMap{{"type", "blur"}, {"amount_percent", 50}}});
+  QTest::qWait(50);
+  auto* only_here = named("onlyHere1");
+  ASSERT_TRUE(only_here);
+  QMetaObject::invokeMethod(only_here, "clicked");
+  const auto masks = [&](std::size_t clip) {
+    std::string result;
+    const std::vector<editor::Clip> all = clips();
+    for (const editor::Effect& effect : editor::effects_of(all[clip])) {
+      result += effect.mask.value() ? "m" : "-";
+    }
+    return result;
+  };
+  EXPECT_EQ(masks(0), "-m");
+  EXPECT_EQ(session().property("shownMask"), 1);
+  show(only_here);
+  screenshot("only-here");
+  QQuickItem* section = window->findChild<QQuickItem*>("addEffect")->parentItem();
+  QMetaObject::invokeMethod(section, "change", Q_ARG(QVariant, 1),
+                            Q_ARG(QVariant, "amount_percent"), Q_ARG(QVariant, 70));
+  EXPECT_EQ(masks(0), "-m");
+  QMetaObject::invokeMethod(section, "remove", Q_ARG(QVariant, 0));
+  EXPECT_EQ(masks(0), "m");
+  EXPECT_EQ(session().property("shownMask"), -1);
+
+  // For two clips "Only here" names the type, which must be there once in each.
+  session().playback()->seek(3000);
+  QTest::keyClick(window, Qt::Key_S, Qt::ShiftModifier);
+  ASSERT_EQ(clips().size(), 2U);
+  QTest::mouseClick(window, Qt::LeftButton, {}, main_row);
+  QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, main_row + QPoint(120, 0));
+  session().removeMask(0);
+  EXPECT_EQ(masks(0) + masks(1), "--");
+  QTest::qWait(50);
+  only_here = named("onlyHere0");
+  ASSERT_TRUE(only_here);
+  EXPECT_TRUE(only_here->isEnabled());
+  QMetaObject::invokeMethod(only_here, "clicked");
+  EXPECT_EQ(masks(0) + masks(1), "mm");
 }
 
 TEST_F(Window, SelectsSeveralAndKnowsTheKeys) {
