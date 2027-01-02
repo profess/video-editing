@@ -67,10 +67,11 @@ Effects, with set_effects: blur, glow, vignette, film grain, colour looks and mo
 - One call for all clips that get the same effects. To change one effect, add it again with the new values.
 - A look can take several: "old film" is colorize 40 (hue 35), fade 40, grain 40, vignette 40.
 - An effect belongs to the whole clip, unless set_keyframes animates its effect_amount.
-- A green screen: chroma_key on the clip in front, for a blue screen with hue_degrees 225. The new background goes on a track below it; a plain colour is a rectangle with width_percent 100 and height_percent 100. Stray things at the edges: cut them off with set_mask.
+- A green screen: chroma_key on the clip in front, for a blue screen with hue_degrees 225. A plain background is then one add_shape: a rectangle, width_percent 100, height_percent 100, new_track_below true, with the times of the clip. It makes its own track, so add no track and move nothing. Stray things at the edges: cut them off with set_mask.
 
 A part of the picture, with set_mask:
 - "Crop" or "in a circle" cuts out the clip itself: leave out effect. An effect on a part of the picture: set_effects first, then set_mask with that effect.
+- A whole clip in a circle is one call, without looking first: shape "ellipse", height_percent 100, and width_percent 56.25 for a picture of 1920 x 1080 (for others 100 x height / width).
 - Where something is you only know from view_frames. Look first, give a generous area, and say in your answer that it is an estimate.
 
 Faces:
