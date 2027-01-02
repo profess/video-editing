@@ -13,6 +13,7 @@
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text.hpp"
+#include "document/time_map.hpp"
 
 namespace editor {
 namespace {
@@ -53,14 +54,15 @@ const Word* cut_word(const FootageLayers& layers, Ms edge) {
 bool goes_on(const Clip& a, const Clip& b) {
   return end_ms(a) == b.timeline_start_ms && a.asset_id == b.asset_id &&
          a.source_out_ms == b.source_in_ms && is_disabled(a) == is_disabled(b) &&
-         speed_percent(a) == speed_percent(b);
+         speed_percent(a) == speed_percent(b) && !has_time_map(a) && !has_time_map(b);
 }
 
 void find_cut_words(const std::vector<Clip>& clips, const FootageIndexes& indexes,
                     const std::vector<AssetInfo>& assets, std::vector<EditIssue>& issues) {
   for (std::size_t i = 0; i < clips.size(); ++i) {
     const Clip& clip = clips[i];
-    if (is_silent(clip) || is_disabled(clip)) continue;
+    // With points the source times say nothing about the edges.
+    if (is_silent(clip) || is_disabled(clip) || has_time_map(clip)) continue;
     const auto index = indexes.find(clip.asset_id);
     if (index == indexes.end()) continue;
     const AssetInfo* asset = find_asset(assets, clip.asset_id);

@@ -13,6 +13,8 @@ ColumnLayout {
     readonly property bool readOnly: session.proposed
     readonly property bool isVideo: item.trackKind === "video"
     readonly property string clipId: item.id ?? ""
+    /// Its speed isn't one constant number; see ClipTime.
+    readonly property bool changesTime: (item.speeds ?? []).length > 0
 
     /// `changes` has params of `set_clip_properties`.
     function change(changes) {
@@ -40,6 +42,7 @@ ColumnLayout {
 
         ValueSlider {
             Layout.fillWidth: true
+            visible: !panel.changesTime
             label: qsTr("Speed")
             from: 10
             to: 400
@@ -55,8 +58,14 @@ ColumnLayout {
 
         Caption {
             Layout.fillWidth: true
-            visible: !(panel.item.speedHeard ?? true)
+            visible: !panel.changesTime && !(panel.item.speedHeard ?? true)
             text: qsTr("Only heard from 25 to 400 %")
+        }
+
+        ClipTime {
+            Layout.fillWidth: true
+            session: panel.session
+            ripple: ripple.checked
         }
 
         RowLayout {
@@ -352,76 +361,7 @@ ColumnLayout {
         onChanged: (effects, mode) => panel.session.changeEffects(effects, mode)
     }
 
-    // --- transition ---
-    ColumnLayout {
-        id: transition
-
-        readonly property double longest: panel.item.longestTransitionMs ?? 0
-        readonly property string type: panel.item.transition ?? "none"
-
-        spacing: 10
-
-        PropertyHeading {
-            readOnly: panel.readOnly
-            text: qsTr("Transition")
-            onReset: {
-                if (transition.type !== "none")
-                    panel.session.changeTransition("none", 500);
-            }
-        }
-
-        Caption {
-            Layout.fillWidth: true
-            visible: transition.longest === 0
-            wrapMode: Text.Wrap
-            text: qsTr("Move it next to another clip for a transition.")
-        }
-
-        Segmented {
-            visible: transition.longest > 0
-            enabled: !panel.readOnly
-            value: transition.type
-            options: panel.isVideo ? [
-                {
-                    value: "none",
-                    label: qsTr("None")
-                },
-                {
-                    value: "dissolve",
-                    label: qsTr("Dissolve")
-                },
-                {
-                    value: "dip_to_black",
-                    label: qsTr("Black")
-                },
-                {
-                    value: "dip_to_white",
-                    label: qsTr("White")
-                }
-            ] : [
-                {
-                    value: "none",
-                    label: qsTr("None")
-                },
-                {
-                    value: "crossfade",
-                    label: qsTr("Crossfade")
-                }
-            ]
-            onChosen: value => {
-                if (value !== transition.type)
-                    panel.session.changeTransition(value, panel.item.transitionMs || Math.min(500, transition.longest));
-            }
-        }
-
-        TimeField {
-            Layout.fillWidth: true
-            visible: transition.type !== "none"
-            session: panel.session
-            label: qsTr("Length")
-            value: panel.item.transitionMs ?? 0
-            readOnly: panel.readOnly
-            onCommitted: ms => panel.session.changeTransition(transition.type, ms)
-        }
+    ClipTransition {
+        session: panel.session
     }
 }

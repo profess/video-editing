@@ -360,4 +360,5 @@ From [round 2](critiques/28-masks-and-tracking-goldfish-round-2.md), and the for
 - `set_effects` may change the type between `blur` and `pixelate` for an effect with `searched`, if `was` names it; its mask stays.
 - If x or y is the same in all places of `follow_face`, the clip gets a constant value and no keyframes.
 - If someone asks for stabilising and blurred faces on one clip, the agent blurs the faces, leaves stabilising off and asks in its answer. The plan wanted a question first, but the agent can't ask during a run.
+- Clips that freeze, turn around or repeat ([plan 27](27-transitions-and-time.md)): faces are blurred there, but `follow_face` changes nothing and says why, because such clips can't get keyframes. Backwards it uses two keyframes at each change of the shot instead of `hold`.
 - The switch "Find faces in videos" is saved with the other settings by "Save".

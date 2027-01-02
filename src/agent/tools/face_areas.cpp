@@ -239,7 +239,9 @@ std::optional<Span> span_of(const Face& face, const std::vector<Ms>& cuts,
   const Seen all = seen(face, cuts, file.duration_ms);
   // A file's pictures don't always come exactly at the calculated times, so a face is covered one
   // picture further than the cut.
-  const Ms picture = (1000 * file.rate.den + file.rate.num - 1) / file.rate.num;
+  // Backwards the picture before the cut is shown for just as long, so add what rounding takes
+  // away.
+  const Ms picture = (1000 * file.rate.den + file.rate.num - 1) / file.rate.num + 2;
   const auto shown_from = [&](Ms cut) {
     return (2 * picture_of_cut(cut, file.rate) - 1) * 500 * file.rate.den / file.rate.num;
   };

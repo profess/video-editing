@@ -21,6 +21,7 @@
 #include "engine/sound/sound_filter.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/made_picture.hpp"
+#include "engine/video/source_pool.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/caption_file.hpp"
 #include "export/gif_writer.hpp"
@@ -45,7 +46,7 @@ class ExactPictures {
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
     const MadeFile* made = made_picture(request_.made, layer.clip_id);
-    auto& source = sources_[layer.clip_id];
+    auto& source = sources_[decoder_id(layer.clip_id, layer.round)];
     try {
       if (!source) {
         source = std::make_unique<VideoSource>(
@@ -57,10 +58,13 @@ class ExactPictures {
     } catch (const std::exception& error) {
       fail(layer.asset_id, error.what());
     }
-    const std::int64_t us =
-        picture_time_us(layer.source_frame, layer.source_ms, facts_.at(layer.asset_id).rate, made,
-                        smooth_.contains(layer.clip_id));
-    source->want(us, kAheadUs);
+    const Rate rate = facts_.at(layer.asset_id).rate;
+    const std::int64_t us = picture_time_us(layer, rate, made, smooth_.contains(layer.clip_id));
+    if (layer.backwards) {
+      source->want_before(us, frame_time_us(step_backwards(kPictures), rate));
+    } else {
+      source->want(us, kAheadUs);
+    }
     const auto until = std::chrono::steady_clock::now() + kPatience;
     while (true) {
       std::unique_lock lock(mutex_);
@@ -77,8 +81,8 @@ class ExactPictures {
 
   /// Closes the files of clips that are over, and forgets the stills that weren't used since the
   /// last call.
-  void keep_only(const std::set<std::string>& clips) {
-    std::erase_if(sources_, [&](const auto& entry) { return !clips.contains(entry.first); });
+  void keep_only(const std::set<std::string>& decoders) {
+    std::erase_if(sources_, [&](const auto& entry) { return !decoders.contains(entry.first); });
     std::erase_if(stills_, [&](const auto& entry) { return !stills_used_.contains(entry.first); });
     stills_used_.clear();
   }
@@ -191,11 +195,23 @@ class Frames {
                        .height = raw(document_.settings.height),
                        .exact = true,
                        .complete = true};
-    std::set<std::string> clips;
+    std::set<std::string> decoders;
+    // Both of a loop, or the one for the next round would be closed.
+    const auto use = [&](const VideoLayer& video) {
+      for (const int round : {0, 1}) decoders.insert(decoder_id(video.clip_id, round));
+    };
     for (const SceneLayer& layer : scene_at(document_, number, facts_)) {
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
-        clips.insert(video->clip_id);
+        use(*video);
         frame.layers.emplace_back(pictures_.get(*video));
+      } else if (const auto* transition = std::get_if<TransitionLayer>(&layer)) {
+        use(transition->before);
+        use(transition->after);
+        frame.layers.emplace_back(TransitionPicture{.before = pictures_.get(transition->before),
+                                                    .after = pictures_.get(transition->after),
+                                                    .code = transition->code,
+                                                    .progress = transition->progress,
+                                                    .angle = transition->angle});
       } else if (const auto* solid = std::get_if<SolidLayer>(&layer)) {
         frame.layers.emplace_back(*solid);
       } else if (const auto* shape = std::get_if<ShapeLayer>(&layer)) {
@@ -204,7 +220,7 @@ class Frames {
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }
     }
-    pictures_.keep_only(clips);
+    pictures_.keep_only(decoders);
     drawn_ = screen_.draw(frame);
     if (zoom_ > 1) halve();
     return reinterpret_cast<const std::uint8_t*>(drawn_.constData());

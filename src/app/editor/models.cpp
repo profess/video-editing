@@ -14,6 +14,7 @@
 #include "document/generic.hpp"
 #include "document/masks.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "timeline/layout.hpp"
@@ -53,11 +54,17 @@ bool muted(const Track& track) {
 /// "50 % · muted · ", or nothing. In front, because a short clip cuts off the end.
 QString badge(const Clip& clip) {
   QString result;
-  if (const int speed = speed_percent(clip); speed != 100) {
-    result += QStringLiteral("%1 % · ").arg(speed);
+  const auto speed = constant_speed(clip);
+  if (speed && (*speed != 100 || has_time_map(clip))) {
+    result += QStringLiteral("%1 % · ").arg(*speed);
   }
   if (is_muted(clip)) result += QStringLiteral("muted · ");
   return result;
+}
+
+QString time_sign(const Clip& clip) {
+  if (direction(clip) == Direction::backwards) return QStringLiteral("rewind");
+  return constant_speed(clip) ? QString() : QStringLiteral("activity");
 }
 
 /// Of all properties together, those inside the item.
@@ -109,6 +116,7 @@ std::vector<ItemRow> item_rows(const Track& track, const std::vector<MediaEntry>
                       .disabled = is_disabled(clip),
                       .has_sound = entry != media.end() && entry->info.has_audio,
                       .silent = is_silent(clip) || is_disabled(clip),
+                      .time_sign = time_sign(clip),
                       .ghost = is_preview(clip.id),
                       .transition_ms = transition ? transition->duration_ms : 0,
                       .unsearched = shows_unsearched(clip),
@@ -208,6 +216,7 @@ const std::vector<Role<ItemRow>>& ItemRow::roles() {
       {"disabled", field<&ItemRow::disabled>},
       {"hasSound", field<&ItemRow::has_sound>},
       {"silent", field<&ItemRow::silent>},
+      {"timeSign", field<&ItemRow::time_sign>},
       {"unsearched", field<&ItemRow::unsearched>},
       {"ghost", field<&ItemRow::ghost>},
       {"transitionMs", field<&ItemRow::transition_ms>},

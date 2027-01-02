@@ -19,6 +19,9 @@ const std::vector<Keyframe>* keyframes_of(const TextItem& item, const std::strin
 const std::vector<Keyframe>* keyframes_of(const ShapeItem& item, const std::string& property);
 
 bool same_keyframes(const std::vector<Keyframe>& a, const std::vector<Keyframe>& b);
+/// How much of the way is done after the part `t` of the time, from 0 to 1. `easing` as in
+/// `Easing`.
+double eased(const std::string& easing, double t);
 
 struct Limits {
   int least = 0;
@@ -51,6 +54,14 @@ const ClipProperty& clip_property(const std::string& name);
 Limits limits_of(ItemKind kind, const std::string& property);
 /// Whether an item of this kind on this track can have the animation.
 bool can_animate(const Track& track, ItemKind kind, const std::string& property);
+
+/// Whether there is an easing that is this one played backwards.
+bool has_mirror_image(const Easing& easing);
+/// The keyframes of a clip that runs backwards, in order of time if they were in that of the
+/// source, and the other way round. Each curve stays with its stretch between two keyframes,
+/// mirrored; the last one means nothing and is linear. `hold`, `overshoot` and `bounce` have no
+/// mirror image, see `has_mirror_image`: they stay as they are, and play backwards.
+std::vector<Keyframe> in_other_order(const std::vector<Keyframe>& keyframes);
 
 /// Replaces the animation of a property. Without keyframes it is removed.
 void set_keyframes(AnimationsField& field, const std::string& property,

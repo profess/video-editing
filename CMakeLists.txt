@@ -25,7 +25,10 @@ add_library(document STATIC
   src/document/shapes.cpp
   src/document/sound_effects.cpp
   src/document/text_style.cpp
+  src/document/shown_picture.cpp
+  src/document/time_map.cpp
   src/document/timeline.cpp src/document/transitions.cpp
+  src/document/transition_kinds.cpp
   src/document/animation.cpp)
 target_include_directories(document PUBLIC src)
 target_link_libraries(document PUBLIC reflectcpp::reflectcpp)
@@ -76,6 +79,7 @@ add_library(operations STATIC
   src/operations/support/effect_choice.cpp
   src/operations/edits/shapes.cpp
   src/operations/edits/tracks.cpp
+  src/operations/edits/retime_clip.cpp
   src/operations/edits/trim_clip.cpp
   src/operations/edits/update_text.cpp)
 target_link_libraries(operations PUBLIC document)
@@ -208,11 +212,13 @@ target_link_libraries(editor-cli PRIVATE agent analysis processing)
 add_library(engine STATIC
   src/engine/drawing/colour.cpp
   src/engine/video/frame_times.cpp
+  src/engine/sound/line_stretch.cpp
   src/engine/video/made_picture.cpp
   src/engine/sound/mixer.cpp
   src/engine/sound/sound_chain.cpp
   src/engine/sound/sound_filter.cpp
   src/engine/video/picture_store.cpp
+  src/engine/playback_test/measure_backwards.cpp
   src/engine/playback_test/player.cpp
   src/engine/preview.cpp
   src/engine/sound/sound_output.cpp
@@ -220,6 +226,8 @@ add_library(engine STATIC
   src/engine/video/still_store.cpp
   src/engine/video/video_decoder.cpp
   src/engine/video/video_source.cpp)
+# Its search for the best place is slow without, also in debug builds and tests.
+set_source_files_properties(src/engine/sound/line_stretch.cpp PROPERTIES COMPILE_OPTIONS -O2)
 target_link_libraries(engine PUBLIC media playback
   "-framework AudioToolbox" "-framework CoreAudio" "-framework CoreVideo")
 
@@ -243,6 +251,7 @@ if(EDITOR_APP)
       src/engine/drawing/shaders/image.frag src/engine/drawing/shaders/image.vert
       src/engine/drawing/shaders/shape.frag src/engine/drawing/shaders/shape.vert
       src/engine/drawing/shaders/still.frag
+      src/engine/drawing/shaders/transition.frag src/engine/drawing/shaders/transition.vert
       src/engine/drawing/shaders/video.frag src/engine/drawing/shaders/video.vert)
   # Bundled, so that texts look the same on every Mac.
   qt_add_resources(drawing fonts PREFIX /engine/fonts BASE src/engine/drawing/fonts
@@ -349,6 +358,7 @@ if(BUILD_TESTING)
   add_suite(document_tests tests/document_json_test.cpp ONE_PROGRAM)
   add_suite(operation_case_tests tests/operation_cases_test.cpp ONE_PROGRAM)
   add_suite(operation_tests tests/operations_test.cpp ONE_PROGRAM)
+  add_suite(retime_tests tests/retime_test.cpp ONE_PROGRAM)
   add_suite(footage_tests tests/footage_test.cpp ONE_PROGRAM)
   add_suite(agent_tests tests/agent_test.cpp ONE_PROGRAM)
   add_suite(face_tests tests/face_test.cpp ONE_PROGRAM)
@@ -360,6 +370,7 @@ if(BUILD_TESTING)
   add_suite(playback_tests tests/playback_test.cpp ONE_PROGRAM)
   add_suite(timeline_tests tests/timeline_test.cpp ONE_PROGRAM)
   add_suite(engine_tests tests/engine_test.cpp)
+  add_suite(line_stretch_tests tests/line_stretch_test.cpp)
   add_suite(preview_tests tests/preview_test.cpp)
   add_suite(sound_tests tests/sound_test.cpp)
   target_link_libraries(preview_tests PRIVATE processing)

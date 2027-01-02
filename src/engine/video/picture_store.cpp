@@ -1,5 +1,6 @@
 #include "engine/video/picture_store.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <utility>
 
@@ -43,8 +44,8 @@ std::optional<std::int64_t> PictureStore::first_gap(std::int64_t from, std::int6
   return std::nullopt;
 }
 
-bool PictureStore::is_full_after(std::int64_t us) const {
-  const auto count = std::distance(entries_.lower_bound(us), entries_.end());
+bool PictureStore::is_full_between(std::int64_t from, std::int64_t to) const {
+  const auto count = std::distance(entries_.lower_bound(from), entries_.upper_bound(to));
   return static_cast<std::size_t>(count) + 2 >= max_pictures_;
 }
 
@@ -56,6 +57,23 @@ void PictureStore::trim(std::int64_t around, bool forward) {
     const bool drop_first = (forward && is_past) || around - first->first > last->first - around;
     entries_.erase(drop_first ? entries_.begin() : last);
   }
+}
+
+bool PictureStore::trim_to_range(std::int64_t from, std::int64_t to) {
+  bool fits = true;
+  while (entries_.size() > std::max<std::size_t>(max_pictures_, 1)) {
+    const auto last = std::prev(entries_.end());
+    // The last one before the range can be the closest to its start, and the first one after it
+    // the closest to its end.
+    const bool before = std::next(entries_.begin())->first <= from;
+    if (!before && std::prev(last)->first >= to) {
+      entries_.erase(last);
+      continue;
+    }
+    fits = fits && before;
+    entries_.erase(entries_.begin());
+  }
+  return fits;
 }
 
 }  // namespace editor

@@ -1,5 +1,6 @@
 #include "operations/support/properties_view.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -10,6 +11,8 @@
 #include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/sound_effects.hpp"
+#include "document/time_map.hpp"
+#include "document/transition_kinds.hpp"
 
 namespace editor {
 
@@ -23,20 +26,25 @@ struct Span {
   Ms end = 0;
   std::function<Ms(Ms)> stored;
   std::function<Ms(Ms)> shown;
+  Direction direction = Direction::forwards;
 };
 Span span_of(const Clip& clip) {
   return {clip.timeline_start_ms, end_ms(clip), [&](Ms at) { return source_at(clip, at); },
-          [&](Ms at) { return timeline_at(clip, at); }};
+          [&](Ms at) { return timeline_at(clip, at); }, direction(clip)};
 }
 
-/// The keyframes inside the item, at timeline times, and the values at its edges.
+/// The keyframes inside the item, at timeline times and in their order, and the values at its
+/// edges. On a mixed clip a keyframe can be seen more than once, so only that there are some.
 rfl::Generic animation_view(const std::vector<Keyframe>& keyframes, Limits limits,
                             const Span& span) {
   const Ms first = span.stored(span.start);
   const Ms last = span.stored(span.end);
+  if (span.direction == Direction::mixed) return rfl::Generic("follow the source");
+  const auto [least, most] = std::minmax(first, last);
   rfl::Generic::Array inside;
-  for (const Keyframe& keyframe : keyframes) {
-    if (keyframe.at_ms < first || keyframe.at_ms > last) continue;
+  for (const Keyframe& keyframe :
+       span.direction == Direction::backwards ? in_other_order(keyframes) : keyframes) {
+    if (keyframe.at_ms < least || keyframe.at_ms > most) continue;
     rfl::Generic::Object one;
     one["at_ms"] = rfl::Generic(span.shown(keyframe.at_ms));
     one["value"] = rfl::Generic(keyframe.value);
@@ -82,7 +90,7 @@ rfl::Generic mask_view(const Mask& mask, const Clip& clip) {
     one["shape"] = rfl::Generic(area.shape.name());
     if (area.places.size() == 1) {
       add_place(area_at(area, 0), one);
-    } else if (area.places.size() > kPlacesShown) {
+    } else if (area.places.size() > kPlacesShown || direction(clip) == Direction::mixed) {
       one["moving"] = rfl::Generic(true);
       one["place_count"] = rfl::Generic(static_cast<std::int64_t>(area.places.size()));
     } else {
@@ -112,6 +120,50 @@ rfl::Generic mask_view(const Mask& mask, const Clip& clip) {
   if (const int feather = feather_percent(mask)) view["feather_percent"] = rfl::Generic(feather);
   if (is_inverted(mask)) view["inverted"] = rfl::Generic(true);
   return rfl::Generic(view);
+}
+
+/// How the speed of a clip with points changes, in at most 10 steps.
+rfl::Generic time_view(const Clip& clip) {
+  constexpr std::size_t kMost = 10;
+  /// Neighbours that go the same way; a freeze alone.
+  std::vector<std::vector<TimeLine>> parts;
+  bool apart = true;
+  for (const TimeLine& line : lines_of(clip)) {
+    if (line.jump) {
+      apart = true;
+      continue;
+    }
+    apart = apart || line.stands_still() || parts.back().back().stands_still() ||
+            parts.back().back().goes_up() != line.goes_up();
+    if (apart) parts.emplace_back();
+    parts.back().push_back(line);
+    apart = false;
+  }
+  const std::size_t more = parts.size() > kMost ? parts.size() - kMost : 0;
+  if (more > 0) parts.resize(kMost);
+  std::size_t count = 0;
+  for (const auto& part : parts) count += part.size();
+  // How many steps each part gets: one less for the largest until all fit.
+  std::vector<std::size_t> steps;
+  for (const auto& part : parts) steps.push_back(part.size());
+  for (; count > kMost; --count) --*std::ranges::max_element(steps);
+  rfl::Generic::Array speeds;
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    const std::vector<TimeLine>& lines = parts[i];
+    for (std::size_t step = 0; step < steps[i]; ++step) {
+      const TimeLine& first = lines[step * lines.size() / steps[i]];
+      const TimeLine& last = lines[(step + 1) * lines.size() / steps[i] - 1];
+      speeds.push_back(rfl::Generic(
+          object({{"at_ms", clip.timeline_start_ms + first.at_ms},
+                  {"speed_percent",
+                   line_speed({first.at_ms, last.end_ms, first.source_ms, last.source_end_ms})}})));
+    }
+  }
+  rfl::Generic::Object view;
+  view["kind"] = rfl::Generic(time_kind(clip));
+  view["speeds"] = rfl::Generic(std::move(speeds));
+  if (more > 0) view["more"] = rfl::Generic(static_cast<std::int64_t>(more));
+  return rfl::Generic(std::move(view));
 }
 
 /// With usual values, so that the agent need not know them.
@@ -169,7 +221,9 @@ std::optional<rfl::Generic::Object> properties_view(
   const auto add = [&](const char* name, const auto& field) {
     if (const auto& value = field.value()) view[name] = rfl::Generic(raw(*value));
   };
-  if (const int speed = speed_percent(clip); speed != 100) {
+  if (has_time_map(clip)) {
+    view["time"] = time_view(clip);
+  } else if (const int speed = speed_percent(clip); speed != 100) {
     view["speed_percent"] = rfl::Generic(speed);
   }
   add("volume_percent", clip.volume_percent);
@@ -209,9 +263,24 @@ std::optional<rfl::Generic::Object> properties_view(
   if (const auto& mask = clip.mask.value()) view["mask"] = mask_view(*mask, clip);
   if (transition) {
     rfl::Generic::Object shown;
-    shown["type"] = rfl::Generic(transition->type.name());
+    const TransitionKind& kind = kind_of(*transition->asked);
+    const TransitionValues values = values_of(*transition->asked);
+    shown["type"] = rfl::Generic(kind.type);
     shown["duration_ms"] = rfl::Generic(transition->duration_ms);
+    if (kind.angles != Angles::none) shown["angle_degrees"] = rfl::Generic(values.angle);
+    if (kind.has_color) shown["color"] = rfl::Generic(values.color);
+    if (values.easing != kind.easing) shown["easing"] = rfl::Generic(values.easing);
     view["transition_in"] = rfl::Generic(shown);
+  }
+  if (const auto& animations = clip.animations.value();
+      animations && direction(clip) == Direction::mixed) {
+    rfl::Generic::Array names;
+    for (const Animation& animation : *animations) {
+      names.push_back(rfl::Generic(animation.property.name()));
+    }
+    view["keyframes"] = rfl::Generic("follow the source");
+    view["animated"] = rfl::Generic(std::move(names));
+    return view;
   }
   add_animations(clip.animations.value(), ItemKind::clip, span_of(clip), view);
   if (view.empty()) return std::nullopt;

@@ -19,9 +19,10 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
   - `ring_buffer.hpp`: sound samples between two threads, without locks.
   - `sound_output.hpp/.cpp`: plays the file's sound through Core Audio and says which time is heard.
   - `mixer.hpp/.cpp`: the project's sound, mixed from the audio plan ahead of time: clips, tracks, ducking, limiter.
+  - `line_stretch.hpp/.cpp`: the sound of a clip with points, with its pitch kept: short overlapping pieces of the file (D-P27-3).
   - `sound_chain.hpp/.cpp`: the FFmpeg filters of a clip's sound effects and speed, as text, with how long they must run in.
   - `sound_filter.hpp/.cpp`: runs such filters over a `SoundSource`, from any sample on.
-- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects.
+- **`drawing/`**: drawing with the GPU. `shaders/`: `video` for clips, `still` for pictures with their transparency, `shape` for shapes, `image` for texts and finished pictures, `effect` for all effects, `transition` for the transitions that mix two pictures.
   - `frame_drawer.hpp/.mm`: `FrameDrawer` draws a `PreviewFrame` with the GPU. Preview, playback test and export all use it.
   - `effect_chain.hpp/.cpp`: `EffectChain` draws a clip's effects, each from one picture into the next. Used only by `FrameDrawer`.
   - `gpu_values.hpp/.cpp`: loading shaders, and values for their blocks.
@@ -31,6 +32,7 @@ The engine (plan 13, §2.4): decodes pictures, plays sound as the clock, and dra
 - **`playback_test/`**: only for the playback test (plan 13 §4.1).
   - `player.hpp/.cpp`: one file: play, pause, seek, and the picture for now. Only for the playback test.
   - `video_item.hpp/.cpp`: the QML item of the playback test, and `DrawnLog` for measuring.
+  - `measure_backwards.hpp/.cpp`: how many pictures come late backwards and in a loop (`editor --measure-backwards <video>`).
 
 ## How it fits in
 The library `engine` has everything without Qt (`tests/engine_test.cpp`, `preview_test.cpp`); `drawing` adds the drawer, texts and `Offscreen` (`tests/drawing_test.cpp`); the two QML items are part of the app. What to show comes from `src/playback/`. Uses `src/media/` to open files and decode sound.
@@ -48,6 +50,11 @@ One clip: reader, channels, speed, effects, volume with fades, pan. Then its tra
 
 **To add a sound effect:** a row in `src/document/sound_effects.cpp`, its name in `SoundEffectType` (`document.hpp`), its filters in `sound_chain.cpp`, a test of what it does in `tests/sound_test.cpp`, the schema snapshot, and `evals/support/document.py`. Filters that give sound out late must have their delay **measured** with a burst and entered in the chain, as their documentation is not reliable about it: `AreNotLate` fails if more than 1 ms is left (it leaves out `pitch`, `echo`, `room` and `compress`, which change the shape of a burst).
 
+## Transitions
+Each side is drawn into a work picture with its effects, at opacity 1, and `transition.frag` mixes the two over the canvas, multiplying each by its clip's opacity. A side whose file is missing is transparent and doesn't hold up the frame.
+
+**To add one:** a row in `src/document/transition_kinds.cpp`, its name in `TransitionType` (`document.hpp`), a `case` in `transition.frag` if it has a `code`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`.
+
 ## Gotchas
 - After a jump a `SoundFilter` runs over the sound before the place first, so that it gives the same as playing from the start. `pitch`, `reduce_noise` and speeds only come close.
 - FFmpeg reads and writes numbers by the system's language. `PlainNumbers` in `sound_filter.cpp` keeps the decimal point while filters are made; build numbers in chains with `sound_chain.cpp`'s own function.
@@ -60,7 +67,7 @@ One clip: reader, channels, speed, effects, volume with fades, pan. Then its tra
 - Each pass needs a uniform buffer of its own: a dynamic buffer holds one value per frame. What a pass reads must be in the update batch of that pass, not in that of the main pass.
 - Colours in work pictures are multiplied by their opacity. An effect that compares neighbours (`sharpen`, `edges`) must divide by it first, or a small picture gets a line around it.
 - Lengths in `effect.frag` are parts of the picture's height, so that preview and export look the same. A look at one pixel's distance doesn't.
-- `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`. A new field must go into both.
+- `Preview::current` and `ExactPictures::get` in `src/export/` each fill a `LayerPicture`, and both put two of them into a `TransitionPicture`. A new field must go into both.
 - A frame can show one file twice, at two times, during a transition. The drawer keeps data per drawn picture, not per file.
 - Painting a text is slow, so `FrameDrawer` keeps the images. Rotation, place, opacity and the movements `fade`, `pop` and `rise` are done by the GPU with the same image; a new word, letter or look is a new one. A field added to `TextStyle` must go into `same_paint` (`src/document/text_style`), or an old image is shown.
 - A text is painted only where it can be seen. `area_needed` says when that is more than the canvas: turned, or moving.
@@ -72,6 +79,9 @@ One clip: reader, channels, speed, effects, volume with fades, pan. Then its tra
 - If a made file can't be read, `Preview` and the mixer use the original. The export refuses instead.
 - `Match::exact` means closest in the whole file. The store knows this only between pictures that were decoded one after the other, so always pass `previous_us` when it is known.
 - 4K leaves room for only 12 pictures per clip. While playing, the store must drop those already shown first (`trim(…, forward)`), or it drops what was just decoded and decodes it again.
+- Backwards, files can only be decoded in steps that begin at a key frame: `want_before`. Such a clip keeps far more pictures (`pictures_backwards`), or most of the decoding is in vain.
+- The rounds of a loop take turns with two decoders (`decoder_id`), so that the next one is ready at the jump. Both ids must count as in use, in `Preview` and in `src/export/`.
+- `LineStretch` reads a place of the file again and again, and `SoundReader` seeks for each. So the mixer gives it whole seconds and keeps the last three.
 - `SoundOutput::fill` runs on the real-time audio thread: no locks, no memory allocation, no files.
 - The clock never runs ahead of the sound handed over. If the mixer falls behind, playback waits.
 - A `VideoSource` of the playback test keeps up to 64 pictures, about 750 MB of 4K at 8 bits. The pool gives each clip a much smaller limit, because several are open at once.

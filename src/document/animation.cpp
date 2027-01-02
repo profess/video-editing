@@ -17,7 +17,24 @@ const std::vector<Keyframe>* find(const std::optional<Animations>& animations,
   return found == animations->end() ? nullptr : &found->keyframes;
 }
 
-/// How much of the way is done after the part `t` of the time.
+template <int Least, int Most>
+constexpr Limits limits(const std::optional<IntBetween<Least, Most>>& /*unused*/) {
+  return {Least, Most};
+}
+
+template <auto Field>
+ClipProperty row(const char* name, const char* part) {
+  return {.name = name,
+          .limits = limits((Clip().*Field).value()),
+          .part = part,
+          .has_constant = [](const Clip& clip) { return (clip.*Field).value().has_value(); },
+          .clear_constant =
+              [](Clip& clip) { clip.*Field = std::remove_cvref_t<decltype(clip.*Field)>{}; },
+          .copy_constant = [](const Clip& from, Clip& to) { to.*Field = from.*Field; }};
+}
+
+}  // namespace
+
 double eased(const std::string& easing, double t) {
   if (easing == "ease_in") return t * t;
   if (easing == "ease_out") return 1 - (1 - t) * (1 - t);
@@ -39,24 +56,6 @@ double eased(const std::string& easing, double t) {
   }
   return t;
 }
-
-template <int Least, int Most>
-constexpr Limits limits(const std::optional<IntBetween<Least, Most>>& /*unused*/) {
-  return {Least, Most};
-}
-
-template <auto Field>
-ClipProperty row(const char* name, const char* part) {
-  return {.name = name,
-          .limits = limits((Clip().*Field).value()),
-          .part = part,
-          .has_constant = [](const Clip& clip) { return (clip.*Field).value().has_value(); },
-          .clear_constant =
-              [](Clip& clip) { clip.*Field = std::remove_cvref_t<decltype(clip.*Field)>{}; },
-          .copy_constant = [](const Clip& from, Clip& to) { to.*Field = from.*Field; }};
-}
-
-}  // namespace
 
 const std::vector<Keyframe>* keyframes_of(const Clip& clip, const std::string& property) {
   return find(clip.animations.value(), property);
@@ -125,6 +124,27 @@ bool can_animate(const Track& track, ItemKind kind, const std::string& property)
   if (kind == ItemKind::clip) return !is_audio(track) || clip_property(property).part == "sound";
   if (property == "opacity_percent" || property == "scale_percent") return true;
   return kind == ItemKind::shape && (property == "x_percent" || property == "y_percent");
+}
+
+bool has_mirror_image(const Easing& easing) {
+  const std::string name = easing.name();
+  return name != "hold" && name != "overshoot" && name != "bounce";
+}
+
+std::vector<Keyframe> in_other_order(const std::vector<Keyframe>& keyframes) {
+  const auto mirrored = [](const Easing& easing) {
+    if (easing.name() == "ease_in") return Easing::make<"ease_out">();
+    if (easing.name() == "ease_out") return Easing::make<"ease_in">();
+    return easing;
+  };
+  std::vector<Keyframe> result(keyframes.rbegin(), keyframes.rend());
+  for (std::size_t i = 0; i < result.size(); ++i) {
+    // The stretch after result[i] began at the keyframe that now follows it.
+    result[i].easing = i + 1 < result.size()
+                           ? mirrored(keyframes[keyframes.size() - 2 - i].easing.value())
+                           : Easing::make<"linear">();
+  }
+  return result;
 }
 
 void set_keyframes(AnimationsField& field, const std::string& property,

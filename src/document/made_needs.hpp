@@ -16,9 +16,12 @@ struct MadeNeed {
   MadeRange range;
 };
 
-/// The source time that clips[i] shows beyond one of its edges while clips[at] comes in: `at` is i
-/// for its start and i + 1 for its end.
-Ms beyond(const std::vector<Clip>& clips, std::size_t i, std::size_t at, Ms min_duration_ms);
+struct Beyond {
+  Ms before = 0;
+  Ms after = 0;
+};
+/// The source time that clips[i] shows outside of its range while it and the next clip come in.
+Beyond beyond(const std::vector<Clip>& clips, std::size_t i, Ms min_duration_ms);
 
 /// In order of the tracks; a clip's picture before its sound. Leaves out what is neither seen nor
 /// heard: clips that are switched off, pictures on hidden tracks, muted sound. Valid as long as the

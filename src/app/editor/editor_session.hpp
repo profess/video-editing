@@ -52,6 +52,9 @@ class EditorSession : public QObject {
   Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
   /// The same for the effects of the sound.
   Q_PROPERTY(QVariantList soundEffectKinds READ sound_effect_kinds CONSTANT)
+  /// Every type of transition: `{type, label, group, angles, hasColor, easing}`; `easing` is empty
+  /// if it has no curve.
+  Q_PROPERTY(QVariantList transitionKinds READ transition_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
   Q_PROPERTY(bool canUndo READ can_undo NOTIFY documentChanged)
   Q_PROPERTY(bool canRedo READ can_redo NOTIFY documentChanged)
@@ -122,6 +125,8 @@ class EditorSession : public QObject {
   /// Changes the selected clips on the kind of track of the last one. `changes` has params of
   /// `set_clip_properties`.
   Q_INVOKABLE void changeClip(const QVariantMap& changes);
+  /// Changes how time runs in the clip selected last. `params` has those of `retime_clip`.
+  Q_INVOKABLE void retime(const QVariantMap& params);
   /// Effects of the same clips. The params are those of `set_effects`.
   Q_INVOKABLE void changeEffects(const QVariantList& effects,
                                  const QString& mode = QStringLiteral("replace"));
@@ -136,11 +141,11 @@ class EditorSession : public QObject {
   /// Between percent of the clip's own picture and canvas pixels, at the playhead.
   Q_INVOKABLE QPointF toPicture(const QString& clip_id, const QPointF& canvas) const;
   Q_INVOKABLE QPointF fromPicture(const QString& clip_id, const QPointF& percent) const;
-  /// How the same clips come in, but for those without one before them; `type` as in
-  /// `set_transition`.
-  Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
   /// How the files of the same clips are improved. `changes` has params of `set_processing`.
   Q_INVOKABLE void changeProcessing(const QVariantMap& changes);
+  /// How the same clips come in, but for those without one before them. The params are
+  /// those of `set_transition`; what is left out gets its usual value.
+  Q_INVOKABLE void changeTransition(const QVariantMap& transition);
   /// Gives a property of the selected item a keyframe at the playhead.
   /// `property` is a name from `selection.animated`: one of `AnimatedProperty`, or
   /// "effect_amount:2" for the amount of the clip's third effect.
@@ -202,6 +207,7 @@ class EditorSession : public QObject {
   QVariantMap selection() const;
   QVariantList effect_kinds() const;
   QVariantList sound_effect_kinds() const;
+  QVariantList transition_kinds() const;
   qint64 duration() const;
   bool can_undo() const { return project_.can_undo() && !proposed(); }
   bool can_redo() const { return project_.can_redo() && !proposed(); }

@@ -19,6 +19,8 @@ Rectangle {
     required property bool silent
     /// Its blur on faces covers the whole picture, because it shows more of its file now.
     required property bool unsearched
+    /// An icon for time that doesn't run evenly forwards, or empty.
+    required property string timeSign
 
     /// Its fill and edge, if all of its kind have the same.
     readonly property var colours: kind === "text" ? ["#4d8b5cf6", "#99a78bfa"] : kind === "shape" ? ["#4df59e0b", "#99fbbf24"] : null
@@ -138,14 +140,31 @@ Rectangle {
             textFormat: Text.PlainText
         }
 
-        Text {
+        Row {
             width: parent.width
-            objectName: "detail"
-            visible: text !== ""
-            text: block.unsearched ? qsTr("Blur faces again") : block.detail
-            color: block.unsearched ? "#fbbf24" : "#b3ffffff"
-            font.pixelSize: 10
-            elide: Text.ElideRight
+            visible: detail.text !== ""
+            spacing: 4
+
+            Icon {
+                id: sign
+
+                visible: glyph !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: block.timeSign
+                sourceSize: Qt.size(11, 11)
+                color: "white"
+            }
+
+            Text {
+                id: detail
+
+                objectName: "detail"
+                width: parent.width - (sign.visible ? sign.width + parent.spacing : 0)
+                text: block.unsearched ? qsTr("Blur faces again") : block.detail
+                color: block.unsearched ? "#fbbf24" : "#b3ffffff"
+                font.pixelSize: 10
+                elide: Text.ElideRight
+            }
         }
     }
 }

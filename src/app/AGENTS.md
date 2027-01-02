@@ -4,7 +4,7 @@
 The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 and §4.2).
 
 ## Contents
-- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--dissolve` and `--seconds <n>` (plan 10), `--effects` (plan 21), and `--captions` (plan 23). `--measure-stills <folder>` does the same with a slideshow of pictures (plan 24).
+- `main.cpp`: `editor [project]`; `--playback-test [video]` and `--measure <video>` for the playback test (§4.1), `--measure-cuts <n> <video>` for a project with many cuts (plan 15 §4.8), with `--speed <percent>`, `--transition <type>` and `--seconds <n>` (plan 10), `--effects` (plan 21), and `--captions` (plan 23). `--measure-stills <folder>` does the same with a slideshow of pictures (plan 24). `--measure-backwards <video>`: a clip that runs backwards, and a loop (plan 27).
 - `app_controller`: opens and closes projects, recent projects, files opened from the Finder. Owns what projects share.
 - **`editor/`**: the open project: its commands, lists, playback, and adding files.
   - `editor_session`: the open project for the window: selection (several clips, texts and shapes; most of what the window shows is about the one selected last), lists of tracks and history, every edit command. **`edit()` is the only caller of `Project::commit`.** `show_proposal` and `show_drag` show another document without saving it.
@@ -49,10 +49,12 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - On overlay tracks a click on the only selected item selects the next one under it, and a drag takes the selected one. Otherwise one of two equal shapes could never be reached.
 - `ExportController.describe` is about the saved document; `canvasWidth` and `canvasHeight` of the session are about the one shown, which can be a proposal with another size.
 - After an edit select with `select_first`: with `overwrite` the last new id can be the rest of the clip that was cut.
+- `changeTransition` resets what isn't sent. So `ClipTransition` sends all settings with a change of one, and only the length with another type.
 - `WaveformItem` covers only the visible part of a clip, or an hour at a large zoom would be a texture of 100,000 pixels.
 - `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
 - The amount of an effect is animated under the name `effect_amount:<place in the list>` in `selection.animated` and `setKeyframe`. While the clips selected together have such keyframes, the slider is `frozen`.
 - In `EffectList` the model of each `Repeater` is a number. A list would be a new one at every movement of the playhead if the clip has keyframes, and a slider being dragged would be lost.
+- `ClipTime` shows and changes how time runs in a clip. `selection.speeds` is empty at one constant speed; only then `ClipProperties` shows the slider.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
 - `show_made` shows the document again with the made files that are there now. The maker calls it when one is ready, but not while playing, or the picture would jump.
 - `MadeFilesMaker.revision` is what QML bindings on `stateOf` depend on.

@@ -120,11 +120,26 @@ using Disabled = rfl::Description<
     "Switch the clip off: it is neither seen nor heard, but keeps its place; default false.",
     std::optional<bool>>;
 
-using TransitionType = rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade">;
-/// What was asked for. `document/transitions.hpp` says what plays.
+using TransitionType =
+    rfl::Literal<"dissolve", "dip_to_black", "dip_to_white", "crossfade", "wipe", "clock_wipe",
+                 "barn_doors", "iris", "blinds", "noise_wipe", "push", "slide", "whip", "zoom_in",
+                 "zoom_out", "spin", "dip_to_color", "film_dissolve", "flash", "blur_dissolve",
+                 "glitch_cut">;
+using TransitionAngle =
+    rfl::Description<"Direction in which it moves: 0 to the right, 90 down, 180 to the left.",
+                     std::optional<IntBetween<0, 360>>>;
+using TransitionColor = rfl::Description<"#RRGGBB", std::optional<Color>>;
+using TransitionEasing =
+    rfl::Description<"How its speed changes.",
+                     std::optional<rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out">>>;
+/// What was asked for. `document/transitions.hpp` says what plays, `transition_kinds.hpp` which
+/// settings a type has. They are absent at its usual values.
 struct TransitionIn {
   TransitionType type;
   rfl::Validator<Ms, rfl::Minimum<1>> duration_ms = 500;
+  TransitionAngle angle_degrees = {};
+  TransitionColor color = {};
+  TransitionEasing easing = {};
 };
 
 using AnimatedProperty = rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent",
@@ -149,10 +164,25 @@ using AnimationsField =
     rfl::Description<"Values that change while it plays. Absent if there are none.",
                      std::optional<std::vector<Animation>>>;
 
+/// A moment of a clip and what it shows then. Between two points time runs evenly.
+struct TimePoint {
+  /// From the clip's start.
+  Ms at_ms = 0;
+  Ms source_ms = 0;
+  rfl::Description<"From here to the next point a loop starts again. Absent if not.",
+                   std::optional<bool>>
+      jump = std::optional<bool>();
+};
+
 /// A clip's speed, and how long it is on the timeline because of it.
 struct Retime {
   SpeedPercent speed_percent = SpeedPercent(100);
   Ms duration_ms = 0;
+  rfl::Description<
+      "For a speed that changes, or time that doesn't run forwards. Then speed_percent is 100, or "
+      "the speed of a clip that was turned around as a whole.",
+      std::optional<std::vector<TimePoint>>>
+      points = std::optional<std::vector<TimePoint>>();
 };
 
 // Fields in rfl::DefaultVal may be missing from the JSON. Any other field is required; the

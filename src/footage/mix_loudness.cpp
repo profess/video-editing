@@ -7,6 +7,7 @@
 #include "document/animation.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 
 namespace editor {
 namespace {
@@ -58,6 +59,15 @@ double gain_of(const Clip& clip, Ms at) {
          part(end_ms(clip) - at, fades.out);
 }
 
+/// False in a freeze, and where a clip with points is too slow or too fast.
+bool is_heard_at(const Clip& clip, Ms at) {
+  if (!has_time_map(clip)) return true;
+  const std::vector<TimeLine> lines = lines_of(clip);
+  const auto now = std::ranges::find_if(
+      lines, [&](const TimeLine& line) { return at - clip.timeline_start_ms < line.end_ms; });
+  return now != lines.end() && is_line_heard(clip, *now);
+}
+
 }  // namespace
 
 std::optional<int> loudness_of(const LoudnessData& data, Ms source_in, Ms source_out) {
@@ -94,6 +104,7 @@ std::optional<int> mix_loudness(const ProjectDocument& document, const FootageIn
       for (Ms i = (clip.timeline_start_ms + kWindowMs - 1) / kWindowMs;
            i * kWindowMs < end_ms(clip); ++i) {
         const Ms at = i * kWindowMs;
+        if (!is_heard_at(clip, at)) continue;
         const Ms window = std::clamp<Ms>(divide(source_at(clip, at), kWindowMs), 0, last);
         const int loudness = data->windows[static_cast<std::size_t>(window)];
         if (loudness <= kNothing) continue;  // no gain makes nothing heard

@@ -626,7 +626,7 @@ def check_flash(doc: ProjectDocument, t: Truth) -> str | None:
     if len(playing) != 1:
         return f"{len(playing)} transitions"
     at, transition = playing[0]
-    if transition.type != "dip_to_white" or not 50 <= transition.duration_ms <= 600:
+    if transition.type not in ("flash", "dip_to_white") or not 50 <= transition.duration_ms <= 600:
         return f"{transition.type} of {transition.duration_ms} ms"
     away = at - t["action"]["drop_ms"]
     return None if abs(away) <= 100 else f"the flash is {away} ms from the drop"

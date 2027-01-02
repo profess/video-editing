@@ -17,7 +17,7 @@ ColumnLayout {
     readonly property int calm: item.stabilisePercent ?? 0
     /// A mask that moves on one of the clips: its places would no longer fit a stabilised picture.
     readonly property bool maskMoves: item.maskMoves ?? false
-    readonly property bool slow: (item.speedPercent ?? 100) < 100
+    readonly property bool slow: (item.speedPercent ?? 100) < 100 || (item.speeds ?? []).some(part => part.percent !== 0 && Math.abs(part.percent) < 100)
     /// `{progress, text, failed}`, or empty if there is nothing to do.
     readonly property var work: {
         maker.revision;

@@ -23,6 +23,7 @@
 #include "document/effects.hpp"
 #include "document/masks.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "footage/edit_issues.hpp"
 #include "made_video.hpp"
 #include "media/media_file.hpp"
@@ -242,6 +243,13 @@ class Faces : public testing::Test {
     std::vector<int> result;
     for (const editor::Keyframe& keyframe : keyframes(property)) result.push_back(keyframe.value);
     return result;
+  }
+  /// What `list_faces` answers about the main track.
+  json list() {
+    editor::PerceptionContext perception{.footage = indexes, .assets = context.assets};
+    const auto& tools = editor::perception_tools();
+    const auto tool = std::ranges::find(tools, "list_faces", &editor::PerceptionTool::name);
+    return to_json(tool->run(document, generic(json::object()), perception).data);
   }
   void make_vertical() {
     document.settings.width = editor::IntBetween<16, 3840>(1080);
@@ -649,6 +657,138 @@ INSTANTIATE_TEST_SUITE_P(, AtACut,
                                          CutCase{5, 16, 100, 0}, CutCase{5, 16, 50, 0},
                                          CutCase{5, 7, 130, 1008}, CutCase{1, 16, 230, 1008}));
 
+// --- clips whose time runs otherwise (plan 27) ---
+
+/// What a retimed clip shows of 0 to 3 s, with a cut at 1033 ms.
+struct RetimedCase {
+  const char* name;
+  std::vector<editor::TimeLine> lines;
+  bool one_direction = true;
+};
+void PrintTo(const RetimedCase& c, std::ostream* out) { *out << c.name; }
+
+class Retimed : public Faces, public testing::WithParamInterface<RetimedCase> {
+ protected:
+  void SetUp() override {
+    Faces::SetUp();
+    add_clip(0, 3000);
+    editor::set_lines(clip(), GetParam().lines);
+  }
+};
+
+TEST_P(Retimed, TheShownFacesAreCovered) {
+  std::vector<Face> faces;
+  for (int i = 0; i < 5; ++i) {
+    faces.push_back(face(i + 1, 0, 1000, 100 + 200 * i, 250, 80, 100));
+    faces.push_back(face(i + 11, 1200, 3800, 100 + 200 * i, 750, 80, 100));
+  }
+  know(faces, {1033});
+  use("blur_faces");
+  ASSERT_TRUE(blurred());
+  EXPECT_FALSE(editor::shows_unsearched(clip()));
+  const editor::Facts facts = editor::facts_of(context.assets);
+  const std::int64_t frames = editor::end_ms(clip()) * 60 / 1000;
+  for (std::int64_t frame = 0; frame < frames; ++frame) {
+    const auto layers = editor::scene_at(document, frame, facts);
+    const auto& layer = std::get<editor::VideoLayer>(layers.at(0));
+    const double y = layer.source_frame < 31 ? 0.25 : 0.75;
+    const auto& mask = layer.effects.at(0).mask;
+    ASSERT_TRUE(mask);
+    for (int i = 0; i < 5; ++i) {
+      for (const double side : {-0.04, 0.0, 0.04}) {
+        EXPECT_TRUE(std::ranges::any_of(mask->areas,
+                                        [&](const auto& area) {
+                                          return std::hypot(
+                                                     (0.1 + 0.2 * i + side - area.x) / area.width,
+                                                     (y - area.y) / area.height) <= 0.5;
+                                        }))
+            << "frame " << frame << ", picture " << layer.source_frame << ", face " << i;
+      }
+    }
+  }
+}
+
+TEST_P(Retimed, TheFollowedFaceIsInPlaceInTheSamePicture) {
+  make_vertical();
+  know({face(1, 0, 1000, 300), face(2, 1200, 3800, 700)}, {1033});
+  const std::string note = use("follow_face", {{"clip_id", "c1"}});
+  if (!GetParam().one_direction) {
+    EXPECT_NE(note.find("can't get keyframes"), std::string::npos) << note;
+    EXPECT_TRUE(edit.requests.empty());
+    return;
+  }
+  const editor::Facts facts = editor::facts_of(context.assets);
+  bool saw_old = false;
+  bool saw_new = false;
+  const std::int64_t frames = editor::end_ms(clip()) * 60 / 1000;
+  for (std::int64_t frame = 0; frame < frames; ++frame) {
+    const auto layers = editor::scene_at(document, frame, facts);
+    const auto& layer = std::get<editor::VideoLayer>(layers.at(0));
+    const bool old = layer.source_frame < 31;
+    (old ? saw_old : saw_new) = true;
+    EXPECT_NEAR(layer.place.centre_x, 540 + (old ? 0.63 : -0.63) * 1080, 0.01) << frame;
+  }
+  EXPECT_TRUE(saw_old && saw_new);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    , Retimed,
+    testing::Values(
+        RetimedCase{"backwards", {{0, 3000, 3000, 0}}},
+        RetimedCase{"backwards, half speed", {{0, 6000, 3000, 0}}},
+        RetimedCase{"backwards, a tenth of the speed", {{0, 30'000, 3000, 0}}},
+        RetimedCase{"backwards, 2.3 times", {{0, 1304, 3000, 0}}},
+        RetimedCase{"faster and faster", {{0, 2000, 0, 1000}, {2000, 2500, 1000, 3000}}},
+        RetimedCase{"there and back", {{0, 3000, 0, 3000}, {3000, 6000, 3000, 0}}, false},
+        RetimedCase{"a freeze at the cut",
+                    {{0, 1033, 0, 1033}, {1033, 2000, 1033, 1033}, {2000, 3967, 1033, 3000}},
+                    false},
+        RetimedCase{"only a freeze before the cut", {{0, 1000, 1000, 1000}}, false}));
+
+/// A freeze at a clip's out point shows the picture before it, which belongs to the shot before.
+TEST_F(Faces, AFreezeAtTheEndOfAShotIsBlurred) {
+  add_clip(0, 1033);
+  editor::set_lines(clip(), {{0, 1000, 1033, 1033}});
+  know({face(1, 0, 1000, 300), face(2, 1200, 3800, 700)}, {1033});
+  use("blur_faces");
+  ASSERT_TRUE(blurred());
+  const auto layers = editor::scene_at(document, 10, editor::facts_of(context.assets));
+  const auto& layer = std::get<editor::VideoLayer>(layers.at(0));
+  EXPECT_EQ(layer.source_frame, 30);
+  ASSERT_TRUE(layer.effects.at(0).mask);
+  EXPECT_TRUE(std::ranges::any_of(layer.effects.at(0).mask->areas, [](const auto& area) {
+    return std::abs(area.x - 0.3) < 0.01 && area.width > 0;
+  }));
+}
+
+/// Both pictures of a push are in one layer, each with its own blur.
+TEST_F(Faces, AreCoveredInBothPicturesOfATransition) {
+  add_clip(10'000, 15'000);
+  add_clip(30'000, 35'000);
+  editor::set_lines(clip(1), {{0, 5000, 35'000, 30'000}});
+  clip(1).transition_in = std::optional(
+      editor::TransitionIn{.type = editor::TransitionType::make<"push">(), .duration_ms = 1000});
+  // Seen only while the first clip goes out, and before the second, backwards, comes in.
+  know({face(1, 15'300, 15'500, 300), face(2, 35'300, 35'500, 700)});
+  use("blur_faces");
+  ASSERT_TRUE(blurred(0) && blurred(1));
+  const auto layers =
+      editor::scene_at(document, 4700 * 60 / 1000, editor::facts_of(context.assets));
+  const auto& both = std::get<editor::TransitionLayer>(layers.at(0));
+  EXPECT_TRUE(both.before.effects.at(0).mask);
+  EXPECT_TRUE(both.after.effects.at(0).mask);
+}
+
+TEST_F(Faces, AreListedWhereAClipThatRunsBackwardsShowsThem) {
+  add_clip(0, 10'000);
+  editor::set_lines(clip(), {{0, 10'000, 10'000, 0}});
+  know({face(1, 1200, 2800, 300)});  // 200 ms more on both sides
+  const json faces = list();
+  ASSERT_EQ(faces.at("faces").size(), 1U);
+  EXPECT_EQ(faces.at("faces")[0].at("start_ms"), 7000);
+  EXPECT_EQ(faces.at("faces")[0].at("end_ms"), 9000);
+}
+
 // --- following ---
 
 TEST_F(Faces, FollowingKeepsTheFaceInTheMiddle) {
@@ -745,10 +885,7 @@ TEST_F(Faces, AreListedLongestFirst) {
   add_clip(1000, 11'000);
   know({face(1, 2000, 3000, 300), face(2, 2000, 8000, 700), face(3, 20'000, 21'000, 500)});
   use("blur_faces", {{"faces", {1}}});
-  editor::PerceptionContext perception{.footage = indexes, .assets = context.assets};
-  const auto& tools = editor::perception_tools();
-  const auto tool = std::ranges::find(tools, "list_faces", &editor::PerceptionTool::name);
-  const json seen = to_json(tool->run(document, generic(json::object()), perception).data);
+  const json seen = list();
   EXPECT_EQ(seen.at("total"), 2);
   EXPECT_EQ(seen.at("faces").at(0), json({{"face", 2},
                                           {"clip_id", "c1"},

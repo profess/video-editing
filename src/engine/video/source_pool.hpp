@@ -18,8 +18,15 @@
 
 namespace editor {
 
+/// Which decoder shows a layer. The rounds of a loop take turns with two, so that the next one is
+/// ready when it begins.
+std::string decoder_id(const std::string& clip_id, int round);
+
 /// How many pictures of this size a clip may keep: about 150 MB, but at least 8.
 std::size_t pictures_for(int width, int height);
+/// The same for a clip that runs backwards: about 500 MB, from 40 to 128. Each step back begins at
+/// a key frame, so large steps decode much less in vain.
+std::size_t pictures_backwards(int width, int height);
 
 class SourcePool {
  public:
@@ -35,7 +42,8 @@ class SourcePool {
     /// Why it can't be opened, or empty.
     std::string error;
   };
-  /// The clip's decoder. The first call for a clip begins to open it.
+  /// The clip's decoder. The first call for a clip begins to open it. Another `max_pictures` counts
+  /// for an open file too.
   Entry get(const std::string& clip_id, const std::filesystem::path& file,
             std::size_t max_pictures);
 

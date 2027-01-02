@@ -148,3 +148,16 @@ The plan asked whether it can be recognised at amount 60. **Yes, it can** with `
 - **No real footage of people was tried:** there is none in `data/`. An interview, two people walking past each other, and a crowd are still to be looked at by hand. How many faces Vision misses there is not known.
 - Trying it by hand in the real window.
 - **Stabilising (plan 29 §4.8a):** `blur_faces` leaves stabilised clips out and names them; `follow_face` works on them and adds a note.
+
+### With plan 27 (clips whose time runs otherwise)
+
+After merging plan 27, masks and faces work on clips that run backwards, change their speed, freeze or repeat:
+
+- **Blurring** works on all of them. Checked at every frame around a cut, with five faces on each side: backwards at 10, 50, 100 and 230 %, a ramp, there and back, and freezes at and before the cut. Also in both pictures of a push.
+- **Following** works forwards and backwards, also with a ramp. A clip that freezes, turns around or repeats can't have keyframes (plan 27), so `follow_face` changes nothing there and says why.
+- Backwards there is no `hold`, so at a change of the shot the clip gets two keyframes between the same two frames. At very low speeds these can lie a few frames apart, because the file's times are whole milliseconds.
+- Which picture of the file is shown is now worked out in one place, `src/document/shown_picture.*`, for playback and for faces.
+
+Evaluation after the merge, with the prompts of both plans and the stronger blur for large faces (`gemma4-12b`): 16 "Blur the face of the person" 2/2, 37 "Play the second clip backwards" 2/2, 39 "Make this vertical, and keep the speaker in the picture" (36 before the merge) 2/2.
+
+Tests after the merge: the whole suite ran once, 392 of 397 passed and one was skipped (no display). Four tests that wait for the indexer ran into their limit of 10 s, because it runs at a low priority and now looks for faces too. The limit is 30 s now, and all tests of the app and the window pass, run at the same time as before.

@@ -78,7 +78,7 @@ QUrl url(const fs::path& path) {
 bool wait(const std::function<bool()>& done) {
   QElapsedTimer timer;
   timer.start();
-  while (!done() && timer.elapsed() < 10'000) {
+  while (!done() && timer.elapsed() < 30'000) {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
   }
   return done();

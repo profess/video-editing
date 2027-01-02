@@ -33,4 +33,10 @@ std::int64_t picture_time_us(std::int64_t source_frame, double source_ms, Rate r
   return std::max<std::int64_t>(us - made->starts_at_ms * 1000, 0);
 }
 
+std::int64_t picture_time_us(const VideoLayer& layer, Rate rate, const MadeFile* made,
+                             bool smooth) {
+  const double picture_ms = layer.backwards ? 1000.0 * rate.den / rate.num : 0;
+  return picture_time_us(layer.source_frame, layer.source_ms - picture_ms, rate, made, smooth);
+}
+
 }  // namespace editor

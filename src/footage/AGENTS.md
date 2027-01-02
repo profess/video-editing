@@ -25,7 +25,7 @@ The footage index: what is in each media file (silences, words, shots with capti
 - A `Face` is one person as long as they stay in view, and ends at every cut of `FacesData::cuts` (real cuts, not the boundaries of `shots`). Ids count per file. `FootageIndex::faces_off` isn't about the file: the app sets it so that the agent can say why a layer is missing.
 - **Captions here are descriptions of shots.** The spoken words on the picture are texts on the caption track (D-041), and nothing of them is in the index.
 - The index holds **source** ms. Only `map_to_timeline` turns them into timeline ms. `search.hpp` stays with source ms on purpose: a file that isn't on the timeline has no other.
-- Of a clip whose speed is under 25 or over 400 %, which is silent, `map_to_timeline` gives only shots, no words or silences (`is_speed_heard`). Otherwise their times follow the speed. A muted clip keeps them: the user may still mean what is said there.
+- Of a clip that runs backwards, or whose speed is under 25 or over 400 %, `map_to_timeline` gives only shots, no words or silences (`words_are_heard`). Otherwise their times follow the speed, also one that changes. With points the shots are sorted by when they are seen first. A muted clip keeps its words: the user may still mean what is said there.
 - A layer that is still being made can have data: `available()` gives it, `ready()` only complete ones. `covered_ms` says how far a transcript goes.
 - Window `i` of the loudness layer is about the 400 ms **around** `i · 100` ms. `mix_loudness` doesn't know effects, pan, ducking and the limiter.
 - A silence only means below -35 dB. Quiet speech can lie inside one.

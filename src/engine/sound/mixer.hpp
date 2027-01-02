@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "engine/sound/line_stretch.hpp"
 #include "engine/sound/sound_filter.hpp"
 #include "engine/sound/sound_output.hpp"
 #include "media/made_file.hpp"
@@ -39,7 +40,9 @@ class Mixer {
     std::filesystem::path file;
     std::int64_t starts_at = 0;           // the source's sample that the file begins with
     std::unique_ptr<SoundReader> reader;  // null if the file can't be read
-    std::unique_ptr<SoundFilter> filter;  // null without effects and speed
+    /// Reads from `reader`, for a clip with points; null for every other.
+    std::unique_ptr<LineStretch> stretch;
+    std::unique_ptr<SoundFilter> filter;  // null without effects and constant speed
   };
   /// A step of the ducking: 10 ms, counted from the project's start.
   static constexpr std::int64_t kStep = kSampleRate / 100;

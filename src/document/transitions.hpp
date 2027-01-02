@@ -13,7 +13,8 @@ namespace editor {
 
 struct ActiveTransition {
   const Clip* before;
-  TransitionType type;
+  /// As it was asked for; its length is `duration_ms` here. Belongs to the document.
+  const TransitionIn* asked;
   Ms duration_ms;
 };
 

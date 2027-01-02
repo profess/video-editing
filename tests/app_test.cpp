@@ -243,7 +243,7 @@ TEST_F(Editor, ChangesSeveralAtOnce) {
   session().toggleDisabled();
   EXPECT_FALSE(rows()[1].items->rows()[0].disabled || rows()[1].items->rows()[1].disabled);
   // The first of a track has nothing to dissolve from, and doesn't hold up the other.
-  session().changeTransition("dissolve", 600);
+  session().changeTransition({{"type", "dissolve"}, {"duration_ms", 600}});
   EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
 }
 
@@ -303,6 +303,70 @@ TEST_F(Editor, KnowsHowLoudAClipIs) {
   // Trimmed, the clip starts in that silence.
   session().trimClip("source_in_ms", 1400, true);
   EXPECT_LT(levels(100, 600, 1)[0], 0.1F);
+}
+
+TEST_F(Editor, ShowsTheLoudnessOfAClipThatRunsBackwards) {
+  session().addToTimeline(footage);
+  const std::string id = session().selected_id().toStdString();
+  session().trimClip("source_out_ms", 3000, true);
+  const auto levels = [&](int from, int to, int count) {
+    return session().levels_of(id, from, to, count);
+  };
+  ASSERT_TRUE(wait([&] { return !levels(0, 3000, 1).empty(); }));
+  const auto retime = [&](const nlohmann::json& params) {
+    nlohmann::json all = params;
+    all["clip_id"] = id;
+    session().edit({{"retime_clip", generic(all)}});
+  };
+  const std::vector<float> forwards = levels(0, 3000, 6);  // bars of 500 ms
+  const std::vector<float> small = levels(0, 3000, 60);
+  retime({{"mode", "reverse"}});
+  std::vector<float> mirrored = levels(0, 3000, 6);
+  std::ranges::reverse(mirrored);
+  for (std::size_t i = 0; i < 6; ++i) EXPECT_NEAR(mirrored[i], forwards[i], 0.05) << i;
+  mirrored = levels(0, 3000, 60);
+  // At the edges a bar may take the next window of 100 ms, so only in the middle of a part.
+  EXPECT_GT(mirrored[10], 0.5F);
+  EXPECT_LT(mirrored[30], 0.1F);  // 1.5 s: the silence
+  EXPECT_GT(small[10], 0.5F);
+  retime({{"mode", "reverse"}});
+  session().trimClip("source_out_ms", 1000, true);
+  retime({{"mode", "loop"}, {"times", 2}});
+  EXPECT_EQ(levels(0, 1000, 10), levels(1001, 2001, 10));
+  EXPECT_EQ(said, QStringList());
+}
+
+TEST_F(Editor, ShowsHowTimeRuns) {
+  session().addToTimeline(footage);
+  session().trimClip("source_out_ms", 1000, true);
+  const auto item = [&] { return rows()[1].items->rows()[0]; };
+  const auto selected = [&](const char* key) { return session().selection()[key]; };
+  EXPECT_EQ(item().time_sign, "");
+  EXPECT_EQ(selected("direction"), "forwards");
+  EXPECT_TRUE(selected("speeds").toList().isEmpty());
+
+  session().retime({{"mode", "reverse"}});
+  EXPECT_EQ(item().time_sign, "rewind");
+  EXPECT_EQ(selected("direction"), "backwards");
+  EXPECT_EQ(selected("speeds").toList(),
+            (QVariantList{QVariantMap{{"atMs", 0}, {"endMs", 1000}, {"percent", -100}}}));
+  session().undo();
+
+  session().retime({{"mode", "freeze"}, {"at_ms", 400}, {"hold_ms", 1000}});
+  EXPECT_EQ(item().time_sign, "activity");
+  EXPECT_EQ(places(1), (Places{{0, 2000}}));
+  EXPECT_EQ(selected("direction"), "mixed");
+  EXPECT_TRUE(selected("changing").toBool());
+  EXPECT_EQ(selected("speeds").toList().size(), 3);
+  session().undo();
+
+  session().retime({{"mode", "fit"}, {"duration_ms", 685}});  // 146 %
+  EXPECT_EQ(item().time_sign, "");
+  EXPECT_TRUE(item().detail.startsWith("146 % · ")) << item().detail.toStdString();
+  EXPECT_EQ(selected("speedPercent"), 146);
+  session().retime({{"mode", "normal"}});
+  EXPECT_EQ(places(1), (Places{{0, 1000}}));
+  EXPECT_EQ(said, QStringList());
 }
 
 TEST_F(Editor, TrimsAboveTheMainTrackAlone) {
@@ -392,13 +456,34 @@ TEST_F(Editor, AddsATransition) {
   session().select(rows()[1].items->rows()[1].id);
   EXPECT_EQ(session().selection()["longestTransitionMs"], kLength);
   EXPECT_EQ(session().selection()["transition"], "none");
-  session().changeTransition("dissolve", 600);
+  session().changeTransition({{"type", "dissolve"}, {"duration_ms", 600}});
   EXPECT_EQ(session().selection()["transition"], "dissolve");
   EXPECT_EQ(session().selection()["transitionMs"], 600);
   EXPECT_EQ(rows()[1].items->rows()[0].transition_ms, 0);
   EXPECT_EQ(rows()[1].items->rows()[1].transition_ms, 600);
-  session().changeTransition("none", 600);
+  session().changeTransition({{"type", "none"}, {"duration_ms", 600}});
   EXPECT_EQ(session().selection()["transition"], "none");
+}
+
+TEST_F(Editor, ChangesTheSettingsOfATransition) {
+  session().addToTimeline(footage);
+  session().addToTimeline(footage);
+  session().select(rows()[1].items->rows()[1].id);
+  session().changeTransition({{"type", "wipe"}, {"duration_ms", 600}});
+  EXPECT_EQ(session().selection()["transitionAngle"], 0);
+  EXPECT_EQ(session().selection()["transitionEasing"], "linear");
+  session().changeTransition(
+      {{"type", "wipe"}, {"duration_ms", 400}, {"angle_degrees", 45.0}, {"easing", "ease_in"}});
+  EXPECT_EQ(session().selection()["transitionMs"], 400);
+  EXPECT_EQ(session().selection()["transitionAngle"], 45);
+  EXPECT_EQ(session().selection()["transitionEasing"], "ease_in");
+  // What is left out gets its usual value again.
+  session().changeTransition({{"type", "dip_to_color"}, {"duration_ms", 400}});
+  EXPECT_EQ(session().selection()["transitionColor"], "#000000");
+  session().changeTransition(
+      {{"type", "dip_to_color"}, {"duration_ms", 400}, {"color", "#102030"}});
+  EXPECT_EQ(session().selection()["transitionColor"], "#102030");
+  EXPECT_EQ(session().transition_kinds().size(), 21);
 }
 
 TEST_F(Editor, ChangesHowAClipPlaysAndLooks) {

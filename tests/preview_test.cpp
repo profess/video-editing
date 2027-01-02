@@ -316,6 +316,52 @@ TEST(Preview, ShowsTheRightFramesOfAFastClip) {
   }
 }
 
+json with_points(json clip, const std::vector<std::vector<int>>& points) {
+  clip["retime"] = {
+      {"speed_percent", 100}, {"duration_ms", points.back()[0]}, {"points", json::array()}};
+  for (const auto& point : points) {
+    json entry = {{"at_ms", point[0]}, {"source_ms", point[1]}};
+    if (point.size() > 2) entry["jump"] = true;
+    clip["retime"]["points"].push_back(entry);
+  }
+  return clip;
+}
+
+TEST(Preview, ShowsEveryFrameBackwards) {
+  Preview preview([] {});
+  preview.set_project(document({{with_points(clip("c1", "footage.mkv", 0, 1000, 3000),
+                                             {{0, 3000}, {2000, 1000}})}}),
+                      assets(), kFiles);
+  for (int frame = 0; frame < 60; ++frame) {
+    preview.show((frame * 1000 + 15) / 30);
+    ASSERT_EQ(picture_us(wait_for_exact(preview)), footage_us(89 - frame)) << frame;
+  }
+}
+
+TEST(Preview, KeepsToItsSideOfAHardCutBackwards) {
+  // The file changes from red to a pattern at picture 60, and to blue at 120.
+  Preview preview([] {});
+  preview.set_project(document({{with_points(clip("c1", "footage.mkv", 0, 2000, 4000),
+                                             {{0, 4000}, {2000, 2000}})}}),
+                      assets(), kFiles);
+  for (const auto& [at, frame] : std::vector<std::pair<int, int>>{{0, 119}, {1967, 60}}) {
+    preview.show(at);
+    EXPECT_EQ(picture_us(wait_for_exact(preview)), footage_us(frame)) << at;
+  }
+}
+
+TEST(Preview, StartsALoopAgain) {
+  Preview preview([] {});
+  preview.set_project(
+      document({{with_points(clip("c1", "footage.mkv", 0, 1000, 2000),
+                             {{0, 1000}, {1000, 2000, 1}, {1001, 1000}, {2001, 2000}})}}),
+      assets(), kFiles);
+  for (int frame = 0; frame < 60; ++frame) {
+    preview.show((frame * 1000 + 15) / 30);
+    ASSERT_EQ(picture_us(wait_for_exact(preview)), footage_us(30 + frame % 30)) << frame;
+  }
+}
+
 TEST(Preview, DrawsUpperTracksOnTopAndSkipsWhatTheyHide) {
   Preview preview([] {});
   preview.set_project(
@@ -358,6 +404,35 @@ TEST(Preview, ShowsWhatIsBelowATransparentPicture) {
                                 {filling("c2", "half_red.png", 0, 0, 2000)}}),
                       some, kFiles);
   EXPECT_EQ(wait_for_exact(preview).layers.size(), 2U);
+}
+
+/// A transition from a file that is gone or broken doesn't keep the preview waiting.
+TEST(Preview, PlaysATransitionWithOnePicture) {
+  Preview preview([] {});
+  json second = clip("c2", "footage.mkv", 1000, 5000, 6000);
+  second["transition_in"] = {{"type", "push"}, {"duration_ms", 600}};
+  const auto project = document({{clip("c1", "opaque.png", 0, 0, 1000), second}});
+  preview.set_project(project, assets(), kFiles);
+  preview.show(1000);
+  const auto both = std::get<editor::TransitionPicture>(wait_for_exact(preview).layers.at(0));
+  EXPECT_TRUE(both.before);
+  EXPECT_EQ(both.after->picture.us, footage_us(150));
+  editor::MediaFiles gone = kFiles;
+  gone.erase("opaque.png");
+  for (const auto& files : {gone, [] {
+                              editor::MediaFiles broken = kFiles;
+                              broken["opaque.png"] = kMedia / "not_a_picture.png";
+                              return broken;
+                            }()}) {
+    Preview other([] {});
+    other.set_project(project, assets(), files);
+    other.show(1000);
+    PreviewFrame frame = wait_for_exact(other);
+    const auto one = std::get<editor::TransitionPicture>(frame.layers.at(0));
+    EXPECT_TRUE(frame.complete);
+    EXPECT_FALSE(one.before);
+    EXPECT_TRUE(one.after);
+  }
 }
 
 TEST(Preview, SaysWhyAPictureIsMissing) {

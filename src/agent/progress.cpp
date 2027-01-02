@@ -57,6 +57,7 @@ std::string activity_of(const std::string& tool) {
       {"delete_clip", "Deleting a clip"},
       {"move_clip", "Moving a clip"},
       {"trim_clip", "Trimming a clip"},
+      {"retime_clip", "Changing a clip's speed over time"},
       {"split_clip", "Splitting a clip"},
       {"join_clips", "Joining clips"},
       {"replace_clip", "Replacing a clip"},

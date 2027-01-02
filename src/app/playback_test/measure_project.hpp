@@ -20,7 +20,7 @@ struct ProjectMeasurement {
   /// Of every clip.
   int speed_percent = 100;
   /// Half a second on every cut.
-  bool dissolve = false;
+  std::string transition;
   /// Blur, glow and film grain on every clip.
   bool effects = false;
   /// Captions that show the word being said, two words a second.

@@ -16,6 +16,8 @@
 #include "document/masks.hpp"
 #include "document/processing.hpp"
 #include "document/properties.hpp"
+#include "document/shown_picture.hpp"
+#include "document/time_map.hpp"
 #include "footage/search.hpp"
 
 namespace editor {
@@ -82,13 +84,15 @@ const FacesData& faces_of(const FootageIndexes& indexes, const Clip& clip) {
 
 /// The source time that a clip shows, also while it comes in and goes out.
 Seen shown_source(const Found& found, const AssetInfo& asset, Ms one_frame) {
-  const std::vector<Clip>& clips = found.clips();
   const Clip& clip = found.clip();
-  return {
-      .from_ms =
-          std::max<Ms>(clip.source_in_ms - beyond(clips, found.place, found.place, one_frame), 0),
-      .to_ms = std::min(clip.source_out_ms + beyond(clips, found.place, found.place + 1, one_frame),
-                        asset.duration_ms)};
+  Beyond more = beyond(found.clips(), found.place, one_frame);
+  if (has_time_map(clip)) {
+    // Backwards and at a freeze the picture can be the one before its time.
+    const Ms picture = 1000 * asset.fps_den / asset.fps_num + 1;
+    more = {.before = more.before + picture, .after = more.after + picture};
+  }
+  return {.from_ms = std::max<Ms>(clip.source_in_ms - more.before, 0),
+          .to_ms = std::min(clip.source_out_ms + more.after, asset.duration_ms)};
 }
 
 std::vector<const Face*> faces_seen(const FacesData& data, const Seen& shown, Ms duration_ms) {
@@ -279,12 +283,11 @@ class FaceBlur {
       full_.push_back(clip.id);
       return;
     }
-    const auto covered =
-        cover_faces(*faces, data.cuts, shown,
-                    {.rate = {asset->fps_num, asset->fps_den},
-                     .duration_ms = asset->duration_ms,
-                     // Measured at the clip's start; a frame more or less doesn't matter.
-                     .frame_ms = (one_frame + 1) * speed_percent(clip) / 100 + 1});
+    const auto covered = cover_faces(*faces, data.cuts, shown,
+                                     {.rate = {asset->fps_num, asset->fps_den},
+                                      .duration_ms = asset->duration_ms,
+                                      // A frame more or less doesn't matter.
+                                      .frame_ms = (one_frame + 1) * fastest_speed(clip) / 100 + 1});
     if (!covered) {
       too_many_places_.push_back(clip.id);
       return;
@@ -469,40 +472,51 @@ struct ShotPart {
   std::vector<Middle> middles;  // empty without a face
 };
 
-/// The parts of a clip between the cuts of its file. A part begins half a frame before the first
-/// frame that shows it, so that neither rounding nor the clip's place between two frames puts the
-/// change into the wrong one.
+/// The parts of a clip between the cuts of its file, in the order in which they are shown, for a
+/// clip that runs in one direction. A part begins half a frame before the first frame that shows
+/// it, so that neither rounding nor the clip's place between two frames puts the change into the
+/// wrong one.
 std::vector<std::pair<std::size_t, ShotPart>> shots_of(const Clip& clip,
                                                        const std::vector<Ms>& cuts,
                                                        const Rate& rate, int fps) {
-  const auto before = [&](std::int64_t frame) {
-    return clip.timeline_start_ms + divide((2 * frame - 1) * 500, fps);
+  std::vector<std::int64_t> firsts;  // the first picture of every shot but the first
+  for (const Ms cut : cuts) firsts.push_back(picture_of_cut(cut, rate));
+  const auto shot_at = [&](std::int64_t frame) {
+    return static_cast<std::size_t>(
+        std::ranges::upper_bound(firsts, picture_after(clip, frame, fps, rate)) - firsts.begin());
   };
+  const std::int64_t frames = frames_of(clip, fps);
   const Ms end = end_ms(clip);
   std::vector<std::pair<std::size_t, ShotPart>> shots = {
-      {0, {.start_ms = clip.timeline_start_ms, .end_ms = end}}};
-  for (std::size_t i = 0; i < cuts.size(); ++i) {
-    const std::int64_t wanted = picture_of_cut(cuts[i], rate);
-    std::int64_t least = 0;
-    std::int64_t most = divide(duration_ms(clip) * fps, 1000) + 1;
-    while (least < most) {  // the first frame that shows the new shot
+      {shot_at(0), {.start_ms = clip.timeline_start_ms, .end_ms = end}}};
+  std::int64_t first = 0;
+  while (true) {
+    const std::size_t shot = shots.back().first;
+    std::int64_t least = first + 1;
+    std::int64_t most = frames;
+    while (least < most) {  // the first frame that shows another shot
       const std::int64_t middle = (least + most) / 2;
-      if (picture_after(clip, middle, fps, rate) >= wanted) {
+      if (shot_at(middle) != shot) {
         most = middle;
       } else {
         least = middle + 1;
       }
     }
-    if (least == 0) {
-      shots.back().first = i + 1;
-      continue;
-    }
-    const Ms at = before(least);
-    if (at >= end) break;
+    if (least >= frames) return shots;
+    first = least;
+    const Ms at = clip.timeline_start_ms + divide((2 * first - 1) * 500, fps);
     shots.back().second.end_ms = at;
-    shots.push_back({i + 1, {.start_ms = at, .end_ms = end}});
+    shots.push_back({shot_at(first), {.start_ms = at, .end_ms = end}});
   }
-  return shots;
+}
+
+/// A clip that runs backwards can't hold a value until it jumps, so at a change of the shot it
+/// gets two keyframes: between two frames, as far as the file's milliseconds tell them apart.
+std::pair<Ms, Ms> around_change(const Clip& clip, Ms at, int fps) {
+  for (const Ms apart : {1000 / fps / 4, 1000 / fps / 2, 1000 / fps, 2000 / fps}) {
+    if (source_at(clip, at - apart) != source_at(clip, at + apart)) return {at - apart, at + apart};
+  }
+  return {at - 4000 / fps, std::min(at + 4000 / fps, end_ms(clip))};
 }
 
 std::size_t shot_of(const Face& face, const std::vector<Ms>& cuts) {
@@ -641,14 +655,17 @@ struct Keyframes {
   int first_y = 0;
 };
 
-Keyframes keyframes_for(const std::vector<std::vector<Position>>& shots) {
+/// `holds`: the last value of a shot stays until the next one begins.
+Keyframes keyframes_for(const std::vector<std::vector<Position>>& shots, bool holds) {
   Keyframes result;
   result.first_x = shots.front().front().x;
   result.first_y = shots.front().front().y;
   for (const std::vector<Position>& shot : shots) {
     for (std::size_t i = 0; i < shot.size(); ++i) {
       const std::size_t left = shot.size() - 1 - i;
-      const char* easing = left == 0 ? "hold" : i == 0 || left == 1 ? "ease_in_out" : "linear";
+      const char* easing = left == 0             ? holds ? "hold" : "linear"
+                           : i == 0 || left == 1 ? "ease_in_out"
+                                                 : "linear";
       const Position& at = shot[i];
       const auto keyframe = [&](int value) {
         return object({{"at_ms", at.at_ms}, {"value", value}, {"easing", easing}});
@@ -695,13 +712,16 @@ PerceptionResult list_faces(const ProjectDocument& document, const ListFacesPara
       continue;
     }
     const FacesData& data = faces_of(context.footage, clip);
-    const Ms first = source_at(clip, std::max(from, clip.timeline_start_ms));
-    const Ms last = source_at(clip, std::min(to, end_ms(clip)));
+    const Clip part =
+        piece(clip, std::max(from, clip.timeline_start_ms), std::min(to, end_ms(clip)));
+    const Ms first = part.source_in_ms;
+    const Ms last = part.source_out_ms;
     const Effect* blur = faces_effect(clip);
     for (const Face* face : faces_seen(data, {first, last}, asset->duration_ms)) {
       const Seen when = seen(*face, data.cuts, asset->duration_ms);
-      const Ms start = timeline_at(clip, std::max(when.from_ms, first));
-      const Ms end = timeline_at(clip, std::min(when.to_ms, last));
+      const auto shown_at = timeline_range(part, when.from_ms, when.to_ms);  // in a loop the first
+      if (!shown_at) continue;
+      const auto [start, end] = *shown_at;
       FaceBox sum;
       int count = 0;
       for (const FaceBox& box : face->boxes) {
@@ -824,12 +844,19 @@ PlannedEdit plan_follow_face(const ProjectDocument& document, const FootageIndex
   const FacesData& data = faces_of(indexes, clip);
   if (wanted.face) check_face_ids(kFollowFace, data, {*wanted.face});
 
-  const auto shots = shots_of(clip, data.cuts, {asset->fps_num, asset->fps_den},
-                              static_cast<int>(raw(document.settings.fps)));
+  const Direction runs = direction(clip);
+  if (runs == Direction::mixed) {
+    return nothing("clip " + clip.id +
+                   " stands still, turns around or repeats, so it can't get keyframes");
+  }
+  const bool backwards = runs == Direction::backwards;
+  const int fps = static_cast<int>(raw(document.settings.fps));
+  const auto shots = shots_of(clip, data.cuts, {asset->fps_num, asset->fps_den}, fps);
   std::vector<const Face*> faces;
   for (const auto& [number, shot] : shots) {
-    faces.push_back(main_face(data, number, source_at(clip, shot.start_ms),
-                              source_at(clip, shot.end_ms), wanted.face));
+    const auto [from, to] =
+        std::minmax({source_at(clip, shot.start_ms), source_at(clip, shot.end_ms)});
+    faces.push_back(main_face(data, number, from, to, wanted.face));
   }
   if (std::ranges::none_of(faces, [](const Face* face) { return face != nullptr; })) {
     return nothing("no face was found in clip " + clip.id);
@@ -853,8 +880,8 @@ PlannedEdit plan_follow_face(const ProjectDocument& document, const FootageIndex
         const auto inside = [&](Ms t) {
           return source_at(clip, std::clamp(t, part.start_ms, part.end_ms));
         };
-        part.middles.push_back(
-            middle_of(*faces[i], inside(at - kMeanOver), inside(at), inside(at + kMeanOver), clip));
+        const auto [from, to] = std::minmax({inside(at - kMeanOver), inside(at + kMeanOver)});
+        part.middles.push_back(middle_of(*faces[i], from, inside(at), to, clip));
         part.middles.back().at_ms = at;
       }
       parts.push_back(std::move(part));
@@ -872,10 +899,20 @@ PlannedEdit plan_follow_face(const ProjectDocument& document, const FootageIndex
       for (const Middle& middle : part.middles) all.push_back(framing.position(middle));
       if (all.empty()) all.push_back({.at_ms = part.start_ms});  // no face: the middle
       places.push_back(fewer(all));
+      if (backwards && places.size() > 1) {
+        const auto [before, after] = around_change(clip, part.start_ms, fps);
+        Position last = places[places.size() - 2].back();
+        places.back().front().at_ms = after;
+        if (last.at_ms < before) {
+          last.at_ms = before;
+          places[places.size() - 2].push_back(last);
+          ++count;
+        }
+      }
       count += places.back().size();
     }
     if (count <= kMostKeyframes) {
-      keyframes = keyframes_for(places);
+      keyframes = keyframes_for(places, !backwards);
       break;
     }
   }

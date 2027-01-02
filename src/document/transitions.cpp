@@ -27,7 +27,7 @@ std::optional<ActiveTransition> active_transition(const std::vector<Clip>& clips
   const Ms longest = longest_transition(*before, clips[i]);
   const Ms shortest = shortest_transition(min_duration_ms);
   if (longest < shortest) return std::nullopt;
-  return ActiveTransition{before, asked->type,
+  return ActiveTransition{before, &*asked,
                           std::clamp<Ms>(asked->duration_ms.value(), shortest, longest)};
 }
 

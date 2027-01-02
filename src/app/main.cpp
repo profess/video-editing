@@ -3,7 +3,9 @@
 //   editor [project]                   opens the window
 //   editor --playback-test [video]     the window of the playback test (plan 13 §4.1)
 //   editor --measure <video>           measures playback, prints JSON and quits
-//   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--dissolve]
+//   editor --measure-backwards <video> measures decoding backwards and in a loop (plan 27 §4.7)
+//   editor --measure-cuts <n> [--while-indexing] [--export] [--speed <percent>] [--transition
+//   <type>]
 //          [--effects] [--captions] [--seconds <n>] <video>
 //                                      the same for a project with n cuts (plan 15 §4.8)
 //   editor --measure-stills [--export] [--effects] <folder>
@@ -17,11 +19,13 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
+#include <iostream>
 
 #include "app/app_controller.hpp"
 #include "app/playback_test/measure.hpp"
 #include "app/playback_test/measure_project.hpp"
 #include "app/playback_test/player_controller.hpp"
+#include "engine/playback_test/measure_backwards.hpp"
 
 extern "C" {
 #include <libavutil/log.h>
@@ -95,13 +99,15 @@ int main(int count, char** arguments) {
   const QCommandLineOption stills("measure-stills", "Measure a slideshow of a folder's pictures.");
   const QCommandLineOption indexing("while-indexing", "Measure while the video is indexed.");
   const QCommandLineOption exporting("export", "Measure only how long the export takes.");
+  const QCommandLineOption backwards(
+      "measure-backwards", "Measure decoding for playing backwards and in a loop, and quit.");
   const QCommandLineOption speed("speed", "Give all clips this speed.", "percent", "100");
-  const QCommandLineOption dissolve("dissolve", "Dissolve at every cut.");
+  const QCommandLineOption transition("transition", "At every cut, such as dissolve.", "type");
   const QCommandLineOption captions("captions", "Show captions, two words a second.");
   const QCommandLineOption effects("effects", "Give all clips a blur, a glow and film grain.");
   const QCommandLineOption seconds("seconds", "How long to play.", "n", "120");
-  parser.addOptions({testing, measuring, cuts, stills, indexing, exporting, speed, dissolve,
-                     effects, captions, seconds});
+  parser.addOptions({testing, measuring, cuts, stills, backwards, indexing, exporting, speed,
+                     transition, effects, captions, seconds});
   parser.process(app);
   const QStringList files = parser.positionalArguments();
   if (parser.isSet(measuring) && files.isEmpty()) parser.showHelp(2);
@@ -118,8 +124,13 @@ int main(int count, char** arguments) {
     return run_project_measurement({.files = pictures,
                                     .stills = true,
                                     .only_export = parser.isSet(exporting),
-                                    .dissolve = true,
+                                    .transition = "dissolve",
                                     .effects = parser.isSet(effects)});
+  }
+  if (parser.isSet(backwards)) {
+    if (files.isEmpty()) parser.showHelp(2);
+    std::cout << editor::measure_backwards(files.front().toStdString()) << '\n';
+    return 0;
   }
   if (parser.isSet(cuts)) {
     if (files.isEmpty()) parser.showHelp(2);
@@ -128,7 +139,7 @@ int main(int count, char** arguments) {
                                     .while_indexing = parser.isSet(indexing),
                                     .only_export = parser.isSet(exporting),
                                     .speed_percent = parser.value(speed).toInt(),
-                                    .dissolve = parser.isSet(dissolve),
+                                    .transition = parser.value(transition).toStdString(),
                                     .effects = parser.isSet(effects),
                                     .captions = parser.isSet(captions),
                                     .play_seconds = parser.value(seconds).toInt()});
