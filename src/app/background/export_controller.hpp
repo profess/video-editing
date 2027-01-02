@@ -36,7 +36,8 @@ class ExportController : public QObject {
   Q_PROPERTY(bool canUseOriginal READ can_use_original NOTIFY changed)
   /// What must be done before exporting, or empty.
   Q_PROPERTY(QString blocker READ blocker NOTIFY blockerChanged)
-  /// The blocker is about clips that `selectBlocking` selects.
+  /// The blocker, or the error of an export that failed for persons who could not be cut out, is
+  /// about clips that `selectBlocking` selects.
   Q_PROPERTY(bool canSelectBlocking READ can_select_blocking NOTIFY blockerChanged)
   /// For how many clips an export would have to wait, as text, or empty.
   Q_PROPERTY(QString preparing READ preparing NOTIFY preparingChanged)
@@ -73,7 +74,7 @@ class ExportController : public QObject {
   bool can_use_original() const { return !failed_clips_.empty(); }
   QString blocker() const;
   QVariantList caption_tracks() const;
-  bool can_select_blocking() const { return !smooth_clips_to_change().empty(); }
+  bool can_select_blocking() const { return !blocking_clips().empty(); }
   QString preparing() const;
   QUrl file() const { return file_; }
 
@@ -96,6 +97,7 @@ class ExportController : public QObject {
   void finish(const QString& state, const QString& error);
   /// Clips that need smooth slow motion if this Mac can't make it.
   std::vector<std::string> smooth_clips_to_change() const;
+  std::vector<std::string> blocking_clips() const;
 
   QPointer<EditorSession> session_;
   QPointer<MadeFilesMaker> maker_;
@@ -108,6 +110,8 @@ class ExportController : public QObject {
   std::optional<ExportRequest> request_;
   std::vector<NeededFile> needed_;  // of `request_`
   std::set<std::string> failed_clips_;
+  /// Clips of whose persons there is no outline. Their original would show the background.
+  std::set<std::string> failed_persons_;
   std::atomic<bool> cancelled_ = false;
   std::thread thread_;
 };

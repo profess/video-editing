@@ -1,5 +1,6 @@
 // Drawing frames with the GPU, without a window.
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <QGuiApplication>
 #include <chrono>
@@ -14,6 +15,7 @@
 #include "engine/drawing/text_painter.hpp"
 #include "engine/preview.hpp"
 #include "engine/video/video_decoder.hpp"
+#include "made_video.hpp"
 #include "media/frames.hpp"
 #include "playback/placement.hpp"
 #include "support.hpp"
@@ -973,6 +975,112 @@ TEST(Masks, LimitEffectsOfSeveralPasses) {
     for (const auto& [x, y] : {std::pair(33, 5), {45, 20}, {60, 50}}) {
       expect_near(left.at(x, y), without.at(x, y), 1, std::string(name) + " outside");
     }
+  }
+}
+
+// --- persons (plan 31 §4.6) ---
+
+/// An outline that was written and read like those that Vision finds. `value` is 0 to 1, by place.
+editor::Picture outline_of(const std::function<double(int, int)>& value, int width = 64,
+                           int height = 64) {
+  static int count = 0;
+  const auto path =
+      std::filesystem::temp_directory_path() /
+      ("outline-" + std::to_string(getpid()) + "-" + std::to_string(++count) + ".mp4");
+  write_gray_video(
+      path, width, height, {30, 1}, 1,
+      [&](int, int x, int y) { return std::round(16 + 219 * value(x, y)); }, true);
+  const editor::Picture picture = first_picture(path);
+  std::filesystem::remove(path);
+  return picture;
+}
+std::optional<editor::MaskNow> person(bool inverted = false) {
+  editor::Mask mask{.areas = {{.shape = editor::MaskShape::make<"person">(), .places = {}}}};
+  if (inverted) mask.inverted = std::optional(true);
+  return editor::mask_now(mask, {}, 0);
+}
+double left_half(int x, int) { return x < 32 ? 1 : 0; }
+
+TEST(Persons, AreCutOutOfThePicture) {
+  const editor::Picture left = outline_of(left_half);
+  const auto draw = [&](const editor::Clip& clip, int width, bool inverted) {
+    return draw_layers(64, 64,
+                       {{.place = editor::placement_of(clip, width, 64, 64, 64, 0),
+                         .picture = still(width, 64, 255, 255, 255, 255),
+                         .mask = person(inverted),
+                         .person = left}});
+  };
+  editor::Clip flipped, cover, turned;
+  flipped.flip_x = true;
+  cover.fit = std::optional(editor::ClipFit::make<"cover">());
+  turned.rotation_degrees = editor::RotationDegrees(90);
+  const std::vector<Seen> seen = {{8, 8, 255}, {29, 32, 255}, {34, 32, 0}, {60, 60, 0}};
+  expect_seen(draw({}, 64, false), seen, "plain");
+  expect_seen(draw({}, 64, true), {{8, 8, 0}, {29, 32, 0}, {34, 32, 255}, {60, 60, 255}},
+              "inverted");
+  expect_seen(draw(flipped, 64, false), {{8, 8, 0}, {29, 32, 0}, {34, 32, 255}, {60, 60, 255}},
+              "flipped");
+  // The outline covers all of the wide picture, of which the middle is to be seen.
+  expect_seen(draw(cover, 128, false), seen, "cover");
+  // Clockwise: what was left is at the top.
+  expect_seen(draw(turned, 64, false), {{8, 8, 255}, {32, 29, 255}, {32, 34, 0}, {60, 60, 0}},
+              "turned");
+}
+
+TEST(Persons, HaveASoftEdgeOnlyInTheMiddle) {
+  // Three flat fields, read where the encoder has no edge.
+  const editor::Picture three =
+      outline_of([](int x, int) { return x < 64    ? 0.3
+                                         : x < 128 ? 0.5
+                                                   : 0.7; }, 192, 64);
+  const Pixels pixels = draw_layers(192, 64,
+                                    {{.place = placed({0, 0, 192, 64}),
+                                      .picture = still(64, 64, 255, 255, 255, 255),
+                                      .mask = person(),
+                                      .person = three}});
+  EXPECT_NEAR(pixels.at(32, 32).g, 0, 6);
+  EXPECT_NEAR(pixels.at(96, 32).g, 128, 6);
+  EXPECT_NEAR(pixels.at(160, 32).g, 255, 6);
+}
+
+/// The outline is upright, whatever way the video is stored and whatever its shape.
+TEST(Persons, FitAPhoneVideo) {
+  editor::VideoDecoder decoder(kMedia / "rotated.mp4");
+  ASSERT_NE(decoder.rotation(), 0);
+  const editor::Picture corner =
+      outline_of([](int x, int y) { return x < 32 && y >= 64 ? 1 : 0; }, 64, 128);
+  LayerPicture layer{.place = placed({0, 0, 90, 160}),
+                     .rotation = decoder.rotation(),
+                     .picture = *decoder.next(),
+                     .mask = person(),
+                     .person = corner};
+  const Pixels cut = draw_layers(90, 160, {layer});
+  layer.mask.reset();
+  layer.person.reset();
+  const Pixels whole = draw_layers(90, 160, {layer});
+  // Red is at the bottom of the upright picture.
+  EXPECT_GT(whole.at(20, 150).r, 100);
+  for (const auto& [x, y] : {std::pair(5, 90), {20, 150}, {40, 120}}) {
+    expect_near(cut.at(x, y), whole.at(x, y), 3, "left below");
+  }
+  for (const auto& [x, y] : {std::pair(50, 150), {20, 70}, {80, 10}}) {
+    expect_near(cut.at(x, y), {0, 0, 0}, 3, "elsewhere");
+  }
+}
+
+TEST(Persons, KeepABlurOffThem) {
+  const Settings strong{.amount = 100};
+  LayerPicture layer = layer_of(pattern(), {0, 0, 64, 64}, {effect("blur", strong)});
+  const Pixels everywhere = draw_layers(64, 64, {layer});
+  layer.effects.front().mask = person(true);
+  layer.person = outline_of(left_half);
+  const Pixels behind = draw_layers(64, 64, {layer});
+  const Pixels without = draw_layers(64, 64, {layer_of(pattern(), {0, 0, 64, 64}, {})});
+  for (const auto& [x, y] : {std::pair(5, 5), {25, 20}, {28, 50}}) {
+    expect_near(behind.at(x, y), without.at(x, y), 1, "the person");
+  }
+  for (const auto& [x, y] : {std::pair(36, 5), {45, 20}, {60, 50}}) {
+    expect_near(behind.at(x, y), everywhere.at(x, y), 1, "the background");
   }
 }
 

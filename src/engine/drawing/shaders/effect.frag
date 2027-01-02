@@ -14,10 +14,13 @@ layout(std140, binding = 0) uniform Block {
   // The mask of this pass (plan 28 §4.1). Lengths are target pixels along the picture's axes.
   vec4 area[8];       // middle, from the middle of the picture, and half the size
   vec4 area_more[8];  // cosine and sine of its own turn, corner radius, 1 for an ellipse
-  vec4 mask;          // number of areas, width of the soft edge, inverted, whether there is a mask
+  vec4 mask;          // number of areas or -1 for a person, width of the soft edge, inverted,
+                      // whether there is a mask
+  vec4 part;          // of the file's picture: left, top, width, height; negative if it is flipped
 };
 layout(binding = 1) uniform sampler2D picture;  // from the pass before
 layout(binding = 2) uniform sampler2D before;   // from before this effect, where it needs that
+layout(binding = 3) uniform sampler2D person;   // luma of the outline of the persons, upright
 
 const float kPi = 3.14159265358979;
 
@@ -296,9 +299,17 @@ vec4 luma_key() {
   return stored * (a > 0.0 ? bright : 1.0 - bright);
 }
 
+/// How much of this pixel is a person.
+float of_person() {
+  vec2 p = part.xy + inside() * part.zw;
+  if (any(lessThan(p, vec2(0.0))) || any(greaterThan(p, vec2(1.0)))) return 0.0;
+  float v = (textureLod(person, p, 0.0).r * 255.0 - 16.0) / 219.0;
+  return smoothstep(0.3, 0.7, v);
+}
+
 /// How much of the mask's inside this pixel is.
 float masked() {
-  float most = 0.0;
+  float most = mask.x < 0.0 ? of_person() : 0.0;
   for (int i = 0; i < int(mask.x); ++i) {
     vec2 from = offset() - area[i].xy;
     vec2 turned = area_more[i].xy;

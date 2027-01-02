@@ -8,6 +8,7 @@
 #include "document/document.hpp"
 #include "document/rate.hpp"
 #include "media/made_file.hpp"
+#include "playback/scene.hpp"
 
 namespace editor {
 
@@ -22,5 +23,16 @@ std::set<std::string> smooth_clips(const ProjectDocument& document);
 /// frames.
 std::int64_t picture_time_us(std::int64_t source_frame, double source_ms, Rate rate,
                              const MadeFile* made, bool smooth);
+
+/// Whether the clip's own mask, or that of one of the layer's effects, is a person.
+bool shows_person(const VideoLayer& layer);
+/// How many pictures of an outline to keep: they are small.
+inline constexpr std::size_t kOutlinePictures = 32;
+/// The name of the decoder of a clip's outline, and the clip that a decoder belongs to.
+std::string outline_key(const std::string& clip_id);
+std::string clip_of_key(const std::string& key);
+/// A time in the clip's picture file, `picture` or if that is null the original, as a time in its
+/// outline. In µs.
+std::int64_t outline_time_us(std::int64_t us, const MadeFile* picture, const MadeFile& outline);
 
 }  // namespace editor

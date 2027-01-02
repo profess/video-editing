@@ -180,7 +180,8 @@ using EffectAngle = rfl::Description<"Its direction, in degrees clockwise from t
                                      std::optional<IntBetween<0, 360>>>;
 using EffectHue =
     rfl::Description<"Its colour: 0 red, 120 green, 240 blue.", std::optional<IntBetween<0, 360>>>;
-using MaskShape = rfl::Literal<"rectangle", "ellipse">;
+/// "person" is every person in the picture, found by looking at it (plan 31).
+using MaskShape = rfl::Literal<"rectangle", "ellipse", "person">;
 /// In thousandths of the file's upright picture: 0 to 1000 is inside it. x and y are the middle. A
 /// width of 0 means that the area isn't there until the next place.
 struct AreaPlace {
@@ -197,7 +198,7 @@ using MaskRotation =
     rfl::Description<"Clockwise; default 0.", std::optional<IntBetween<-360, 360>>>;
 struct MaskArea {
   MaskShape shape;
-  /// By source time. A single one has the time 0 and never moves.
+  /// By source time. A single one has the time 0 and never moves. A person has none.
   std::vector<AreaPlace> places;
   MaskCorner corner_percent = {};
   MaskRotation rotation_degrees = {};

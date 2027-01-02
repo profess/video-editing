@@ -20,6 +20,7 @@
 #include "app/app_controller.hpp"
 #include "app/editor/timeline_controller.hpp"
 #include "document/effects.hpp"
+#include "document/masks.hpp"
 
 namespace {
 
@@ -606,6 +607,77 @@ TEST_F(Window, CutsOutAPartOfThePicture) {
   EXPECT_TRUE(only_here->isEnabled());
   QMetaObject::invokeMethod(only_here, "clicked");
   EXPECT_EQ(masks(0) + masks(1), "mm");
+}
+
+TEST_F(Window, CutsOutAPerson) {
+  open_example();
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  QTest::mouseClick(window, Qt::LeftButton, {}, tracks() + QPoint(60, 28 + 64 + 32));
+  const auto clip = [&] {
+    const auto id = session().selected_id().toStdString();
+    return *editor::find_clip_in(session().document(), id);
+  };
+  const auto shape = [](const std::optional<editor::Mask>& mask) {
+    return mask ? mask->areas.at(0).shape.name() : std::string();
+  };
+  auto* crop = window->findChild<QQuickItem*>("crop");
+  ASSERT_TRUE(crop);
+  const auto choose = [&](const char* value) {
+    std::function<QQuickItem*(QQuickItem*)> look = [&](QQuickItem* item) -> QQuickItem* {
+      if (item->objectName() == "maskShape") return item;
+      for (QQuickItem* child : item->childItems()) {
+        if (QQuickItem* found = look(child)) return found;
+      }
+      return nullptr;
+    };
+    QMetaObject::invokeMethod(look(crop), "chosen", Q_ARG(QVariant, QString(value)));
+    QTest::qWait(50);
+  };
+  session().changeMask({{"shape", "ellipse"}, {"feather", 20}});
+  QTest::qWait(50);
+  ASSERT_TRUE(named("maskHandle11"));
+  choose("person");
+  ASSERT_EQ(shape(clip().mask.value()), "person");
+  EXPECT_TRUE(clip().mask.value()->areas[0].places.empty());
+  EXPECT_FALSE(clip().mask.value()->feather_percent.value());
+  // Nothing is to be dragged or set but the other way round.
+  const auto* handle = named("maskHandle11");
+  EXPECT_TRUE(!handle || !handle->isVisible());
+  session().changeMask({{"inverted", true}});
+  EXPECT_TRUE(editor::is_inverted(*clip().mask.value()));
+  auto* panel = window->findChild<QQuickItem*>("inspector");
+  panel->setProperty("contentY", crop->mapToItem(panel, {0, 0}).y() - 60);
+  screenshot("person");
+  choose("rectangle");
+  ASSERT_EQ(shape(clip().mask.value()), "rectangle");
+  EXPECT_EQ(clip().mask.value()->areas[0].places.at(0).width, 600);
+  choose("none");
+  EXPECT_FALSE(clip().mask.value());
+
+  // An effect behind one that moves the picture.
+  session().changeEffects({QVariantMap{{"type", "mirror"}}, QVariantMap{{"type", "blur"}}});
+  session().changeMask({{"shape", "person"}}, 1);
+  EXPECT_EQ(shape(editor::effects_of(clip()).at(1).mask.value()), "person");
+  const auto hint = [&] {
+    std::function<QString(QQuickItem*)> look = [&](QQuickItem* item) -> QString {
+      if (item->objectName() == "personOrder" && item->isVisible()) {
+        return item->property("text").toString();
+      }
+      for (QQuickItem* child : item->childItems()) {
+        if (QString found = look(child); !found.isEmpty()) return found;
+      }
+      return {};
+    };
+    return look(window->contentItem());
+  };
+  session().setProperty("shownMask", 1);
+  QTest::qWait(100);
+  EXPECT_EQ(hint(), "Move it above Mirror, or the outline lies beside the person");
+  session().changeEffects(
+      {QVariantMap{{"type", "mirror"}, {"enabled", false}}, QVariantMap{{"type", "blur"}}});
+  session().changeMask({{"shape", "person"}}, 1);
+  QTest::qWait(100);
+  EXPECT_EQ(hint(), "");
 }
 
 TEST_F(Window, AnimatesTheStrengthOfAnEffect) {

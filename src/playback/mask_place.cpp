@@ -8,6 +8,9 @@ namespace editor {
 
 std::optional<MaskNow> mask_now(const Mask& mask, const Placement& place, double source_ms) {
   if (!is_known_at(mask, source_ms)) return std::nullopt;
+  if (has_person(mask)) {
+    return MaskNow{.areas = {}, .inverted = is_inverted(mask), .person = true};
+  }
   // Negative for flips.
   const double across = std::abs(place.across);
   const double down = std::abs(place.down);

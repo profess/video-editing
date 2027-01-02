@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <thread>
 
 #include "analysis/loudness.hpp"
@@ -438,6 +439,63 @@ TEST_F(ExportMade, NeedsEveryMadeFile) {
   EXPECT_EQ(refusal(), "tone.m4a: the improved sound of clip c2 isn't ready");
   request.made["c2"].sound = {folder / "no.m4a", 0};
   EXPECT_TRUE(refusal().starts_with("tone.m4a: "));
+}
+
+/// A clip with the outline of its persons: column n % 8 of outline n is white (plan 31).
+class ExportPerson : public ExportMade {
+ protected:
+  void SetUp() override {
+    ExportMade::SetUp();
+    outline = write_gray_video(
+        folder / "outline.mp4", 96, 96, {30, 1}, 360,
+        [](int i, int x, int) { return x / 12 == i % 8 ? 235 : 16; }, true);
+    show({{"mask", {{"areas", {{{"shape", "person"}, {"places", json::array()}}}}}}});
+  }
+  fs::path outline;
+};
+
+TEST_F(ExportPerson, CutsEveryPictureWithItsOwnOutline) {
+  request.made["c1"].person = {outline, 0};
+  const fs::path moved = folder / "moved.mp4";
+  // Opened once: after the first frames the file is gone.
+  ASSERT_TRUE(editor::export_video(request, [&](double done) {
+    if (done > 0.1 && fs::exists(outline)) fs::rename(outline, moved);
+    return true;
+  }));
+  EXPECT_TRUE(fs::exists(moved));
+  int frame = 0;
+  editor::run_filters(
+      request.output, editor::MediaKind::video, "format=yuv420p",
+      [&](const AVFrame& picture, std::int64_t) {
+        const int shown = 309 + frame;
+        // The clip's picture is 192 wide, so a column is 24.
+        for (int column = 0; column < 8; ++column) {
+          const int luma = picture.data[0][picture.linesize[0] * 54 + column * 24 + 12];
+          const bool person = column == shown % 8;
+          EXPECT_NEAR(luma, person ? shade(shown) : 16, 5) << frame << " " << column;
+        }
+        ++frame;
+        return true;
+      });
+  EXPECT_EQ(frame, 30);
+}
+
+TEST_F(ExportPerson, IsRefusedWithoutAnOutline) {
+  EXPECT_EQ(refusal(), "a.mp4: the person in clip c1 isn't cut out yet");
+  request.use_original = {"c1"};  // would show the background
+  EXPECT_EQ(refusal(), "a.mp4: the person in clip c1 isn't cut out yet");
+  EXPECT_FALSE(fs::exists(request.output));
+  const fs::path broken = folder / "broken.mp4";
+  std::ofstream(broken) << "this is no video";
+  request.made["c1"].person = {broken, 0};
+  EXPECT_TRUE(refusal().starts_with("a.mp4: "));
+  // Nobody is there: the clip isn't to be seen, and that is no error.
+  request.made["c1"].person = {
+      write_gray_video(
+          folder / "black.mp4", 96, 96, {30, 1}, 360, [](int, int, int) { return 16; }, true),
+      0, true};
+  EXPECT_EQ(refusal(), "");
+  EXPECT_NEAR(shades().at(14), 16, 2);
 }
 
 TEST_F(ExportMade, RefusesSmoothMotionThatCannotBeMade) {

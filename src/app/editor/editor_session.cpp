@@ -103,6 +103,17 @@ QVariantList settings_of(const Kind& kind, const auto& settings, const Effect* e
 QVariantMap mask_for_window(const std::optional<Mask>& mask, Ms source_ms) {
   if (!mask) return {};
   const MaskArea& area = mask->areas.front();
+  if (is_person(area)) {
+    return {{"shape", text("person")},
+            {"width", 0},
+            {"height", 0},
+            {"feather", 0},
+            {"inverted", is_inverted(*mask)},
+            {"moving", false},
+            {"areas", 1},
+            {"fixed", false},
+            {"searched", false}};
+  }
   const AreaAt at = area_at(area, static_cast<double>(source_ms));
   return {{"shape", text(area.shape.name())},
           {"x", at.x / 10},
@@ -408,14 +419,14 @@ std::vector<NeededFile> EditorSession::needed_files(const ProjectDocument& docum
   return editor::needed_files(document, project_.assets(), files(), project_.can_smooth_motion());
 }
 
-void EditorSession::use_made(const MadeCache* cache) {
-  made_ = cache;
+void EditorSession::use_made(std::function<MadeByClip(const std::vector<NeededFile>&)> find) {
+  made_ = std::move(find);
   show_made();
 }
 
 void EditorSession::show_made() {
   playback_.show(document(), solo_, project_.media(),
-                 made_ ? find_made(*made_, needed_files(document())) : MadeByClip());
+                 made_ ? made_(needed_files(document())) : MadeByClip());
 }
 
 void EditorSession::refresh() {
@@ -614,6 +625,11 @@ QVariantMap EditorSession::selection() const {
       }
     }
     result["animatedEffects"] = animated_effects;
+    // A person can't be cut out of a photo.
+    result["anyStill"] = std::ranges::any_of(alike(), [&](const PlacedItem& item) {
+      const MediaEntry* entry = project_.find_media(item.clip->asset_id);
+      return entry && entry->info.is_still;
+    });
     if (const MediaEntry* entry = project_.find_media(clip->asset_id);
         entry && entry->info.height > 0) {
       result["pictureAspect"] = static_cast<double>(entry->info.width) / entry->info.height;
@@ -1009,23 +1025,31 @@ void EditorSession::changeMask(const QVariantMap& changes, int effect) {
       mask_for_window(effect < 0 ? last->mask.value()
                                  : effects_of(*last)[static_cast<std::size_t>(effect)].mask.value(),
                       source_at(*last, playback_.playhead_ms()));
-  const bool is_new = mask.isEmpty();
+  const QString person = QStringLiteral("person");
+  const QVariant shape = mask.value("shape");
+  const bool was_person = shape == person;
+  const bool is_person = changes.value("shape", shape) == person;
+  const bool is_new = mask.isEmpty() || was_person;
   const bool fixed = is_new || mask["fixed"].toBool();
   const bool only_edge = std::ranges::all_of(changes.keys(), [](const QString& name) {
     return name == QStringLiteral("feather") || name == QStringLiteral("inverted");
   });
   // The areas of other clips stay if only the edge changes, and so do those that move.
   const bool keeps_areas = !fixed || (only_edge && std::ranges::all_of(alike(), has_mask));
+  const bool inverted = mask.value("inverted").toBool();
   if (is_new) {
     mask = {{"shape", "rectangle"}, {"x", 50},      {"y", 50},
             {"width", 60},          {"height", 60}, {"corner", 0},
-            {"rotation", 0},        {"feather", 0}, {"inverted", false}};
+            {"rotation", 0},        {"feather", 0}, {"inverted", inverted}};
   }
   mask.insert(changes);
   QVariantMap given;
   if (keeps_areas) {
     if (changes.contains("feather")) given["feather_percent"] = changes["feather"];
     if (changes.contains("inverted")) given["inverted"] = changes["inverted"];
+  } else if (is_person) {
+    given["areas"] = QVariantList{QVariantMap{{"shape", person}}};
+    given["inverted"] = mask["inverted"];
   } else {
     given["areas"] = QVariantList{QVariantMap{{"shape", mask["shape"]},
                                               {"x_percent", mask["x"]},

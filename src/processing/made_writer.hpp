@@ -22,6 +22,8 @@ struct PictureFormat {
   int transfer = 2;
   bool full_range = false;
   bool deep = false;
+  /// H.264 instead of HEVC, for outlines.
+  bool h264 = false;
 };
 PictureFormat format_of(const AVFrame& frame, double rate);
 

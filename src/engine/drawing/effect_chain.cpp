@@ -24,6 +24,7 @@ struct EffectBlock {
   std::array<std::array<float, 4>, kMaxAreas> area;
   std::array<std::array<float, 4>, kMaxAreas> area_more;
   std::array<float, 4> mask;
+  std::array<float, 4> part;
 };
 
 namespace {
@@ -46,6 +47,8 @@ void set_mask(EffectBlock& block, const MaskNow& mask, const Placement& at, doub
   }
   block.mask = floats(static_cast<double>(count), std::max(1.0, mask.feather * height),
                       mask.inverted ? 1 : 0, 1);
+  if (mask.person) block.mask[0] = -1;
+  block.part = floats(at.left, at.top, at.across, at.down);
 }
 
 }  // namespace
@@ -91,12 +94,16 @@ void EffectChain::give_back(const std::shared_ptr<WorkPicture>& picture) {
 }
 
 EffectChain::Pass& EffectChain::next_pass(const std::shared_ptr<WorkPicture>& picture,
-                                          const std::shared_ptr<WorkPicture>& before) {
+                                          const std::shared_ptr<WorkPicture>& before,
+                                          const PersonTexture& person) {
   if (passes_used_ == passes_.size()) passes_.emplace_back();
   Pass& pass = passes_[passes_used_++];
-  if (pass.picture == picture && pass.before == before) return pass;
+  if (pass.picture == picture && pass.before == before && pass.person.owner == person.owner) {
+    return pass;
+  }
   pass.picture = picture;
   pass.before = before;
+  pass.person = person;
   if (!pass.block) {
     pass.block.reset(
         rhi_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(EffectBlock)));
@@ -106,7 +113,8 @@ EffectChain::Pass& EffectChain::next_pass(const std::shared_ptr<WorkPicture>& pi
   pass.bindings->setBindings(
       {Binding::uniformBuffer(0, Binding::VertexStage | Binding::FragmentStage, pass.block.get()),
        Binding::sampledTexture(1, Binding::FragmentStage, picture->texture.get(), sampler_.get()),
-       Binding::sampledTexture(2, Binding::FragmentStage, before->texture.get(), sampler_.get())});
+       Binding::sampledTexture(2, Binding::FragmentStage, before->texture.get(), sampler_.get()),
+       Binding::sampledTexture(3, Binding::FragmentStage, person.texture, sampler_.get())});
   pass.bindings->create();
   return pass;
 }
@@ -126,9 +134,10 @@ void EffectChain::make_pipeline(QRhiShaderResourceBindings* bindings) {
 std::shared_ptr<WorkPicture> EffectChain::draw(const EffectBlock& block,
                                                const std::shared_ptr<WorkPicture>& picture,
                                                const std::shared_ptr<WorkPicture>& before,
+                                               const PersonTexture& person,
                                                QRhiCommandBuffer* commands) {
   const std::shared_ptr<WorkPicture> next = take();
-  const Pass& pass = next_pass(picture, before);
+  const Pass& pass = next_pass(picture, before, person);
   if (!pipeline_) make_pipeline(pass.bindings.get());
   // In a batch of its own: one for the main pass would come too late.
   QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
@@ -146,7 +155,21 @@ std::shared_ptr<WorkPicture> EffectChain::draw(const EffectBlock& block,
 std::shared_ptr<WorkPicture> EffectChain::apply(std::shared_ptr<WorkPicture> picture,
                                                 const LayerPicture& layer,
                                                 const PreviewFrame& frame,
-                                                QRhiCommandBuffer* commands) {
+                                                QRhiCommandBuffer* commands,
+                                                const PersonTexture& person) {
+  if (!black_) {
+    black_.reset(rhi_->newTexture(QRhiTexture::R8, QSize(1, 1)));
+    black_->create();
+    QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
+    const QByteArray pixel(1, '\0');
+    updates->uploadTexture(
+        black_.get(), QRhiTextureUploadEntry(0, 0, QRhiTextureSubresourceUploadDescription(pixel)));
+    commands->resourceUpdate(updates);
+  }
+  const PersonTexture nobody{black_, black_.get()};
+  const auto person_for = [&](const std::optional<MaskNow>& mask) -> const PersonTexture& {
+    return mask && mask->person && person.texture ? person : nobody;
+  };
   const Placement& at = layer.place;
   const double scale = static_cast<double>(size_.width()) / frame.width;
   const double turn = at.rotation * std::numbers::pi / 180;
@@ -160,12 +183,13 @@ std::shared_ptr<WorkPicture> EffectChain::apply(std::shared_ptr<WorkPicture> pic
       .which = {},
       .area = {},
       .area_more = {},
-      .mask = {}};
+      .mask = {},
+      .part = {}};
   if (layer.mask) {
     EffectBlock block = usual;
     set_mask(block, *layer.mask, at, scale);
     const std::shared_ptr<WorkPicture> whole = picture;
-    picture = draw(block, whole, whole, commands);
+    picture = draw(block, whole, whole, person_for(layer.mask), commands);
     give_back(whole);
   }
   for (const LayerEffect& effect : layer.effects) {
@@ -182,7 +206,8 @@ std::shared_ptr<WorkPicture> EffectChain::apply(std::shared_ptr<WorkPicture> pic
       block.which = {effect.kind->code, number, 0, 0};
       if (effect.mask && number + 1 == passes) set_mask(block, *effect.mask, at, scale);
       const std::shared_ptr<WorkPicture> next =
-          draw(block, picture, keeps_before ? before : picture, commands);
+          draw(block, picture, keeps_before ? before : picture,
+               number + 1 == passes ? person_for(effect.mask) : nobody, commands);
       if (!keeps_before || picture != before) give_back(picture);
       picture = next;
     }

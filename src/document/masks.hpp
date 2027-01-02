@@ -25,7 +25,14 @@ struct AreaAt {
   double width = 0;
   double height = 0;
 };
+/// Not for a person.
 AreaAt area_at(const MaskArea& area, double source_ms);
+
+bool is_person(const MaskArea& area);
+/// It means the persons in the picture, so it has no places. Their outline is a file of its own.
+bool has_person(const Mask& mask);
+/// The clip's own mask, or that of an effect that is switched on.
+bool has_person(const Clip& clip);
 
 int corner_percent(const MaskArea& area);
 int rotation_degrees(const MaskArea& area);

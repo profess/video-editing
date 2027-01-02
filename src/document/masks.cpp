@@ -5,6 +5,7 @@
 #include <iterator>
 #include <utility>
 
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 
 namespace editor {
@@ -58,6 +59,18 @@ AreaAt area_at(const MaskArea& area, double source_ms) {
           .height = between(a.height, after->height)};
 }
 
+bool is_person(const MaskArea& area) { return area.shape.name() == "person"; }
+bool has_person(const Mask& mask) { return std::ranges::any_of(mask.areas, is_person); }
+bool has_person(const Clip& clip) {
+  const auto with_person = [](const std::optional<Mask>& mask) {
+    return mask && has_person(*mask);
+  };
+  return with_person(clip.mask.value()) ||
+         std::ranges::any_of(effects_of(clip), [&](const Effect& effect) {
+           return is_enabled(effect) && with_person(effect.mask.value());
+         });
+}
+
 int corner_percent(const MaskArea& area) { return or_usual(area.corner_percent, 0); }
 int rotation_degrees(const MaskArea& area) { return or_usual(area.rotation_degrees, 0); }
 int feather_percent(const Mask& mask) { return or_usual(mask.feather_percent, 0); }
@@ -106,6 +119,14 @@ bool same_masks(const std::optional<Mask>& a, const std::optional<Mask>& b) {
 
 std::string problem_of(const Mask& mask, bool of_effect) {
   if (mask.areas.empty() || mask.areas.size() > kMaxAreas) return "an impossible number of areas";
+  if (has_person(mask)) {
+    const MaskArea& person = mask.areas.front();
+    const bool alone = mask.areas.size() == 1 && person.places.empty() &&
+                       !person.corner_percent.value() && !person.rotation_degrees.value() &&
+                       !mask.feather_percent.value() && !is_searched(mask);
+    if (!alone) return "more than a person";
+    return mask.inverted.value() && !is_inverted(mask) ? "a usual value" : "";
+  }
   for (const MaskArea& area : mask.areas) {
     const std::vector<AreaPlace>& places = area.places;
     if (places.empty() || places.size() > kMaxPlaces) return "an impossible number of places";
@@ -132,7 +153,7 @@ std::string problem_of(const Mask& mask, bool of_effect) {
 
 void forget_times(Mask& mask, Ms source_ms) {
   for (MaskArea& area : mask.areas) {
-    if (area.places.size() == 1) continue;
+    if (area.places.size() <= 1) continue;
     const AreaAt at = area_at(area, static_cast<double>(source_ms));
     const auto whole = [](double value) { return static_cast<int>(std::lround(value)); };
     area.places = {{.at_ms = 0,

@@ -451,8 +451,8 @@ struct FrameDrawer::State {
   std::shared_ptr<WorkPicture> with_effects(const LayerPicture& layer, const auto& part,
                                             std::unique_ptr<QRhiGraphicsPipeline>& pipeline,
                                             const QString& fragment, VideoBlock block,
-                                            const PreviewFrame& frame,
-                                            QRhiCommandBuffer* commands) {
+                                            const PreviewFrame& frame, QRhiCommandBuffer* commands,
+                                            const PersonTexture& person) {
     std::shared_ptr<WorkPicture> picture = effects.take();
     block.more[0] = 1;  // the result gets the opacity
     QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
@@ -464,7 +464,7 @@ struct FrameDrawer::State {
     commands->beginPass(picture->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
     record(commands, {pipeline.get(), part.bindings.get()});
     commands->endPass();
-    return effects.apply(std::move(picture), layer, frame, commands);
+    return effects.apply(std::move(picture), layer, frame, commands, person);
   }
 
   void record(QRhiCommandBuffer* commands, const Draw& part) const {
@@ -550,7 +550,16 @@ void FrameDrawer::prepare(const PreviewFrame& frame, QRhiRenderTarget* target,
                                     auto& work_pipeline) {
         used.push_back(part);
         if (!shown->effects.empty() || shown->mask) {
-          draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands),
+          PersonTexture person;
+          if (shown->person) {
+            if (const auto outline = s.video_part(*shown->person, s.videos)) {
+              videos.push_back(outline);
+              used.push_back(outline);
+              person = {outline, outline->textures[0].get()};
+            }
+          }
+          draw_image(s.with_effects(*shown, *part, work_pipeline, fragment, block, frame, commands,
+                                    person),
                      {0, 0, 1, 1}, at.opacity);
           return;
         }

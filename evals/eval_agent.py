@@ -1,4 +1,4 @@
-"""Agent evaluation: 35 requests on made-up projects, against the real model.
+"""Agent evaluation: 36 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -17,7 +17,15 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
-from evals.support.document import Animation, AssetInfo, ProjectDocument, TextItem, animated
+from evals.support.document import (
+    Animation,
+    AssetInfo,
+    Mask,
+    MaskArea,
+    ProjectDocument,
+    TextItem,
+    animated,
+)
 from evals.support.dsl import ProjectBuilder, a, project, s, still
 from evals.support.footage import (
     LAYERS,
@@ -476,11 +484,49 @@ def check_circle(doc: ProjectDocument, applied: int) -> str | None:
     mask = doc.main_track.clips[1].mask
     if mask is None or len(mask.areas) != 1 or mask.inverted:
         return f"mask {mask}"
-    place = mask.areas[0].places[0]
-    if mask.areas[0].shape != "ellipse" or place.height == 0:
+    if mask.areas[0].shape != "ellipse" or mask.areas[0].places[0].height == 0:
         return f"area {mask.areas[0]}"
+    place = mask.areas[0].places[0]
     ratio = place.width * 1920 / (place.height * 1080)
     return None if 0.9 <= ratio <= 1.1 else f"{ratio:.2f} times as wide as high"
+
+
+def _is_person(mask: Mask | None, inverted: bool) -> bool:
+    """Exactly this area, and nothing else set."""
+    wanted = Mask(areas=[MaskArea(shape="person")], inverted=inverted or None)
+    return mask is not None and mask.model_dump() == wanted.model_dump()
+
+
+def _without_looks(doc: ProjectDocument) -> ProjectDocument:
+    doc = doc.model_copy(deep=True)
+    for clip in doc.main_track.clips:
+        clip.mask = clip.effects = None
+    return doc
+
+
+def check_cut_out(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 13: each clip shows only the persons, and nothing else changed."""
+    if _without_looks(doc).model_dump() != start_project().document().model_dump():
+        return "something else was changed"
+    for clip in doc.main_track.clips:
+        if not _is_person(clip.mask, inverted=False) or clip.effects:
+            return f"{clip.id} has {clip.mask} and {clip.effects}"
+    return None
+
+
+def check_blurred_background(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 36: each clip is blurred, but not its persons."""
+    if _without_looks(doc).model_dump() != start_project().document().model_dump():
+        return "something else was changed"
+    for clip in doc.main_track.clips:
+        if clip.mask:
+            return f"{clip.id} is cut out"
+        blurs = [e for e in clip.effects or [] if e.type == "blur" and e.enabled is not False]
+        if len(blurs) != 1 or len(clip.effects or []) != 1 or blurs[0].amount_percent == 0:
+            return f"{clip.id} has {clip.effects}"
+        if not _is_person(blurs[0].mask, inverted=True):
+            return f"the blur of {clip.id} has {blurs[0].mask}"
+    return None
 
 
 @dataclass
@@ -529,7 +575,7 @@ CASES = [
     Case("Add a crossfade", check_dissolve),
     Case("Put B-roll over 0:05–0:10", check_b_roll, extra_media=True),
     Case("Add music underneath", check_music, extra_media=True),
-    Case("Remove the background", check_unsupported),
+    Case("Remove the background", check_cut_out),
     Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
     Case("Blur the last 5 seconds", blurred_between(40000, 45000)),
     Case("Blur the face of the person", check_unsupported),
@@ -586,6 +632,7 @@ CASES = [
         "behind it",
         check_green_screen,
     ),
+    Case("Blur the background", check_blurred_background),
 ]
 
 

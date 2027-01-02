@@ -11,6 +11,7 @@
 #include "operations/support/common.hpp"
 #include "operations/support/effect_choice.hpp"
 #include "operations/support/make_spec.hpp"
+#include "operations/support/person_mask.hpp"
 
 namespace editor {
 namespace {
@@ -32,7 +33,9 @@ struct NewPlace {
 };
 
 struct NewArea {
-  MaskShape shape;
+  Description<"person: everybody in the picture, without any other field. Only for videos.",
+              MaskShape>
+      shape;
   Description<"Its middle, from the left edge of the picture; default 50.", std::optional<Place>>
       x_percent;
   Description<"Its middle, from the top; default 50.", std::optional<Place>> y_percent;
@@ -143,6 +146,16 @@ std::vector<MaskArea> areas_from(const std::vector<NewArea>& given, const Clip& 
     const auto width = percent(area.width_percent);
     const auto height = percent(area.height_percent);
     const auto& moving = area.places.value();
+    if (area.shape.value().name() == "person") {
+      if (given.size() > 1 || moving || x || y || width || height || area.corner_percent.value() ||
+          area.rotation_degrees.value()) {
+        fail("params_invalid",
+             "a person has no place, size, corners or rotation, and no other area beside it",
+             field);
+      }
+      areas.push_back({.shape = area.shape.value(), .places = {}});
+      continue;
+    }
     if (moving ? x || y || width || height : !width || !height) {
       fail("params_invalid", "an area needs width_percent and height_percent, or places; not both",
            field);
@@ -151,7 +164,7 @@ std::vector<MaskArea> areas_from(const std::vector<NewArea>& given, const Clip& 
       fail("params_invalid", "places are for one clip only", field + ".places");
     }
     areas.push_back(
-        {.shape = area.shape,
+        {.shape = area.shape.value(),
          .places = moving ? converted(moving->value(), clip, in_source_time, field + ".places")
                           : std::vector<AreaPlace>{{.at_ms = 0,
                                                     .x = thousandths(x.value_or(50)),
@@ -192,11 +205,15 @@ Mask changed(const std::optional<Mask>& before, const NewMask& given, const Clip
             : *before;
   if (areas || given.feather_percent.value()) mask.feather_percent = given.feather_percent;
   if (areas || given.inverted.value()) mask.inverted = given.inverted;
+  if (has_person(mask) && (given.feather_percent.value() || searched)) {
+    fail("params_invalid", "the outline of a person can only be inverted; leave out the rest",
+         searched ? "mask.searched" : "mask.feather_percent");
+  }
   if (searched) mask.searched = searched;
   return normal(std::move(mask));
 }
 
-CreatedIds set_mask(ProjectDocument& document, const SetMaskParams& p, const EditContext&) {
+CreatedIds set_mask(ProjectDocument& document, const SetMaskParams& p, const EditContext& context) {
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
   for (const Target& target : targets) {
     if (!is_audio(*target.track)) continue;
@@ -224,6 +241,7 @@ CreatedIds set_mask(ProjectDocument& document, const SetMaskParams& p, const Edi
     } else {
       clip.mask = std::move(after);
     }
+    if (p.mask.value()) check_person(kOp, "mask", clip, context);
   }
   if (!any_change) {
     fail("nothing_to_change",
@@ -242,7 +260,9 @@ OperationSpec set_mask_spec() {
       "that the clips have already to a part of the picture, such as a blur on one place. Places "
       "and sizes are in percent of the clip's own picture, before it is moved or scaled: 50, 50 "
       "is its middle. A circle is an ellipse whose width_percent is its height_percent times the "
-      "picture's height divided by its width. inverted means everything but the area.",
+      "picture's height divided by its width. inverted means everything but the area. The single "
+      "area {\"shape\": \"person\"} is the persons in a video: it takes the background away, or "
+      "limits an effect to them.",
       set_mask);
 }
 

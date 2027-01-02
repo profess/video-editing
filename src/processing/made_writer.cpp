@@ -104,7 +104,7 @@ struct PictureWriter::State : Output {
 PictureWriter::PictureWriter(const std::filesystem::path& path, const PictureFormat& format)
     : state_(std::make_unique<State>()) {
   State& s = *state_;
-  s.encoder = encoder_named("hevc_videotoolbox");
+  s.encoder = encoder_named(format.h264 ? "h264_videotoolbox" : "hevc_videotoolbox");
   AVCodecContext& encoder = *s.encoder;
   encoder.width = format.width;
   encoder.height = format.height;
@@ -114,12 +114,14 @@ PictureWriter::PictureWriter(const std::filesystem::path& path, const PictureFor
   encoder.framerate = av_d2q(format.rate, 100'000);
   encoder.gop_size = 1000;  // the key frames are asked for by time
   encoder.max_b_frames = 0;
-  encoder.profile = format.deep ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN;
+  if (!format.h264) {
+    encoder.profile = format.deep ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN;
+    encoder.codec_tag = MKTAG('h', 'v', 'c', '1');
+  }
   encoder.color_range = format.full_range ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
   encoder.colorspace = static_cast<AVColorSpace>(format.matrix);
   encoder.color_primaries = static_cast<AVColorPrimaries>(format.primaries);
   encoder.color_trc = static_cast<AVColorTransferCharacteristic>(format.transfer);
-  encoder.codec_tag = MKTAG('h', 'v', 'c', '1');
   encoder.flags |= AV_CODEC_FLAG_QSCALE | AV_CODEC_FLAG_GLOBAL_HEADER;
   encoder.global_quality = kQuality * FF_QP2LAMBDA;
   av_opt_set_int(encoder.priv_data, "allow_sw", 1, 0);

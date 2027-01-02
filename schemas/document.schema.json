@@ -874,7 +874,8 @@
                     "type": "string",
                     "enum": [
                         "rectangle",
-                        "ellipse"
+                        "ellipse",
+                        "person"
                     ]
                 },
                 "places": {

@@ -36,7 +36,8 @@ class MadeFilesMaker : public QObject {
   /// Stops the work under way, which leaves no file.
   ~MadeFilesMaker() override;
 
-  /// What is done for a clip, or empty: `{progress, text, failed}`, the progress from 0 to 1.
+  /// What is done for a clip, or empty: `{progress, text, failed}`, the progress from 0 to 1. Also
+  /// if nobody was found in it: then with `nobody`.
   Q_INVOKABLE QVariantMap stateOf(const QString& clip_id) const;
   int revision() const { return revision_; }
 
@@ -46,6 +47,8 @@ class MadeFilesMaker : public QObject {
     std::string clip_id;
     /// "could not be stabilised: …"
     QString text;
+    /// It is the outline of the persons. Without it the clip can't be exported at all.
+    bool person = false;
   };
   struct Outlook {
     /// Clips whose files are still to be made.
@@ -56,7 +59,7 @@ class MadeFilesMaker : public QObject {
   /// Makes and keeps these too, until the next call, whatever happens to the project.
   void hold(std::vector<NeededFile> needed);
   MadeByClip made(const std::vector<NeededFile>& needed) const {
-    return find_made(storage_->cache(), needed);
+    return find_made(storage_->cache(), settled(needed));
   }
 
  signals:
@@ -72,6 +75,8 @@ class MadeFilesMaker : public QObject {
   void finish(const std::string& error);
   /// In the order they should be made.
   std::vector<NeededFile> in_order() const;
+  /// Where the picture could not be made the original is shown, so persons are found in that.
+  std::vector<NeededFile> settled(std::vector<NeededFile> needed) const;
   /// Why it can't be made, or null.
   const std::string* failure_of(const NeededFile& file) const;
   /// Playback goes first if the pictures come too late.

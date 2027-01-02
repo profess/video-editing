@@ -41,8 +41,13 @@ TEST_F(Editor, ShowsPicturesForAnyLength) {
   EXPECT_TRUE(session().selection()["still"].toBool());
   session().trimClip("source_out_ms", 20'000, true);
   EXPECT_EQ(places(1), (Places{{0, 20'000}}));
+  // No person can be cut out of a photo, nor of photos and videos together.
+  EXPECT_TRUE(session().selection()["anyStill"].toBool());
   session().addToTimeline(footage);
   EXPECT_FALSE(session().selection()["still"].toBool());
+  EXPECT_FALSE(session().selection()["anyStill"].toBool());
+  session().selectAll({rows()[1].items->rows()[0].id, rows()[1].items->rows()[1].id});
+  EXPECT_TRUE(session().selection()["anyStill"].toBool());
 }
 
 TEST_F(Editor, AddsSplitsDeletesAndUndoes) {

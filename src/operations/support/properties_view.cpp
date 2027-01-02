@@ -80,6 +80,10 @@ rfl::Generic mask_view(const Mask& mask, const Clip& clip) {
   for (const MaskArea& area : mask.areas) {
     rfl::Generic::Object one;
     one["shape"] = rfl::Generic(area.shape.name());
+    if (is_person(area)) {
+      areas.emplace_back(one);
+      continue;
+    }
     if (area.places.size() == 1) {
       add_place(area_at(area, 0), one);
     } else if (area.places.size() > kPlacesShown) {

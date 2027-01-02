@@ -35,6 +35,8 @@ struct LayerPicture {
   std::optional<MaskNow> mask = {};
   std::vector<LayerEffect> effects = {};
   double source_ms = 0;
+  /// The outline of the persons at the same moment, if a mask needs it.
+  std::optional<Picture> person = {};
 };
 
 /// What to draw, bottom to top.
@@ -57,7 +59,8 @@ class Preview {
 
   /// What to show. While playing it goes on from the same time. Throws std::runtime_error.
   /// `made` has files that take the place of a clip's original. One that can't be read is left out
-  /// until the next call.
+  /// until the next call. Without its outline, a clip whose mask is a person isn't shown, and an
+  /// effect that is limited to one does nothing.
   void set_project(ProjectDocument document, const std::vector<AssetInfo>& assets, MediaFiles files,
                    MadeByClip made = {});
 
@@ -80,11 +83,18 @@ class Preview {
   bool falling_behind() const;
   /// Asset id to why it can't be shown, among the clips drawn last.
   const std::map<std::string, std::string>& errors() const { return errors_; }
+  /// Clip id to why the outline of its persons can't be read.
+  const std::map<std::string, std::string>& outline_errors() const { return outline_errors_; }
 
  private:
   std::int64_t position_us() const;
   /// The made file that takes the place of this clip's original, or null.
   const MadeFile* made_for(const std::string& clip_id) const;
+  /// The outline that belongs to the picture that is shown of the clip, or null.
+  const MadeFile* outline_for(const std::string& clip_id) const;
+  /// The outline at the time of `shown`, a picture of the clip whose file is asked for `us`.
+  VideoSource::Shown outline_at(const VideoLayer& layer, const MadeFile& outline, std::int64_t us,
+                                const VideoSource::Shown& shown);
   void prepare_upcoming(std::int64_t now, std::set<std::string>& in_use);
 
   ProjectDocument document_;
@@ -98,6 +108,7 @@ class Preview {
   bool playing_ = false;
   double exact_at_ = 0;  // when the last exact frame was handed out
   std::map<std::string, std::string> errors_;
+  std::map<std::string, std::string> outline_errors_;
   std::unique_ptr<SoundOutput> sound_;
   std::function<void(std::int64_t, bool)> on_frame_;
   SourcePool pool_;

@@ -94,7 +94,7 @@ Ms length_of(const ExportOptions& options, const ProjectDocument& document) {
 
 bool uses_made(const ExportOptions& options, const ProjectDocument& document,
                const std::string& clip_id, MadeKind kind) {
-  if (options.kind == Kind::sound && kind == MadeKind::picture) return false;
+  if (options.kind == Kind::sound && kind != MadeKind::sound) return false;
   if ((options.kind == Kind::picture || options.kind == Kind::gif) && kind == MadeKind::sound) {
     return false;
   }

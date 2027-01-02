@@ -124,8 +124,9 @@ class AreaPlace(DocumentModel):
 
 
 class MaskArea(DocumentModel):
-    shape: Literal["rectangle", "ellipse"]
-    places: list[AreaPlace]
+    shape: Literal["rectangle", "ellipse", "person"]
+    places: list[AreaPlace] = []
+    """None for a person."""
     corner_percent: int | None = None
     rotation_degrees: int | None = None
 

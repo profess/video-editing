@@ -413,6 +413,44 @@ TEST(Masks, MustBeValidInADocument) {
   for (const json& one : wrong) EXPECT_FALSE(is_valid(one, true)) << one;
 }
 
+/// The outline of a person comes with the picture, so its area says nothing about a place.
+TEST(Masks, OfAPersonHaveNoPlaces) {
+  const auto is_valid = [](const json& mask, bool of_effect) {
+    json document = two_clips();
+    json& clip = document["tracks"][0]["clips"][0];
+    if (of_effect) {
+      clip["effects"] = {{{"type", "blur"}, {"mask", mask}}};
+    } else {
+      clip["mask"] = mask;
+    }
+    try {
+      editor::validate_document(parse(document), make_context(kAssets).assets);
+    } catch (const editor::InvariantViolation&) {
+      return false;
+    }
+    return true;
+  };
+  const json person = {{"shape", "person"}, {"places", json::array()}};
+  const json place = {{"at_ms", 0}, {"x", 500}, {"y", 500}, {"width", 500}, {"height", 500}};
+  const json rectangle = {{"shape", "rectangle"}, {"places", {place}}};
+  for (const bool of_effect : {false, true}) {
+    EXPECT_TRUE(is_valid({{"areas", {person}}}, of_effect));
+    EXPECT_TRUE(is_valid({{"areas", {person}}, {"inverted", true}}, of_effect));
+    for (const json& wrong : std::vector<json>{
+             {{"areas", {{{"shape", "person"}, {"places", {place}}}}}},
+             {{"areas", {{{"shape", "rectangle"}, {"places", json::array()}}}}},
+             {{"areas", {person, rectangle}}},
+             {{"areas", {person, person}}},
+             {{"areas",
+               {{{"shape", "person"}, {"places", json::array()}, {"rotation_degrees", 5}}}}},
+             {{"areas", {person}}, {"feather_percent", 5}},
+             {{"areas", {person}}, {"searched", {{"start_ms", 0}, {"end_ms", 5}}}},
+         }) {
+      EXPECT_FALSE(is_valid(wrong, of_effect)) << wrong;
+    }
+  }
+}
+
 /// Times of another file mean nothing: then the whole picture is blurred until somebody looks.
 TEST(Masks, OfFacesAreUnknownInAnotherFile) {
   json start = two_clips();

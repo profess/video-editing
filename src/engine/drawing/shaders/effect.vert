@@ -11,6 +11,7 @@ layout(std140, binding = 0) uniform Block {
   vec4 area[8];
   vec4 area_more[8];
   vec4 mask;
+  vec4 part;
 };
 void main() {
   at = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);

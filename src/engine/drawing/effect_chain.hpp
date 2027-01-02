@@ -18,6 +18,12 @@ struct WorkPicture {
   std::unique_ptr<QRhiTextureRenderTarget> target;
 };
 
+/// The outline of the persons of a layer on the GPU.
+struct PersonTexture {
+  std::shared_ptr<void> owner;
+  QRhiTexture* texture = nullptr;
+};
+
 class EffectChain {
  public:
   explicit EffectChain(QRhi* rhi);
@@ -31,10 +37,10 @@ class EffectChain {
   QRhiRenderPassDescriptor* pass() const { return pass_.get(); }
 
   /// Cuts out the layer's mask, draws its effects one after another and returns the last picture.
-  /// Records passes, so no other pass may be open.
+  /// Records passes, so no other pass may be open. `person` is only needed if a mask is one.
   std::shared_ptr<WorkPicture> apply(std::shared_ptr<WorkPicture> picture,
                                      const LayerPicture& layer, const PreviewFrame& frame,
-                                     QRhiCommandBuffer* commands);
+                                     QRhiCommandBuffer* commands, const PersonTexture& person = {});
 
  private:
   struct Slot {
@@ -46,23 +52,26 @@ class EffectChain {
   /// one value per frame.
   struct Pass {
     std::shared_ptr<WorkPicture> picture, before;
+    PersonTexture person;
     std::unique_ptr<QRhiBuffer> block;
     std::unique_ptr<QRhiShaderResourceBindings> bindings;
   };
 
   void give_back(const std::shared_ptr<WorkPicture>& picture);
   Pass& next_pass(const std::shared_ptr<WorkPicture>& picture,
-                  const std::shared_ptr<WorkPicture>& before);
+                  const std::shared_ptr<WorkPicture>& before, const PersonTexture& person);
   /// Draws `picture` into a new one, as the block says. `picture` stays taken.
   std::shared_ptr<WorkPicture> draw(const EffectBlock& block,
                                     const std::shared_ptr<WorkPicture>& picture,
                                     const std::shared_ptr<WorkPicture>& before,
-                                    QRhiCommandBuffer* commands);
+                                    const PersonTexture& person, QRhiCommandBuffer* commands);
   void make_pipeline(QRhiShaderResourceBindings* bindings);
 
   QRhi* rhi_;
   QSize size_;
   std::unique_ptr<QRhiSampler> sampler_;
+  /// One black pixel, for passes without a person: every binding needs a texture.
+  std::shared_ptr<QRhiTexture> black_;
   std::unique_ptr<QRhiRenderPassDescriptor> pass_;
   std::unique_ptr<QRhiGraphicsPipeline> pipeline_;
   std::vector<Slot> slots_;

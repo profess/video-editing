@@ -5,6 +5,7 @@
 #include "app/background/export_controller.hpp"
 #include "document/processing.hpp"
 #include "editor_fixture.hpp"
+#include "made_video.hpp"
 #include "media/media_file.hpp"
 
 namespace {
@@ -132,6 +133,109 @@ TEST_F(Made, KeepsToItsRoom) {
   EXPECT_FALSE(storage.emptyNow());
   EXPECT_FALSE(storage.cache().find(request));
   EXPECT_EQ(storage.cache().size(), 0U);
+}
+
+// --- persons (plan 31) ---
+
+class MadePerson : public Made {
+ protected:
+  std::vector<editor::NeededFile> outlines() {
+    auto files = needed();
+    std::erase_if(files,
+                  [](const auto& file) { return file.request.kind != editor::MadeKind::person; });
+    return files;
+  }
+  std::string name_of(const editor::MadeRequest& request) {
+    return app.made_files()->cache().name(request).value();
+  }
+  /// As if making it had failed before, whether Vision is there or not.
+  void has_failed(const editor::MadeRequest& request) {
+    app.made_files()->failures()[name_of(request)] = "the reason";
+  }
+  bool settled() {
+    return wait(
+        [&] {
+          return state()["failed"].toBool() || state()["nobody"].toBool() || state().isEmpty();
+        },
+        60'000);
+  }
+};
+
+TEST_F(MadePerson, SaysThatNobodyIsThere) {
+  const fs::path plain = write_gray_video(folder / "plain.mp4", 320, 180, {30, 1}, 30,
+                                          [](int i, int, int) { return 60 + i; });
+  session().library()->addFiles({url(plain)});
+  const auto* media = session().library()->media();
+  ASSERT_TRUE(wait([&] { return media->rowCount() == 4; }));
+  ASSERT_TRUE(wait([&] { return !app.indexer()->busy() && !wants_any(); }, 60'000));
+  session().addToTimeline(media->rows()[3].id);
+  clip = session().selected_id();
+  session().changeMask({{"shape", "person"}});
+  EXPECT_FALSE(state()["text"].toString().isEmpty());
+  EXPECT_EQ(state()["failed"], false);
+  ASSERT_TRUE(settled());
+  if (state()["failed"].toBool()) GTEST_SKIP() << state()["text"].toString().toStdString();
+  EXPECT_EQ(state()["text"].toString(), "No person found");
+  exporter.start(film());
+  ASSERT_TRUE(wait([&] { return ended(); }, 60'000));
+  EXPECT_EQ(exporter.state(), "done") << exporter.error().toStdString();
+}
+
+TEST_F(MadePerson, CannotBeExportedWithoutItsOutline) {
+  session().changeMask({{"shape", "person"}});
+  ASSERT_TRUE(settled());
+  has_failed(needed().front().request);
+  app.made_files()->cache().trim(0, {});
+  session().playback()->seek(0);
+  EXPECT_EQ(state()["failed"], true);
+  EXPECT_EQ(state()["text"].toString(), "The person could not be cut out: the reason");
+
+  session().select({});
+  exporter.start(film());
+  ASSERT_TRUE(wait([&] { return ended(); }));
+  EXPECT_EQ(exporter.state(), "failed");
+  EXPECT_EQ(exporter.error(),
+            "The person in 1 clip could not be cut out: the reason. Remove the mask to export.");
+  EXPECT_FALSE(exporter.can_use_original());
+  ASSERT_TRUE(exporter.can_select_blocking());
+  exporter.selectBlocking();
+  EXPECT_EQ(session().selected_ids(), QStringList{clip});
+  session().removeMask();
+  exporter.start(film());
+  ASSERT_TRUE(wait([&] { return ended(); }, 60'000));
+  EXPECT_EQ(exporter.state(), "done") << exporter.error().toStdString();
+}
+
+TEST_F(MadePerson, IsFoundInTheOriginalIfThePictureFails) {
+  improve({{"deinterlace", true}});
+  ASSERT_TRUE(wait([&] { return there() == 1; }));
+  const auto picture = needed().front().request;
+  app.made_files()->cache().trim(0, {});
+  has_failed(picture);
+  session().changeMask({{"shape", "person"}});
+  auto files = outlines();
+  ASSERT_EQ(files.size(), 1U);
+  EXPECT_EQ(files[0].request.recipe, "deinterlace;person=1");
+  editor::find_in_originals(files, {clip.toStdString()});
+  ASSERT_TRUE(wait(
+      [&] {
+        return app.made_files()->cache().find(files[0].request) ||
+               app.made_files()->failures().contains(name_of(files[0].request));
+      },
+      60'000));
+  if (!app.made_files()->cache().find(files[0].request)) GTEST_SKIP() << "Vision is missing";
+  const auto made = app.maker()->made(needed());
+  ASSERT_TRUE(made.contains(clip.toStdString()));
+  EXPECT_TRUE(made.at(clip.toStdString()).person);
+  EXPECT_FALSE(made.at(clip.toStdString()).picture);
+
+  exporter.start(film());
+  ASSERT_TRUE(wait([&] { return ended(); }));
+  EXPECT_EQ(exporter.error(), "One clip could not be improved: the reason");
+  ASSERT_TRUE(exporter.can_use_original());
+  exporter.exportWithOriginal();
+  ASSERT_TRUE(wait([&] { return ended(); }, 60'000));
+  EXPECT_EQ(exporter.state(), "done") << exporter.error().toStdString();
 }
 
 // --- an export that waits ---

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 #include "document/processing.hpp"
 #include "engine/video/frame_times.hpp"
@@ -31,6 +32,30 @@ std::int64_t picture_time_us(std::int64_t source_frame, double source_ms, Rate r
   const std::int64_t us =
       smooth ? std::llround(source_ms * 1000) : frame_time_us(source_frame, rate);
   return std::max<std::int64_t>(us - made->starts_at_ms * 1000, 0);
+}
+
+namespace {
+constexpr std::string_view kOutlineEnding = ":person";
+}  // namespace
+
+bool shows_person(const VideoLayer& layer) {
+  return (layer.mask && layer.mask->person) ||
+         std::ranges::any_of(layer.effects, [](const LayerEffect& effect) {
+           return effect.mask && effect.mask->person;
+         });
+}
+
+std::string outline_key(const std::string& clip_id) {
+  return clip_id + std::string(kOutlineEnding);
+}
+
+std::string clip_of_key(const std::string& key) {
+  return key.ends_with(kOutlineEnding) ? key.substr(0, key.size() - kOutlineEnding.size()) : key;
+}
+
+std::int64_t outline_time_us(std::int64_t us, const MadeFile* picture, const MadeFile& outline) {
+  const Ms starts_at = picture ? picture->starts_at_ms : 0;
+  return std::max<std::int64_t>(us + (starts_at - outline.starts_at_ms) * 1000, 0);
 }
 
 }  // namespace editor

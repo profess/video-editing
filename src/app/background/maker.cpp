@@ -19,6 +19,7 @@ QString undone(const NeededFile& file) {
   if (file.request.kind == MadeKind::sound) {
     return MadeFilesMaker::tr("could not be freed from all but the voice");
   }
+  if (file.request.kind == MadeKind::person) return MadeFilesMaker::tr("could not be cut out");
   if (recipe.starts_with("stabilise=")) return MadeFilesMaker::tr("could not be stabilised");
   if (recipe.starts_with("smooth=")) return MadeFilesMaker::tr("could not be made smooth");
   return MadeFilesMaker::tr("could not be improved");
@@ -33,20 +34,21 @@ MadeFilesMaker::MadeFilesMaker(EditorSession* session, MadeStorage* storage, con
   connect(&watch_, &QTimer::timeout, this, &MadeFilesMaker::give_way);
   connect(session_, &EditorSession::documentChanged, this, &MadeFilesMaker::look_again);
   connect(indexer_, &Indexer::finished, this, &MadeFilesMaker::next);
+  connect(session_->playback(), &Playback::outlineErrorsChanged, this, &MadeFilesMaker::tell);
   connect(session_->playback(), &Playback::playingChanged, this, [this] {
     if (session_->playback()->playing() || !std::exchange(show_later_, false)) return;
     session_->show_made();
   });
   storage_->set_in_use([this] {
     std::set<std::filesystem::path> paths;
-    for (const std::vector<NeededFile>* files : {&std::as_const(needed_), &std::as_const(held_)}) {
-      for (const NeededFile& file : *files) {
+    for (const std::vector<NeededFile>& files : {settled(needed_), settled(held_)}) {
+      for (const NeededFile& file : files) {
         if (const auto made = storage_->cache().find(file.request)) paths.insert(made->path);
       }
     }
     return paths;
   });
-  session_->use_made(&storage_->cache());
+  session_->use_made([this](const std::vector<NeededFile>& needed) { return made(needed); });
   look_again();
 }
 
@@ -54,7 +56,7 @@ MadeFilesMaker::~MadeFilesMaker() {
   stop_ = true;
   pool_.waitForDone();
   storage_->set_in_use({});
-  session_->use_made(nullptr);
+  session_->use_made({});
 }
 
 void MadeFilesMaker::tell() {
@@ -68,7 +70,10 @@ void MadeFilesMaker::look_again() {
     const auto wants = [&](const NeededFile& file) {
       return storage_->cache().name(file.request) == current_;
     };
-    if (std::ranges::none_of(needed_, wants) && std::ranges::none_of(held_, wants)) stop_ = true;
+    if (std::ranges::none_of(settled(needed_), wants) &&
+        std::ranges::none_of(settled(held_), wants)) {
+      stop_ = true;
+    }
   }
   tell();
   next();
@@ -77,6 +82,15 @@ void MadeFilesMaker::look_again() {
 void MadeFilesMaker::hold(std::vector<NeededFile> needed) {
   held_ = std::move(needed);
   look_again();
+}
+
+std::vector<NeededFile> MadeFilesMaker::settled(std::vector<NeededFile> needed) const {
+  std::set<std::string> originals;
+  for (const NeededFile& file : needed) {
+    if (file.request.kind == MadeKind::picture && failure_of(file)) originals.insert(file.clip_id);
+  }
+  find_in_originals(needed, originals);
+  return needed;
 }
 
 std::vector<NeededFile> MadeFilesMaker::in_order() const {
@@ -90,9 +104,10 @@ std::vector<NeededFile> MadeFilesMaker::in_order() const {
     if (end_ms(*clip) <= playhead) return {2, playhead - end_ms(*clip)};
     return {1, std::max<Ms>(clip->timeline_start_ms - playhead, 0)};
   };
-  std::vector<NeededFile> files = needed_;
+  std::vector<NeededFile> files = settled(needed_);
   std::ranges::stable_sort(files, {}, place);
-  files.insert(files.end(), held_.begin(), held_.end());
+  const std::vector<NeededFile> held = settled(held_);
+  files.insert(files.end(), held.begin(), held.end());
   return files;
 }
 
@@ -119,6 +134,9 @@ void MadeFilesMaker::next() {
   for (const NeededFile& file : files) {
     const auto name = cache.name(file.request);
     if (!name || failure_of(file) || cache.find(file.request)) continue;
+    // An outline is found in the made picture, so that comes first.
+    const auto picture = picture_of(file.request);
+    if (picture && !cache.find(*picture)) continue;
     // The agent waits for the index, so that goes first.
     if (indexer_->wants(file.asset_id)) continue;
     start(file, *name);
@@ -209,11 +227,16 @@ QVariantMap MadeFilesMaker::stateOf(const QString& clip_id) const {
   const std::string id = clip_id.toStdString();
   const MadeCache& cache = storage_->cache();
   bool waiting = false;
-  for (const NeededFile& file : needed_) {
+  bool nobody = false;
+  const auto failure = [](const QString& text) -> QVariantMap {
+    return {{"progress", 0.0}, {"failed", true}, {"text", text}};
+  };
+  for (const NeededFile& file : settled(needed_)) {
     if (file.clip_id != id) continue;
+    const bool person = file.request.kind == MadeKind::person;
     if (const std::string* why = failure_of(file)) {
       const QString text = undone(file) + QStringLiteral(": ") + QString::fromStdString(*why);
-      return {{"progress", 0.0}, {"failed", true}, {"text", tr("The clip %1").arg(text)}};
+      return failure(person ? tr("The person %1").arg(text) : tr("The clip %1").arg(text));
     }
     const auto name = cache.name(file.request);
     if (name && *name == current_) {
@@ -221,7 +244,16 @@ QVariantMap MadeFilesMaker::stateOf(const QString& clip_id) const {
               {"failed", false},
               {"text", tr("Preparing, %1 %").arg(static_cast<int>(progress_ * 100))}};
     }
-    waiting = waiting || !cache.find(file.request);
+    const auto found = cache.find(file.request);
+    waiting = waiting || !found;
+    nobody = nobody || (found && found->nobody);
+  }
+  if (const QString why = session_->playback()->outline_error(id); !why.isEmpty()) {
+    return failure(tr("The outline of the person can't be read: %1").arg(why));
+  }
+  if (!waiting && nobody) {
+    return {
+        {"progress", 0.0}, {"failed", false}, {"nobody", true}, {"text", tr("No person found")}};
   }
   if (!waiting) return {};
   return {{"progress", 0.0}, {"failed", false}, {"text", tr("Waiting to be prepared")}};
@@ -229,10 +261,11 @@ QVariantMap MadeFilesMaker::stateOf(const QString& clip_id) const {
 
 MadeFilesMaker::Outlook MadeFilesMaker::outlook(const std::vector<NeededFile>& needed) const {
   Outlook result;
-  for (const NeededFile& file : needed) {
+  for (const NeededFile& file : settled(needed)) {
     if (const std::string* why = failure_of(file)) {
-      result.failed.push_back(
-          {file.clip_id, undone(file) + QStringLiteral(": ") + QString::fromStdString(*why)});
+      result.failed.push_back({file.clip_id,
+                               undone(file) + QStringLiteral(": ") + QString::fromStdString(*why),
+                               file.request.kind == MadeKind::person});
     } else if (!storage_->cache().find(file.request)) {
       result.waiting.insert(file.clip_id);
     }

@@ -12,7 +12,7 @@ Rules:
 - To place or reorder clips, use add_clip/move_clip with make_room=true: it never fails on overlap. To move a clip to another position in the sequence, use move_clip with make_room=true (timeline_start_ms=0 moves it to the beginning).
 - If a tool returns an error, read it, fix the call, and try again.
 - Do not ask the user questions. If the request is ambiguous, choose the most reasonable interpretation and say what you assumed.
-- If the request needs something the tools cannot do (removing a background that is not one plain colour, blurring faces or anything else that moves, tracking, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
+- If the request needs something the tools cannot do (blurring faces or anything else that moves except persons, tracking, speech or pictures made by AI), call no editing tools and explain briefly what is not supported yet.
 - When you are done, reply with a short plain-language summary of what you changed (or why you changed nothing). Do not call more tools after that.
 {mode_rules}
 
@@ -66,6 +66,14 @@ Effects, with set_effects: blur, glow, vignette, film grain, colour looks and mo
 A part of the picture, with set_mask:
 - "Crop" or "in a circle" cuts out the clip itself: leave out effect. An effect on a part of the picture: set_effects first, then set_mask with that effect.
 - Where something is you only know from view_frames. Look first, give a generous area, and say in your answer that it is an estimate.
+
+Persons, with set_mask and the single area {"shape": "person"}:
+- "Remove the background" is one call of set_mask, without effect. Move nothing and add no track: behind the person is then black, or what lies on the tracks below. Only if the user names something to put there, and the clip is on the lowest track: first move_clip it to a track above.
+- "Blur the background" is always two calls: set_effects with mode add and blur, then set_mask with effect "blur", the person, and inverted true, because without inverted the person is blurred. Other effects on the background in the same way; on only the person without inverted.
+- Such an effect must stand before mirror, glitch, wave and zoom_blur in the list: set_effects with mode replace and was.
+- Without named clips it is for every video clip of the main track; photos don't work. Look with view_frames whether there is a person. If you can't know, do it anyway and say that it needs a person in the picture.
+- Say that it is made in the background and takes a while, and that you can't check the result: view_frames shows the original. A clip without its background isn't to be seen until then.
+- All persons in the picture count. Not possible: only one of several persons, a person within another area, text behind a person.
 
 Texts and captions:
 - Everything about the look of a text but size, colour, place and box is set_text_style: font, outline, shadow, rotation, how it appears. Give every field the user asks for: a black outline is outline_color "#000000".

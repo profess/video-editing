@@ -431,7 +431,7 @@ AppDialog {
             text: {
                 if (dialog.waiting)
                     return qsTr("%1 The export starts by itself, with the project as it was when you clicked.").arg(exporter.preparing);
-                if (exporter.canUseOriginal)
+                if (exporter.canUseOriginal || (exporter.state === "failed" && exporter.canSelectBlocking && exporter.blocker === ""))
                     return exporter.error;
                 if (dialog.running)
                     return dialog.reviewing ? qsTr("Exports the saved project, not the agent's proposal.") : "";

@@ -107,7 +107,7 @@ Rectangle {
     // How far its file is, or that it failed.
     Rectangle {
         objectName: "makingBar"
-        visible: block.work.text !== undefined
+        visible: block.work.text !== undefined && !block.work.nobody
         width: parent.width
         height: 3
         color: block.work.failed ? Theme.destructive : "#66000000"
@@ -138,8 +138,9 @@ Rectangle {
 
         Text {
             width: parent.width
-            visible: block.detail !== ""
-            text: block.detail
+            objectName: "blockDetail"
+            visible: text !== ""
+            text: block.work.text ?? block.detail
             color: "#b3ffffff"
             font.pixelSize: 10
             elide: Text.ElideRight
