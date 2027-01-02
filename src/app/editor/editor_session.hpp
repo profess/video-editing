@@ -6,11 +6,13 @@
 
 #include <QObject>
 #include <QVariantMap>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "agent/tools/planned_edits.hpp"
 #include "app/editor/media_library.hpp"
 #include "app/editor/models.hpp"
 #include "app/editor/playback.hpp"
@@ -44,6 +46,8 @@ class EditorSession : public QObject {
   Q_PROPERTY(QVariantMap captions READ captions NOTIFY captionsChanged)
   /// Every type of effect: `{type, label, settings}`, each setting with its limits and usual value.
   Q_PROPERTY(QVariantList effectKinds READ effect_kinds CONSTANT)
+  /// The same for the effects of the sound.
+  Q_PROPERTY(QVariantList soundEffectKinds READ sound_effect_kinds CONSTANT)
   Q_PROPERTY(qint64 durationMs READ duration NOTIFY documentChanged)
   Q_PROPERTY(bool canUndo READ can_undo NOTIFY documentChanged)
   Q_PROPERTY(bool canRedo READ can_redo NOTIFY documentChanged)
@@ -111,6 +115,9 @@ class EditorSession : public QObject {
   /// Effects of the same clips. The params are those of `set_effects`.
   Q_INVOKABLE void changeEffects(const QVariantList& effects,
                                  const QString& mode = QStringLiteral("replace"));
+  /// The same for the effects of their sound, for those that have some: `set_sound_effects`.
+  Q_INVOKABLE void changeSoundEffects(const QVariantList& effects,
+                                      const QString& mode = QStringLiteral("replace"));
   /// How the same clips come in, but for those without one before them; `type` as in
   /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
@@ -127,6 +134,12 @@ class EditorSession : public QObject {
   Q_INVOKABLE void styleTrackLikeThis();
   /// Replaces the captions by new ones of what is said on a track.
   Q_INVOKABLE void makeCaptions(const QString& track, int words, const QString& look);
+  /// Makes the selected clips equally loud, or without one all clips of the main track with speech.
+  Q_INVOKABLE void matchLoudness();
+  /// How loud the whole video is about: `{known, lufs, why}`.
+  Q_INVOKABLE QVariantMap loudness() const;
+  /// Brings the whole video to this loudness, in LUFS.
+  Q_INVOKABLE void setLoudness(int target);
 
   static constexpr int kMaxBrief = 1000;
   Q_INVOKABLE void setBrief(const QString& brief);
@@ -151,6 +164,7 @@ class EditorSession : public QObject {
   QVariantMap captions() const { return captions_; }
   QVariantMap selection() const;
   QVariantList effect_kinds() const;
+  QVariantList sound_effect_kinds() const;
   qint64 duration() const;
   bool can_undo() const { return project_.can_undo() && !proposed(); }
   bool can_redo() const { return project_.can_redo() && !proposed(); }
@@ -206,6 +220,10 @@ class EditorSession : public QObject {
   const TextItem* selected_text() const;
   const ShapeItem* selected_shape() const;
   Ms playhead_frame() const;
+  /// What is known about the sound and picture of every file.
+  FootageIndexes footage() const;
+  /// Applies what was worked out, and tells the user what couldn't be done.
+  void apply_loudness(const std::function<PlannedEdit(const FootageIndexes&)>& plan);
   /// Edits unless there is nothing to do.
   void run(const Requests& requests);
   void copy_to(const std::vector<std::string>& ids, Ms to);

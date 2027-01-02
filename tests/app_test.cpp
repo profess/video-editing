@@ -1,5 +1,6 @@
 // What the window binds to, without a window: commands, lists, drags and messages.
 #include "document/generic.hpp"
+#include "document/properties.hpp"
 #include "editor_fixture.hpp"
 
 namespace {
@@ -413,6 +414,51 @@ TEST_F(Editor, ChangesHowAClipPlaysAndLooks) {
   EXPECT_EQ(places(1), (Places{{0, kLength}}));
   EXPECT_EQ(session().selection()["speedPercent"], 100);
   EXPECT_FALSE(rows()[1].items->rows()[0].detail.contains("%"));
+}
+
+TEST_F(Editor, ChangesTheSoundOfClipsAndOfTheWholeVideo) {
+  session().addToTimeline(footage);
+  session().select(rows()[1].items->rows()[0].id);
+  EXPECT_EQ(session().selection()["hasSound"], true);
+  EXPECT_EQ(session().sound_effect_kinds().size(), 14);
+  session().changeSoundEffects(
+      {QVariantMap{{"type", "compress"}, {"amount_percent", 60}}, QVariantMap{{"type", "echo"}}});
+  session().changeSoundEffects({QVariantMap{{"type", "echo"}}}, "remove");
+  const QVariantList effects = session().selection()["soundEffects"].toList();
+  ASSERT_EQ(effects.size(), 1);
+  EXPECT_EQ(effects[0].toMap()["settings"].toList()[0].toMap()["value"], 60);
+  session().changeSoundEffects({});
+  session().changeClip({{"pan_percent", -30}, {"channels", "mono"}});
+  EXPECT_EQ(session().selection()["panPercent"], -30);
+  EXPECT_EQ(session().selection()["channels"], "mono");
+  session().changeClip({{"pan_percent", 0}, {"channels", "stereo"}});
+
+  // What isn't measured can't be made equally loud.
+  EXPECT_EQ(session().loudness()["known"], false);
+  said.clear();
+  session().matchLoudness();
+  ASSERT_EQ(said.size(), 1);
+  EXPECT_TRUE(said[0].contains("isn't measured")) << said[0].toStdString();
+  editor::FootageLayers layers;
+  layers.loudness = editor::Layer<editor::LoudnessData>{
+      .status = editor::LayerStatus::ready,
+      .data = editor::LoudnessData{-200, std::vector<int>(75, -200)}};
+  session().library()->put_footage(footage.toStdString(), layers);
+  EXPECT_EQ(session().loudness()["lufs"], -20.0);
+  session().matchLoudness();
+  EXPECT_EQ(session().selection()["volumePercent"], 158);  // to -16: 10^(4/20)
+  EXPECT_EQ(session().loudness()["lufs"], -16.0);
+  session().setLoudness(-14);
+  EXPECT_EQ(editor::master_volume_percent(session().document()), 126);  // 10^(2/20)
+  session().undo();
+  session().undo();
+  EXPECT_EQ(session().loudness()["lufs"], -20.0);
+
+  const QString main = rows()[1].id;
+  session().changeTrack(main, {{"volume_percent", 80}, {"pan_percent", 10}, {"duck_percent", 70}});
+  EXPECT_EQ(rows()[1].volume_percent, 80);
+  EXPECT_EQ(rows()[1].pan_percent, 10);
+  EXPECT_EQ(rows()[1].duck_percent, 70);
 }
 
 TEST_F(Editor, ManagesTracks) {

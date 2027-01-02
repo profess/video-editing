@@ -222,6 +222,9 @@ const std::vector<Role<TrackRow>>& TrackRow::roles() {
       {"canMoveUp", field<&TrackRow::can_move_up>},
       {"canMoveDown", field<&TrackRow::can_move_down>},
       {"empty", field<&TrackRow::empty>},
+      {"volumePercent", field<&TrackRow::volume_percent>},
+      {"panPercent", field<&TrackRow::pan_percent>},
+      {"duckPercent", field<&TrackRow::duck_percent>},
       {"items", field<&TrackRow::items>},
   };
   return all;
@@ -248,6 +251,7 @@ void TrackModel::show(const ProjectDocument& document, const std::vector<MediaEn
       return other < tracks.size() && is_audio(*tracks[other]) == is_audio(track);
     };
     const bool is_main = id == main;
+    const TrackSound sound = sound_of(track);
     rows.push_back({.id = text(id),
                     .name = text(track_name(track)),
                     .kind = text(track_kind(track)),
@@ -261,6 +265,9 @@ void TrackModel::show(const ProjectDocument& document, const std::vector<MediaEn
                     .can_move_up = i > 0 && same_group(i - 1),
                     .can_move_down = same_group(i + 1),
                     .empty = empty,
+                    .volume_percent = sound.volume_percent,
+                    .pan_percent = sound.pan_percent,
+                    .duck_percent = sound.duck_percent,
                     .items = items.get()});
   }
   set_rows(std::move(rows));

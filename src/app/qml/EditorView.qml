@@ -15,6 +15,7 @@ Item {
     readonly property alias timeline: timeline
     readonly property alias library: library
     readonly property alias exporter: exporter
+    readonly property alias loudness: loudness
 
     function showHistory() {
         history.open();
@@ -213,6 +214,12 @@ Item {
 
         session: editor.session
         reviewing: editor.session.proposed
+    }
+
+    LoudnessDialog {
+        id: loudness
+
+        session: editor.session
     }
 
     Text {

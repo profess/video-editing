@@ -7,12 +7,14 @@
 #include <utility>
 
 #include "agent/tools/caption_tools.hpp"
+#include "agent/tools/loudness_tools.hpp"
 #include "app/editor/attempt.hpp"
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
+#include "document/sound_effects.hpp"
 #include "document/text_style.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
@@ -66,9 +68,10 @@ std::vector<std::string> ids_of(const std::vector<PlacedItem>& items) {
 }
 
 /// The settings of a type as the window needs them; with their values if there is an effect.
-QVariantList settings_of(const EffectKind& kind, const Effect* effect = nullptr) {
+template <class Kind, class Effect>
+QVariantList settings_of(const Kind& kind, const auto& settings, const Effect* effect) {
   QVariantList result;
-  for (const EffectSetting& setting : effect_settings()) {
+  for (const auto& setting : settings) {
     const std::optional<SettingRange>& range = kind.*setting.range;
     if (!range) continue;
     QVariantMap entry{{"name", text(setting.name)}, {"label", text(setting.label)},
@@ -80,14 +83,28 @@ QVariantList settings_of(const EffectKind& kind, const Effect* effect = nullptr)
   return result;
 }
 
-QVariantList effects_for_window(const Clip& clip) {
+template <class Effect>
+QVariantList effects_for_window(const std::vector<Effect>& effects, const auto& settings) {
   QVariantList result;
-  for (const Effect& effect : effects_of(clip)) {
-    const EffectKind& kind = kind_of(effect);
+  for (const Effect& effect : effects) {
+    const auto& kind = kind_of(effect);
     result.append(QVariantMap{{"type", text(kind.type)},
                               {"label", text(kind.label)},
                               {"enabled", is_enabled(effect)},
-                              {"settings", settings_of(kind, &effect)}});
+                              {"settings", settings_of(kind, settings, &effect)}});
+  }
+  return result;
+}
+
+/// Every type of effect of the picture, or of the sound.
+template <class Effect, class Kind>
+QVariantList kinds_for_window(const std::vector<Kind>& kinds, const auto& settings) {
+  QVariantList result;
+  for (const Kind& kind : kinds) {
+    const Effect* none = nullptr;
+    result.append(QVariantMap{{"type", text(kind.type)},
+                              {"label", text(kind.label)},
+                              {"settings", settings_of(kind, settings, none)}});
   }
   return result;
 }
@@ -114,6 +131,10 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"muted", is_muted(clip)},
       {"fadeInMs", static_cast<qint64>(fades.in)},
       {"fadeOutMs", static_cast<qint64>(fades.out)},
+      {"speedHeard", is_speed_heard(clip)},
+      {"panPercent", pan_percent(clip)},
+      {"channels", text(channels_of(clip).name())},
+      {"soundEffects", effects_for_window(sound_effects_of(clip), sound_effect_settings())},
       {"fit", text(fit_of(clip))},
       {"scalePercent", scale_percent(clip)},
       {"xPercent", x_percent(clip)},
@@ -128,7 +149,7 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"flipX", is_flipped_x(clip)},
       {"flipY", is_flipped_y(clip)},
       {"disabled", is_disabled(clip)},
-      {"effects", effects_for_window(clip)},
+      {"effects", effects_for_window(effects_of(clip), effect_settings())},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
       // 0 if there is no clip to come from.
@@ -276,12 +297,11 @@ int EditorSession::canvas_height() const {
 qint64 EditorSession::duration() const { return duration_ms(document()); }
 
 QVariantList EditorSession::effect_kinds() const {
-  QVariantList result;
-  for (const EffectKind& kind : ::editor::effect_kinds()) {
-    result.append(QVariantMap{
-        {"type", text(kind.type)}, {"label", text(kind.label)}, {"settings", settings_of(kind)}});
-  }
-  return result;
+  return kinds_for_window<Effect>(::editor::effect_kinds(), effect_settings());
+}
+
+QVariantList EditorSession::sound_effect_kinds() const {
+  return kinds_for_window<SoundEffect>(::editor::sound_effect_kinds(), sound_effect_settings());
 }
 
 EditContext EditorSession::context() const {
@@ -453,6 +473,7 @@ QVariantMap EditorSession::selection() const {
       result["name"] = row->name;
       result["facts"] = row->detail;
       result["still"] = row->is_still;
+      result["hasSound"] = !row->silent && !row->is_still;
     }
     return result;
   }
@@ -793,6 +814,18 @@ void EditorSession::changeEffects(const QVariantList& effects, const QString& mo
                                 {"mode", mode.toStdString()}})}});
 }
 
+void EditorSession::changeSoundEffects(const QVariantList& effects, const QString& mode) {
+  std::vector<PlacedItem> clips = alike();
+  const std::vector<AssetInfo> assets = project_.assets();
+  std::erase_if(clips, [&](const PlacedItem& item) {
+    const auto asset = std::ranges::find(assets, item.clip->asset_id, &AssetInfo::id);
+    return asset == assets.end() || !asset->has_audio;
+  });
+  edit({{"set_sound_effects", object({{"clip_ids", id_list(ids_of(clips))},
+                                      {"effects", generic(QVariant(effects))},
+                                      {"mode", mode.toStdString()}})}});
+}
+
 void EditorSession::changeTransition(const QString& type, qint64 ms) {
   const std::vector<PlacedItem> clips = alike();
   std::vector<std::string> ids = with_clip_before(document(), clips);
@@ -900,14 +933,51 @@ void EditorSession::update_captions() {
   emit captionsChanged();
 }
 
-void EditorSession::makeCaptions(const QString& track, int words, const QString& look) {
-  if (proposed()) return;
+FootageIndexes EditorSession::footage() const {
   FootageIndexes footage;
   for (const MediaEntry& entry : project_.media()) {
     footage[entry.info.id] = {entry.info.original_filename, project_.footage(entry.info.id)};
   }
+  return footage;
+}
+
+void EditorSession::apply_loudness(
+    const std::function<PlannedEdit(const FootageIndexes&)>& plan_edit) {
+  if (proposed()) return;
   attempt(this, [&] {
-    const PlannedEdit plan = plan_captions(document(), footage,
+    const PlannedEdit plan = plan_edit(footage());
+    run(plan.requests);
+    const auto note = plan.notes.get("note");
+    QString said = note ? text(note->to_string().value_or("")) : QString();
+    if (said.isEmpty() && plan.requests.empty()) said = tr("no clip with speech was found");
+    if (said.isEmpty()) return;
+    said[0] = said[0].toUpper();
+    emit message(said + u'.');
+  });
+}
+
+void EditorSession::matchLoudness() {
+  apply_loudness([&](const FootageIndexes& indexes) {
+    return plan_levels(document(), indexes, ids_of(alike()), kSpeechLufs);
+  });
+}
+
+QVariantMap EditorSession::loudness() const {
+  const std::optional<int> now = loudness_now(document(), footage());
+  if (now) return {{"known", true}, {"lufs", *now / 10.0}};
+  return {{"known", false},
+          {"why", tr("Nothing is heard in this project, or its files aren't measured yet.")}};
+}
+
+void EditorSession::setLoudness(int target) {
+  apply_loudness(
+      [&](const FootageIndexes& indexes) { return plan_loudness(document(), indexes, target); });
+}
+
+void EditorSession::makeCaptions(const QString& track, int words, const QString& look) {
+  if (proposed()) return;
+  attempt(this, [&] {
+    const PlannedEdit plan = plan_captions(document(), footage(),
                                            {.track_id = track.toStdString(),
                                             .max_words = words,
                                             .look = look.toStdString(),
