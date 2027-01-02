@@ -337,8 +337,9 @@ if(BUILD_TESTING)
 
   # ctest starts a program for each test of a suite, so that slow ones run side by side. With
   # ONE_PROGRAM the whole suite is one test: for many short tests, whose start takes longest.
+  # Nothing else runs beside the tests of ALONE: they want every picture in time.
   function(add_suite name source)
-    cmake_parse_arguments(PARSE_ARGV 2 SUITE "ONE_PROGRAM" "" "")
+    cmake_parse_arguments(PARSE_ARGV 2 SUITE "ONE_PROGRAM" "ALONE" "")
     add_executable(${name} ${source})
     target_link_libraries(${name} PRIVATE agent analysis engine project timeline GTest::gtest_main
       nlohmann_json::nlohmann_json)
@@ -351,6 +352,10 @@ if(BUILD_TESTING)
       SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src")
     if(SUITE_ONE_PROGRAM)
       add_test(NAME ${name} COMMAND ${name})
+    elseif(SUITE_ALONE)
+      gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60 TEST_FILTER "-${SUITE_ALONE}")
+      gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60 TEST_FILTER "${SUITE_ALONE}"
+        TEST_LIST ${name}_alone PROPERTIES RUN_SERIAL TRUE)
     else()
       gtest_discover_tests(${name} DISCOVERY_TIMEOUT 60)
     endif()
@@ -373,7 +378,8 @@ if(BUILD_TESTING)
   add_suite(timeline_tests tests/timeline_test.cpp ONE_PROGRAM)
   add_suite(engine_tests tests/engine_test.cpp)
   add_suite(line_stretch_tests tests/line_stretch_test.cpp)
-  add_suite(preview_tests tests/preview_test.cpp)
+  add_suite(preview_tests tests/preview_test.cpp ALONE
+    "Preview.PlaysWithTheSoundAsItsClock:PersonPreview.OpensTheNextOutlineBeforeItIsNeeded")
   add_suite(sound_tests tests/sound_test.cpp)
   target_link_libraries(preview_tests PRIVATE processing)
   add_suite(project_tests tests/project_test.cpp)

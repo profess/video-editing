@@ -139,6 +139,20 @@ TEST_F(Made, KeepsToItsRoom) {
 
 class MadePerson : public Made {
  protected:
+  /// The clip is a second long and shows nobody: without a Neural Engine, as on GitHub's Mac,
+  /// Vision needs a third of a second for each picture.
+  void SetUp() override {
+    Made::SetUp();
+    session().deleteSelection(false);
+    const fs::path plain = write_gray_video(folder / "plain.mp4", 320, 180, {30, 1}, 30,
+                                            [](int i, int, int) { return 60 + i; });
+    session().library()->addFiles({url(plain)});
+    const auto* media = session().library()->media();
+    ASSERT_TRUE(wait([&] { return media->rowCount() == 4; }));
+    ASSERT_TRUE(wait([&] { return !app.indexer()->busy() && !wants_any(); }, 60'000));
+    session().addToTimeline(media->rows()[3].id);
+    clip = session().selected_id();
+  }
   std::vector<editor::NeededFile> outlines() {
     auto files = needed();
     std::erase_if(files,
@@ -162,14 +176,6 @@ class MadePerson : public Made {
 };
 
 TEST_F(MadePerson, SaysThatNobodyIsThere) {
-  const fs::path plain = write_gray_video(folder / "plain.mp4", 320, 180, {30, 1}, 30,
-                                          [](int i, int, int) { return 60 + i; });
-  session().library()->addFiles({url(plain)});
-  const auto* media = session().library()->media();
-  ASSERT_TRUE(wait([&] { return media->rowCount() == 4; }));
-  ASSERT_TRUE(wait([&] { return !app.indexer()->busy() && !wants_any(); }, 60'000));
-  session().addToTimeline(media->rows()[3].id);
-  clip = session().selected_id();
   session().changeMask({{"shape", "person"}});
   EXPECT_FALSE(state()["text"].toString().isEmpty());
   EXPECT_EQ(state()["failed"], false);

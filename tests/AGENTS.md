@@ -47,6 +47,7 @@ The fixtures and most of the cases come from the web app, which was the referenc
 
 ## Gotchas
 - Suites marked `ONE_PROGRAM` in `CMakeLists.txt` are one test for `ctest`; its output names the cases that failed. Run one case with `build/app/<suite> --gtest_filter='*<name>*'`. Use it for suites of many short tests: starting a program for each took two thirds of all test time.
+- A test that plays and wants every picture in time belongs to `ALONE` of its suite in `CMakeLists.txt`: nothing else runs beside it. GitHub's Mac has no Neural Engine, so Vision needs about 0.3 s a picture there: give it videos of a second.
 - The app suites must not see the user's key, Keychain or preferences: use `editor_fixture.hpp`.
 - **Never regenerate a fixture or a case from the app's output**: that would make every bug the expected value. If behaviour changes on purpose, work out the new value from the plan or decision that asks for it, change only the entries concerned by hand, and name that plan in the commit. What can't be worked out by hand gets a new test, and the old entry is deleted.
 - Whole runs with the speech model are not tested here. `plans/results/12-step4-5-agent-analyzers-2026-12-20.md` says what was compared by hand.
