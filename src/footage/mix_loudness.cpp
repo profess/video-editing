@@ -47,7 +47,8 @@ const LoudnessData* loudness_layer(const FootageIndexes& indexes, const std::str
 /// Of a clip at timeline time `at`: its volume and fades.
 double gain_of(const Clip& clip, Ms at) {
   const std::vector<Keyframe>* keyframes = keyframes_of(clip, "volume_percent");
-  const double volume = keyframes ? value_at(*keyframes, static_cast<double>(source_at(clip, at)))
+  const double volume = keyframes ? value_at(*keyframes, static_cast<double>(source_at(clip, at)),
+                                             clip_property("volume_percent").limits)
                                   : volume_percent(clip);
   const Fades fades = fades_of(clip);
   const auto part = [](Ms of, Ms whole) {

@@ -16,6 +16,7 @@
 #include "document/canvas.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
@@ -26,6 +27,7 @@
 #include "operations/ids.hpp"
 #include "processing/smooth_motion.hpp"
 #include "timeline/layout.hpp"
+#include "timeline/picture_place.hpp"
 
 namespace editor {
 namespace {
@@ -75,7 +77,8 @@ std::vector<std::string> ids_of(const std::vector<PlacedItem>& items) {
 
 /// The settings of a type as the window needs them; with their values if there is an effect.
 template <class Kind, class Effect>
-QVariantList settings_of(const Kind& kind, const auto& settings, const Effect* effect) {
+QVariantList settings_of(const Kind& kind, const auto& settings, const Effect* effect,
+                         Ms source_ms = 0) {
   QVariantList result;
   for (const auto& setting : settings) {
     const std::optional<SettingRange>& range = kind.*setting.range;
@@ -83,21 +86,94 @@ QVariantList settings_of(const Kind& kind, const auto& settings, const Effect* e
     QVariantMap entry{{"name", text(setting.name)}, {"label", text(setting.label)},
                       {"unit", text(setting.unit)}, {"from", range->least},
                       {"to", range->most},          {"preset", range->preset}};
-    if (effect) entry["value"] = values_of(*effect).*setting.value;
+    if (effect) {
+      if constexpr (requires { values_of(*effect, 0.0); }) {
+        entry["value"] = values_of(*effect, static_cast<double>(source_ms)).*setting.value;
+      } else {
+        entry["value"] = values_of(*effect).*setting.value;
+      }
+    }
     result.append(entry);
   }
   return result;
 }
 
+/// A mask with every value, in percent, as it is at a time of the source; empty without one.
+/// `fixed`: one area that doesn't move, so its place can be changed here.
+QVariantMap mask_for_window(const std::optional<Mask>& mask, Ms source_ms) {
+  if (!mask) return {};
+  const MaskArea& area = mask->areas.front();
+  const AreaAt at = area_at(area, static_cast<double>(source_ms));
+  return {{"shape", text(area.shape.name())},
+          {"x", at.x / 10},
+          {"y", at.y / 10},
+          {"width", at.width / 10},
+          {"height", at.height / 10},
+          {"corner", corner_percent(area)},
+          {"rotation", rotation_degrees(area)},
+          {"feather", feather_percent(*mask)},
+          {"inverted", is_inverted(*mask)},
+          {"moving", is_moving(*mask)},
+          {"areas", static_cast<int>(mask->areas.size())},
+          {"fixed", mask->areas.size() == 1 && !is_moving(*mask) && !is_searched(*mask)},
+          {"searched", is_searched(*mask)}};
+}
+
+/// Whether the window shows something else about the clip at another time.
+bool changes_with_time(const Clip& clip) {
+  const auto moves = [](const std::optional<Mask>& mask) { return mask && is_moving(*mask); };
+  return clip.animations.value() || moves(clip.mask.value()) ||
+         std::ranges::any_of(effects_of(clip), [&](const Effect& effect) {
+           return is_amount_animated(effect) || moves(effect.mask.value());
+         });
+}
+
+/// `property` as the window names it: one of `AnimatedProperty`, or "effect_amount:2" for the
+/// amount of the third effect of the clip.
+struct AnimatedValue {
+  std::string property;
+  std::optional<std::size_t> effect;
+};
+constexpr const char* kAmount = "effect_amount:";
+AnimatedValue animated_value(const QString& name) {
+  const QString prefix = QString::fromLatin1(kAmount);
+  if (!name.startsWith(prefix)) return {.property = name.toStdString(), .effect = std::nullopt};
+  return {.property = "effect_amount",
+          .effect = static_cast<std::size_t>(name.mid(prefix.size()).toUInt())};
+}
+/// The params of `set_keyframes` that say what is animated.
+rfl::Generic::Object keyframe_params(const std::string& item_id, const AnimatedValue& value,
+                                     const Clip* clip) {
+  rfl::Generic::Object params;
+  params["item_id"] = rfl::Generic(item_id);
+  params["property"] = rfl::Generic(value.property);
+  if (value.effect && clip && *value.effect < effects_of(*clip).size()) {
+    params["effect"] = rfl::Generic(effects_of(*clip)[*value.effect].type.name());
+    params["effect_index"] = rfl::Generic(static_cast<std::int64_t>(*value.effect));
+  }
+  return params;
+}
+
+/// What only effects of the picture have.
+QVariantMap limits_for_window(const Effect& effect, Ms source_ms) {
+  return {{"mask", mask_for_window(effect.mask.value(), source_ms)},
+          {"searched", is_searched(effect)},
+          {"animated", is_amount_animated(effect)}};
+}
+QVariantMap limits_for_window(const SoundEffect&, Ms) { return {}; }
+
 template <class Effect>
-QVariantList effects_for_window(const std::vector<Effect>& effects, const auto& settings) {
+QVariantList effects_for_window(const std::vector<Effect>& effects, const auto& settings,
+                                Ms source_ms) {
   QVariantList result;
   for (const Effect& effect : effects) {
     const auto& kind = kind_of(effect);
-    result.append(QVariantMap{{"type", text(kind.type)},
-                              {"label", text(kind.label)},
-                              {"enabled", is_enabled(effect)},
-                              {"settings", settings_of(kind, settings, &effect)}});
+    QVariantMap entry = limits_for_window(effect, source_ms);
+    entry.insert({{"type", text(kind.type)},
+                  {"label", text(kind.label)},
+                  {"enabled", is_enabled(effect)},
+                  {"settings", settings_of(kind, settings, &effect, source_ms)}});
+    result.append(entry);
   }
   return result;
 }
@@ -116,7 +192,7 @@ QVariantList kinds_for_window(const std::vector<Kind>& kinds, const auto& settin
 }
 
 /// Every property of a clip, also those that are as usual.
-QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
+QVariantMap properties_of(const ProjectDocument& document, const Clip& clip, Ms source_ms) {
   const auto holds = [&](const Track& track) {
     const std::vector<Clip>* clips = clips_of(track);
     return clips && std::ranges::find(*clips, clip.id, &Clip::id) != clips->end();
@@ -140,7 +216,8 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"speedHeard", is_speed_heard(clip)},
       {"panPercent", pan_percent(clip)},
       {"channels", text(channels_of(clip).name())},
-      {"soundEffects", effects_for_window(sound_effects_of(clip), sound_effect_settings())},
+      {"soundEffects",
+       effects_for_window(sound_effects_of(clip), sound_effect_settings(), source_ms)},
       {"fit", text(fit_of(clip))},
       {"scalePercent", scale_percent(clip)},
       {"xPercent", x_percent(clip)},
@@ -160,7 +237,8 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
       {"deinterlace", is_deinterlaced(clip)},
       {"smoothMotion", has_smooth_motion(clip)},
       {"isolateVoicePercent", isolate_voice_percent(clip)},
-      {"effects", effects_for_window(effects_of(clip), effect_settings())},
+      {"effects", effects_for_window(effects_of(clip), effect_settings(), source_ms)},
+      {"mask", mask_for_window(clip.mask.value(), source_ms)},
       {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
       // 0 if there is no clip to come from.
@@ -214,18 +292,24 @@ QVariantMap style_for_window(const ShapeStyle& style) {
           {"reveal", text(reveal_of(style))}};
 }
 
+/// "opacity_percent" is opacityPercent in `selection`.
+QString name_for_window(const std::string& property) {
+  QString name;
+  for (const QString& word : text(property).split(QLatin1Char('_'))) {
+    name += name.isEmpty() ? word : word.left(1).toUpper() + word.mid(1);
+  }
+  return name;
+}
+
 /// For animated properties, their value now instead of a constant one, and their names.
-void add_animations(const std::optional<Animations>& animations, Ms at, QVariantMap& result) {
-  static const std::map<std::string, const char*> names = {{"opacity_percent", "opacityPercent"},
-                                                           {"scale_percent", "scalePercent"},
-                                                           {"x_percent", "xPercent"},
-                                                           {"y_percent", "yPercent"},
-                                                           {"volume_percent", "volumePercent"}};
+void add_animations(const std::optional<Animations>& animations, ItemKind kind, Ms at,
+                    QVariantMap& result) {
   QStringList animated;
   for (const Animation& animation : animations.value_or(Animations())) {
     const std::string property = animation.property.name();
     animated.append(text(property));
-    result[names.at(property)] = value_at(animation.keyframes, static_cast<double>(at));
+    result[name_for_window(property)] =
+        value_at(animation.keyframes, static_cast<double>(at), limits_of(kind, property));
   }
   result["animated"] = animated;
 }
@@ -283,7 +367,7 @@ EditorSession::EditorSession(Project project, QObject* parent)
     const TextItem* item = selected_text();
     const ShapeItem* shape = selected_shape();
     // The values of an animated item are other ones at another time.
-    if ((clip && clip->animations.value()) || (item && item->animations.value()) ||
+    if ((clip && changes_with_time(*clip)) || (item && item->animations.value()) ||
         (shape && shape->animations.value())) {
       emit selectionChanged();
     }
@@ -430,6 +514,10 @@ std::optional<PlacedItem> EditorSession::copied() const {
 void EditorSession::set_selected(std::vector<std::string> ids) {
   if (ids == selected_) return;
   selected_ = std::move(ids);
+  if (shown_mask_ != -1) {
+    shown_mask_ = -1;
+    emit shownMaskChanged();
+  }
   update_can();
   emit selectedIdsChanged();
   emit selectionChanged();
@@ -489,8 +577,9 @@ QVariantMap EditorSession::selection() const {
                        {"inMs", clip->source_in_ms},
                        {"outMs", clip->source_out_ms},
                        {"endMs", end_ms(*clip)}};
-    result.insert(properties_of(document(), *clip));
-    add_animations(clip->animations.value(), source_at(*clip, playback_.playhead_ms()), result);
+    const Ms source_ms = source_at(*clip, playback_.playhead_ms());
+    result.insert(properties_of(document(), *clip, source_ms));
+    add_animations(clip->animations.value(), ItemKind::clip, source_ms, result);
     result.insert(counts);
     QStringList animated = result["animated"].toStringList();
     for (const PlacedItem& item : alike()) {
@@ -499,7 +588,36 @@ QVariantMap EditorSession::selection() const {
         if (!animated.contains(name)) animated.append(name);
       }
     }
+    const std::vector<Effect>& own = effects_of(*clip);
+    for (std::size_t i = 0; i < own.size(); ++i) {
+      if (is_amount_animated(own[i])) animated.append(kAmount + QString::number(i));
+    }
     result["animated"] = animated;
+    // Types of effects that one of the clips has twice: without a place nobody knows which is
+    // meant.
+    QStringList twice;
+    for (const PlacedItem& item : alike()) {
+      const std::vector<Effect>& effects = effects_of(*item.clip);
+      for (const Effect& effect : effects) {
+        const QString type = text(effect.type.name());
+        const bool several = std::ranges::count(effects, effect.type.value(),
+                                                [](const Effect& e) { return e.type.value(); }) > 1;
+        if (several && !twice.contains(type)) twice.append(type);
+      }
+    }
+    result["twice"] = twice;
+    // Types of effects whose strength changes over time in one of the clips.
+    QStringList animated_effects;
+    for (const PlacedItem& item : alike()) {
+      for (const Effect& effect : effects_of(*item.clip)) {
+        if (is_amount_animated(effect)) animated_effects.append(text(effect.type.name()));
+      }
+    }
+    result["animatedEffects"] = animated_effects;
+    if (const MediaEntry* entry = project_.find_media(clip->asset_id);
+        entry && entry->info.height > 0) {
+      result["pictureAspect"] = static_cast<double>(entry->info.width) / entry->info.height;
+    }
     const auto& rows = library_.media()->rows();
     const auto row = std::ranges::find(rows, text(clip->asset_id), &MediaRow::id);
     if (row != rows.end()) {
@@ -522,8 +640,8 @@ QVariantMap EditorSession::selection() const {
                        {"caption", is_caption_track(*last_item()->track)},
                        {"timed", item->words.value().has_value()}};
     result.insert(style_for_window(item->style.value()));
-    add_animations(item->animations.value(), playback_.playhead_ms() - item->timeline_start_ms,
-                   result);
+    add_animations(item->animations.value(), ItemKind::text,
+                   playback_.playhead_ms() - item->timeline_start_ms, result);
     result.insert(counts);
     return result;
   }
@@ -536,8 +654,8 @@ QVariantMap EditorSession::selection() const {
                        {"endMs", end_ms(*shape)},
                        {"scalePercent", 100}};
     result.insert(style_for_window(shape->style));
-    add_animations(shape->animations.value(), playback_.playhead_ms() - shape->timeline_start_ms,
-                   result);
+    add_animations(shape->animations.value(), ItemKind::shape,
+                   playback_.playhead_ms() - shape->timeline_start_ms, result);
     result.insert(counts);
     return result;
   }
@@ -865,6 +983,89 @@ void EditorSession::changeSoundEffects(const QVariantList& effects, const QStrin
                                       {"mode", mode.toStdString()}})}});
 }
 
+rfl::Generic::Object EditorSession::mask_params(int effect) const {
+  rfl::Generic::Object params;
+  const std::vector<PlacedItem> clips = alike();
+  params["clip_ids"] = id_list(ids_of(clips));
+  const Clip* last = selected_clip();
+  if (!last || effect < 0 || effect >= static_cast<int>(effects_of(*last).size())) return params;
+  params["effect"] = rfl::Generic(effects_of(*last)[static_cast<std::size_t>(effect)].type.name());
+  if (clips.size() == 1) params["effect_index"] = rfl::Generic(effect);
+  return params;
+}
+
+void EditorSession::changeMask(const QVariantMap& changes, int effect) {
+  const Clip* last = selected_clip();
+  if (!last || effect >= static_cast<int>(effects_of(*last).size())) return;
+  const std::string type =
+      effect < 0 ? "" : effects_of(*last)[static_cast<std::size_t>(effect)].type.name();
+  const auto has_mask = [&](const PlacedItem& item) {
+    if (type.empty()) return item.clip->mask.value().has_value();
+    return std::ranges::any_of(effects_of(*item.clip), [&](const Effect& e) {
+      return e.type.name() == type && e.mask.value();
+    });
+  };
+  QVariantMap mask =
+      mask_for_window(effect < 0 ? last->mask.value()
+                                 : effects_of(*last)[static_cast<std::size_t>(effect)].mask.value(),
+                      source_at(*last, playback_.playhead_ms()));
+  const bool is_new = mask.isEmpty();
+  const bool fixed = is_new || mask["fixed"].toBool();
+  const bool only_edge = std::ranges::all_of(changes.keys(), [](const QString& name) {
+    return name == QStringLiteral("feather") || name == QStringLiteral("inverted");
+  });
+  // The areas of other clips stay if only the edge changes, and so do those that move.
+  const bool keeps_areas = !fixed || (only_edge && std::ranges::all_of(alike(), has_mask));
+  if (is_new) {
+    mask = {{"shape", "rectangle"}, {"x", 50},      {"y", 50},
+            {"width", 60},          {"height", 60}, {"corner", 0},
+            {"rotation", 0},        {"feather", 0}, {"inverted", false}};
+  }
+  mask.insert(changes);
+  QVariantMap given;
+  if (keeps_areas) {
+    if (changes.contains("feather")) given["feather_percent"] = changes["feather"];
+    if (changes.contains("inverted")) given["inverted"] = changes["inverted"];
+  } else {
+    given["areas"] = QVariantList{QVariantMap{{"shape", mask["shape"]},
+                                              {"x_percent", mask["x"]},
+                                              {"y_percent", mask["y"]},
+                                              {"width_percent", mask["width"]},
+                                              {"height_percent", mask["height"]},
+                                              {"corner_percent", mask["corner"]},
+                                              {"rotation_degrees", mask["rotation"]}}};
+    given["feather_percent"] = mask["feather"];
+    given["inverted"] = mask["inverted"];
+  }
+  auto params = mask_params(effect);
+  params["mask"] = generic(QVariant(given));
+  edit({{"set_mask", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::removeMask(int effect) {
+  auto params = mask_params(effect);
+  params["remove"] = rfl::Generic(true);
+  edit({{"set_mask", rfl::Generic(std::move(params))}});
+}
+
+QPointF EditorSession::toPicture(const QString& clip_id, const QPointF& canvas) const {
+  const Clip* clip = find_clip_in(document(), clip_id.toStdString());
+  const MediaEntry* entry = clip ? project_.find_media(clip->asset_id) : nullptr;
+  if (!entry) return {};
+  const Point at = canvas_to_picture(*clip, entry->info, canvas_width(), canvas_height(),
+                                     playback_.playhead_ms(), {canvas.x(), canvas.y()});
+  return {at[0], at[1]};
+}
+
+QPointF EditorSession::fromPicture(const QString& clip_id, const QPointF& percent) const {
+  const Clip* clip = find_clip_in(document(), clip_id.toStdString());
+  const MediaEntry* entry = clip ? project_.find_media(clip->asset_id) : nullptr;
+  if (!entry) return {};
+  const Point at = picture_to_canvas(*clip, entry->info, canvas_width(), canvas_height(),
+                                     playback_.playhead_ms(), {percent.x(), percent.y()});
+  return {at[0], at[1]};
+}
+
 void EditorSession::changeTransition(const QString& type, qint64 ms) {
   const std::vector<PlacedItem> clips = alike();
   std::vector<std::string> ids = with_clip_before(document(), clips);
@@ -874,31 +1075,37 @@ void EditorSession::changeTransition(const QString& type, qint64 ms) {
 }
 
 void EditorSession::setKeyframe(const QString& property, int value) {
-  const std::string name = property.toStdString();
+  const AnimatedValue value_of = animated_value(property);
   const std::optional<PlacedItem> item = last_item();
   if (!item || selected_.size() > 1) return;
   const Ms at = std::clamp<Ms>(playhead_frame(), item->start(), item->end());
+  const std::vector<Keyframe>* keyframes = nullptr;
+  if (value_of.effect) {
+    if (!item->clip || *value_of.effect >= effects_of(*item->clip).size()) return;
+    keyframes = &amount_keyframes(effects_of(*item->clip)[*value_of.effect]);
+  } else {
+    keyframes = item->clip   ? keyframes_of(*item->clip, value_of.property)
+                : item->text ? keyframes_of(*item->text, value_of.property)
+                             : keyframes_of(*item->shape, value_of.property);
+  }
   // One that is there already keeps its easing.
   std::string easing = "linear";
   const Ms stored = item->clip ? source_at(*item->clip, at) : at - item->start();
-  if (const auto* keyframes = item->clip   ? keyframes_of(*item->clip, name)
-                              : item->text ? keyframes_of(*item->text, name)
-                                           : keyframes_of(*item->shape, name)) {
+  if (keyframes) {
     const auto same = std::ranges::find(*keyframes, stored, &Keyframe::at_ms);
     if (same != keyframes->end()) easing = same->easing.value().name();
   }
-  edit({{"set_keyframes",
-         object({{"item_id", last_selected()},
-                 {"property", name},
-                 {"keyframes", rfl::Generic::Array{object(
-                                   {{"at_ms", at}, {"value", value}, {"easing", easing}})}},
-                 {"mode", "add"}})}});
+  auto params = keyframe_params(last_selected(), value_of, selected_clip());
+  params["keyframes"] = rfl::Generic(
+      rfl::Generic::Array{object({{"at_ms", at}, {"value", value}, {"easing", easing}})});
+  params["mode"] = rfl::Generic("add");
+  edit({{"set_keyframes", rfl::Generic(std::move(params))}});
 }
 
 void EditorSession::removeAnimation(const QString& property) {
-  edit({{"set_keyframes", object({{"item_id", last_selected()},
-                                  {"property", property.toStdString()},
-                                  {"keyframes", rfl::Generic::Array()}})}});
+  auto params = keyframe_params(last_selected(), animated_value(property), selected_clip());
+  params["keyframes"] = rfl::Generic(rfl::Generic::Array());
+  edit({{"set_keyframes", rfl::Generic(std::move(params))}});
 }
 
 void EditorSession::changeText(const QVariantMap& changes) {

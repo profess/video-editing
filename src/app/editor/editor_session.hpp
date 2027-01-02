@@ -5,6 +5,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <QObject>
+#include <QPointF>
 #include <QUrl>
 #include <QVariantMap>
 #include <functional>
@@ -57,6 +58,9 @@ class EditorSession : public QObject {
   /// Which commands are possible now: `paste`, `pasteProperties`, `rippleDelete`, `trim`, `extend`,
   /// `splitAll`, `roll`, `join`, `duplicate`, `clip` (one that has the selection).
   Q_PROPERTY(QVariantMap can READ can NOTIFY canChanged)
+  /// Whose mask the preview shows: the effect at this place of the clip selected last, or -1 for
+  /// the clip's own.
+  Q_PROPERTY(int shownMask MEMBER shown_mask_ NOTIFY shownMaskChanged)
   /// The agent's proposal is shown instead of the project. Nothing can be edited then.
   Q_PROPERTY(bool proposed READ proposed NOTIFY proposedChanged)
   /// Whether this Mac can make pictures in between for slow motion.
@@ -124,12 +128,22 @@ class EditorSession : public QObject {
   /// The same for the effects of their sound, for those that have some: `set_sound_effects`.
   Q_INVOKABLE void changeSoundEffects(const QVariantList& effects,
                                       const QString& mode = QStringLiteral("replace"));
+  /// Cuts out the same clips, or limits one of their effects: the one at `effect` in the list of
+  /// the clip selected last, or -1 for the clips themselves. `changes` has fields of `mask` in
+  /// `selection`; the others stay, or are as usual for a new mask.
+  Q_INVOKABLE void changeMask(const QVariantMap& changes, int effect = -1);
+  Q_INVOKABLE void removeMask(int effect = -1);
+  /// Between percent of the clip's own picture and canvas pixels, at the playhead.
+  Q_INVOKABLE QPointF toPicture(const QString& clip_id, const QPointF& canvas) const;
+  Q_INVOKABLE QPointF fromPicture(const QString& clip_id, const QPointF& percent) const;
   /// How the same clips come in, but for those without one before them; `type` as in
   /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
   /// How the files of the same clips are improved. `changes` has params of `set_processing`.
   Q_INVOKABLE void changeProcessing(const QVariantMap& changes);
   /// Gives a property of the selected item a keyframe at the playhead.
+  /// `property` is a name from `selection.animated`: one of `AnimatedProperty`, or
+  /// "effect_amount:2" for the amount of the clip's third effect.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
   /// Changes the selected text. `changes` has params of `update_text`; `style` can have all fields
@@ -223,6 +237,7 @@ class EditorSession : public QObject {
   void selectionChanged();
   void selectedIdsChanged();
   void canChanged();
+  void shownMaskChanged();
   void captionsChanged();
   void documentChanged();
   void proposedChanged();
@@ -242,6 +257,8 @@ class EditorSession : public QObject {
   /// The first copied one that is still there.
   std::optional<PlacedItem> copied() const;
   const Clip* selected_clip() const;
+  /// Params of `set_mask` for the same clips, without what changes.
+  rfl::Generic::Object mask_params(int effect) const;
   const TextItem* selected_text() const;
   const ShapeItem* selected_shape() const;
   Ms playhead_frame() const;
@@ -267,6 +284,7 @@ class EditorSession : public QObject {
   QVariantMap can_;
   QVariantMap captions_;
   std::set<std::string> solo_;
+  int shown_mask_ = -1;
   TrackModel tracks_;
   HistoryModel history_;
   MediaLibrary library_;

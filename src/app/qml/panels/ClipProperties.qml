@@ -166,6 +166,8 @@ ColumnLayout {
         ValueSlider {
             Layout.fillWidth: true
             label: qsTr("Rotation")
+            session: panel.session
+            animates: "rotation_degrees"
             unit: "°"
             from: -180
             to: 180
@@ -231,6 +233,29 @@ ColumnLayout {
         }
     }
 
+    // --- crop ---
+    ColumnLayout {
+        visible: panel.isVideo
+        spacing: 10
+
+        PropertyHeading {
+            readOnly: panel.readOnly
+            text: qsTr("Crop")
+            resettable: crop.exists
+            onReset: panel.session.removeMask()
+        }
+
+        MaskEditor {
+            id: crop
+
+            objectName: "crop"
+            Layout.fillWidth: true
+            session: panel.session
+            mask: panel.item.mask
+            readOnly: panel.readOnly
+        }
+    }
+
     // --- look ---
     ColumnLayout {
         visible: panel.isVideo
@@ -251,6 +276,8 @@ ColumnLayout {
         ValueSlider {
             Layout.fillWidth: true
             label: qsTr("Brightness")
+            session: panel.session
+            animates: "brightness_percent"
             from: -100
             value: panel.item.brightnessPercent ?? 0
             readOnly: panel.readOnly
@@ -262,6 +289,8 @@ ColumnLayout {
         ValueSlider {
             Layout.fillWidth: true
             label: qsTr("Contrast")
+            session: panel.session
+            animates: "contrast_percent"
             from: -100
             value: panel.item.contrastPercent ?? 0
             readOnly: panel.readOnly
@@ -273,6 +302,8 @@ ColumnLayout {
         ValueSlider {
             Layout.fillWidth: true
             label: qsTr("Saturation")
+            session: panel.session
+            animates: "saturation_percent"
             from: -100
             value: panel.item.saturationPercent ?? 0
             readOnly: panel.readOnly
@@ -284,6 +315,8 @@ ColumnLayout {
         ValueSlider {
             Layout.fillWidth: true
             label: qsTr("Warmth")
+            session: panel.session
+            animates: "warmth_percent"
             from: -100
             value: panel.item.warmthPercent ?? 0
             readOnly: panel.readOnly
@@ -313,6 +346,7 @@ ColumnLayout {
         visible: panel.isVideo
         session: panel.session
         title: qsTr("Effects")
+        limitable: true
         effects: panel.item.effects ?? []
         kinds: panel.session.effectKinds
         onChanged: (effects, mode) => panel.session.changeEffects(effects, mode)

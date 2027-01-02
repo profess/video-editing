@@ -8,6 +8,9 @@ layout(std140, binding = 0) uniform Block {
   vec4 turn;
   vec4 values;
   ivec4 which;
+  vec4 area[8];
+  vec4 area_more[8];
+  vec4 mask;
 };
 void main() {
   at = vec2(gl_VertexIndex & 1, gl_VertexIndex >> 1);

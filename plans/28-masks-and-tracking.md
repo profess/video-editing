@@ -7,18 +7,18 @@ Stage H of the [editing catalog](editing-catalog.md#stages).
 | Field | Value |
 |---|---|
 | kind | master |
-| status | draft |
+| status | implementing |
 | goldfish | changes-needed |
 | reviewed_revision | git blob `ddd905e9890a3e7e25975c218d9e9d18875fcca1` (round 4: parts 1 and 4; before tracking update); parts 2 and 3 retain round 3 evidence |
 | review_evidence | [Round 1](critiques/28-masks-and-tracking-goldfish-round-1.md), 2027-01-01: part 3 passed, the others need changes. All findings are worked in; part 5 moved to [plan 31](31-cut-out-persons.md). [Round 2](critiques/28-masks-and-tracking-goldfish-round-2.md), 2027-01-01: part 3 passed, parts 1, 2 and 4 need changes. All findings are worked in. [Round 3](critiques/28-masks-and-tracking-goldfish-round-3.md), 2027-01-01: parts 2 and 3 passed, parts 1 and 4 need changes. All findings are worked in. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md), 2027-01-01: part 1 passed; part 4 had three findings. R4-3 is decided by the user and worked in; R4-1 and R4-2 are open. |
 | blocked_by | none |
-| next_action | Build part 1. The user wants no further review round now; R4-1 and R4-2 must be settled before part 4 is built |
+| next_action | Try part 3 on a real green-screen recording. R4-1 and R4-2 must be settled before part 4 is built |
 
 | Part | Content | Needs | Status | Goldfish |
 |---|---|---|---|---|
-| 1 | Masks: crop, round corners, circle, effects on a part of the picture | plan 21 (built) | ready | passed (round 4) |
-| 2 | Effects and looks that change over time | plan 21 (built) | ready | passed (round 3) |
-| 3 | Green screen | plan 21 (built) | ready | passed (round 3) |
+| 1 | Masks: crop, round corners, circle, effects on a part of the picture | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 4) |
+| 2 | Effects and looks that change over time | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 3) |
+| 3 | Green screen | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)); not tried on a real recording | passed (round 3) |
 | 4 | Faces: find, blur, follow | part 1; the sentence on vertical video also [plan 26](26-export-options.md) | draft | changes-needed |
 
 Each part is reviewed, built and committed on its own, in this order or another that respects "Needs".
@@ -188,6 +188,8 @@ A clip with a mask never `covers`. That function only takes a `Placement`; its t
 
 Then `glow` with a clip mask shines outside; export against preview; cases for every rule; only the soft edge of a mask with places outside the clip, and of one with `searched`; an area 112 % high; a mask dragged to 33.4 % in the window is stored as 334; a split and a trim keep places at source times; the schema snapshot.
 
+**Decided while building, not confirmed by the user:** the details of the window; see the [results](results/28-masks-and-tracking.md).
+
 ### 4.2 Part 2: effects and looks that change
 
 - `Effect` gets `amount_keyframes`: optional `std::vector<Keyframe>`, at source times. While there are some, `amount_percent` is absent. `values_of` gets the time, and `EffectValues` holds decimals, or a slowly growing blur would change in visible steps. `validate_document`: at least one keyframe, strictly in order, within the limits of the type, not together with `amount_percent`. An effect whose amount is 0 now does nothing now: `VideoLayer.effects` leaves it out per frame, so an effect for two seconds costs nothing in the rest of the clip.
@@ -213,6 +215,8 @@ Then `glow` with a clip mask shines outside; export against preview; cases for e
 - **Tests:** amount 0 to 100 between 0 and 1000 gives 50 at 500 and, with `overshoot`, 109 at 500, limited to 100; `bounce` at 0.5 gives 0.7656; the effect is missing from the layer at 0; splitting; `add` on an effect that has keyframes keeps them if no amount is given and is refused otherwise (§4.0); rotation keyframes on a clip with `rotation_degrees` 10 and `volume_percent` 50 are accepted and take the place of the 10; a constant afterwards ends them; slip, `replace_clip` and `copy_properties` move the keyframes of an amount.
 
 `overshoot` at 0.5: `1 − 0.3377 + 0.4254 = 1.0877`, so 108.8 before the limit.
+
+**Decided while building, not confirmed by the user:** see the [results](results/28-masks-and-tracking.md).
 
 ### 4.3 Part 3: green screen
 
@@ -248,6 +252,8 @@ Values worked out from the formulas, usual settings, colours ±3, opacity ±0.02
 So for blue the agent uses 225. **`luma_key`** with size 10, grey of the given brightness: amount 20: 0.1 gives opacity 0, 0.2 gives 0.49, 0.3 gives 1; amount -20: 0.75 gives 1, 0.8 gives 0.51, 0.86 gives 0.
 
 Agent: "green screen" is no longer unsupported: `chroma_key` on the clip, the background on a track below; stray things at the edges with `set_mask`. Window: nothing new. By hand: a real green-screen clip, with hair, over a photo; tune the constants together with this table. Catalog: CMP-3, 4.
+
+**Decided while building, not confirmed by the user:** the constants stay as in the table, because there was no real recording to tune them with; see the [results](results/28-masks-and-tracking.md).
 
 ### 4.4 Part 4: faces
 

@@ -142,6 +142,22 @@ TEST(SceneAt, FadesTheOldClipOutUnderATransparentPicture) {
   EXPECT_EQ(opacities(11), std::pair(half, half));
 }
 
+TEST(SceneAt, FadesTheOldClipOutUnderAGreenScreen) {
+  const auto opacity_of_old = [](const char* type, std::optional<int> amount) {
+    editor::ProjectDocument document = two_clips("video", "dissolve");
+    editor::Effect effect{.type = editor::EffectType::from_string(type).value()};
+    if (amount) effect.amount_percent = std::optional(editor::IntBetween<-100, 100>(*amount));
+    auto& track = rfl::get<editor::VideoTrack>(document.tracks.at(0).variant());
+    track.clips.value().at(1).effects = std::optional(std::vector{effect});
+    const auto layers = editor::scene_at(document, 150, kFacts);
+    return std::get<editor::VideoLayer>(layers.at(0)).place.opacity;
+  };
+  EXPECT_EQ(opacity_of_old("invert", {}), 1);
+  EXPECT_EQ(opacity_of_old("chroma_key", {}), 0.5);
+  EXPECT_EQ(opacity_of_old("luma_key", {}), 0.5);
+  EXPECT_EQ(opacity_of_old("chroma_key", 0), 1);  // does nothing now
+}
+
 TEST(SceneAt, PutsShapesBelowTheTextsOfTheirTrack) {
   const editor::ProjectDocument document = parse(json::parse(R"({
       "settings": {"width": 1000, "height": 500, "fps": 30},
@@ -247,12 +263,59 @@ TEST(ValueAt, FollowsTheEasing) {
                                                    {"ease_in_out", 15.625},
                                                    {"hold", 0}}) {
     const std::vector<editor::Keyframe> keyframes = {key(1000, 0, easing), key(2000, 100)};
-    EXPECT_NEAR(editor::value_at(keyframes, 1250), quarter, 1e-9) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 0), 0) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 1000), 0) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 2000), 100) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 9000), 100) << easing;
+    const auto value = [&](double at) { return editor::value_at(keyframes, at, {0, 100}); };
+    EXPECT_NEAR(value(1250), quarter, 1e-9) << easing;
+    EXPECT_EQ(value(0), 0) << easing;
+    EXPECT_EQ(value(1000), 0) << easing;
+    EXPECT_EQ(value(2000), 100) << easing;
+    EXPECT_EQ(value(9000), 100) << easing;
   }
+}
+
+/// Worked out from the formulas in plan 28 §4.2.
+TEST(ValueAt, GoesBeyondTheKeyframesButNotTheLimits) {
+  const auto half = [](const std::string& easing, int from, int to, editor::Limits limits) {
+    return editor::value_at({key(0, from, easing), key(1000, to)}, 500, limits);
+  };
+  EXPECT_NEAR(half("overshoot", 0, 100, {-200, 200}), 108.77, 0.01);
+  EXPECT_EQ(half("overshoot", 0, 100, {0, 100}), 100);
+  EXPECT_EQ(half("overshoot", 100, 0, {0, 400}), 0);  // a volume never goes below 0
+  EXPECT_NEAR(half("bounce", 0, 100, {0, 100}), 76.5625, 1e-9);
+  // The middle of each of its four parts touches or falls short of the end.
+  for (const auto& [at, part] :
+       {std::pair(1500 / 2.75, 0.75), {2250 / 2.75, 0.9375}, {2625 / 2.75, 0.984375}}) {
+    EXPECT_NEAR(editor::value_at({key(0, 0, "bounce"), key(1000, 100)}, at, {0, 100}), 100 * part,
+                1e-9);
+  }
+  for (const char* easing : {"overshoot", "bounce"}) {
+    EXPECT_NEAR(editor::value_at({key(0, 0, easing), key(1000, 100)}, 999.999, {0, 100}), 100,
+                0.01);
+  }
+}
+
+TEST(SceneAt, ChangesAmountsRotationAndColours) {
+  auto document = two_clips("video", "dissolve");
+  editor::Clip& clip = editor::clips_of(document.tracks[0])->at(0);
+  editor::Effect blur{.type = editor::EffectType::make<"blur">()};
+  editor::set_amount_keyframes(blur, {key(0, 0), key(1000, 100)});
+  clip.effects = std::optional(std::vector{blur});
+  for (const char* property : {"rotation_degrees", "brightness_percent", "contrast_percent",
+                               "saturation_percent", "warmth_percent"}) {
+    editor::set_keyframes(clip.animations, property, {key(0, 0), key(1000, 100)});
+  }
+  const auto layer = [&](std::int64_t frame) {
+    return std::get<editor::VideoLayer>(editor::scene_at(document, frame, kFacts).at(0));
+  };
+  EXPECT_TRUE(layer(0).effects.empty());  // an amount of 0 costs nothing
+  const editor::VideoLayer half = layer(15);
+  ASSERT_EQ(half.effects.size(), 1U);
+  EXPECT_NEAR(half.effects[0].values.amount, 50, 1e-9);
+  EXPECT_NEAR(half.place.rotation, 50, 1e-9);
+  for (const double value :
+       {half.look.brightness, half.look.contrast, half.look.saturation, half.look.warmth}) {
+    EXPECT_NEAR(value, 0.5, 1e-9);
+  }
+  EXPECT_NEAR(layer(1).effects.at(0).values.amount, 100 / 30.0, 1e-9);  // with decimals
 }
 
 TEST(SceneAt, GivesEachClipItsEffects) {
@@ -270,7 +333,7 @@ TEST(SceneAt, GivesEachClipItsEffects) {
   const auto types = [](const editor::SceneLayer& layer) {
     std::vector<std::string> names;
     for (const auto& effect : std::get<editor::VideoLayer>(layer).effects) {
-      names.push_back(effect.type.name());
+      names.push_back(effect.kind->type);
     }
     return names;
   };
@@ -282,6 +345,47 @@ TEST(SceneAt, GivesEachClipItsEffects) {
   ASSERT_EQ(both.size(), 2U);
   EXPECT_EQ(types(both[0]), (std::vector<std::string>{"mirror", "wave"}));
   EXPECT_EQ(types(both[1]), (std::vector<std::string>{"invert"}));
+}
+
+/// Times outside the file count as its ends, whose pictures are held there (plan 28 §4.1).
+TEST(SceneAt, KnowsMasksOnlyWhereTheyWereSearched) {
+  auto facts = kFacts;
+  facts["a1"].duration_ms = 5000;
+  const auto mask_at = [&](std::int64_t frame, std::size_t layer, editor::SearchedRange searched) {
+    editor::Mask mask{.areas = {{.shape = editor::MaskShape::make<"rectangle">(),
+                                 .places = {{.x = 250, .width = 500, .height = 1000}}}}};
+    mask.searched = std::optional(searched);
+    editor::Effect effect{.type = editor::EffectType::make<"invert">()};
+    effect.mask = std::optional(mask);
+    auto document = two_clips("video", "dissolve", 0);
+    for (editor::Clip& clip : *editor::clips_of(document.tracks[0])) {
+      clip.effects = std::optional(std::vector{effect});
+    }
+    const auto layers = editor::scene_at(document, frame, facts);
+    return std::get<editor::VideoLayer>(layers.at(layer)).effects.at(0).mask;
+  };
+  const editor::SearchedRange first_second{0, 1000}, last_second{4000, 5000}, nowhere{0, 0};
+  ASSERT_TRUE(mask_at(144, 1, first_second));  // 200 ms before the file begins
+  EXPECT_EQ(mask_at(144, 1, first_second)->areas.at(0).x, 0.25);
+  EXPECT_TRUE(mask_at(155, 0, last_second));  // after its end
+  EXPECT_TRUE(mask_at(30, 0, first_second));  // both ends belong to it
+  EXPECT_FALSE(mask_at(45, 0, first_second));
+  EXPECT_FALSE(mask_at(144, 1, last_second));
+  EXPECT_FALSE(mask_at(0, 0, nowhere));
+}
+
+TEST(SceneAt, KeepsTheOldClipBelowACroppedOne) {
+  const auto opacity = [](bool cropped) {
+    auto document = two_clips("video", "dissolve");
+    if (cropped) {
+      (*editor::clips_of(document.tracks[0]))[1].mask = std::optional(
+          editor::Mask{.areas = {{.shape = editor::MaskShape::make<"ellipse">(), .places = {{}}}}});
+    }
+    const auto layers = editor::scene_at(document, 150, kFacts);
+    return std::get<editor::VideoLayer>(layers.at(0)).place.opacity;
+  };
+  EXPECT_EQ(opacity(false), 1);
+  EXPECT_EQ(opacity(true), 0.5);
 }
 
 TEST(Disabled, ClipsAreNeitherSeenNorHeard) {

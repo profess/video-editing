@@ -233,6 +233,9 @@ TEST_F(Agent, ShowsTheModelTheValuesOfOptionalFields) {
   EXPECT_EQ(properties["add_captions"]["style"].count("properties"), 0U);
   EXPECT_EQ(properties["add_shape"]["style"].count("properties"), 1U);
   EXPECT_EQ(properties["update_shape"]["style"].count("properties"), 0U);
+  // Only the app says where faces were searched.
+  EXPECT_EQ(properties["set_mask"]["mask"]["properties"].count("areas"), 1U);
+  EXPECT_EQ(properties["set_mask"]["mask"]["properties"].count("searched"), 0U);
 }
 
 TEST_F(Agent, OffersTheWebAppsTools) {
@@ -244,7 +247,7 @@ TEST_F(Agent, OffersTheWebAppsTools) {
   }
   // The desktop has more tools; those of the web app stay the same. Only two descriptions differ,
   // because the desktop can cut silences and fillers by rule.
-  EXPECT_EQ(actual.size(), expected.size() + 35);
+  EXPECT_EQ(actual.size(), expected.size() + 36);
   for (json tool : expected) {
     const std::string name = tool.at("function").at("name");
     const json& got = actual[name];
@@ -343,6 +346,8 @@ TEST_F(Agent, TellsTheModelWhatWentWrong) {
         response.tool_calls.push_back({"d", "split_clip", R"({"clip_id": "c1"})"});
         response.tool_calls.push_back({"e", "view_frames", R"({"start_ms": 0, "end_ms": 5})"});
         response.tool_calls.push_back({"f", "get_project", ""});
+        response.tool_calls.push_back(
+            {"g", "set_mask", R"({"clip_ids": ["c1"], "mask": {"searched": {"start_ms": 0}}})"});
         return response;
       },
       says("  Done it. \n")};
@@ -356,6 +361,8 @@ TEST_F(Agent, TellsTheModelWhatWentWrong) {
   EXPECT_EQ(answer(llm, 3).at("error").at("field"), "at_ms");
   EXPECT_EQ(rule(4), "unknown_tool");  // this model can't see
   EXPECT_EQ(answer(llm, 5).at("ok"), true);
+  EXPECT_EQ(rule(6), "params_invalid");
+  EXPECT_EQ(answer(llm, 6).at("error").at("field"), "mask.searched");
 }
 
 TEST_F(Agent, KeepsOnlyTheNewestFrames) {

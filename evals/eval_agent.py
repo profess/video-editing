@@ -1,4 +1,4 @@
-"""Agent evaluation: 32 requests on made-up projects, against the real model.
+"""Agent evaluation: 35 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
-from evals.support.document import AssetInfo, ProjectDocument, TextItem, animated
+from evals.support.document import Animation, AssetInfo, ProjectDocument, TextItem, animated
 from evals.support.dsl import ProjectBuilder, a, project, s, still
 from evals.support.footage import (
     LAYERS,
@@ -214,22 +214,38 @@ def check_vignette_and_grain(doc: ProjectDocument, applied: int) -> str | None:
     return None if types == [["grain", "vignette"]] * 3 else f"effects {types}"
 
 
-def check_blurred_end(doc: ProjectDocument, applied: int) -> str | None:
-    """Case 15: everything from 40 to 45 s is blurred, and nothing before it has effects."""
-    clips = doc.main_track.clips
-    if clips[-1].timeline_end_ms != 45000:
-        return "the video has another length"
-    for clip in clips:
-        # An absent amount is the usual one.
-        blurred = any(
-            effect.type == "blur" and effect.amount_percent != 0 and effect.enabled is not False
-            for effect in clip.effects or []
-        )
-        if clip.timeline_start_ms >= 40000 and not blurred:
-            return f"no blur at {clip.timeline_start_ms}"
-        if clip.timeline_start_ms < 40000 and (clip.effects or clip.timeline_end_ms > 40000):
-            return f"wrong effects or cut at {clip.timeline_start_ms}"
-    return None
+def effect_at(doc: ProjectDocument, at_ms: int, kind: str) -> bool:
+    """Whether an effect of this type can be seen on the main track. At normal speed."""
+    for clip in doc.main_track.clips:
+        if not clip.timeline_start_ms <= at_ms < clip.timeline_end_ms:
+            continue
+        for effect in clip.effects or []:
+            if effect.type != kind or effect.enabled is False:
+                continue
+            if effect.amount_keyframes:
+                animation = Animation(property="amount", keyframes=effect.amount_keyframes)
+                if animation.value_at(clip.source_in_ms + at_ms - clip.timeline_start_ms) > 0:
+                    return True
+            elif effect.amount_percent != 0:  # an absent amount is the usual one
+                return True
+    return False
+
+
+def blurred_between(start_ms: int, end_ms: int) -> Callable[[ProjectDocument, int], str | None]:
+    """Cases 15 and 27: the blur is there in this range and nowhere else, with cuts or with
+    keyframes. Up to 200 ms around its edges don't matter, for a soft beginning."""
+
+    def check(doc: ProjectDocument, applied: int) -> str | None:
+        if doc.main_track.clips[-1].timeline_end_ms != 45000:
+            return "the video has another length"
+        for at_ms in range(0, 45000, 100):
+            if min(abs(at_ms - start_ms), abs(at_ms - end_ms)) <= 200:
+                continue
+            if effect_at(doc, at_ms, "blur") != (start_ms <= at_ms < end_ms):
+                return f"wrong at {at_ms} ms"
+        return None
+
+    return check
 
 
 def check_flip(doc: ProjectDocument, applied: int) -> str | None:
@@ -421,6 +437,52 @@ def check_voice(doc: ProjectDocument, applied: int) -> str | None:
     return None if all(set(p) == {"isolate_voice_percent"} for p in got) else f"{got}"
 
 
+def check_green_screen(doc: ProjectDocument, applied: int) -> str | None:
+    """The green of the second clip is taken out, and a white rectangle lies behind it."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    for clip in doc.main_track.clips:
+        keys = [e for e in clip.effects or [] if e.type == "chroma_key" and e.enabled is not False]
+        if len(keys) != (clip.id == "c2"):
+            return f"{len(keys)} chroma_key effects on {clip.id}"
+        if any(key.amount_percent == 0 for key in keys):
+            return "the chroma_key does nothing"
+        if any(not 100 <= (120 if k.hue_degrees is None else k.hue_degrees) <= 140 for k in keys):
+            return f"hue {keys[0].hue_degrees}"
+    main = next(i for i, track in enumerate(doc.tracks) if track.id == doc.main_track.id)
+    below = [
+        shape
+        for track in doc.tracks[:main]
+        if track.kind == "overlay" and not track.hidden
+        for shape in track.shapes or []
+    ]
+    if [shape.shape for shape in below] != ["rectangle"]:
+        return f"shapes below the video: {[shape.shape for shape in below]}"
+    shape = below[0]
+    if shape.timeline_start_ms > 15000 or shape.timeline_end_ms < 35000:
+        return f"background from {shape.timeline_start_ms} to {shape.timeline_end_ms}"
+    style = shape.style
+    if (style.width_percent or 0) < 100 or (style.height_percent or 0) < 100:
+        return f"background of {style.width_percent} x {style.height_percent} percent"
+    return None if (style.color or "#FFFFFF").upper() == "#FFFFFF" else f"color {style.color}"
+
+
+def check_circle(doc: ProjectDocument, applied: int) -> str | None:
+    """Of pictures of 1920 x 1080: an ellipse that is as wide as it is high, in pixels."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    if [clip.id for clip in doc.main_track.clips if clip.mask] != ["c2"]:
+        return "expected a mask on the second clip only"
+    mask = doc.main_track.clips[1].mask
+    if mask is None or len(mask.areas) != 1 or mask.inverted:
+        return f"mask {mask}"
+    place = mask.areas[0].places[0]
+    if mask.areas[0].shape != "ellipse" or place.height == 0:
+        return f"area {mask.areas[0]}"
+    ratio = place.width * 1920 / (place.height * 1080)
+    return None if 0.9 <= ratio <= 1.1 else f"{ratio:.2f} times as wide as high"
+
+
 @dataclass
 class Case:
     prompt: str
@@ -469,7 +531,7 @@ CASES = [
     Case("Add music underneath", check_music, extra_media=True),
     Case("Remove the background", check_unsupported),
     Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
-    Case("Blur the last 5 seconds", check_blurred_end),
+    Case("Blur the last 5 seconds", blurred_between(40000, 45000)),
     Case("Blur the face of the person", check_unsupported),
     Case("Mirror the second clip", check_flip),
     Case(
@@ -517,6 +579,13 @@ CASES = [
     Case("Remove the background noise", check_less_noise, footage=SPEECH),
     Case("The first clip is shaky, fix that", check_stabilised),
     Case("One can hardly hear the speaker over the wind", check_voice, footage=SPEECH),
+    Case("Show the second clip in a circle", check_circle),
+    Case("Blur the picture only from second 10 to 12", blurred_between(10000, 12000)),
+    Case(
+        "The second clip was filmed in front of a green screen. Put a plain white background "
+        "behind it",
+        check_green_screen,
+    ),
 ]
 
 

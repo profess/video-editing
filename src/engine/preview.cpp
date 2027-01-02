@@ -150,13 +150,13 @@ PreviewFrame Preview::current() {
     const auto file = files_.find(video.asset_id);
     if (file == files_.end()) continue;  // missing: nothing is drawn
     const SourceFacts& facts = facts_.at(video.asset_id);
-    const bool hides =
-        video.transparent_permille == 0 && covers(video.place, frame.width, frame.height);
+    const bool hides = video.transparent_permille == 0 && covers(video, frame.width, frame.height);
     const auto show = [&](Picture picture, int rotation) {
       frame.layers.emplace_back(LayerPicture{.place = video.place,
                                              .rotation = rotation,
                                              .picture = std::move(picture),
                                              .look = video.look,
+                                             .mask = video.mask,
                                              .effects = video.effects,
                                              .source_ms = video.source_ms});
     };

@@ -109,14 +109,6 @@ void apply(const Field& given, const Default& preset, Field& field) {
     field = given;
   }
 }
-/// The same for a property that can be animated: a constant value ends the animation.
-template <class Field>
-void apply(const Field& given, int preset, Field& field, Clip& clip, const char* property) {
-  if (!given.value()) return;
-  apply(given, preset, field);
-  set_keyframes(clip.animations, property, {});
-}
-
 /// Fades that are given must fit. If only one is, the other makes room for it.
 void set_fades(Clip& clip, Ms length, const SetClipPropertiesParams& p) {
   const auto given = [](const auto& field) -> std::optional<Ms> {
@@ -211,22 +203,26 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
       !p.disabled.value() && picture_properties(p).empty()) {
     throw OperationError(kOp, "nothing_to_change", "give at least one property to change");
   }
+  std::vector<std::string> given = picture_properties(p);
+  if (p.volume_percent.value()) given.emplace_back("volume_percent");
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
   for (const Target& target : targets) check_kind(target, p, context);
   if (speed) change_speed(document, targets, speed->value(), raw(p.ripple));
   for (const Target& target : targets) {
     Clip& clip = *target.clip;
-    apply(p.volume_percent, 100, clip.volume_percent, clip, "volume_percent");
+    // A constant value ends the animation of its property.
+    for (const std::string& name : given) set_keyframes(clip.animations, name, {});
+    apply(p.volume_percent, 100, clip.volume_percent);
     apply(p.muted, false, clip.muted);
     set_fades(clip, duration_ms(clip), p);
     apply(p.pan_percent, 0, clip.pan_percent);
     if (const auto& channels = p.channels.value()) {
       clip.channels = channels->name() == "stereo" ? ClipChannels{} : p.channels;
     }
-    apply(p.opacity_percent, 100, clip.opacity_percent, clip, "opacity_percent");
-    apply(p.scale_percent, 100, clip.scale_percent, clip, "scale_percent");
-    apply(p.x_percent, 0, clip.x_percent, clip, "x_percent");
-    apply(p.y_percent, 0, clip.y_percent, clip, "y_percent");
+    apply(p.opacity_percent, 100, clip.opacity_percent);
+    apply(p.scale_percent, 100, clip.scale_percent);
+    apply(p.x_percent, 0, clip.x_percent);
+    apply(p.y_percent, 0, clip.y_percent);
     apply(p.rotation_degrees, 0, clip.rotation_degrees);
     if (p.fit.value()) clip.fit = p.fit.value()->name() == "contain" ? FitMode{} : p.fit;
     apply(p.brightness_percent, 0, clip.brightness_percent);

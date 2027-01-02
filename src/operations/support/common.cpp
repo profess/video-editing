@@ -1,6 +1,9 @@
 #include "operations/support/common.hpp"
 
 #include <algorithm>
+#include <utility>
+
+#include "document/effects.hpp"
 
 namespace editor {
 namespace {
@@ -108,21 +111,26 @@ Track& overlay_track_for(ProjectDocument& document, const std::string& op,
   return track;
 }
 
-void clear_constant(Clip& clip, const std::string& property) {
-  if (property == "opacity_percent") clip.opacity_percent = OpacityPercent{};
-  if (property == "scale_percent") clip.scale_percent = ScalePercent{};
-  if (property == "x_percent") clip.x_percent = XPercent{};
-  if (property == "y_percent") clip.y_percent = YPercent{};
-  if (property == "volume_percent") clip.volume_percent = VolumePercent{};
+void shift_keyframes(Clip& clip, Ms by) {
+  if (std::optional<std::vector<Animation>> animations = clip.animations.value()) {
+    for (Animation& animation : *animations) {
+      for (Keyframe& keyframe : animation.keyframes) keyframe.at_ms += by;
+    }
+    clip.animations = std::move(animations);
+  }
+  shift_amount_keyframes(clip, by);
 }
 
-void shift_keyframes(Clip& clip, Ms by) {
-  std::optional<std::vector<Animation>> animations = clip.animations.value();
-  if (!animations) return;
-  for (Animation& animation : *animations) {
-    for (Keyframe& keyframe : animation.keyframes) keyframe.at_ms += by;
+void shift_amount_keyframes(Clip& clip, Ms by) {
+  std::optional<std::vector<Effect>> effects = clip.effects.value();
+  if (!effects) return;
+  for (Effect& effect : *effects) {
+    if (!is_amount_animated(effect)) continue;
+    std::vector<Keyframe> keyframes = amount_keyframes(effect);
+    for (Keyframe& keyframe : keyframes) keyframe.at_ms += by;
+    set_amount_keyframes(effect, std::move(keyframes));
   }
-  clip.animations = std::move(animations);
+  clip.effects = std::move(effects);
 }
 
 void check_unlocked(const std::string& op, const Track& track) {

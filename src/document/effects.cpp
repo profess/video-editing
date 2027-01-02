@@ -1,8 +1,10 @@
 #include "document/effects.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 
 namespace editor {
 namespace {
@@ -157,6 +159,22 @@ const std::vector<EffectKind>& effect_kinds() {
        .code = 25,
        .amount = {{0, 100, 30}},
        .size = {{0, 100, 30}}},
+      {.type = "chroma_key",
+       .label = "Remove a colour",
+       .about = "green screen: this hue becomes transparent; 120 is green, 225 blue; size is how "
+                "soft",
+       .code = 26,
+       .transparent = true,
+       .amount = {{0, 100, 40}},
+       .size = {{0, 100, 20}},
+       .hue = {{0, 360, 120}}},
+      {.type = "luma_key",
+       .label = "Remove dark or bright",
+       .about = "dark parts become transparent above 0, bright ones below; size is how soft",
+       .code = 27,
+       .transparent = true,
+       .amount = {{-100, 100, 20}},
+       .size = {{0, 100, 10}}},
   };
   return kinds;
 }
@@ -179,15 +197,33 @@ const std::array<EffectSetting, 4>& effect_settings() {
   return settings;
 }
 
-EffectValues values_of(const Effect& effect) {
+EffectValues values_of(const Effect& effect, double source_ms) {
   EffectValues values;
   const EffectKind& kind = kind_of(effect);
   for (const EffectSetting& setting : effect_settings()) {
     const std::optional<SettingRange>& range = kind.*setting.range;
     if (range) values.*setting.value = setting.given(effect).value_or(range->preset);
   }
+  if (is_amount_animated(effect)) {
+    values.amount = value_at(amount_keyframes(effect), source_ms, amount_limits(kind));
+  }
   return values;
 }
+
+const std::vector<Keyframe>& amount_keyframes(const Effect& effect) {
+  static const std::vector<Keyframe> none;
+  const std::optional<std::vector<Keyframe>>& keyframes = effect.amount_keyframes.value();
+  return keyframes ? *keyframes : none;
+}
+
+bool is_amount_animated(const Effect& effect) { return !amount_keyframes(effect).empty(); }
+
+void set_amount_keyframes(Effect& effect, std::vector<Keyframe> keyframes) {
+  effect.amount_percent = EffectAmount{};
+  effect.amount_keyframes = keyframes.empty() ? std::nullopt : std::optional(std::move(keyframes));
+}
+
+Limits amount_limits(const EffectKind& kind) { return {kind.amount->least, kind.amount->most}; }
 
 bool is_enabled(const Effect& effect) { return effect.enabled.value().value_or(true); }
 
@@ -203,6 +239,9 @@ Effect normal(Effect effect) {
   clear(effect.angle_degrees, kind.angle);
   clear(effect.hue_degrees, kind.hue);
   if (is_enabled(effect)) effect.enabled = EffectEnabled{};
+  if (const std::optional<Mask>& mask = effect.mask.value()) {
+    effect.mask = std::optional(normal(*mask));
+  }
   return effect;
 }
 
@@ -212,12 +251,15 @@ bool same_effects(const EffectsField& a, const EffectsField& b) {
   const std::vector<Effect>& second = b.value() ? *b.value() : none;
   return std::ranges::equal(first, second, [](const Effect& x, const Effect& y) {
     return x.type.value() == y.type.value() && is_enabled(x) == is_enabled(y) &&
-           values_of(x) == values_of(y);
+           values_of(x, 0) == values_of(y, 0) &&
+           same_keyframes(amount_keyframes(x), amount_keyframes(y)) &&
+           same_masks(x.mask.value(), y.mask.value());
   });
 }
 
-bool does_nothing(const Effect& effect) {
-  return !is_enabled(effect) || (kind_of(effect).amount && values_of(effect).amount == 0);
+bool does_nothing(const Effect& effect, double source_ms) {
+  return !is_enabled(effect) ||
+         (kind_of(effect).amount && values_of(effect, source_ms).amount == 0);
 }
 
 const std::vector<Effect>& effects_of(const Clip& clip) {

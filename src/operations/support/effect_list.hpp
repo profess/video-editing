@@ -7,6 +7,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "document/effects.hpp"
@@ -78,14 +79,14 @@ std::vector<Effect> changed_effects(std::vector<Effect> effects, const std::vect
   return effects;
 }
 
-/// Changes the list `field` of every clip. `effects_of` reads it.
-template <class Effect, class Field, class EffectsOf>
-void change_effects(const std::string& op, const std::vector<Target>& targets,
-                    const std::vector<Effect>& given, const std::string& mode, std::size_t most,
-                    Field Clip::* field, const EffectsOf& effects_of) {
+/// Gives the list `field` of every clip what `change` makes of the clip; an error if it is too
+/// long, or with `nothing` as its reason if no list is different then.
+template <class Field, class Change>
+void store_effects(const std::string& op, const std::vector<Target>& targets, std::size_t most,
+                   Field Clip::* field, const Change& change, const std::string& nothing) {
   bool any_change = false;
   for (const Target& target : targets) {
-    std::vector<Effect> effects = changed_effects(effects_of(*target.clip), given, mode);
+    auto effects = change(*target.clip);
     if (effects.size() > most) {
       throw OperationError(op, "too_many_effects",
                            "a clip can have at most " + std::to_string(most) + " effects; clip " +
@@ -93,14 +94,11 @@ void change_effects(const std::string& op, const std::vector<Target>& targets,
                            "effects");
     }
     const Field wanted =
-        effects.empty() ? std::optional<std::vector<Effect>>() : std::optional(std::move(effects));
+        effects.empty() ? std::optional<decltype(effects)>() : std::optional(std::move(effects));
     any_change = any_change || !same_effects(target.clip->*field, wanted);
     target.clip->*field = wanted;
   }
-  if (!any_change) {
-    throw OperationError(op, "nothing_to_change", "these clips have exactly these effects already",
-                         "effects");
-  }
+  if (!any_change) throw OperationError(op, "nothing_to_change", nothing, "effects");
 }
 
 /// One line for each type with its settings, for the description of the tool. Limits are left out

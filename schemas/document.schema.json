@@ -12,7 +12,12 @@
                         "scale_percent",
                         "x_percent",
                         "y_percent",
-                        "volume_percent"
+                        "volume_percent",
+                        "rotation_degrees",
+                        "brightness_percent",
+                        "contrast_percent",
+                        "saturation_percent",
+                        "warmth_percent"
                     ]
                 },
                 "keyframes": {
@@ -25,6 +30,33 @@
             "required": [
                 "property",
                 "keyframes"
+            ]
+        },
+        "editor__AreaPlace": {
+            "type": "object",
+            "properties": {
+                "at_ms": {
+                    "type": "integer"
+                },
+                "x": {
+                    "type": "integer"
+                },
+                "y": {
+                    "type": "integer"
+                },
+                "width": {
+                    "type": "integer"
+                },
+                "height": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "at_ms",
+                "x",
+                "y",
+                "width",
+                "height"
             ]
         },
         "editor__AudioTrack": {
@@ -539,6 +571,17 @@
                         }
                     ]
                 },
+                "mask": {
+                    "description": "The part of the picture that is shown. Absent for all of it. Video tracks only.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__Mask"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "transition_in": {
                     "description": "How this clip follows the one before it. Absent for a hard cut.",
                     "anyOf": [
@@ -614,7 +657,9 @@
                         "scan_lines",
                         "glitch",
                         "edges",
-                        "wave"
+                        "wave",
+                        "chroma_key",
+                        "luma_key"
                     ]
                 },
                 "enabled": {
@@ -707,6 +752,31 @@
                             "type": "null"
                         }
                     ]
+                },
+                "mask": {
+                    "description": "Where it works. Absent for the whole picture.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__Mask"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "amount_keyframes": {
+                    "description": "An amount that changes while the clip plays.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Keyframe"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -730,13 +800,133 @@
                         "ease_in",
                         "ease_out",
                         "ease_in_out",
-                        "hold"
+                        "hold",
+                        "overshoot",
+                        "bounce"
                     ]
                 }
             },
             "required": [
                 "at_ms",
                 "value"
+            ]
+        },
+        "editor__Mask": {
+            "type": "object",
+            "properties": {
+                "areas": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/editor__MaskArea"
+                    }
+                },
+                "feather_percent": {
+                    "description": "Soft edge, in percent of the picture's height, half of it on each side.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 50,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "inverted": {
+                    "description": "true: everything but the areas; default false.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "searched": {
+                    "description": "Where in the file the places are known.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__SearchedRange"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "areas"
+            ]
+        },
+        "editor__MaskArea": {
+            "type": "object",
+            "properties": {
+                "shape": {
+                    "type": "string",
+                    "enum": [
+                        "rectangle",
+                        "ellipse"
+                    ]
+                },
+                "places": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/editor__AreaPlace"
+                    }
+                },
+                "corner_percent": {
+                    "description": "Round corners of a rectangle, of its shorter side.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 50,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "rotation_degrees": {
+                    "description": "Clockwise; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -360,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "shape",
+                "places"
             ]
         },
         "editor__OverlayTrack": {
@@ -1050,6 +1240,21 @@
             "required": [
                 "speed_percent",
                 "duration_ms"
+            ]
+        },
+        "editor__SearchedRange": {
+            "type": "object",
+            "properties": {
+                "start_ms": {
+                    "type": "integer"
+                },
+                "end_ms": {
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "start_ms",
+                "end_ms"
             ]
         },
         "editor__ShapeItem": {

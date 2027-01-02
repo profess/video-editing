@@ -11,6 +11,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `sound_effects.hpp/.cpp`: the same table for the effects of a clip's sound: types, settings, limits, usual values. The filters are in `src/engine/sound/sound_chain.cpp`.
+- `masks.hpp/.cpp`: a part of a picture, for a clip or one of its effects: where its areas are at a time of the source, and what happens to those times in another file.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `canvas.hpp/.cpp`: the size of the project: how a picture fits into it, and the largest size that is allowed at a frame rate.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
@@ -18,7 +19,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `processing.hpp/.cpp`: what should be done to a clip's file before it is used: its fields, the text of the recipe, and which part of the file is needed (plan 29).
 - `made_needs.hpp/.cpp`: which clips need such a file now.
 - `rate.hpp`: a frame rate as a fraction.
-- `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
+- `animation.hpp/.cpp`: keyframes: the table of a clip's animated properties (limits, kinds of tracks, its constant field), and the value at a time.
 - `text.hpp/.cpp`: UTF-8 to code points and back, `strip` and words, with Python's idea of white space.
 - `notation.hpp/.cpp`: the readable timeline text that the agent reads and the cases expect.
 - `invariants.hpp/.cpp`: `validate_document`, run after every operation as a guard against bugs.
@@ -34,13 +35,16 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - An effect's setting is absent at its usual value. Read it with `values_of`, and store only what `normal` gives (D-037).
 - **Once released, an effect's usual values, formula and `code` don't change, and limits only get wider:** projects don't store usual values, so a new one would change them.
 - Ask `is_speed_heard` whether a speed has sound (25 to 400 %), and `sound_of(track)` for a track's volume, pan and ducking. Both are absent at their usual values.
+- **A mask is measured in the file's upright picture,** in thousandths, at source times (D-P28-1). Read it through `masks.hpp`. An area whose width is 0 isn't there; an effect with `searched` belongs to `blur_faces`, and outside that range its mask means the whole picture.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
 - A text's style field is absent at its usual value too. Read it through `text_style.hpp`, and store only what `normal` gives. Usual values don't change once released.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).
 - **Overlay tracks have two lists,** `items` (texts) and `shapes` (D-054). Code that goes through an overlay track needs `items_of` and `shapes_of`. `shapes` is absent if it is empty, so that projects without shapes stay as they are. Sizes and places of shapes are decimals, stored with two places.
 - **A clip of a still has no edges** (D-053): its source range can begin below 0 and go past `duration_ms`, which is only its natural length of 5 s. Ask `source_limits(asset)`, never 0 and `duration_ms`.
 - `Clip.processing` is absent if nothing is asked for: change it only with `set_processing`. It may ask for smooth slow motion that matters only below 100 %, or that this Mac can't make; `recipe_of` and `clips_with_smooth_motion` say what counts.
-- Keyframes hold **source** ms on clips, and ms from the start on texts and shapes. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033), and so has the scale of a shape.
+- Keyframes hold **source** ms on clips, and ms from the start on texts and shapes. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033), and so has the scale of a shape. An effect has `amount_percent` or `amount_keyframes`, never both.
+- **A new animated property is a row in `clip_properties()`** and a name in `AnimatedProperty`. The checks, the operations and the window read the table; what it does to the picture is in `src/playback/`.
+- `value_at` keeps to the limits it is given, because `overshoot` goes past its last value.
 - `kind` is an ordinary field on each track, not a `Tag`; with a `Tag`, generating the schema crashes.
 - `Characters<Min, Max>` counts characters like Pydantic. `rfl::Size` on a string counts bytes and would reject valid emoji names.
 - The parser ignores unknown fields, like the web app, so opening and saving a newer document drops them.

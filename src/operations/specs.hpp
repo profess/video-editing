@@ -39,6 +39,7 @@ OperationSpec set_transition_spec();
 OperationSpec set_keyframes_spec();
 OperationSpec set_master_volume_spec();
 OperationSpec set_sound_effects_spec();
+OperationSpec set_mask_spec();
 OperationSpec split_clip_spec();
 OperationSpec split_text_spec();
 OperationSpec trim_clip_spec();

@@ -1,7 +1,6 @@
 #include "playback/scene.hpp"
 
 #include <algorithm>
-#include <iterator>
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
@@ -22,6 +21,7 @@ Facts facts_of(const std::vector<AssetInfo>& assets) {
   Facts facts;
   for (const AssetInfo& asset : assets) {
     SourceFacts source{.rate = {asset.fps_num, asset.fps_den},
+                       .duration_ms = asset.duration_ms,
                        .width = asset.width,
                        .height = asset.height,
                        .has_video = asset.has_video,
@@ -49,11 +49,24 @@ std::int64_t source_frame(const Clip& clip, std::int64_t frame, int fps, const S
   return std::clamp<std::int64_t>(index, 0, facts.frame_count - 1);
 }
 
-Look look_of(const Clip& clip) {
-  return {.brightness = brightness_percent(clip) / 100.0,
-          .contrast = contrast_percent(clip) / 100.0,
-          .saturation = saturation_percent(clip) / 100.0,
-          .warmth = warmth_percent(clip) / 100.0};
+Look look_of(const Clip& clip, double source_ms) {
+  const auto value = [&](const char* property, int constant) {
+    return value_at(clip, property, source_ms, constant) / 100;
+  };
+  return {.brightness = value("brightness_percent", brightness_percent(clip)),
+          .contrast = value("contrast_percent", contrast_percent(clip)),
+          .saturation = value("saturation_percent", saturation_percent(clip)),
+          .warmth = value("warmth_percent", warmth_percent(clip))};
+}
+
+LayerEffect layer_effect(const Effect& effect, double source_ms) {
+  return {.kind = &kind_of(effect), .values = values_of(effect, source_ms)};
+}
+
+bool covers(const VideoLayer& layer, int canvas_width, int canvas_height) {
+  const bool transparent = std::ranges::any_of(
+      layer.effects, [](const LayerEffect& effect) { return effect.kind->transparent; });
+  return !layer.mask && !transparent && covers(layer.place, canvas_width, canvas_height);
 }
 
 TransitionWindow transition_window(const Clip& clip, const ActiveTransition& transition, int fps) {
@@ -127,11 +140,23 @@ class TrackScene {
         .source_frame = source_frame(clip, frame_, fps_, source),
         .place = placement_of(clip, source.width, source.height, width_, height_, source_ms),
         .speed_percent = speed_percent(clip),
-        .look = look_of(clip),
+        .look = look_of(clip, source_ms),
         .source_ms = source_ms,
         .transparent_permille = source.transparent_permille};
-    std::ranges::copy_if(effects_of(clip), std::back_inserter(result.effects),
-                         [](const Effect& effect) { return !does_nothing(effect); });
+    // Before the start and after the end the file's first or last picture is held, and with it
+    // what is known about that one.
+    const double shown_ms =
+        source.is_still ? source_ms
+                        : std::clamp(source_ms, 0.0, static_cast<double>(source.duration_ms));
+    const auto masked = [&](const std::optional<Mask>& mask) {
+      return mask ? mask_now(*mask, result.place, shown_ms) : std::nullopt;
+    };
+    result.mask = masked(clip.mask.value());
+    for (const Effect& effect : effects_of(clip)) {
+      if (does_nothing(effect, source_ms)) continue;
+      result.effects.push_back(layer_effect(effect, source_ms));
+      result.effects.back().mask = masked(effect.mask.value());
+    }
     shake(result.place, clip, source_ms, width_, height_);
     return result;
   }
@@ -142,8 +167,7 @@ class TrackScene {
       VideoLayer out = layer(*transition.before);
       VideoLayer in = layer(clip);
       // What sticks out behind the new picture fades instead of vanishing at the end.
-      const bool hides =
-          in.transparent_permille <= kOpaquePermille && covers(in.place, width_, height_);
+      const bool hides = in.transparent_permille <= kOpaquePermille && covers(in, width_, height_);
       if (!hides) out.place.opacity *= 1 - progress;
       in.place.opacity *= progress;
       layers.emplace_back(std::move(out));
@@ -169,10 +193,10 @@ TextLayer text_layer(const TextItem& item, std::int64_t frame, int fps) {
   const double at =
       static_cast<double>(frame) * 1000 / fps - static_cast<double>(item.timeline_start_ms);
   if (const auto* opacity = keyframes_of(item, "opacity_percent")) {
-    layer.opacity = value_at(*opacity, at) / 100;
+    layer.opacity = value_at(*opacity, at, limits_of(ItemKind::text, "opacity_percent")) / 100;
   }
   if (const auto* scale = keyframes_of(item, "scale_percent")) {
-    layer.scale = value_at(*scale, at) / 100;
+    layer.scale = value_at(*scale, at, limits_of(ItemKind::text, "scale_percent")) / 100;
   }
   layer.motion = text_motion(item, at);
   // Only then: each word means another image.

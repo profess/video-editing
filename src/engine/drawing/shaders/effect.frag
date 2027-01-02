@@ -1,5 +1,7 @@
 #version 440
-// One pass of one effect (plan 21 §4.1). Colours in the pictures are multiplied by their opacity.
+#extension GL_GOOGLE_include_directive : enable
+#include "distance.glsl"
+// One pass of one effect (plan 21 §4.1), or of cutting out what the mask of the clip shows. Colours in the pictures are multiplied by their opacity.
 layout(location = 0) in vec2 at;
 layout(location = 0) out vec4 colour;
 layout(std140, binding = 0) uniform Block {
@@ -8,10 +10,14 @@ layout(std140, binding = 0) uniform Block {
   vec4 place;   // centre x, y, width, height of the clip's picture, in target pixels
   vec4 turn;    // cosine and sine of its rotation
   vec4 values;  // amount from -1 to 1, size from 0 to 1, angle in radians, hue in degrees
-  ivec4 which;  // code of the effect, number of the pass
+  ivec4 which;  // code of the effect, or 0 for cutting out; number of the pass
+  // The mask of this pass (plan 28 §4.1). Lengths are target pixels along the picture's axes.
+  vec4 area[8];       // middle, from the middle of the picture, and half the size
+  vec4 area_more[8];  // cosine and sine of its own turn, corner radius, 1 for an ellipse
+  vec4 mask;          // number of areas, width of the soft edge, inverted, whether there is a mask
 };
 layout(binding = 1) uniform sampler2D picture;  // from the pass before
-layout(binding = 2) uniform sampler2D before;   // from before this effect, in the last of 3 passes
+layout(binding = 2) uniform sampler2D before;   // from before this effect, where it needs that
 
 const float kPi = 3.14159265358979;
 
@@ -260,7 +266,55 @@ vec4 wave() {
   return near(to_screen(vec2(0.03 * amount() * place.w * sin(2.0 * kPi * phase), 0.0)));
 }
 
+/// Takes a colour out, and what it shines onto the rest (plan 28 §4.3).
+vec4 chroma_key() {
+  vec4 stored = near(vec2(0.0));
+  vec3 c = plain(stored);
+  float y = brightness(c);
+  vec3 key = full_colour(values.w);
+  vec2 towards = normalize((key.br - brightness(key)) / vec2(1.8556, 1.5748));
+  vec2 difference = (c.br - y) / vec2(1.8556, 1.5748);
+  float along = dot(difference, towards);
+  float across = abs(difference.x * towards.y - difference.y * towards.x);
+  float extra = max(0.0, along - across);
+  float share = extra / max(max(c.r, max(c.g, c.b)), 0.05);
+  float from = 0.02 + 0.3 * (1.0 - amount());
+  float opacity = 1.0 - smoothstep(from, from + 0.01 + 0.25 * size(), share);
+  vec2 rest = difference - towards * extra;
+  float red = y + 1.5748 * rest.y;
+  float blue = y + 1.8556 * rest.x;
+  float green = (y - 0.2126 * red - 0.0722 * blue) / 0.7152;
+  return with_colour(vec3(red, green, blue), stored.a * opacity);
+}
+
+vec4 luma_key() {
+  vec4 stored = near(vec2(0.0));
+  float l = brightness(plain(stored));
+  float a = amount();
+  float middle = a > 0.0 ? a : 1.0 + a;
+  float bright = smoothstep(middle - size() / 2.0, middle + size() / 2.0 + 0.001, l);
+  return stored * (a > 0.0 ? bright : 1.0 - bright);
+}
+
+/// How much of the mask's inside this pixel is.
+float masked() {
+  float most = 0.0;
+  for (int i = 0; i < int(mask.x); ++i) {
+    vec2 from = offset() - area[i].xy;
+    vec2 turned = area_more[i].xy;
+    vec2 p = vec2(from.x * turned.x + from.y * turned.y, from.y * turned.x - from.x * turned.y);
+    float d = area_more[i].w > 0.5 ? to_ellipse(p, area[i].zw)
+                                   : to_rectangle(p, area[i].zw, area_more[i].z);
+    most = max(most, clamp(0.5 - d / mask.y, 0.0, 1.0));
+  }
+  return mask.z > 0.5 ? 1.0 - most : most;
+}
+
 void main() {
+  if (which.x == 0) {
+    colour = near(vec2(0.0)) * masked();
+    return;
+  }
   switch (which.x) {
     case 12:
       colour = gaussian(which.y == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0),
@@ -276,6 +330,9 @@ void main() {
     case 23: colour = glitch(); break;
     case 24: colour = edges(); break;
     case 25: colour = wave(); break;
+    case 26: colour = chroma_key(); break;
+    case 27: colour = luma_key(); break;
     default: colour = change_colour();
   }
+  if (mask.w > 0.5) colour = mix(textureLod(before, at, 0.0), colour, masked());
 }

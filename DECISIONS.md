@@ -1979,3 +1979,17 @@ Entries 030–041 are plan 09 (agent plan mode, [plans/09-agent-plan-mode.md](ht
 **Accepted downsides:** Nothing says what was left out; the inspector shows it.
 
 **Revisit:** If people miss a message.
+
+## D-P28-1. Masks are measured in the file's picture
+
+**Date:** 2027-01-01
+
+**Decision:** The places and sizes of a mask are thousandths of the file's upright picture, at times of the source. Turning, corners and the soft edge are applied in pixels on the canvas, after the clip's own fit, place and flips. The mask of a clip comes before its effects.
+
+**Options:** percent of the canvas; places relative to the picture as it is drawn; masks as shapes on a track of their own.
+
+**Why:** What a mask covers is in the picture: a face, a sign, the edge that is cut off. So it stays right when the clip is moved, scaled, flipped, split, trimmed or put into a project of another format, and the face finder gives its boxes in the same way. Percent of the canvas would need new numbers after each of these. The angle is applied last, or a turned rectangle would become skewed in a stretched picture. With the mask first, a glow shines over the cut edge, which is what people expect of a cut-out picture.
+
+**Accepted downsides:** A circle has different numbers for its width and height, which the agent has to work out from the file's size. In another file the same numbers show something else, so `replace_clip` keeps only the place, without the movement.
+
+**Revisit:** If a mask should stay where it is on the canvas while the clip moves below it.

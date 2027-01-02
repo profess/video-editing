@@ -3,10 +3,12 @@
 #include <map>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
+#include "operations/support/effect_choice.hpp"
 #include "operations/support/make_spec.hpp"
 
 namespace editor {
@@ -21,17 +23,36 @@ constexpr std::size_t kMost = 64;
 struct NewKeyframe {
   Description<"Timeline time (ms), inside the item; its start and end are allowed.", Ms> at_ms;
   Description<"The value at this time, a whole number.", int> value;
-  DefaultVal<Description<"How the value moves on to the next keyframe. hold jumps there.", Easing>>
+  DefaultVal<Description<
+      "How the value moves on to the next keyframe. hold: it stays and jumps there, to switch "
+      "something on and off. The others move all the way.",
+      Easing>>
       easing;
 };
+
+/// The names of `AnimatedProperty`, and the amount of an effect.
+using Property =
+    rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent", "volume_percent",
+                 "rotation_degrees", "brightness_percent", "contrast_percent", "saturation_percent",
+                 "warmth_percent", "effect_amount">;
+constexpr const char* kEffectAmount = "effect_amount";
 
 struct SetKeyframesParams {
   Description<"Id of the clip, text or shape.", std::string> item_id;
   Description<
       "What changes over time. Clips on video tracks: all; clips on audio tracks: "
-      "volume_percent; texts: opacity_percent and scale_percent; shapes: all but volume_percent.",
-      AnimatedProperty>
+      "volume_percent; texts: opacity_percent and scale_percent; shapes: these, x_percent and "
+      "y_percent. effect_amount: the amount_percent of an effect that the clip has already.",
+      Property>
       property;
+  Description<"Only with effect_amount, and needed then: the type of the effect.",
+              std::optional<EffectType>>
+      effect;
+  Description<
+      "Which one, if the clip has two effects of this type: its place in the list of effects, "
+      "from 0.",
+      std::optional<IntBetween<0, 7>>>
+      effect_index;
   using List = rfl::Validator<std::vector<NewKeyframe>, rfl::Size<rfl::Maximum<kMost>>>;
   Description<"In order of time. An empty list with mode replace removes the animation.", List>
       keyframes;
@@ -39,6 +60,17 @@ struct SetKeyframesParams {
   DefaultVal<
       Description<"replace: these are the whole animation. add: the other keyframes stay.", Mode>>
       mode;
+
+  void check(const std::string& op) const {
+    if (property.value().name() == kEffectAmount) {
+      if (effect.value()) return;
+      throw OperationError(op, "params_invalid", "effect_amount needs effect", "effect");
+    }
+    if (effect.value() || effect_index.value()) {
+      throw OperationError(op, "params_invalid", "only for the property effect_amount",
+                           effect.value() ? "effect" : "effect_index");
+    }
+  }
 };
 
 /// What is changed: one of the three.
@@ -65,9 +97,13 @@ struct Item {
   const std::vector<Keyframe>* keyframes(const std::string& property) const {
     return visit([&](const auto& item) { return keyframes_of(item, property); });
   }
-  void clear_constant(const std::string& property) const {
-    if (clip) editor::clear_constant(*clip, property);
-    if (shape) editor::clear_constant(shape->style, property);
+  /// These are the whole animation from now on.
+  void set(const std::string& property, std::vector<Keyframe> keyframes) const {
+    if (!keyframes.empty()) {  // they replace the constant value
+      if (clip) clip_property(property).clear_constant(*clip);
+      if (shape) clear_constant(shape->style, property);
+    }
+    set_keyframes(animations(), property, std::move(keyframes));
   }
 };
 
@@ -89,10 +125,9 @@ Item find_item(ProjectDocument& document, const std::string& id) {
 }
 
 /// Checks the given keyframes and gives them their stored times.
-std::vector<Keyframe> converted(const Item& item, const std::string& property,
+std::vector<Keyframe> converted(const Item& item, const std::string& property, Limits limits,
                                 const std::vector<NewKeyframe>& given) {
   std::vector<Keyframe> result;
-  const Limits limits = limits_of(item.kind(), property);
   for (std::size_t i = 0; i < given.size(); ++i) {
     const std::string field = "keyframes." + std::to_string(i);
     const Ms at = given[i].at_ms.value();
@@ -120,38 +155,66 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property,
   return result;
 }
 
+/// The whole animation after the edit.
+std::vector<Keyframe> changed(const Item& item, const std::string& property, Limits limits,
+                              const std::vector<Keyframe>& before, const SetKeyframesParams& p) {
+  std::vector<Keyframe> keyframes = converted(item, property, limits, raw(p.keyframes));
+  const bool add = p.mode.value().value().name() == "add";
+  if (keyframes.empty() && (add || before.empty())) {
+    throw OperationError(kOp, "nothing_to_change",
+                         add ? "give at least one keyframe" : property + " isn't animated",
+                         "keyframes");
+  }
+  if (!add || before.empty()) return keyframes;
+  std::map<Ms, Keyframe> all;
+  for (const Keyframe& keyframe : before) all.insert_or_assign(keyframe.at_ms, keyframe);
+  for (const Keyframe& keyframe : keyframes) all.insert_or_assign(keyframe.at_ms, keyframe);
+  keyframes.clear();
+  for (const auto& [at, keyframe] : all) keyframes.push_back(keyframe);
+  if (keyframes.size() > kMost) {
+    throw OperationError(kOp, "too_many_keyframes", "an animation can have at most 64 keyframes",
+                         "keyframes");
+  }
+  return keyframes;
+}
+
+void set_effect_amount(const Item& item, const SetKeyframesParams& p) {
+  Clip& clip = *item.clip;
+  const std::optional<int> index =
+      p.effect_index.value() ? std::optional(p.effect_index.value()->value()) : std::nullopt;
+  const std::size_t place = find_effect(kOp, clip, p.effect.value()->name(), index);
+  std::vector<Effect> effects = effects_of(clip);
+  Effect& effect = effects[place];
+  const EffectKind& kind = kind_of(effect);
+  if (!kind.amount) {
+    throw OperationError(kOp, "setting_not_available", kind.type + " has no amount_percent",
+                         "effect");
+  }
+  set_amount_keyframes(
+      effect, changed(item, kEffectAmount, amount_limits(kind), amount_keyframes(effect), p));
+  clip.effects = std::optional(std::move(effects));
+}
+
 CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParams& p,
                               const EditContext&) {
   const Item item = find_item(document, p.item_id.value());
   check_unlocked(kOp, *item.track);
   const std::string property = p.property.value().name();
-  if (!can_animate(*item.track, item.kind(), property)) {
+  const bool of_effect = property == kEffectAmount;
+  if (of_effect ? !item.clip || is_audio(*item.track)
+                : !can_animate(*item.track, item.kind(), property)) {
     throw OperationError(
         kOp, "property_not_applicable",
         property + " can't be animated for an item on this " + track_kind(*item.track) + " track",
         "property");
   }
-  std::vector<Keyframe> keyframes = converted(item, property, raw(p.keyframes));
+  if (of_effect) {
+    set_effect_amount(item, p);
+    return {};
+  }
   const std::vector<Keyframe>* before = item.keyframes(property);
-  const bool add = p.mode.value().value().name() == "add";
-  if (keyframes.empty() && (add || !before)) {
-    throw OperationError(kOp, "nothing_to_change",
-                         add ? "give at least one keyframe" : property + " isn't animated",
-                         "keyframes");
-  }
-  if (add && before) {
-    std::map<Ms, Keyframe> all;
-    for (const Keyframe& keyframe : *before) all.insert_or_assign(keyframe.at_ms, keyframe);
-    for (const Keyframe& keyframe : keyframes) all.insert_or_assign(keyframe.at_ms, keyframe);
-    keyframes.clear();
-    for (const auto& [at, keyframe] : all) keyframes.push_back(keyframe);
-    if (keyframes.size() > kMost) {
-      throw OperationError(kOp, "too_many_keyframes", "an animation can have at most 64 keyframes",
-                           "keyframes");
-    }
-  }
-  if (!keyframes.empty()) item.clear_constant(property);
-  set_keyframes(item.animations(), property, std::move(keyframes));
+  item.set(property, changed(item, property, limits_of(item.kind(), property),
+                             before ? *before : std::vector<Keyframe>(), p));
   return {};
 }
 
@@ -160,9 +223,9 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
 OperationSpec set_keyframes_spec() {
   return edit_spec<SetKeyframesParams>(
       kOp,
-      "Animate a value of one clip, text or shape: size, place, opacity or volume that changes "
-      "while it "
-      "plays, such as a slow zoom or a fade to black. Before the first keyframe and after the last "
+      "Animate a value of one clip, text or shape: size, place, rotation, opacity, colours, volume "
+      "or the strength of an effect that changes while it plays, such as a slow zoom, a fade to "
+      "black or a blur for a moment. Before the first keyframe and after the last "
       "one the value stays. Replaces the constant value of that property.",
       set_item_keyframes);
 }

@@ -17,6 +17,7 @@ add_library(document STATIC
   src/document/generic.cpp
   src/document/invariants.cpp
   src/document/made_needs.cpp
+  src/document/masks.cpp
   src/document/notation.cpp
   src/document/processing.cpp
   src/document/properties.cpp
@@ -55,6 +56,7 @@ add_library(operations STATIC
   src/operations/edits/set_processing.cpp
   src/operations/support/processing_common.cpp
   src/operations/edits/set_keyframes.cpp
+  src/operations/edits/set_mask.cpp
   src/operations/edits/split_clip.cpp
   src/operations/edits/roll_slip_slide.cpp
   src/operations/edits/copy_items.cpp
@@ -70,6 +72,7 @@ add_library(operations STATIC
   src/operations/edits/replace_in_texts.cpp
   src/operations/edits/resize_project.cpp
   src/operations/support/text_common.cpp
+  src/operations/support/effect_choice.cpp
   src/operations/edits/shapes.cpp
   src/operations/edits/tracks.cpp
   src/operations/edits/trim_clip.cpp
@@ -79,12 +82,13 @@ target_link_libraries(operations PUBLIC document)
 # What belongs on the screen and in the sound at each frame.
 add_library(playback STATIC
   src/playback/audio_plan.cpp src/playback/placement.cpp src/playback/scene.cpp src/playback/shake.cpp
-  src/playback/shape_place.cpp
+  src/playback/shape_place.cpp src/playback/mask_place.cpp
   src/playback/text_layout.cpp src/playback/text_motion.cpp)
 target_link_libraries(playback PUBLIC document)
 
 # Snapping, and what a drag on the timeline means.
 add_library(timeline STATIC src/timeline/drag.cpp src/timeline/quick_edits.cpp src/timeline/layout.cpp
+  src/timeline/picture_place.cpp
   src/timeline/snapping.cpp)
 target_link_libraries(timeline PUBLIC operations playback)
 

@@ -21,7 +21,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `processing_test.cpp`: files made from originals (plan 29): recipes and ranges, the calm path, and small files of each kind made for real. What a machine lacks (the voice unit, macOS 15.4) is skipped.
 - `app_made_test.cpp`: making them in the background, their cache, and an export that waits for them.
 - `made_video.hpp`: writes small videos of gray pictures for tests.
-- `drawing_test.cpp`: pictures, effects and texts (also outline, highlight, rotation) drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21, those of shapes from the table in plan 24 §4.9. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
+- `drawing_test.cpp`: pictures, effects and texts (also outline, highlight, rotation) drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21, those of shapes from the table in plan 24 §4.9, those of masks and the green screen from plan 28 §4.1 and §4.3. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
 - `export_test.cpp`: exported frames match the preview, sound sits right and is as loud as estimated, cancelling leaves nothing.
 - `export_formats_test.cpp`: every format, size, part and kind of captions, read back with FFmpeg. `caption_file_test.cpp`: SRT and WebVTT, and which options are refused.
 - `app_export_test.cpp`: exporting with options, another size for the project, and caption files, as the window calls them.

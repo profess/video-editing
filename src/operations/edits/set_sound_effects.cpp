@@ -42,8 +42,10 @@ CreatedIds set_sound_effects(ProjectDocument& document, const SetSoundEffectsPar
     throw OperationError(kOp, "no_sound", "the file of clip " + target.clip->id + " has no sound",
                          target.field);
   }
-  change_effects(kOp, targets, given, mode, kMaxSoundEffects, &Clip::sound_effects,
-                 sound_effects_of);
+  store_effects(
+      kOp, targets, kMaxSoundEffects, &Clip::sound_effects,
+      [&](const Clip& clip) { return changed_effects(sound_effects_of(clip), given, mode); },
+      "these clips have exactly these effects already");
   return {};
 }
 

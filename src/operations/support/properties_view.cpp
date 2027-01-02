@@ -2,10 +2,12 @@
 
 #include <cmath>
 #include <functional>
+#include <map>
 
 #include "document/animation.hpp"
 #include "document/effects.hpp"
 #include "document/generic.hpp"
+#include "document/masks.hpp"
 #include "document/properties.hpp"
 #include "document/sound_effects.hpp"
 
@@ -15,59 +17,138 @@ namespace {
 
 rfl::Generic rounded(double value) { return rfl::Generic(std::round(value * 10) / 10); }
 
-/// Every animation with its keyframes inside the item, at timeline times. `stored` and `shown`
-/// convert between those and the times that are stored.
-void add_animations(const std::optional<Animations>& animations, Ms start, Ms end,
-                    const std::function<Ms(Ms)>& stored, const std::function<Ms(Ms)>& shown,
+/// Where an item is, and how to convert between its stored times and those of the timeline.
+struct Span {
+  Ms start = 0;
+  Ms end = 0;
+  std::function<Ms(Ms)> stored;
+  std::function<Ms(Ms)> shown;
+};
+Span span_of(const Clip& clip) {
+  return {clip.timeline_start_ms, end_ms(clip), [&](Ms at) { return source_at(clip, at); },
+          [&](Ms at) { return timeline_at(clip, at); }};
+}
+
+/// The keyframes inside the item, at timeline times, and the values at its edges.
+rfl::Generic animation_view(const std::vector<Keyframe>& keyframes, Limits limits,
+                            const Span& span) {
+  const Ms first = span.stored(span.start);
+  const Ms last = span.stored(span.end);
+  rfl::Generic::Array inside;
+  for (const Keyframe& keyframe : keyframes) {
+    if (keyframe.at_ms < first || keyframe.at_ms > last) continue;
+    rfl::Generic::Object one;
+    one["at_ms"] = rfl::Generic(span.shown(keyframe.at_ms));
+    one["value"] = rfl::Generic(keyframe.value);
+    one["easing"] = rfl::Generic(keyframe.easing.value().name());
+    inside.emplace_back(one);
+  }
+  rfl::Generic::Object entry;
+  entry["keyframes"] = rfl::Generic(inside);
+  entry["value_at_start"] = rounded(value_at(keyframes, static_cast<double>(first), limits));
+  entry["value_at_end"] = rounded(value_at(keyframes, static_cast<double>(last), limits));
+  return rfl::Generic(entry);
+}
+
+void add_animations(const std::optional<Animations>& animations, ItemKind kind, const Span& span,
                     rfl::Generic::Object& view) {
   if (!animations) return;
   rfl::Generic::Object all;
   for (const Animation& animation : *animations) {
-    rfl::Generic::Array inside;
-    for (const Keyframe& keyframe : animation.keyframes) {
-      if (keyframe.at_ms < stored(start) || keyframe.at_ms > stored(end)) continue;
-      rfl::Generic::Object one;
-      one["at_ms"] = rfl::Generic(shown(keyframe.at_ms));
-      one["value"] = rfl::Generic(keyframe.value);
-      one["easing"] = rfl::Generic(keyframe.easing.value().name());
-      inside.emplace_back(one);
-    }
-    rfl::Generic::Object entry;
-    entry["keyframes"] = rfl::Generic(inside);
-    entry["value_at_start"] =
-        rounded(value_at(animation.keyframes, static_cast<double>(stored(start))));
-    entry["value_at_end"] =
-        rounded(value_at(animation.keyframes, static_cast<double>(stored(end))));
-    all[animation.property.name()] = rfl::Generic(entry);
+    const std::string property = animation.property.name();
+    all[property] = animation_view(animation.keyframes, limits_of(kind, property), span);
   }
   view["keyframes"] = rfl::Generic(all);
 }
 
+/// Up to this many places of a mask are shown.
+constexpr std::size_t kPlacesShown = 10;
+
+void add_place(const AreaAt& at, rfl::Generic::Object& view) {
+  // Thousandths, in percent.
+  const auto percent = [](double value) { return rounded(value / 10); };
+  view["x_percent"] = percent(at.x);
+  view["y_percent"] = percent(at.y);
+  view["width_percent"] = percent(at.width);
+  view["height_percent"] = percent(at.height);
+}
+
+/// In the form that set_mask takes, with timeline times. The places at the clip's edges are
+/// filled in, so that the same movement comes out if they are given back.
+rfl::Generic mask_view(const Mask& mask, const Clip& clip) {
+  rfl::Generic::Array areas;
+  for (const MaskArea& area : mask.areas) {
+    rfl::Generic::Object one;
+    one["shape"] = rfl::Generic(area.shape.name());
+    if (area.places.size() == 1) {
+      add_place(area_at(area, 0), one);
+    } else if (area.places.size() > kPlacesShown) {
+      one["moving"] = rfl::Generic(true);
+      one["place_count"] = rfl::Generic(static_cast<std::int64_t>(area.places.size()));
+    } else {
+      std::map<Ms, AreaAt> inside;
+      for (const Ms at : {clip.source_in_ms, clip.source_out_ms}) {
+        inside[timeline_at(clip, at)] = area_at(area, static_cast<double>(at));
+      }
+      for (const AreaPlace& place : area.places) {
+        if (place.at_ms < clip.source_in_ms || place.at_ms > clip.source_out_ms) continue;
+        inside[timeline_at(clip, place.at_ms)] = area_at(area, static_cast<double>(place.at_ms));
+      }
+      rfl::Generic::Array places;
+      for (const auto& [at, place] : inside) {
+        rfl::Generic::Object entry;
+        entry["at_ms"] = rfl::Generic(at);
+        add_place(place, entry);
+        places.emplace_back(entry);
+      }
+      one["places"] = rfl::Generic(places);
+    }
+    if (const int corner = corner_percent(area)) one["corner_percent"] = rfl::Generic(corner);
+    if (const int turn = rotation_degrees(area)) one["rotation_degrees"] = rfl::Generic(turn);
+    areas.emplace_back(one);
+  }
+  rfl::Generic::Object view;
+  view["areas"] = rfl::Generic(areas);
+  if (const int feather = feather_percent(mask)) view["feather_percent"] = rfl::Generic(feather);
+  if (is_inverted(mask)) view["inverted"] = rfl::Generic(true);
+  return rfl::Generic(view);
+}
+
 /// With usual values, so that the agent need not know them.
 template <class Effect>
-rfl::Generic effects_view(const std::vector<Effect>& effects, const auto& settings) {
+rfl::Generic effects_view(const Clip& clip, const std::vector<Effect>& effects,
+                          const auto& settings) {
   rfl::Generic::Array all;
   for (const Effect& effect : effects) {
     rfl::Generic::Object one;
     one["type"] = rfl::Generic(effect.type.name());
     const auto& kind = kind_of(effect);
-    const auto values = values_of(effect);
     for (const auto& setting : settings) {
-      if (kind.*setting.range) one[setting.name] = rfl::Generic(values.*setting.value);
+      const std::optional<SettingRange>& range = kind.*setting.range;
+      if (range) one[setting.name] = rfl::Generic(setting.given(effect).value_or(range->preset));
     }
     if (!is_enabled(effect)) one["enabled"] = rfl::Generic(false);
+    if constexpr (requires { effect.mask; }) {
+      if (is_amount_animated(effect)) {
+        one["amount_percent"] =
+            animation_view(amount_keyframes(effect), amount_limits(kind), span_of(clip));
+      }
+      if (const auto& mask = effect.mask.value()) one["mask"] = mask_view(*mask, clip);
+      if (is_searched(effect)) one["made_by"] = rfl::Generic("blur_faces");
+    }
     all.emplace_back(one);
   }
   return rfl::Generic(all);
 }
 
 /// Of a text or shape.
-std::optional<rfl::Generic::Object> animations_view(const auto& item) {
+std::optional<rfl::Generic::Object> animations_view(const auto& item, ItemKind kind) {
   rfl::Generic::Object view;
   const Ms start = item.timeline_start_ms;
   add_animations(
-      item.animations.value(), start, end_ms(item), [&](Ms at) { return at - start; },
-      [&](Ms at) { return at + start; }, view);
+      item.animations.value(), kind,
+      {start, end_ms(item), [&](Ms at) { return at - start; }, [&](Ms at) { return at + start; }},
+      view);
   if (view.empty()) return std::nullopt;
   return view;
 }
@@ -75,11 +156,11 @@ std::optional<rfl::Generic::Object> animations_view(const auto& item) {
 }  // namespace
 
 std::optional<rfl::Generic::Object> properties_view(const TextItem& item) {
-  return animations_view(item);
+  return animations_view(item, ItemKind::text);
 }
 
 std::optional<rfl::Generic::Object> properties_view(const ShapeItem& item) {
-  return animations_view(item);
+  return animations_view(item, ItemKind::shape);
 }
 
 std::optional<rfl::Generic::Object> properties_view(
@@ -120,21 +201,19 @@ std::optional<rfl::Generic::Object> properties_view(
     add("isolate_voice_percent", processing->isolate_voice_percent);
   }
   if (!effects_of(clip).empty()) {
-    view["effects"] = effects_view(effects_of(clip), effect_settings());
+    view["effects"] = effects_view(clip, effects_of(clip), effect_settings());
   }
   if (!sound_effects_of(clip).empty()) {
-    view["sound_effects"] = effects_view(sound_effects_of(clip), sound_effect_settings());
+    view["sound_effects"] = effects_view(clip, sound_effects_of(clip), sound_effect_settings());
   }
+  if (const auto& mask = clip.mask.value()) view["mask"] = mask_view(*mask, clip);
   if (transition) {
     rfl::Generic::Object shown;
     shown["type"] = rfl::Generic(transition->type.name());
     shown["duration_ms"] = rfl::Generic(transition->duration_ms);
     view["transition_in"] = rfl::Generic(shown);
   }
-  add_animations(
-      clip.animations.value(), clip.timeline_start_ms, end_ms(clip),
-      [&](Ms at) { return source_at(clip, at); }, [&](Ms at) { return timeline_at(clip, at); },
-      view);
+  add_animations(clip.animations.value(), ItemKind::clip, span_of(clip), view);
   if (view.empty()) return std::nullopt;
   return view;
 }

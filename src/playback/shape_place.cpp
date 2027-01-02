@@ -16,7 +16,7 @@ ShapeLayer shape_layer(const ShapeItem& item, std::int64_t frame, int fps, int c
       static_cast<double>(frame) * 1000 / fps - static_cast<double>(item.timeline_start_ms);
   const auto value = [&](const char* property, double constant) {
     const auto* keyframes = keyframes_of(item, property);
-    return keyframes ? value_at(*keyframes, at) : constant;
+    return keyframes ? value_at(*keyframes, at, limits_of(ItemKind::shape, property)) : constant;
   };
   const double scale = value("scale_percent", 100) / 100;
   ShapeLayer layer{

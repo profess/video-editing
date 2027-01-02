@@ -8,6 +8,7 @@ What a gesture or a command on the timeline means: what it hits, snapping, and t
 - `layout.hpp/.cpp`: where tracks and clips are in the track area, in pixels, and what is under the pointer: `hits_at` gives all items there, the one that a click means first.
 - `drag.hpp/.cpp`: `clip_drag`, `text_drag`, `shape_drag` and `media_drop`: the operations of a drag, and the document after them as its preview. `trim_to` moves one edge of a clip to a time; `clip_drag` and the commands share it.
 - `quick_edits.hpp/.cpp`: the operations of the commands in the menus and on the keys (trim to the playhead, roll, slip, slide, join, paste properties, delete several; split, join and paste also for texts; delete, copy and paste properties also for shapes). No operations means that the command isn't possible now.
+- `picture_place.hpp/.cpp`: from a clip's own picture to the canvas and back, for dragging a mask on the preview.
 
 ## How it fits in
 Plain C++. `TimelineController` in `src/app/` passes the mouse on to this. `EditorSession` asks `quick_edits` for its commands. The cases of the drags are in `tests/cases/timeline/geometry.json`.

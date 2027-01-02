@@ -64,7 +64,8 @@ bool has_video_properties(const Clip& clip) {
          clip.fit.value() || clip.brightness_percent.value() || clip.contrast_percent.value() ||
          clip.saturation_percent.value() || clip.warmth_percent.value() ||
          clip.shake_percent.value() || clip.flip_x.value() || clip.flip_y.value() ||
-         clip.effects.value() || is_picture_animated(clip) || has_picture_processing(clip);
+         clip.effects.value() || clip.mask.value() || is_picture_animated(clip) ||
+         has_picture_processing(clip);
 }
 
 TrackSound sound_of(const Track& track) {

@@ -19,6 +19,7 @@ Every edit as a pure function over the project document, registered by name with
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
   - `set_sound_effects`: the same for the effects of the sound. `set_master_volume`: the volume of the whole video.
   - `set_processing`: what should be done to the files of clips, such as stabilising (plan 29).
+  - `set_mask`: shows only a part of clips' pictures, or limits one of their effects to it.
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
@@ -36,6 +37,7 @@ Every edit as a pure function over the project document, registered by name with
   - `common.hpp/.cpp`: lookups (`find_clips` for operations on many clips), lock, overlap and duration checks, and the sync-lock `ripple`.
   - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap, and what `add_clip` and `place_clips` check about a new clip.
   - `cut_range.hpp/.cpp`: takes a range of time out of one track without moving anything, for `overwrite` in `add_clip` and `move_clip`.
+  - `effect_choice.hpp/.cpp`: which effect of a clip is meant by a type and a place in the list.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
   - `effect_list.hpp`: what both lists of effects share: checking settings against the table, changing the lists, describing the types.
   - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
@@ -48,7 +50,10 @@ Depends on `src/document/` only. The agent and `src/project/` use `registry.hpp`
 Write one module in `edits/` with a params struct, a function and `<name>_spec()`; declare it in `specs.hpp`, list it in `registry.cpp` and `CMakeLists.txt`, and add cases to `tests/cases/operations/`.
 
 ## Gotchas
-- Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline.
+- Keyframes are in source time. An operation that shows another part of the source calls `shift_keyframes`, or the animation moves on the timeline. It also shifts those of the effects' amounts.
+- `set_effects` changes only settings: an effect keeps its mask and its keyframes. An amount for an effect that has keyframes is refused (`amount_is_animated`); only `set_keyframes` with `effect_amount` changes or ends them. With `replace`, `was` says which present effect an entry is; the window always sends it. `add` and `remove` leave alone an effect whose mask has `searched`, or a face would be seen.
+- `searched` of `set_mask` is only for the app's own planned edits. The model doesn't see it, and a call with it is refused (`src/agent/`).
+- An operation that puts another file into a clip calls `forget_clip_mask_times` and `forget_effect_mask_times`.
 - **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request. The model sees its fields only in `set_text_style` (D-052).
 - In the full patch an `outline_color` alone also makes an outline of 8 percent, if there is none. Models often forget the width.
 - The same with shapes: `outline_color` or `filled: false` alone makes an outline of 1 percent, or nothing would be seen of it.

@@ -39,9 +39,9 @@ The library `engine` has everything without Qt (`tests/engine_test.cpp`, `previe
 The drawing thread asks `Player::current`. That takes the time from the sound, rounds it to a frame number, and asks the store for the closest picture. The same call tells the decoding thread what to decode next. While the exact picture is still missing, the closest one at hand is shown.
 
 ## Effects
-A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects is drawn in one step.
+A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects and mask is drawn in one step. The clip's own mask is a pass before the effects, so a glow shines over the cut edge. The mask of an effect is applied in its last pass, which then needs the picture from before the effect.
 
-**To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
+**To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag` (one that makes parts see-through also needs `transparent` in its row), a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
 ## Sound
 One clip: reader, channels, speed, effects, volume with fades, pan. Then its track's volume, ducking and pan, the sum, the master volume, the limiter. The limiter is always on and changes nothing below full scale.
@@ -53,6 +53,7 @@ One clip: reader, channels, speed, effects, volume with fades, pan. Then its tra
 - FFmpeg reads and writes numbers by the system's language. `PlainNumbers` in `sound_filter.cpp` keeps the decimal point while filters are made; build numbers in chains with `sound_chain.cpp`'s own function.
 - Ducking works in steps of 10 ms from the project's start, and after a jump from 1.5 s earlier. Otherwise it would depend on where playing began.
 - `look.glsl` is what `video` and `still` do to a colour. `still` divides by the opacity first and multiplies by it at the end.
+- `distance.glsl` has the distances to the edge of a rectangle and an ellipse, for shapes and masks.
 - Shapes have no texture: `shape.frag` works out the distance to the edge of each pixel, and softens it over one pixel.
 - A layer that is missing its picture keeps the whole frame from counting as exact; a still that can't be read says why in `Preview`'s problem.
 - `FrameDrawer::prepare` records passes, so call it before the main pass begins.

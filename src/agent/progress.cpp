@@ -72,6 +72,7 @@ std::string activity_of(const std::string& tool) {
       {"set_effects", "Changing the effects"},
       {"set_sound_effects", "Changing the sound"},
       {"set_master_volume", "Changing the volume"},
+      {"set_mask", "Choosing a part of the picture"},
       {"set_transition", "Working on the transitions"},
       {"set_processing", "Improving the footage"},
       {"set_keyframes", "Animating clips, texts and shapes"},

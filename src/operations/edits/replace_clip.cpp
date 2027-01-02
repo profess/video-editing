@@ -1,5 +1,6 @@
 #include <map>
 
+#include "document/masks.hpp"
 #include "document/processing.hpp"
 #include "document/properties.hpp"
 #include "operations/specs.hpp"
@@ -61,6 +62,10 @@ CreatedIds replace_clip(ProjectDocument& document, const ReplaceClipParams& p,
   const Ms in = raw(p.source_in_ms);
   if (asset.id == clip.asset_id && in == clip.source_in_ms) {
     throw OperationError(op, "nothing_to_change", "the clip shows exactly this already");
+  }
+  if (asset.id != clip.asset_id) {
+    forget_clip_mask_times(clip, clip.source_in_ms);
+    forget_effect_mask_times(clip, clip.source_in_ms);
   }
   if (asset.is_still) {
     fit_processing(track, clip, asset);

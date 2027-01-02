@@ -273,7 +273,7 @@ TEST(Still, GetsItsEffectsInTheFirstFrame) {
   editor::Effect blur{.type = editor::EffectType::make<"blur">()};
   const LayerPicture layer{.place = placed({16, 16, 32, 32}),
                            .picture = still(512, 512, 255, 255, 255, 255),
-                           .effects = {blur}};
+                           .effects = {editor::layer_effect(blur, 0)}};
   const auto draw = [&] { return target.draw({.width = 64, .height = 64, .layers = {layer}}); };
   const QByteArray first = draw();
   const Pixels pixels(first, 64);
@@ -481,9 +481,15 @@ Pixels draw_layers(int width, int height, std::vector<LayerPicture> layers) {
   return Pixels(target->draw(frame), width);
 }
 
+std::vector<editor::LayerEffect> now(const std::vector<editor::Effect>& effects) {
+  std::vector<editor::LayerEffect> result;
+  for (const editor::Effect& one : effects) result.push_back(editor::layer_effect(one, 0));
+  return result;
+}
+
 LayerPicture layer_of(const editor::Picture& picture, const editor::Rect& rect,
-                      std::vector<editor::Effect> effects) {
-  return {.place = placed(rect), .picture = picture, .effects = std::move(effects)};
+                      const std::vector<editor::Effect>& effects) {
+  return {.place = placed(rect), .picture = picture, .effects = now(effects)};
 }
 
 void expect_near(const Colour& got, const Colour& expected, double off, const std::string& what) {
@@ -536,6 +542,62 @@ TEST(Effects, ChangeColoursAsPlanned) {
     if (!row.grey) continue;
     expect_near(draw_layers(64, 64, {layer_of(grey, all, row.effects)}).at(32, 32), *row.grey, 3,
                 name + " on grey");
+  }
+}
+
+/// What a plain picture is with an effect: its colour and how opaque it is, from drawing it over
+/// black and over white.
+std::pair<Colour, double> with_effect(const Colour& own, const editor::Effect& applied) {
+  const auto over = [&](int grey) {
+    return draw_layers(64, 64,
+                       {layer_of(still(8, 8, grey, grey, grey, 255), {0, 0, 64, 64}, {}),
+                        layer_of(still(8, 8, own.b, own.g, own.r, 255), {0, 0, 64, 64}, {applied})})
+        .at(32, 32);
+  };
+  const Colour black = over(0);
+  return {black, 1 - (over(255).g - black.g) / 255.0};
+}
+
+TEST(Effects, MakeABackgroundTransparent) {
+  struct Row {
+    Colour own;
+    editor::Effect effect;
+    double opacity;
+    /// Only for opaque colours.
+    std::optional<Colour> after = {};
+  };
+  const auto key = effect("chroma_key");
+  const auto dark = effect("luma_key", {.amount = 20, .size = 10});
+  const auto bright = effect("luma_key", {.amount = -20, .size = 10});
+  const auto grey = [](double part) {
+    const int value = static_cast<int>(std::lround(part * 255));
+    return Colour{value, value, value};
+  };
+  // From the table in plan 28 §4.3.
+  const std::vector<Row> rows = {
+      {{0, 255, 0}, key, 0},
+      {{60, 180, 75}, key, 0},
+      {{40, 140, 60}, key, 0},
+      {{110, 150, 115}, key, 1, Colour{134, 140, 139}},
+      {{210, 160, 130}, key, 1, Colour{210, 160, 130}},
+      {{128, 128, 128}, key, 1, Colour{128, 128, 128}},
+      {{204, 51, 51}, key, 1, Colour{204, 51, 51}},
+      {{40, 60, 160}, key, 1, Colour{40, 60, 160}},
+      {{40, 70, 180}, effect("chroma_key", {.hue = 225}), 0},
+      {{40, 70, 180}, effect("chroma_key", {.hue = 240}), 0.05},
+      {grey(0.1), dark, 0},
+      {grey(0.2), dark, 0.49},
+      {grey(0.3), dark, 1, grey(0.3)},
+      {grey(0.75), bright, 1, grey(0.75)},
+      {grey(0.8), bright, 0.51},
+      {grey(0.86), bright, 0},
+  };
+  for (const Row& row : rows) {
+    const std::string name = row.effect.type.name() + " on " + std::to_string(row.own.r) + " " +
+                             std::to_string(row.own.g) + " " + std::to_string(row.own.b);
+    const auto [colour, opacity] = with_effect(row.own, row.effect);
+    EXPECT_NEAR(opacity, row.opacity, 0.02) << name;
+    if (row.after) expect_near(colour, *row.after, 3, name);
   }
 }
 
@@ -662,7 +724,7 @@ TEST(Drawing, FlipsPicturesBeforeTurningAndEffects) {
     return draw_layers(64, 64,
                        {{.place = editor::placement_of(clip, 64, 64, 64, 64, 0),
                          .picture = half,
-                         .effects = std::move(effects)}});
+                         .effects = now(effects)}});
   };
   const auto is_white = [](const Pixels& pixels, int x, int y) { return pixels.at(x, y).g > 200; };
   struct Point {
@@ -749,6 +811,169 @@ TEST(Effects, LookTheSameAtAnySize) {
     }
   }
   EXPECT_LT(difference / (640 * 360), 3);
+}
+
+// --- masks (plan 28 §4.1) ---
+
+editor::MaskArea area(const std::string& kind, std::vector<editor::AreaPlace> places) {
+  return {.shape = editor::MaskShape::from_string(kind).value(), .places = std::move(places)};
+}
+/// A rectangle between two parts of the picture's width, from top to bottom.
+editor::MaskArea across(int from, int to) {
+  return area("rectangle", {{.x = (from + to) / 2, .y = 500, .width = to - from, .height = 1000}});
+}
+
+/// How a picture of 64 x 64 is drawn with a mask on the whole clip, or on its one effect.
+struct Masked {
+  editor::Mask mask;
+  std::vector<editor::Effect> effects = {};
+  double source_ms = 0;
+  editor::Clip clip = {};
+  int width = 64;
+};
+Pixels draw_masked(const Masked& row) {
+  const editor::Placement place = editor::placement_of(row.clip, row.width, 64, 64, 64, 0);
+  LayerPicture layer{.place = place,
+                     .picture = still(row.width, 64, 255, 255, 255, 255),
+                     .effects = now(row.effects)};
+  const auto at_now = editor::mask_now(row.mask, place, row.source_ms);
+  if (row.effects.empty()) {
+    layer.mask = at_now;
+  } else {
+    layer.effects.front().mask = at_now;
+  }
+  return draw_layers(64, 64, {layer});
+}
+
+struct Seen {
+  int x, y, grey;
+};
+void expect_seen(const Pixels& pixels, const std::vector<Seen>& points, const std::string& name) {
+  for (const Seen& point : points) {
+    expect_near(pixels.at(point.x, point.y), {point.grey, point.grey, point.grey}, 3,
+                name + " at " + std::to_string(point.x) + ", " + std::to_string(point.y));
+  }
+}
+
+TEST(Masks, CutOutWhatTheyShould) {
+  const auto middle = area("rectangle", {{}});
+  const auto inverted = [](editor::MaskArea one) {
+    editor::Mask mask{.areas = {std::move(one)}};
+    mask.inverted = std::optional(true);
+    return mask;
+  };
+  editor::Mask soft{.areas = {middle}};
+  soft.feather_percent = std::optional(editor::IntBetween<0, 50>(25));
+  editor::Clip aside, cover, flipped;
+  aside.x_percent = 25;
+  cover.fit = std::optional(editor::ClipFit::make<"cover">());
+  flipped.flip_x = true;
+  const auto moving = area(
+      "rectangle", {{.at_ms = 0, .x = 250, .width = 250}, {.at_ms = 1000, .x = 750, .width = 250}});
+  const auto leaving = area("rectangle", {{.at_ms = 0}, {.at_ms = 1000, .width = 0}});
+  const auto invert = effect("invert", {.amount = 100});
+  struct Row {
+    const char* name;
+    Masked masked;
+    std::vector<Seen> seen;
+  };
+  const std::vector<Row> rows = {
+      {"rectangle",
+       {{.areas = {middle}}},
+       {{16, 32, 255}, {47, 32, 255}, {15, 32, 0}, {48, 32, 0}, {32, 16, 255}, {32, 48, 0}}},
+      {"inverted",
+       {inverted(middle)},
+       {{16, 32, 0}, {47, 32, 0}, {15, 32, 255}, {48, 32, 255}, {32, 16, 0}, {32, 48, 255}}},
+      {"ellipse",
+       {{.areas = {area("ellipse", {{.width = 1000, .height = 1000}})}}},
+       {{32, 32, 255}, {1, 1, 0}, {62, 1, 0}, {1, 62, 0}, {62, 62, 0}, {32, 2, 255}}},
+      {"soft edge", {soft}, {{16, 32, 135}, {7, 32, 0}, {24, 32, 255}}},
+      {"effect on the left half",
+       {{.areas = {across(0, 500)}}, {invert}},
+       {{8, 32, 0}, {31, 32, 0}, {32, 32, 255}, {56, 32, 255}}},
+      {"two areas",
+       {{.areas = {across(0, 250), across(750, 1000)}}},
+       {{8, 32, 255}, {56, 32, 255}, {32, 32, 0}}},
+      {"moves with the clip",
+       {.mask = {.areas = {across(0, 500)}}, .clip = aside},
+       {{8, 32, 0}, {16, 32, 255}, {47, 32, 255}, {48, 32, 0}}},
+      // The canvas shows 250 to 750 of the picture's width.
+      {"cover",
+       {.mask = {.areas = {across(0, 500)}}, .clip = cover, .width = 128},
+       {{1, 32, 255}, {31, 32, 255}, {32, 32, 0}, {62, 32, 0}}},
+      {"half way",
+       {.mask = {.areas = {moving}}, .source_ms = 500},
+       {{24, 32, 255}, {39, 32, 255}, {23, 32, 0}, {40, 32, 0}}},
+      {"there until it goes", {.mask = {.areas = {leaving}}, .source_ms = 999}, {{17, 32, 255}}},
+      {"gone", {.mask = {.areas = {leaving}}, .source_ms = 1000}, {{32, 32, 0}, {1, 1, 0}}},
+      {"gone, inverted",
+       {.mask = inverted(leaving), .source_ms = 1000},
+       {{32, 32, 255}, {1, 1, 255}}},
+      {"effect whose area is gone",
+       {.mask = {.areas = {leaving}}, .effects = {invert}, .source_ms = 1000},
+       {{32, 32, 255}, {1, 1, 255}}},
+      {"flipped",
+       {.mask = {.areas = {across(0, 250)}}, .clip = flipped},
+       {{47, 32, 0}, {48, 32, 255}, {62, 32, 255}, {1, 32, 0}}},
+  };
+  for (const Row& row : rows) expect_seen(draw_masked(row.masked), row.seen, row.name);
+}
+
+TEST(Masks, TurnWithAFlippedPicture) {
+  editor::MaskArea wide = area("rectangle", {{.x = 375, .y = 450, .width = 600, .height = 200}});
+  wide.rotation_degrees = std::optional(editor::IntBetween<-360, 360>(30));
+  editor::Clip flipped;
+  flipped.flip_x = true;
+  const Pixels usual = draw_masked({.mask = {.areas = {wide}}});
+  const Pixels mirrored = draw_masked({.mask = {.areas = {wide}}, .clip = flipped});
+  int white = 0;
+  for (int y = 0; y < 64; ++y) {
+    for (int x = 0; x < 64; ++x) {
+      EXPECT_NEAR(usual.at(x, y).g, mirrored.at(63 - x, y).g, 3) << x << ", " << y;
+      white += usual.at(x, y).g;
+    }
+  }
+  EXPECT_NEAR(white / 255.0, 0.6 * 0.2 * 64 * 64, 12);  // as large as it says
+  // Clockwise: the right end is lower. 16 to the right of the middle (24, 28.8) and 9 below it.
+  EXPECT_NEAR(usual.at(38, 37).g, 255, 3);
+  EXPECT_NEAR(usual.at(38, 20).g, 0, 3);
+}
+
+TEST(Masks, RoundTheCorners) {
+  editor::MaskArea whole = across(0, 1000);
+  whole.corner_percent = std::optional(editor::IntBetween<0, 50>(25));  // 16 pixels
+  // The corner's circle has its middle at 16, 16: 2.5, 2.5 is 19.1 away from it, 6.5, 6.5 13.4.
+  expect_seen(draw_masked({.mask = {.areas = {whole}}}),
+              {{2, 2, 0}, {6, 6, 255}, {1, 20, 255}, {32, 1, 255}}, "round corners");
+}
+
+TEST(Masks, LetAGlowShineOverTheCutEdge) {
+  const auto drawn = [](bool glows) {
+    LayerPicture layer = layer_of(plain(235, 128, 128), {0, 0, 200, 200}, {});
+    if (glows) layer.effects = now({effect("glow", {.amount = 100, .size = 50})});
+    layer.mask = editor::mask_now({.areas = {across(0, 500)}}, layer.place, 0);
+    return draw_layers(200, 200, {layer}).at(104, 100).g;
+  };
+  EXPECT_LE(drawn(false), 1);
+  EXPECT_GT(drawn(true), 60);
+}
+
+/// An effect of several passes needs the picture from before its first one.
+TEST(Masks, LimitEffectsOfSeveralPasses) {
+  for (const char* name : {"blur", "glow", "sharpen"}) {
+    const Settings strong{.amount = 100};
+    LayerPicture layer = layer_of(pattern(), {0, 0, 64, 64}, {effect(name, strong)});
+    const Pixels everywhere = draw_layers(64, 64, {layer});
+    layer.effects.front().mask = editor::mask_now({.areas = {across(0, 500)}}, layer.place, 0);
+    const Pixels left = draw_layers(64, 64, {layer});
+    const Pixels without = draw_layers(64, 64, {layer_of(pattern(), {0, 0, 64, 64}, {})});
+    for (const auto& [x, y] : {std::pair(5, 5), {25, 20}, {30, 50}}) {
+      expect_near(left.at(x, y), everywhere.at(x, y), 1, std::string(name) + " inside");
+    }
+    for (const auto& [x, y] : {std::pair(33, 5), {45, 20}, {60, 50}}) {
+      expect_near(left.at(x, y), without.at(x, y), 1, std::string(name) + " outside");
+    }
+  }
 }
 
 /// EFFECT_PICTURES=<folder> keeps a picture of each effect, to look at. EFFECT_SOURCE=<video>.

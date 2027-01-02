@@ -18,6 +18,8 @@ ColumnLayout {
     required property var kinds
     /// For tests: "effect" or "soundEffect".
     property string name: "effect"
+    /// Effects of the picture can have a mask, and keyframes of their strength.
+    property bool limitable: false
     readonly property int most: 8
     readonly property bool several: (session.selection.clips ?? 0) > 1
 
@@ -26,13 +28,18 @@ ColumnLayout {
 
     /// The list as the operation takes it.
     function current() {
-        return effects.map(effect => {
+        return effects.map((effect, place) => {
             const entry = {
                 type: effect.type,
                 enabled: effect.enabled
             };
+            // Where it is now, so that it keeps its mask and keyframes.
+            if (limitable && !several)
+                entry.was = place;
             for (const setting of effect.settings)
-                entry[setting.name] = setting.value;
+                // An amount that changes over time keeps its keyframes if it is left out.
+                if (!(effect.animated && setting.name === "amount_percent"))
+                    entry[setting.name] = setting.value;
             return entry;
         });
     }
@@ -49,6 +56,8 @@ ColumnLayout {
     function move(index, to) {
         const list = current();
         list.splice(to, 0, list.splice(index, 1)[0]);
+        if (limitable)
+            session.shownMask = -1;
         changed(list, "replace");
     }
 
@@ -61,6 +70,8 @@ ColumnLayout {
             return;
         }
         list.splice(index, 1);
+        if (limitable)
+            session.shownMask = -1;
         changed(list, "replace");
     }
 
@@ -98,11 +109,17 @@ ColumnLayout {
             readonly property var effect: panel.effects[index] ?? ({
                     label: "",
                     enabled: false,
+                    searched: false,
+                    animated: false,
+                    mask: ({}),
                     settings: []
                 })
 
             // Several clips are changed by type, which must say which effect is meant.
-            readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1
+            readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1 || panel.several && (effect.searched ?? false)
+            // The strength changes over time in one of several clips, so they can't all get the same.
+            readonly property bool frozen: panel.limitable && panel.several && (panel.session.selection.animatedEffects ?? []).includes(effect.type)
+            readonly property bool limited: (effect.mask ?? ({})).shape !== undefined
 
             objectName: panel.name + index
             spacing: 6
@@ -111,10 +128,11 @@ ColumnLayout {
                 spacing: 2
 
                 AppSwitch {
+                    objectName: "switch"
                     Layout.rightMargin: 6
                     visible: !row.unclear
                     checked: row.effect.enabled
-                    enabled: !panel.readOnly
+                    enabled: !panel.readOnly && !row.frozen
                     Accessible.name: row.effect.label
                     onToggled: {
                         panel.change(row.index, "enabled", checked);
@@ -124,7 +142,7 @@ ColumnLayout {
 
                 Caption {
                     Layout.fillWidth: true
-                    text: row.effect.label
+                    text: row.effect.searched ? qsTr("Blurred faces") : row.effect.label
                     color: Theme.text
                     elide: Text.ElideRight
                 }
@@ -175,14 +193,44 @@ ColumnLayout {
                         })
 
                     Layout.fillWidth: true
+                    session: panel.session
+                    animates: panel.limitable && setting.name === "amount_percent" ? "effect_amount:" + row.index : ""
                     label: setting.label
                     unit: setting.unit
                     from: setting.from
                     to: setting.to
                     value: setting.value
-                    readOnly: panel.readOnly
+                    readOnly: panel.readOnly || row.frozen
                     onCommitted: value => panel.change(row.index, setting.name, value)
                 }
+            }
+
+            AppButton {
+                objectName: "onlyHere" + row.index
+                text: row.limited ? qsTr("Only on a part") : qsTr("Only here…")
+                tip: qsTr("Limit the effect to a part of the picture")
+                outlined: true
+                visible: panel.limitable && row.effect.enabled && !row.unclear
+                checked: panel.session.shownMask === row.index
+                enabled: !panel.readOnly && !(panel.several && (panel.session.selection.twice ?? []).includes(row.effect.type))
+                onClicked: {
+                    if (panel.session.shownMask === row.index) {
+                        panel.session.shownMask = -1;
+                        return;
+                    }
+                    panel.session.shownMask = row.index;
+                    if (!row.limited)
+                        panel.session.changeMask({}, row.index);
+                }
+            }
+
+            MaskEditor {
+                Layout.fillWidth: true
+                visible: panel.limitable && panel.session.shownMask === row.index && row.effect.enabled && !row.unclear
+                session: panel.session
+                effect: row.index
+                mask: row.effect.mask ?? ({})
+                readOnly: panel.readOnly
             }
         }
     }

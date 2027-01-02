@@ -89,6 +89,7 @@ class ExactPictures {
             .rotation = rotation,
             .picture = std::move(picture),
             .look = layer.look,
+            .mask = layer.mask,
             .effects = layer.effects,
             .source_ms = layer.source_ms};
   }

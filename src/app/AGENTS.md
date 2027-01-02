@@ -29,7 +29,7 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
   - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
 - **`playback_test/`**: only for the playback test.
   - `player_controller`, `measure`: its player and its measurements. `measure_project`: the same for a project with many cuts.
-- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector (`CanvasSize` the project's size, `ClipProperties` has a clip's speed, picture, look and transition, `ClipSound` its sound, `ClipImprove` what is done to its file, `EffectList` is the list of effects for both picture and sound, `TextProperties` the look of one or more texts, `ShapeProperties` that of shapes), preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
+- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector (`CanvasSize` the project's size, `ClipProperties` has a clip's speed, picture, look and transition, `ClipSound` its sound, `ClipImprove` what is done to its file, `EffectList` is the list of effects for both picture and sound, `MaskEditor` the area of a crop or of an effect, `TextProperties` the look of one or more texts, `ShapeProperties` that of shapes), preview (`MaskOutline` draws the edge of the selected mask over it, to be dragged), history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in
@@ -38,6 +38,9 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 ## Gotchas
 - **What a command does** is worked out in `src/timeline/quick_edits`. `EditorSession.can` says which are possible, for menus and buttons. Keys that edit are `EditKey` in `Main.qml`: off while a text field has the focus or a proposal is shown.
 - With several clips selected, a change goes to all on the same kind of track. `EffectList` then sends only the effect that changed (`add`, `remove`), so that the others stay.
+- With one clip `EffectList` sends the whole list with `was`, the present place of each effect. Without it an effect would get the mask of another.
+- `shownMask` is a place in the list of effects, so whatever changes the order sets it to -1.
+- `changeMask` sends the soft edge and `inverted` alone, without areas, if the mask moves or has several areas. Otherwise its places would be lost.
 - `EditorSession.captions` says for the window whether captions can be made and why not. `makeCaptions` uses `plan_captions` of `src/agent/tools`, so the dialog and the agent give the same.
 - `matchLoudness`, `loudness` and `setLoudness` use `src/agent/tools/loudness_tools`, because this folder may not include `src/footage/`. The dialog asks for the loudness only while it is open.
 - `changeText` sends text and times through `update_text` for the text selected last, and `style` through `set_text_style` for all selected texts.
@@ -47,6 +50,7 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - After an edit select with `select_first`: with `overwrite` the last new id can be the rest of the clip that was cut.
 - `WaveformItem` covers only the visible part of a clip, or an hour at a large zoom would be a texture of 100,000 pixels.
 - `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
+- The amount of an effect is animated under the name `effect_amount:<place in the list>` in `selection.animated` and `setKeyframe`. While the clips selected together have such keyframes, the slider is `frozen`.
 - In `EffectList` the model of each `Repeater` is a number. A list would be a new one at every movement of the playhead if the clip has keyframes, and a slider being dragged would be lost.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
 - `show_made` shows the document again with the made files that are there now. The maker calls it when one is ready, but not while playing, or the picture would jump.

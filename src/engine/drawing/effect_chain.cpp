@@ -8,10 +8,10 @@
 #include <utility>
 
 #include "document/effects.hpp"
+#include "document/masks.hpp"
 #include "engine/drawing/gpu_values.hpp"
 
 namespace editor {
-namespace {
 
 /// Layout of `Block` in effect.vert and effect.frag (std140).
 struct EffectBlock {
@@ -21,9 +21,32 @@ struct EffectBlock {
   std::array<float, 4> turn;
   std::array<float, 4> values;
   std::array<std::int32_t, 4> which;
+  std::array<std::array<float, 4>, kMaxAreas> area;
+  std::array<std::array<float, 4>, kMaxAreas> area_more;
+  std::array<float, 4> mask;
 };
 
+namespace {
+
 using Binding = QRhiShaderResourceBinding;
+
+/// Gives the block a mask. `scale`: target pixels per canvas pixel.
+void set_mask(EffectBlock& block, const MaskNow& mask, const Placement& at, double scale) {
+  const double width = at.width * scale;
+  const double height = at.height * scale;
+  const std::size_t count = std::min(mask.areas.size(), kMaxAreas);
+  for (std::size_t i = 0; i < count; ++i) {
+    const AreaNow& area = mask.areas[i];
+    const double turn = area.rotation * std::numbers::pi / 180;
+    const double w = area.width * width;
+    const double h = area.height * height;
+    block.area[i] = floats((area.x - 0.5) * width, (area.y - 0.5) * height, w / 2, h / 2);
+    block.area_more[i] =
+        floats(std::cos(turn), std::sin(turn), area.corner * std::min(w, h), area.ellipse ? 1 : 0);
+  }
+  block.mask = floats(static_cast<double>(count), std::max(1.0, mask.feather * height),
+                      mask.inverted ? 1 : 0, 1);
+}
 
 }  // namespace
 
@@ -100,6 +123,26 @@ void EffectChain::make_pipeline(QRhiShaderResourceBindings* bindings) {
   pipeline_->create();
 }
 
+std::shared_ptr<WorkPicture> EffectChain::draw(const EffectBlock& block,
+                                               const std::shared_ptr<WorkPicture>& picture,
+                                               const std::shared_ptr<WorkPicture>& before,
+                                               QRhiCommandBuffer* commands) {
+  const std::shared_ptr<WorkPicture> next = take();
+  const Pass& pass = next_pass(picture, before);
+  if (!pipeline_) make_pipeline(pass.bindings.get());
+  // In a batch of its own: one for the main pass would come too late.
+  QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
+  updates->updateDynamicBuffer(pass.block.get(), 0, sizeof block, &block);
+  commands->beginPass(next->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
+  commands->setGraphicsPipeline(pipeline_.get());
+  commands->setViewport(
+      {0, 0, static_cast<float>(size_.width()), static_cast<float>(size_.height())});
+  commands->setShaderResources(pass.bindings.get());
+  commands->draw(4);
+  commands->endPass();
+  return next;
+}
+
 std::shared_ptr<WorkPicture> EffectChain::apply(std::shared_ptr<WorkPicture> picture,
                                                 const LayerPicture& layer,
                                                 const PreviewFrame& frame,
@@ -107,36 +150,39 @@ std::shared_ptr<WorkPicture> EffectChain::apply(std::shared_ptr<WorkPicture> pic
   const Placement& at = layer.place;
   const double scale = static_cast<double>(size_.width()) / frame.width;
   const double turn = at.rotation * std::numbers::pi / 180;
-  EffectBlock block{.correction = values(rhi_->clipSpaceCorrMatrix()),
-                    .canvas = floats(size_.width(), size_.height(), layer.source_ms / 1000, 0),
-                    .place = floats(at.centre_x * scale, at.centre_y * scale, at.width * scale,
-                                    at.height * scale),
-                    .turn = floats(std::cos(turn), std::sin(turn), 0, 0),
-                    .values = {},
-                    .which = {}};
-  for (const Effect& effect : layer.effects) {
-    const EffectKind& kind = kind_of(effect);
-    const EffectValues given = values_of(effect);
+  const EffectBlock usual{
+      .correction = values(rhi_->clipSpaceCorrMatrix()),
+      .canvas = floats(size_.width(), size_.height(), layer.source_ms / 1000, 0),
+      .place =
+          floats(at.centre_x * scale, at.centre_y * scale, at.width * scale, at.height * scale),
+      .turn = floats(std::cos(turn), std::sin(turn), 0, 0),
+      .values = {},
+      .which = {},
+      .area = {},
+      .area_more = {},
+      .mask = {}};
+  if (layer.mask) {
+    EffectBlock block = usual;
+    set_mask(block, *layer.mask, at, scale);
+    const std::shared_ptr<WorkPicture> whole = picture;
+    picture = draw(block, whole, whole, commands);
+    give_back(whole);
+  }
+  for (const LayerEffect& effect : layer.effects) {
+    EffectBlock block = usual;
+    const EffectValues& given = effect.values;
     block.values = floats(given.amount / 100.0, given.size / 100.0,
                           given.angle * std::numbers::pi / 180, given.hue);
     const std::shared_ptr<WorkPicture> before = picture;
-    // Only the last of three passes mixes its result with the picture from before the effect.
-    const bool keeps_before = kind.passes > 2;
-    for (int number = 0; number < kind.passes; ++number) {
-      const std::shared_ptr<WorkPicture> next = take();
-      const Pass& pass = next_pass(picture, keeps_before ? before : picture);
-      if (!pipeline_) make_pipeline(pass.bindings.get());
-      block.which = {kind.code, number, 0, 0};
-      // In a batch of its own: one for the main pass would come too late.
-      QRhiResourceUpdateBatch* updates = rhi_->nextResourceUpdateBatch();
-      updates->updateDynamicBuffer(pass.block.get(), 0, sizeof block, &block);
-      commands->beginPass(next->target.get(), QColor(0, 0, 0, 0), {1.0F, 0}, updates);
-      commands->setGraphicsPipeline(pipeline_.get());
-      commands->setViewport(
-          {0, 0, static_cast<float>(size_.width()), static_cast<float>(size_.height())});
-      commands->setShaderResources(pass.bindings.get());
-      commands->draw(4);
-      commands->endPass();
+    const int passes = effect.kind->passes;
+    // The last of three passes, and that of an effect with a mask, mixes its result with the
+    // picture from before the effect.
+    const bool keeps_before = passes > 2 || effect.mask;
+    for (int number = 0; number < passes; ++number) {
+      block.which = {effect.kind->code, number, 0, 0};
+      if (effect.mask && number + 1 == passes) set_mask(block, *effect.mask, at, scale);
+      const std::shared_ptr<WorkPicture> next =
+          draw(block, picture, keeps_before ? before : picture, commands);
       if (!keeps_before || picture != before) give_back(picture);
       picture = next;
     }

@@ -14,13 +14,14 @@ double gain_at(const AudioPlanEntry& entry, std::int64_t at) {
   const auto part = [](std::int64_t of, std::int64_t whole) {
     return whole == 0 ? 1.0 : std::min(1.0, static_cast<double>(of) / static_cast<double>(whole));
   };
-  const double volume =
-      entry.volume.empty()
-          ? 1
-          : value_at(entry.volume, (static_cast<double>(entry.source_start_sample) +
-                                    static_cast<double>(at) * entry.rate) /
-                                       (kSampleRate / 1000)) /
-                100;
+  const double volume = entry.volume.empty()
+                            ? 1
+                            : value_at(entry.volume,
+                                       (static_cast<double>(entry.source_start_sample) +
+                                        static_cast<double>(at) * entry.rate) /
+                                           (kSampleRate / 1000),
+                                       clip_property("volume_percent").limits) /
+                                  100;
   return entry.gain * volume * part(at, entry.fade_in_samples) *
          part(entry.length_samples - at, entry.fade_out_samples) *
          part(at, entry.crossfade_in_samples) *

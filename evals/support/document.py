@@ -70,6 +70,13 @@ class Keyframe(DocumentModel):
     easing: Literal["linear", "ease_in", "ease_out", "ease_in_out", "hold"] = "linear"
 
 
+def _bounced(t: float) -> float:
+    for end, middle, lowest in ((1, 0, 0), (2, 1.5, 0.75), (2.5, 2.25, 0.9375)):
+        if t < end / 2.75:
+            return 7.5625 * (t - middle / 2.75) ** 2 + lowest
+    return 7.5625 * (t - 2.625 / 2.75) ** 2 + 0.984375
+
+
 class Animation(DocumentModel):
     property: str
     keyframes: list[Keyframe]
@@ -82,7 +89,10 @@ class Animation(DocumentModel):
             return after.value
         before = self.keyframes[self.keyframes.index(after) - 1]
         t = (at_ms - before.at_ms) / (after.at_ms - before.at_ms)
+        left = t - 1
         eased = {
+            "overshoot": 1 + 2.70158 * left**3 + 1.70158 * left**2,
+            "bounce": _bounced(t),
             "linear": t,
             "ease_in": t * t,
             "ease_out": 1 - (1 - t) ** 2,
@@ -103,6 +113,37 @@ class TransitionIn(DocumentModel):
     duration_ms: Ms
 
 
+class AreaPlace(DocumentModel):
+    """In thousandths of the file's picture; x and y are the middle."""
+
+    at_ms: Ms
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+class MaskArea(DocumentModel):
+    shape: Literal["rectangle", "ellipse"]
+    places: list[AreaPlace]
+    corner_percent: int | None = None
+    rotation_degrees: int | None = None
+
+
+class SearchedRange(DocumentModel):
+    start_ms: Ms
+    end_ms: Ms
+
+
+class Mask(DocumentModel):
+    """A part of a picture (src/document/masks.cpp). Usual values are absent."""
+
+    areas: list[MaskArea]
+    feather_percent: int | None = None
+    inverted: bool | None = None
+    searched: SearchedRange | None = None
+
+
 class Effect(DocumentModel):
     """Something done to a clip's picture. Usual values are absent (src/document/effects.cpp)."""
 
@@ -110,13 +151,15 @@ class Effect(DocumentModel):
         "exposure", "tint", "highlights", "shadows", "vibrance", "fade", "colorize", "split_tone",
         "keep_color", "invert", "posterize", "blur", "motion_blur", "zoom_blur", "sharpen", "glow",
         "vignette", "grain", "pixelate", "mirror", "rgb_split", "scan_lines", "glitch", "edges",
-        "wave",
+        "wave", "chroma_key", "luma_key",
     ]  # fmt: skip
     enabled: bool | None = None
     amount_percent: int | None = None
     size_percent: int | None = None
     angle_degrees: int | None = None
     hue_degrees: int | None = None
+    mask: Mask | None = None
+    amount_keyframes: list[Keyframe] | None = None
 
 
 class SoundEffect(DocumentModel):
@@ -174,6 +217,7 @@ class MediaClip(DocumentModel):
     disabled: bool | None = None
     effects: list[Effect] | None = None
     sound_effects: list[SoundEffect] | None = None
+    mask: Mask | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None
     processing: Processing | None = None

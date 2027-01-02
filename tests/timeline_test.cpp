@@ -458,13 +458,27 @@ TEST(Describe, SaysWhatAQuickEditDid) {
       {"set_processing",
        {{"clip_ids", {"a"}}, {"deinterlace", false}},
        "Took deinterlacing away from a clip"},
+      {"set_keyframes",
+       {{"property", "effect_amount"},
+        {"effect", "blur"},
+        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}},
+       "Animated the blur of a clip"},
+      {"set_mask", {{"clip_ids", {"a"}}, {"mask", json::object()}}, "Cropped a clip"},
+      {"set_mask", {{"clip_ids", {"a", "b"}}, {"remove", true}}, "Removed the crop of 2 clips"},
+      {"set_mask",
+       {{"clip_ids", {"a"}}, {"effect", "blur"}, {"mask", json::object()}},
+       "Limited the blur of a clip to a part of the picture"},
+      {"set_mask",
+       {{"clip_ids", {"a"}}, {"effect", "blur"}, {"remove", true}},
+       "Let the blur cover the whole picture of a clip"},
   };
   for (const auto& [op, params, sentence] : rows) {
     EXPECT_EQ(editor::describe_operation(op, generic(params)), sentence);
   }
   for (const char* rule :
        {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid", "cannot_split_text",
-        "no_captions", "caption_track", "texts_between", "not_on_this_mac"}) {
+        "no_captions", "caption_track", "texts_between", "not_on_this_mac", "amount_is_animated",
+        "effect_not_found", "effect_ambiguous", "mask_is_searched", "places_not_increasing"}) {
     const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
     EXPECT_FALSE(message.empty());
     EXPECT_EQ(message.find("internal"), std::string::npos) << rule;
