@@ -159,6 +159,22 @@ const std::vector<EffectKind>& effect_kinds() {
        .code = 25,
        .amount = {{0, 100, 30}},
        .size = {{0, 100, 30}}},
+      {.type = "chroma_key",
+       .label = "Remove a colour",
+       .about = "green screen: this hue becomes transparent; 120 is green, 225 blue; size is how "
+                "soft",
+       .code = 26,
+       .transparent = true,
+       .amount = {{0, 100, 40}},
+       .size = {{0, 100, 20}},
+       .hue = {{0, 360, 120}}},
+      {.type = "luma_key",
+       .label = "Remove dark or bright",
+       .about = "dark parts become transparent above 0, bright ones below; size is how soft",
+       .code = 27,
+       .transparent = true,
+       .amount = {{-100, 100, 20}},
+       .size = {{0, 100, 10}}},
   };
   return kinds;
 }

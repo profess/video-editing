@@ -343,6 +343,36 @@ def check_slideshow(doc: ProjectDocument, applied: int) -> str | None:
     return None if times == expected else f"times {times}"
 
 
+def check_green_screen(doc: ProjectDocument, applied: int) -> str | None:
+    """The green of the second clip is taken out, and a white rectangle lies behind it."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    for clip in doc.main_track.clips:
+        keys = [e for e in clip.effects or [] if e.type == "chroma_key" and e.enabled is not False]
+        if len(keys) != (clip.id == "c2"):
+            return f"{len(keys)} chroma_key effects on {clip.id}"
+        if any(key.amount_percent == 0 for key in keys):
+            return "the chroma_key does nothing"
+        if any(not 100 <= (120 if k.hue_degrees is None else k.hue_degrees) <= 140 for k in keys):
+            return f"hue {keys[0].hue_degrees}"
+    main = next(i for i, track in enumerate(doc.tracks) if track.id == doc.main_track.id)
+    below = [
+        shape
+        for track in doc.tracks[:main]
+        if track.kind == "overlay" and not track.hidden
+        for shape in track.shapes or []
+    ]
+    if [shape.shape for shape in below] != ["rectangle"]:
+        return f"shapes below the video: {[shape.shape for shape in below]}"
+    shape = below[0]
+    if shape.timeline_start_ms > 15000 or shape.timeline_end_ms < 35000:
+        return f"background from {shape.timeline_start_ms} to {shape.timeline_end_ms}"
+    style = shape.style
+    if (style.width_percent or 0) < 100 or (style.height_percent or 0) < 100:
+        return f"background of {style.width_percent} x {style.height_percent} percent"
+    return None if (style.color or "#FFFFFF").upper() == "#FFFFFF" else f"color {style.color}"
+
+
 def check_circle(doc: ProjectDocument, applied: int) -> str | None:
     """Of pictures of 1920 x 1080: an ellipse that is as wide as it is high, in pixels."""
     if segments(doc) != ORIGINAL:
@@ -439,6 +469,11 @@ CASES = [
     ),
     Case("Show the second clip in a circle", check_circle),
     Case("Blur the picture only from second 10 to 12", blurred_between(10000, 12000)),
+    Case(
+        "The second clip was filmed in front of a green screen. Put a plain white background "
+        "behind it",
+        check_green_screen,
+    ),
 ]
 
 

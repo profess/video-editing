@@ -545,6 +545,62 @@ TEST(Effects, ChangeColoursAsPlanned) {
   }
 }
 
+/// What a plain picture is with an effect: its colour and how opaque it is, from drawing it over
+/// black and over white.
+std::pair<Colour, double> with_effect(const Colour& own, const editor::Effect& applied) {
+  const auto over = [&](int grey) {
+    return draw_layers(64, 64,
+                       {layer_of(still(8, 8, grey, grey, grey, 255), {0, 0, 64, 64}, {}),
+                        layer_of(still(8, 8, own.b, own.g, own.r, 255), {0, 0, 64, 64}, {applied})})
+        .at(32, 32);
+  };
+  const Colour black = over(0);
+  return {black, 1 - (over(255).g - black.g) / 255.0};
+}
+
+TEST(Effects, MakeABackgroundTransparent) {
+  struct Row {
+    Colour own;
+    editor::Effect effect;
+    double opacity;
+    /// Only for opaque colours.
+    std::optional<Colour> after = {};
+  };
+  const auto key = effect("chroma_key");
+  const auto dark = effect("luma_key", {.amount = 20, .size = 10});
+  const auto bright = effect("luma_key", {.amount = -20, .size = 10});
+  const auto grey = [](double part) {
+    const int value = static_cast<int>(std::lround(part * 255));
+    return Colour{value, value, value};
+  };
+  // From the table in plan 28 §4.3.
+  const std::vector<Row> rows = {
+      {{0, 255, 0}, key, 0},
+      {{60, 180, 75}, key, 0},
+      {{40, 140, 60}, key, 0},
+      {{110, 150, 115}, key, 1, Colour{134, 140, 139}},
+      {{210, 160, 130}, key, 1, Colour{210, 160, 130}},
+      {{128, 128, 128}, key, 1, Colour{128, 128, 128}},
+      {{204, 51, 51}, key, 1, Colour{204, 51, 51}},
+      {{40, 60, 160}, key, 1, Colour{40, 60, 160}},
+      {{40, 70, 180}, effect("chroma_key", {.hue = 225}), 0},
+      {{40, 70, 180}, effect("chroma_key", {.hue = 240}), 0.05},
+      {grey(0.1), dark, 0},
+      {grey(0.2), dark, 0.49},
+      {grey(0.3), dark, 1, grey(0.3)},
+      {grey(0.75), bright, 1, grey(0.75)},
+      {grey(0.8), bright, 0.51},
+      {grey(0.86), bright, 0},
+  };
+  for (const Row& row : rows) {
+    const std::string name = row.effect.type.name() + " on " + std::to_string(row.own.r) + " " +
+                             std::to_string(row.own.g) + " " + std::to_string(row.own.b);
+    const auto [colour, opacity] = with_effect(row.own, row.effect);
+    EXPECT_NEAR(opacity, row.opacity, 0.02) << name;
+    if (row.after) expect_near(colour, *row.after, 3, name);
+  }
+}
+
 TEST(Effects, OfTheShapeLeaveAPlainPictureAsItIs) {
   const editor::Picture red = plain(88, 113, 195);
   for (const char* name : {"blur", "motion_blur", "zoom_blur", "sharpen", "pixelate", "mirror",

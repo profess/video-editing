@@ -160,7 +160,7 @@ using EffectType =
     rfl::Literal<"exposure", "tint", "highlights", "shadows", "vibrance", "fade", "colorize",
                  "split_tone", "keep_color", "invert", "posterize", "blur", "motion_blur",
                  "zoom_blur", "sharpen", "glow", "vignette", "grain", "pixelate", "mirror",
-                 "rgb_split", "scan_lines", "glitch", "edges", "wave">;
+                 "rgb_split", "scan_lines", "glitch", "edges", "wave", "chroma_key", "luma_key">;
 using EffectEnabled =
     rfl::Description<"false switches it off and keeps it; default true.", std::optional<bool>>;
 using EffectAmount =

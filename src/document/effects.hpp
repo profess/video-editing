@@ -29,6 +29,8 @@ struct EffectKind {
   /// The case in effect.frag. Never used again for another effect.
   int code = 0;
   int passes = 1;
+  /// Makes parts of the picture transparent, so what is below can be seen.
+  bool transparent = false;
   std::optional<SettingRange> amount = {};
   std::optional<SettingRange> size = {};
   std::optional<SettingRange> angle = {};

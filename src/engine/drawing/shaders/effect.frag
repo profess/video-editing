@@ -266,6 +266,36 @@ vec4 wave() {
   return near(to_screen(vec2(0.03 * amount() * place.w * sin(2.0 * kPi * phase), 0.0)));
 }
 
+/// Takes a colour out, and what it shines onto the rest (plan 28 §4.3).
+vec4 chroma_key() {
+  vec4 stored = near(vec2(0.0));
+  vec3 c = plain(stored);
+  float y = brightness(c);
+  vec3 key = full_colour(values.w);
+  vec2 towards = normalize((key.br - brightness(key)) / vec2(1.8556, 1.5748));
+  vec2 difference = (c.br - y) / vec2(1.8556, 1.5748);
+  float along = dot(difference, towards);
+  float across = abs(difference.x * towards.y - difference.y * towards.x);
+  float extra = max(0.0, along - across);
+  float share = extra / max(max(c.r, max(c.g, c.b)), 0.05);
+  float from = 0.02 + 0.3 * (1.0 - amount());
+  float opacity = 1.0 - smoothstep(from, from + 0.01 + 0.25 * size(), share);
+  vec2 rest = difference - towards * extra;
+  float red = y + 1.5748 * rest.y;
+  float blue = y + 1.8556 * rest.x;
+  float green = (y - 0.2126 * red - 0.0722 * blue) / 0.7152;
+  return with_colour(vec3(red, green, blue), stored.a * opacity);
+}
+
+vec4 luma_key() {
+  vec4 stored = near(vec2(0.0));
+  float l = brightness(plain(stored));
+  float a = amount();
+  float middle = a > 0.0 ? a : 1.0 + a;
+  float bright = smoothstep(middle - size() / 2.0, middle + size() / 2.0 + 0.001, l);
+  return stored * (a > 0.0 ? bright : 1.0 - bright);
+}
+
 /// How much of the mask's inside this pixel is.
 float masked() {
   float most = 0.0;
@@ -300,6 +330,8 @@ void main() {
     case 23: colour = glitch(); break;
     case 24: colour = edges(); break;
     case 25: colour = wave(); break;
+    case 26: colour = chroma_key(); break;
+    case 27: colour = luma_key(); break;
     default: colour = change_colour();
   }
   if (mask.w > 0.5) colour = mix(textureLod(before, at, 0.0), colour, masked());

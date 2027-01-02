@@ -12,13 +12,13 @@ Stage H of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `ddd905e9890a3e7e25975c218d9e9d18875fcca1` (round 4: parts 1 and 4; before tracking update); parts 2 and 3 retain round 3 evidence |
 | review_evidence | [Round 1](critiques/28-masks-and-tracking-goldfish-round-1.md), 2027-01-01: part 3 passed, the others need changes. All findings are worked in; part 5 moved to [plan 31](31-cut-out-persons.md). [Round 2](critiques/28-masks-and-tracking-goldfish-round-2.md), 2027-01-01: part 3 passed, parts 1, 2 and 4 need changes. All findings are worked in. [Round 3](critiques/28-masks-and-tracking-goldfish-round-3.md), 2027-01-01: parts 2 and 3 passed, parts 1 and 4 need changes. All findings are worked in. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md), 2027-01-01: part 1 passed; part 4 had three findings. R4-3 is decided by the user and worked in; R4-1 and R4-2 are open. |
 | blocked_by | none |
-| next_action | Build part 3. R4-1 and R4-2 must be settled before part 4 is built |
+| next_action | Try part 3 on a real green-screen recording. R4-1 and R4-2 must be settled before part 4 is built |
 
 | Part | Content | Needs | Status | Goldfish |
 |---|---|---|---|---|
 | 1 | Masks: crop, round corners, circle, effects on a part of the picture | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 4) |
 | 2 | Effects and looks that change over time | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 3) |
-| 3 | Green screen | plan 21 (built) | ready | passed (round 3) |
+| 3 | Green screen | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)); not tried on a real recording | passed (round 3) |
 | 4 | Faces: find, blur, follow | part 1; the sentence on vertical video also [plan 26](26-export-options.md) | draft | changes-needed |
 
 Each part is reviewed, built and committed on its own, in this order or another that respects "Needs".
@@ -252,6 +252,8 @@ Values worked out from the formulas, usual settings, colours ±3, opacity ±0.02
 So for blue the agent uses 225. **`luma_key`** with size 10, grey of the given brightness: amount 20: 0.1 gives opacity 0, 0.2 gives 0.49, 0.3 gives 1; amount -20: 0.75 gives 1, 0.8 gives 0.51, 0.86 gives 0.
 
 Agent: "green screen" is no longer unsupported: `chroma_key` on the clip, the background on a track below; stray things at the edges with `set_mask`. Window: nothing new. By hand: a real green-screen clip, with hair, over a photo; tune the constants together with this table. Catalog: CMP-3, 4.
+
+**Decided while building, not confirmed by the user:** the constants stay as in the table, because there was no real recording to tune them with; see the [results](results/28-masks-and-tracking.md).
 
 ### 4.4 Part 4: faces
 

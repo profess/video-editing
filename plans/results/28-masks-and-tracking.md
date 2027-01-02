@@ -70,3 +70,39 @@ The wording was changed twice after looking at failures of this same case, and t
 ### Not done
 
 - Trying it by hand in the real window.
+
+## Part 3: green screen (2027-01-02)
+
+### Tests
+
+All 263 tests pass with the preset `app` (78 + 185, in two halves). New: every row of the plan's table, drawn by the GPU over black and over white, which gives both the colour and the opacity; the old clip of a dissolve fades out under a clip with such an effect.
+
+### Evaluation
+
+`gemma4-12b` on NRP, only the affected cases, no full run.
+
+| Case | Result |
+|---|---|
+| 28 "The second clip was filmed in front of a green screen. Put a plain white background behind it" (new), first wording | 0/2: `chroma_key` was right, but the white rectangle kept its usual size of 30 % |
+| the same, with the size of the rectangle in the rule (committed) | 2/2 |
+| 13 "Remove the background" (still not supported) | 2/2, before the last wording |
+
+The wording was changed after looking at the failures of this same case, and the last one has only two runs.
+
+### Trial
+
+**There is no real green-screen recording in `data/`, so the trial the plan asks for hasn't been made.** Instead a drawn head with thin strands of hair was put before an unevenly lit green with noise and compressed as H.264 (4:2:0, crf 23), and drawn with the usual settings over black:
+
+- the green is gone everywhere, also in the dark corner;
+- no green fringe is left at the edges;
+- strands about 2 pixels wide in 1080p break up into short pieces. A lower amount should keep more of them; this wasn't tried.
+
+### Decided while building, not confirmed by the user
+
+- The constants of the formula stay as in the plan.
+- An effect that is switched off, or whose amount is 0 now, doesn't make the clip transparent. One that works only inside a mask does.
+
+### Not done
+
+- A real recording with hair over a photo, and tuning the constants with it.
+- Trying it by hand in the real window.

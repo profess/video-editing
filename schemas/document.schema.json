@@ -534,7 +534,9 @@
                         "scan_lines",
                         "glitch",
                         "edges",
-                        "wave"
+                        "wave",
+                        "chroma_key",
+                        "luma_key"
                     ]
                 },
                 "enabled": {

@@ -38,7 +38,7 @@ The drawing thread asks `Player::current`. That takes the time from the sound, r
 ## Effects
 A clip with effects is drawn into a transparent work picture of the target's size at opacity 1, then each effect draws from one work picture into the next, and the last one is drawn over the canvas with the clip's opacity. A clip without effects and mask is drawn in one step. The clip's own mask is a pass before the effects, so a glow shines over the cut edge. The mask of an effect is applied in its last pass, which then needs the picture from before the effect.
 
-**To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag`, a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
+**To add one:** a row in `src/document/effects.cpp`, its name in `EffectType` (`document.hpp`), a `case` in `effect.frag` (one that makes parts see-through also needs `transparent` in its row), a test in `tests/drawing_test.cpp`, the schema snapshot, and `evals/support/document.py`. Look at it with `EFFECT_PICTURES=<folder> EFFECT_SOURCE=<video> build/app/drawing_tests --gtest_filter='*AreAllVisible'`.
 
 ## Gotchas
 - `look.glsl` is what `video` and `still` do to a colour. `still` divides by the opacity first and multiplies by it at the end.

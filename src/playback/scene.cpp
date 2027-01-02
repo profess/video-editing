@@ -64,7 +64,9 @@ LayerEffect layer_effect(const Effect& effect, double source_ms) {
 }
 
 bool covers(const VideoLayer& layer, int canvas_width, int canvas_height) {
-  return !layer.mask && covers(layer.place, canvas_width, canvas_height);
+  const bool transparent = std::ranges::any_of(
+      layer.effects, [](const LayerEffect& effect) { return effect.kind->transparent; });
+  return !layer.mask && !transparent && covers(layer.place, canvas_width, canvas_height);
 }
 
 TransitionWindow transition_window(const Clip& clip, const ActiveTransition& transition, int fps) {

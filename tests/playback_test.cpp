@@ -142,6 +142,22 @@ TEST(SceneAt, FadesTheOldClipOutUnderATransparentPicture) {
   EXPECT_EQ(opacities(11), std::pair(half, half));
 }
 
+TEST(SceneAt, FadesTheOldClipOutUnderAGreenScreen) {
+  const auto opacity_of_old = [](const char* type, std::optional<int> amount) {
+    editor::ProjectDocument document = two_clips("video", "dissolve");
+    editor::Effect effect{.type = editor::EffectType::from_string(type).value()};
+    if (amount) effect.amount_percent = std::optional(editor::IntBetween<-100, 100>(*amount));
+    auto& track = rfl::get<editor::VideoTrack>(document.tracks.at(0).variant());
+    track.clips.value().at(1).effects = std::optional(std::vector{effect});
+    const auto layers = editor::scene_at(document, 150, kFacts);
+    return std::get<editor::VideoLayer>(layers.at(0)).place.opacity;
+  };
+  EXPECT_EQ(opacity_of_old("invert", {}), 1);
+  EXPECT_EQ(opacity_of_old("chroma_key", {}), 0.5);
+  EXPECT_EQ(opacity_of_old("luma_key", {}), 0.5);
+  EXPECT_EQ(opacity_of_old("chroma_key", 0), 1);  // does nothing now
+}
+
 TEST(SceneAt, PutsShapesBelowTheTextsOfTheirTrack) {
   const editor::ProjectDocument document = parse(json::parse(R"({
       "settings": {"width": 1000, "height": 500, "fps": 30},

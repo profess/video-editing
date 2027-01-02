@@ -151,7 +151,7 @@ class Effect(DocumentModel):
         "exposure", "tint", "highlights", "shadows", "vibrance", "fade", "colorize", "split_tone",
         "keep_color", "invert", "posterize", "blur", "motion_blur", "zoom_blur", "sharpen", "glow",
         "vignette", "grain", "pixelate", "mirror", "rgb_split", "scan_lines", "glitch", "edges",
-        "wave",
+        "wave", "chroma_key", "luma_key",
     ]  # fmt: skip
     enabled: bool | None = None
     amount_percent: int | None = None
