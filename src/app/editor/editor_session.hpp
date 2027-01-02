@@ -111,6 +111,8 @@ class EditorSession : public QObject {
   /// Changes the selected clips on the kind of track of the last one. `changes` has params of
   /// `set_clip_properties`.
   Q_INVOKABLE void changeClip(const QVariantMap& changes);
+  /// Changes how time runs in the clip selected last. `params` has those of `retime_clip`.
+  Q_INVOKABLE void retime(const QVariantMap& params);
   /// Effects of the same clips. The params are those of `set_effects`.
   Q_INVOKABLE void changeEffects(const QVariantList& effects,
                                  const QString& mode = QStringLiteral("replace"));

@@ -55,11 +55,20 @@ class TrackBase(DocumentModel):
     )
 
 
+class TimePoint(DocumentModel):
+    """What a clip shows at a moment, counted from its start."""
+
+    at_ms: Ms
+    source_ms: Ms
+    jump: bool | None = None
+
+
 class Retime(DocumentModel):
     """The speed of a clip, and its length on the timeline."""
 
     speed_percent: int = Field(ge=10, le=1600)
     duration_ms: Ms
+    points: list[TimePoint] | None = None
 
 
 class Keyframe(DocumentModel):

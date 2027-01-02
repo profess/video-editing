@@ -334,6 +334,39 @@ TEST_F(Editor, ShowsTheLoudnessOfAClipThatRunsBackwards) {
   EXPECT_EQ(said, QStringList());
 }
 
+TEST_F(Editor, ShowsHowTimeRuns) {
+  session().addToTimeline(footage);
+  session().trimClip("source_out_ms", 1000, true);
+  const auto item = [&] { return rows()[1].items->rows()[0]; };
+  const auto selected = [&](const char* key) { return session().selection()[key]; };
+  EXPECT_EQ(item().time_sign, "");
+  EXPECT_EQ(selected("direction"), "forwards");
+  EXPECT_TRUE(selected("speeds").toList().isEmpty());
+
+  session().retime({{"mode", "reverse"}});
+  EXPECT_EQ(item().time_sign, "rewind");
+  EXPECT_EQ(selected("direction"), "backwards");
+  EXPECT_EQ(selected("speeds").toList(),
+            (QVariantList{QVariantMap{{"atMs", 0}, {"endMs", 1000}, {"percent", -100}}}));
+  session().undo();
+
+  session().retime({{"mode", "freeze"}, {"at_ms", 400}, {"hold_ms", 1000}});
+  EXPECT_EQ(item().time_sign, "activity");
+  EXPECT_EQ(places(1), (Places{{0, 2000}}));
+  EXPECT_EQ(selected("direction"), "mixed");
+  EXPECT_TRUE(selected("changing").toBool());
+  EXPECT_EQ(selected("speeds").toList().size(), 3);
+  session().undo();
+
+  session().retime({{"mode", "fit"}, {"duration_ms", 685}});  // 146 %
+  EXPECT_EQ(item().time_sign, "");
+  EXPECT_TRUE(item().detail.startsWith("146 % · ")) << item().detail.toStdString();
+  EXPECT_EQ(selected("speedPercent"), 146);
+  session().retime({{"mode", "normal"}});
+  EXPECT_EQ(places(1), (Places{{0, 1000}}));
+  EXPECT_EQ(said, QStringList());
+}
+
 TEST_F(Editor, TrimsAboveTheMainTrackAlone) {
   session().addToTimeline(footage);
   drag(100, y(1), 140, 5);  // onto a new track

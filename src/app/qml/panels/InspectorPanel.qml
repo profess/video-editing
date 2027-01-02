@@ -155,7 +155,8 @@ Flickable {
                     session: inspector.session
                     label: qsTr("Source in")
                     value: inspector.item.inMs ?? 0
-                    readOnly: inspector.readOnly
+                    // They can't say which part of a changing speed to keep.
+                    readOnly: inspector.readOnly || (inspector.item.speeds ?? []).length > 0
                     onCommitted: ms => inspector.session.trimClip("source_in_ms", ms, ripple.checked)
                 }
 
@@ -164,7 +165,7 @@ Flickable {
                     session: inspector.session
                     label: qsTr("Source out")
                     value: inspector.item.outMs ?? 0
-                    readOnly: inspector.readOnly
+                    readOnly: inspector.readOnly || (inspector.item.speeds ?? []).length > 0
                     onCommitted: ms => inspector.session.trimClip("source_out_ms", ms, ripple.checked)
                 }
             }

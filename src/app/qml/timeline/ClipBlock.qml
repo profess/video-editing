@@ -17,6 +17,8 @@ Rectangle {
     required property bool disabled
     required property bool hasSound
     required property bool silent
+    /// An icon for time that doesn't run evenly forwards, or empty.
+    required property string timeSign
 
     /// Its fill and edge, if all of its kind have the same.
     readonly property var colours: kind === "text" ? ["#4d8b5cf6", "#99a78bfa"] : kind === "shape" ? ["#4df59e0b", "#99fbbf24"] : null
@@ -113,13 +115,28 @@ Rectangle {
             textFormat: Text.PlainText
         }
 
-        Text {
+        Row {
             width: parent.width
             visible: block.detail !== ""
-            text: block.detail
-            color: "#b3ffffff"
-            font.pixelSize: 10
-            elide: Text.ElideRight
+            spacing: 4
+
+            Icon {
+                id: sign
+
+                visible: glyph !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                glyph: block.timeSign
+                sourceSize: Qt.size(11, 11)
+                color: "white"
+            }
+
+            Text {
+                width: parent.width - (sign.visible ? sign.width + parent.spacing : 0)
+                text: block.detail
+                color: "#b3ffffff"
+                font.pixelSize: 10
+                elide: Text.ElideRight
+            }
         }
     }
 }

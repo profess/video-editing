@@ -35,7 +35,9 @@ ColumnLayout {
         const now = session.playback.playheadMs;
         return now >= (item.startMs ?? 0) && now <= (item.endMs ?? 0);
     }
-    readonly property bool locked: readOnly || ((animated || onlyKeyframes) && (several || !atPlayhead))
+    /// A moment of the file comes more than once, or stands still (`retime_clip`).
+    readonly property bool mixed: item.direction === "mixed"
+    readonly property bool locked: readOnly || ((animated || onlyKeyframes) && (several || mixed || !atPlayhead))
 
     signal committed(double value)
 
@@ -79,7 +81,7 @@ ColumnLayout {
             implicitHeight: 22
             implicitWidth: 22
             tip: qsTr("Set a keyframe at the playhead")
-            enabled: !control.readOnly && control.atPlayhead
+            enabled: !control.readOnly && !control.mixed && control.atPlayhead
             onClicked: control.session.setKeyframe(control.animates, Math.round(control.value))
 
             Rectangle {

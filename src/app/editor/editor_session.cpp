@@ -94,6 +94,18 @@ QVariantList effects_for_window(const Clip& clip) {
   return result;
 }
 
+/// The speeds of a clip with points, one after the other; empty for every other clip.
+QVariantList speeds_for_window(const Clip& clip) {
+  QVariantList result;
+  if (!has_time_map(clip)) return result;
+  for (const TimeLine& line : lines_of(clip)) {
+    if (line.jump) continue;
+    result.append(
+        QVariantMap{{"atMs", line.at_ms}, {"endMs", line.end_ms}, {"percent", line_speed(line)}});
+  }
+  return result;
+}
+
 /// Every property of a clip, also those that are as usual.
 QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
   const auto holds = [&](const Track& track) {
@@ -106,12 +118,18 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip) {
   const auto i =
       static_cast<std::size_t>(std::ranges::find(clips, clip.id, &Clip::id) - clips.begin());
   const Ms min_ms = min_duration_ms(document);
+  static const std::map<Direction, const char*> directions = {{Direction::forwards, "forwards"},
+                                                              {Direction::backwards, "backwards"},
+                                                              {Direction::mixed, "mixed"}};
   const Clip* before = clip_before(clips, i, min_ms);
   const auto transition = active_transition(clips, i, min_ms);
   return {
       {"trackKind", text(track_kind(track))},
       {"onMainTrack", &track == &main_track(document)},
-      {"speedPercent", speed_percent(clip)},
+      {"speedPercent", constant_speed(clip).value_or(100)},
+      {"changing", !constant_speed(clip)},
+      {"direction", QLatin1String(directions.at(direction(clip)))},
+      {"speeds", speeds_for_window(clip)},
       {"volumePercent", volume_percent(clip)},
       {"muted", is_muted(clip)},
       {"fadeInMs", static_cast<qint64>(fades.in)},
@@ -807,6 +825,12 @@ void EditorSession::changeClip(const QVariantMap& changes) {
   auto params = generic(QVariant(changes)).to_object().value();
   params["clip_ids"] = id_list(ids_of(alike()));
   edit({{"set_clip_properties", rfl::Generic(std::move(params))}});
+}
+
+void EditorSession::retime(const QVariantMap& params) {
+  auto given = generic(QVariant(params)).to_object().value();
+  given["clip_id"] = last_selected();
+  edit({{"retime_clip", rfl::Generic(std::move(given))}});
 }
 
 void EditorSession::changeEffects(const QVariantList& effects, const QString& mode) {

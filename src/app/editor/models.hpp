@@ -30,6 +30,8 @@ struct ItemRow {
   bool has_sound = false;
   /// Its sound isn't heard: muted, switched off or at another speed.
   bool silent = false;
+  /// The icon for a clip that runs backwards ("rewind") or whose speed changes ("activity").
+  QString time_sign = {};
   /// Would be new if the drag ended here.
   bool ghost = false;
   /// How long the transition from the clip before it plays, or 0.

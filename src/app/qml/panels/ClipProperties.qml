@@ -12,6 +12,8 @@ ColumnLayout {
     readonly property bool readOnly: session.proposed
     readonly property bool isVideo: item.trackKind === "video"
     readonly property string clipId: item.id ?? ""
+    /// Its speed isn't one constant number; see ClipTime.
+    readonly property bool changesTime: (item.speeds ?? []).length > 0
 
     /// `changes` has params of `set_clip_properties`.
     function change(changes) {
@@ -39,6 +41,7 @@ ColumnLayout {
 
         ValueSlider {
             Layout.fillWidth: true
+            visible: !panel.changesTime
             label: qsTr("Speed")
             from: 10
             to: 400
@@ -54,8 +57,14 @@ ColumnLayout {
 
         Caption {
             Layout.fillWidth: true
-            visible: (panel.item.speedPercent ?? 100) !== 100
+            visible: !panel.changesTime && (panel.item.speedPercent ?? 100) !== 100
             text: qsTr("Silent at speeds other than 100 %")
+        }
+
+        ClipTime {
+            Layout.fillWidth: true
+            session: panel.session
+            ripple: ripple.checked
         }
 
         RowLayout {

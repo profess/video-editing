@@ -455,6 +455,49 @@ TEST_F(Window, EveryMenuEntryOfAClipWorks) {
   EXPECT_FALSE(entry("sound.m4a")->property("enabled").toBool());
 }
 
+TEST_F(Window, ChangesHowTimeRuns) {
+  open_example();
+  const auto main = [&] {
+    const auto& shown = session().tracks()->rows();
+    return std::ranges::find(shown, true, &editor::TrackRow::is_main)->items->rows()[0];
+  };
+  const auto entry = [&](const char* text) -> QObject* {
+    for (QObject* found : engine.rootObjects().first()->findChildren<QObject*>()) {
+      if (found->inherits("QQuickAction") && found->property("text") == text) return found;
+    }
+    return nullptr;
+  };
+  session().select(main().id);
+  session().playback()->seek(2000);
+  const qint64 length = main().duration_ms;
+  for (const auto& [text, expected] : std::vector<std::pair<const char*, qint64>>{
+           {"Speed up", length / 2},  // from 100 to 300 %: 200 on average
+           {"Backwards", length},
+           {"Forwards and back", 2 * length},
+           {"3 times", 3 * length + 2},
+           {"Freeze here for 1 s", length + 1000}}) {
+    SCOPED_TRACE(text);
+    QObject* action = entry(text);
+    ASSERT_TRUE(action);
+    EXPECT_TRUE(action->property("enabled").toBool());
+    QMetaObject::invokeMethod(action, "trigger");
+    EXPECT_NEAR(static_cast<double>(main().duration_ms), static_cast<double>(expected), 1);
+    EXPECT_NE(main().time_sign, "");
+    session().undo();
+  }
+  session().retime({{"mode", "reverse"}});
+  EXPECT_FALSE(entry("Slow in the middle")->property("enabled").toBool());
+  EXPECT_FALSE(entry("Speed up")->property("enabled").toBool());
+  auto* inspector = window->findChild<QQuickItem*>("inspector");
+  ASSERT_TRUE(inspector);
+  inspector->parentItem()->setProperty("currentIndex", 0);
+  screenshot("time-backwards");
+  session().retime({{"mode", "normal"}});
+  QMetaObject::invokeMethod(entry("Slow in the middle"), "trigger");
+  EXPECT_GT(main().duration_ms, length);
+  screenshot("time-ramp");
+}
+
 TEST_F(Window, SelectsSeveralAndKnowsTheKeys) {
   open_example();
   QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
