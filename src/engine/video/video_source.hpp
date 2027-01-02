@@ -28,6 +28,13 @@ class VideoSource {
   /// Asks for the pictures from `us` to `us + ahead_us`, or as many of them as fit. The newest
   /// request counts.
   void want(std::int64_t us, std::int64_t ahead_us);
+  /// The same for playing backwards: the pictures from `us - behind_us` to `us`. As files can only
+  /// be decoded forwards, it goes back in steps of `behind_us`, each from a key frame on, and
+  /// begins with the next step as soon as one is used: a step can take many more pictures than it
+  /// keeps. `behind_us` comes from `step_backwards`.
+  void want_before(std::int64_t us, std::int64_t behind_us);
+  /// How many pictures it keeps from now on.
+  void set_max_pictures(std::size_t max_pictures);
 
   struct Shown {
     std::optional<Picture> picture;
@@ -56,6 +63,8 @@ class VideoSource {
   PictureStore store_;
   std::int64_t want_us_ = 0;
   std::int64_t ahead_us_ = 0;
+  /// Playing backwards: where the wanted pictures begin; they end at `want_us_`.
+  std::optional<std::int64_t> from_us_;
   bool stop_ = false;
   std::string error_;
 

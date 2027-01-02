@@ -797,6 +797,20 @@
                 },
                 "duration_ms": {
                     "type": "integer"
+                },
+                "points": {
+                    "description": "For a speed that changes, or time that doesn't run forwards. Then speed_percent is 100, or the speed of a clip that was turned around as a whole.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__TimePoint"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -1567,6 +1581,32 @@
                 }
             },
             "required": []
+        },
+        "editor__TimePoint": {
+            "type": "object",
+            "properties": {
+                "at_ms": {
+                    "type": "integer"
+                },
+                "source_ms": {
+                    "type": "integer"
+                },
+                "jump": {
+                    "description": "From here to the next point a loop starts again. Absent if not.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "at_ms",
+                "source_ms"
+            ]
         },
         "editor__TransitionIn": {
             "type": "object",

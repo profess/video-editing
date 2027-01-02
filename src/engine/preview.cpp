@@ -5,6 +5,7 @@
 
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 
@@ -21,6 +22,12 @@ constexpr double kBehind = 0.5;
 
 /// The file of a clip with a speed runs faster or slower than the clock.
 constexpr std::int64_t ahead(int speed_percent) { return kAheadUs * speed_percent / 100; }
+
+/// How many pictures a clip may keep.
+std::size_t room_for(bool backwards, const SourceFacts& facts) {
+  return backwards ? pictures_backwards(facts.width, facts.height)
+                   : pictures_for(facts.width, facts.height);
+}
 
 }  // namespace
 
@@ -73,6 +80,23 @@ bool Preview::falling_behind() const {
   return playing_ && SoundOutput::now() - exact_at_ > kBehind;
 }
 
+void Preview::prepare(const Clip& clip, std::int64_t frame, const std::filesystem::path& file,
+                      const SourceFacts& facts, std::set<std::string>& in_use) {
+  const int fps = fps_of(document_);
+  const Motion motion = motion_at(clip, frame, fps);
+  const std::string id = decoder_id(clip.id, motion.round);
+  in_use.insert(id);
+  const std::size_t room = room_for(runs_backwards(clip), facts);
+  const auto entry = pool_.get(id, file, room);
+  if (!entry.source) return;
+  const std::int64_t us = frame_time_us(source_frame(clip, frame, fps, facts), facts.rate);
+  if (motion.backwards) {
+    entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
+  } else {
+    entry.source->want(us, ahead(motion.speed_percent));
+  }
+}
+
 /// Opens the files of clips that begin soon and decodes their first pictures. Reads their stills.
 void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) {
   const int fps = fps_of(document_);
@@ -83,7 +107,11 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
     for (std::size_t i = 0; i < clips->size(); ++i) {
       const Clip& clip = (*clips)[i];
       if (is_disabled(clip)) continue;
-      const std::int64_t start = first_frame(*clips, i, fps, min_ms);
+      std::int64_t start = first_frame(*clips, i, fps, min_ms);
+      // While it plays, the next round of a loop is what begins soon.
+      if (start * kSecond / fps <= now) {
+        start = next_round(clip, now * fps / kSecond, fps).value_or(start);
+      }
       const std::int64_t wait = start * kSecond / fps - now;
       if (wait <= 0 || wait > kOpenAheadUs) continue;
       const auto file = files_.find(clip.asset_id);
@@ -93,11 +121,7 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
         stills_.get(clip.asset_id, file->second);
         continue;
       }
-      in_use.insert(clip.id);
-      const auto entry = pool_.get(clip.id, file->second, pictures_for(facts.width, facts.height));
-      if (!entry.source) continue;
-      const std::int64_t first = source_frame(clip, start, fps, facts);
-      entry.source->want(frame_time_us(first, facts.rate), ahead(speed_percent(clip)));
+      prepare(clip, start, file->second, facts, in_use);
     }
   }
 }
@@ -125,9 +149,9 @@ std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, Preview
     frame.exact = frame.complete = false;
     return std::nullopt;
   }
-  in_use.insert(video.clip_id);
-  const auto entry =
-      pool_.get(video.clip_id, file->second, pictures_for(facts.width, facts.height));
+  for (const int round : {0, 1}) in_use.insert(decoder_id(video.clip_id, round));
+  const std::size_t room = room_for(video.ever_backwards, facts);
+  const auto entry = pool_.get(decoder_id(video.clip_id, video.round), file->second, room);
   const std::string error = entry.source ? entry.source->error() : entry.error;
   if (!error.empty()) {
     errors_[video.asset_id] = error;
@@ -135,7 +159,11 @@ std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, Preview
   }
   if (entry.source) {
     const std::int64_t us = frame_time_us(video.source_frame, facts.rate);
-    entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
+    if (playing_ && video.backwards) {
+      entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
+    } else {
+      entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
+    }
     VideoSource::Shown shown = entry.source->picture_at(us);
     frame.exact = frame.exact && shown.exact;
     if (shown.picture) return with(std::move(*shown.picture), entry.source->rotation());

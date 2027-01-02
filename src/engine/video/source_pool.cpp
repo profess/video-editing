@@ -9,12 +9,24 @@ namespace {
 
 constexpr std::size_t kMaxFiles = 6;
 
+std::size_t fitting(std::int64_t bytes, int width, int height, std::int64_t least,
+                    std::int64_t most) {
+  const std::int64_t picture = std::max<std::int64_t>(std::int64_t{width} * height * 3 / 2, 1);
+  return static_cast<std::size_t>(std::clamp<std::int64_t>(bytes / picture, least, most));
+}
+
 }  // namespace
 
+std::string decoder_id(const std::string& clip_id, int round) {
+  return round % 2 == 0 ? clip_id : clip_id + ":again";
+}
+
 std::size_t pictures_for(int width, int height) {
-  constexpr std::int64_t kBytes = 150'000'000;
-  const std::int64_t picture = std::max<std::int64_t>(std::int64_t{width} * height * 3 / 2, 1);
-  return static_cast<std::size_t>(std::clamp<std::int64_t>(kBytes / picture, 8, 48));
+  return fitting(150'000'000, width, height, 8, 48);
+}
+
+std::size_t pictures_backwards(int width, int height) {
+  return fitting(500'000'000, width, height, 40, 128);
 }
 
 SourcePool::SourcePool(std::function<void()> on_change)
@@ -38,6 +50,9 @@ SourcePool::Entry SourcePool::get(const std::string& clip_id, const std::filesys
     if (slot.entry.source) to_close_.push_back(std::move(slot.entry.source));
     slot = {.file = file, .max_pictures = max_pictures, .used = clock_};
     work_changed_.notify_one();
+  } else if (slot.max_pictures != max_pictures) {
+    slot.max_pictures = max_pictures;
+    if (slot.entry.source) slot.entry.source->set_max_pictures(max_pictures);
   }
   return slot.entry;
 }
@@ -86,6 +101,7 @@ void SourcePool::work() {
       lock.lock();
       const auto found = slots_.find(clip_id);
       if (found != slots_.end() && found->second.file == file) {
+        if (entry.source) entry.source->set_max_pictures(found->second.max_pictures);
         found->second.entry = std::move(entry);
       } else if (entry.source) {
         to_close_.push_back(std::move(entry.source));  // no longer wanted

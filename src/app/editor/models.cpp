@@ -12,6 +12,7 @@
 #include "document/animation.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "timeline/layout.hpp"
@@ -51,8 +52,12 @@ bool muted(const Track& track) {
 /// "50 % · muted · ", or nothing. In front, because a short clip cuts off the end.
 QString badge(const Clip& clip) {
   QString result;
-  if (const int speed = speed_percent(clip); speed != 100) {
-    result += QStringLiteral("%1 % · ").arg(speed);
+  if (direction(clip) == Direction::backwards) {
+    result += QStringLiteral("backwards · ");
+  } else if (const auto speed = constant_speed(clip); !speed) {
+    result += QStringLiteral("changing speed · ");
+  } else if (*speed != 100 || has_time_map(clip)) {
+    result += QStringLiteral("%1 % · ").arg(*speed);
   }
   if (is_muted(clip)) result += QStringLiteral("muted · ");
   return result;

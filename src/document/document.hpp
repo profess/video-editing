@@ -153,10 +153,25 @@ using AnimationsField =
     rfl::Description<"Values that change while it plays. Absent if there are none.",
                      std::optional<std::vector<Animation>>>;
 
+/// A moment of a clip and what it shows then. Between two points time runs evenly.
+struct TimePoint {
+  /// From the clip's start.
+  Ms at_ms = 0;
+  Ms source_ms = 0;
+  rfl::Description<"From here to the next point a loop starts again. Absent if not.",
+                   std::optional<bool>>
+      jump = std::optional<bool>();
+};
+
 /// A clip's speed, and how long it is on the timeline because of it.
 struct Retime {
   SpeedPercent speed_percent = SpeedPercent(100);
   Ms duration_ms = 0;
+  rfl::Description<
+      "For a speed that changes, or time that doesn't run forwards. Then speed_percent is 100, or "
+      "the speed of a clip that was turned around as a whole.",
+      std::optional<std::vector<TimePoint>>>
+      points = std::optional<std::vector<TimePoint>>();
 };
 
 // Fields in rfl::DefaultVal may be missing from the JSON. Any other field is required; the

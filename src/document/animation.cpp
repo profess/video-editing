@@ -77,6 +77,22 @@ bool can_animate(const Track& track, ItemKind kind, const std::string& property)
   return kind == ItemKind::clip || property != "volume_percent";
 }
 
+std::vector<Keyframe> in_other_order(const std::vector<Keyframe>& keyframes) {
+  const auto mirrored = [](const Easing& easing) {
+    if (easing.name() == "ease_in") return Easing::make<"ease_out">();
+    if (easing.name() == "ease_out") return Easing::make<"ease_in">();
+    return easing;
+  };
+  std::vector<Keyframe> result(keyframes.rbegin(), keyframes.rend());
+  for (std::size_t i = 0; i < result.size(); ++i) {
+    // The stretch after result[i] began at the keyframe that now follows it.
+    result[i].easing = i + 1 < result.size()
+                           ? mirrored(keyframes[keyframes.size() - 2 - i].easing.value())
+                           : Easing::make<"linear">();
+  }
+  return result;
+}
+
 void set_keyframes(AnimationsField& field, const std::string& property,
                    std::vector<Keyframe> keyframes) {
   Animations animations = field.value().value_or(Animations());

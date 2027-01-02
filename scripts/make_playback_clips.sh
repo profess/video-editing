@@ -55,6 +55,11 @@ first=$!
     -g 150 -keyint_min 150 -sc_threshold 0
   make vfr 1920x1080 30 "$turns,$marks,format=yuv420p,$bt709" -c:v libx264 -preset veryfast -b:v 15M \
     "${every_second[@]}" -fps_mode vfr -enc_time_base 1/120
+  # For playing backwards, where the distance of the key frames counts.
+  for keys in 60 250; do
+    make "keys_$keys" 1920x1080 60 "$marks,format=yuv420p,$bt709" -c:v libx264 -preset veryfast \
+      -b:v 20M -g "$keys" -keyint_min "$keys" -sc_threshold 0
+  done
   make upright 1080x1920 30 "$marks,transpose=cclock,format=yuv420p,$bt709" -c:v libx264 \
     -preset veryfast -b:v 15M "${every_second[@]}"
   ffmpeg -v error -y -display_rotation -90 -i "$out/upright.mp4" -c copy "$out/rotated.part.mp4"
@@ -69,4 +74,6 @@ check phone $((60 * seconds))
 check hlg $((30 * seconds))
 check long_gop $((30 * seconds))
 check vfr $((27 * seconds))
+check keys_60 $((60 * seconds))
+check keys_250 $((60 * seconds))
 check rotated $((30 * seconds))

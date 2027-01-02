@@ -15,6 +15,7 @@
 #include "engine/drawing/offscreen.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
+#include "engine/video/source_pool.hpp"
 #include "engine/video/video_source.hpp"
 #include "export/movie_writer.hpp"
 #include "media/still.hpp"
@@ -37,7 +38,7 @@ class ExactPictures {
 
   LayerPicture get(const VideoLayer& layer) {
     if (facts_.at(layer.asset_id).is_still) return with(layer, still(layer.asset_id), 0);
-    auto& source = sources_[layer.clip_id];
+    auto& source = sources_[decoder_id(layer.clip_id, layer.round)];
     try {
       if (!source) {
         source =
@@ -50,7 +51,12 @@ class ExactPictures {
       fail(layer.asset_id, error.what());
     }
     const std::int64_t us = frame_time_us(layer.source_frame, facts_.at(layer.asset_id).rate);
-    source->want(us, kAheadUs);
+    if (layer.backwards) {
+      source->want_before(us,
+                          frame_time_us(step_backwards(kPictures), facts_.at(layer.asset_id).rate));
+    } else {
+      source->want(us, kAheadUs);
+    }
     const auto until = std::chrono::steady_clock::now() + kPatience;
     while (true) {
       std::unique_lock lock(mutex_);
@@ -67,8 +73,8 @@ class ExactPictures {
 
   /// Closes the files of clips that are over, and forgets the stills that weren't used since the
   /// last call.
-  void keep_only(const std::set<std::string>& clips) {
-    std::erase_if(sources_, [&](const auto& entry) { return !clips.contains(entry.first); });
+  void keep_only(const std::set<std::string>& decoders) {
+    std::erase_if(sources_, [&](const auto& entry) { return !decoders.contains(entry.first); });
     std::erase_if(stills_, [&](const auto& entry) { return !stills_used_.contains(entry.first); });
     stills_used_.clear();
   }
@@ -144,14 +150,18 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
   for (std::int64_t number = 0; number < frames; ++number) {
     if (!on_progress(static_cast<double>(number) / static_cast<double>(frames))) return false;
     PreviewFrame frame{.width = width, .height = height, .exact = true, .complete = true};
-    std::set<std::string> clips;
+    std::set<std::string> decoders;
+    // Both of a loop, or the one for the next round would be closed.
+    const auto use = [&](const VideoLayer& video) {
+      for (const int round : {0, 1}) decoders.insert(decoder_id(video.clip_id, round));
+    };
     for (const SceneLayer& layer : scene_at(document, number, facts)) {
       if (const auto* video = std::get_if<VideoLayer>(&layer)) {
-        clips.insert(video->clip_id);
+        use(*video);
         frame.layers.emplace_back(pictures.get(*video));
       } else if (const auto* transition = std::get_if<TransitionLayer>(&layer)) {
-        clips.insert(transition->before.clip_id);
-        clips.insert(transition->after.clip_id);
+        use(transition->before);
+        use(transition->after);
         frame.layers.emplace_back(TransitionPicture{.before = pictures.get(transition->before),
                                                     .after = pictures.get(transition->after),
                                                     .code = transition->code,
@@ -165,7 +175,7 @@ bool write_movie(const ExportRequest& request, const std::filesystem::path& path
         frame.layers.emplace_back(std::get<TextLayer>(layer));
       }
     }
-    pictures.keep_only(clips);
+    pictures.keep_only(decoders);
     movie.add_picture(reinterpret_cast<const std::uint8_t*>(screen.draw(frame).constData()));
 
     const std::int64_t until = (number + 1) * kSampleRate / fps;

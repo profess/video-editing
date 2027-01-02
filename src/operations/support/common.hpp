@@ -65,6 +65,11 @@ void clear_constant(Clip& clip, const std::string& property);
 /// timeline.
 void shift_keyframes(Clip& clip, Ms by);
 
+/// Refuses a clip with points, for edits that only know source times.
+void check_no_time_map(const std::string& op, const Clip& clip, const std::string& field);
+[[noreturn]] void refuse_time_map(const std::string& op, const Clip& clip,
+                                  const std::string& field);
+
 void check_unlocked(const std::string& op, const Track& track);
 
 /// Rejects a clip that overlaps any other clip on `track`.

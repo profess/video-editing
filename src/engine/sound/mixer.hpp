@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "engine/sound/line_stretch.hpp"
 #include "engine/sound/sound_output.hpp"
 #include "media/sound_reader.hpp"
 #include "playback/audio_plan.hpp"
@@ -29,6 +30,8 @@ class Mixer {
   struct Voice {
     std::string asset_id;
     std::unique_ptr<SoundReader> reader;  // null if the file can't be read
+    /// Reads from `reader`, for a clip with points.
+    std::unique_ptr<LineStretch> stretch;
   };
   Voice& voice_for(const AudioPlanEntry& entry);
 

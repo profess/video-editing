@@ -156,6 +156,22 @@ std::string shift(const Params& p, const std::string& field) {
   return format_short(std::abs(by)) + (by < 0 ? " earlier" : " later");
 }
 
+std::string describe_retime(const Params& p) {
+  const std::string mode = p.text("mode");
+  if (mode == "ramp") return "Changed the speed of a clip over time";
+  if (mode == "reverse") return "Turned a clip around";
+  if (mode == "freeze")
+    return "Froze a picture at " + p.time("at_ms") + " for " + p.time("hold_ms");
+  if (mode == "boomerang") return "Made a clip play forwards and back";
+  if (mode == "loop") {
+    const auto times = p.get("times");
+    return "Repeated a clip " + std::to_string(times ? times->to_int64().value_or(2) : 2) +
+           " times";
+  }
+  if (mode == "fit") return "Fitted a clip to " + p.time("duration_ms");
+  return "Made a clip play normally";
+}
+
 std::string describe_roll_slip_slide(const Params& p) {
   const std::string mode = p.text("mode");
   if (mode == "roll") return "Moved a cut " + shift(p, "by_ms");
@@ -199,6 +215,8 @@ std::string describe_operation(const std::string& op, const Generic& params) {
   }
   if (op == "trim_clip") {
     std::string parts;
+    if (p.get("new_start_ms")) parts = "from " + p.time("new_start_ms");
+    if (p.get("new_end_ms")) parts += (parts.empty() ? "to " : " to ") + p.time("new_end_ms");
     if (p.get("source_in_ms")) parts = "in " + p.time("source_in_ms");
     if (p.get("source_out_ms")) {
       parts += (parts.empty() ? "out " : ", out ") + p.time("source_out_ms");
@@ -206,6 +224,7 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     return "Trimmed a clip (" + parts + ")" + (p.flag("ripple") ? ", ripple" : "");
   }
   if (op == "set_clip_properties") return describe_properties(p);
+  if (op == "retime_clip") return describe_retime(p);
   if (op == "set_effects") return describe_effects(p);
   if (op == "set_transition") return describe_transition(p);
   if (op == "set_keyframes") {
@@ -274,7 +293,7 @@ std::string plain_message(const OperationError& error) {
       {"too_short", "Nothing can be shorter than one frame."},
       {"negative_time", "Nothing can start before 0:00."},
       {"source_range_invalid", "The file has nothing there. Choose times within its length."},
-      {"outside_clip", "Move the playhead inside a clip to split it."},
+      {"outside_clip", "Choose a time inside the clip."},
       {"last_video_track", "A project needs at least one video track."},
       {"clip_not_found", "The clip is gone."},
       {"text_not_found", "The text is gone."},
@@ -304,6 +323,14 @@ std::string plain_message(const OperationError& error) {
       {"keyframes_not_increasing", "Two keyframes are at the same time."},
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
+      {"time_map_fixed",
+       "The speed of this clip changes, so this isn’t possible. It can be made shorter, or set to "
+       "normal first."},
+      {"speed_not_possible", "The speed must be from 10 to 1600 %."},
+      {"too_many_points", "The speed of this clip changes too often."},
+      {"keyframes_need_one_direction",
+       "This needs clips that run in one direction, without a freeze or a loop."},
+      {"easing_not_possible", "Hold doesn’t work on a clip that runs backwards."},
       {"setting_not_available", "This type doesn’t have that setting."},
       {"too_many_effects", "A clip can have at most 8 effects."},
       {"words_mismatch", "The times of the words don’t fit the text."},

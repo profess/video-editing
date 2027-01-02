@@ -111,6 +111,27 @@ TEST(PictureStore, KeepsWhatComesNextWhilePlaying) {
 
 // --- sound samples between threads ---
 
+TEST(PictureStore, KeepsAStepBackWhilePlayingBackwards) {
+  PictureStore store = filled(4, {0, 100, 200, 300, 400, 500, 600});
+  // Those before the range go first, then those after it.
+  EXPECT_TRUE(store.trim_to_range(200, 400));
+  EXPECT_EQ(store.size(), 4);
+  EXPECT_FALSE(store.closest(0).exact);
+  EXPECT_TRUE(store.closest(200).exact);
+  EXPECT_TRUE(store.closest(400).exact);
+  EXPECT_TRUE(store.closest(500).exact);
+  store.set_max(2);
+  EXPECT_FALSE(store.trim_to_range(200, 400)) << "three pictures don't fit";
+  EXPECT_EQ(store.size(), 2);
+}
+
+TEST(PictureStore, LaterPicturesDoNotMakeItFull) {
+  // As after a loop's jump back: what is there belongs to the end of the round.
+  const PictureStore store = filled(5, {1000, 1100, 1200, 1300, 1400});
+  EXPECT_TRUE(store.is_full_between(1000, 1400));
+  EXPECT_FALSE(store.is_full_between(0, 400));
+}
+
 TEST(RingBuffer, KeepsOrderBetweenThreads) {
   editor::RingBuffer ring(1000);
   constexpr int kCount = 200'000;
@@ -225,6 +246,27 @@ TEST_P(DecodeFile, FindsTheClosestPictureWhereverItJumps) {
     ASSERT_TRUE(shown.exact) << us << " " << source.error();
     const auto distance = [&](std::int64_t time) { return std::abs(time - us); };
     EXPECT_EQ(shown.picture->us, std::ranges::min(times, {}, distance)) << us;
+  }
+}
+
+TEST_P(DecodeFile, FindsEveryPictureBackwards) {
+  const fs::path file = GetParam();
+  auto times = editor::VideoDecoder::all_times(file);
+  std::ranges::sort(times);
+  editor::VideoSource source(file, 8, [] {});
+  source.set_max_pictures(16);
+  // All pictures of the last second and a half, from the end on.
+  const std::size_t count = std::min<std::size_t>(times.size(), 45);
+  for (std::size_t i = 1; i <= count; ++i) {
+    const std::int64_t us = times[times.size() - i];
+    source.want_before(us, (editor::step_backwards(16)) * 33'333);
+    editor::VideoSource::Shown shown;
+    for (int tries = 0; tries < 5000 && !shown.exact; ++tries) {
+      shown = source.picture_at(us);
+      if (!shown.exact) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    ASSERT_TRUE(shown.exact) << us;
+    EXPECT_EQ(shown.picture->us, us);
   }
 }
 

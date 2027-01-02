@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "footage/layer_state.hpp"
 #include "footage/tokens.hpp"
 
@@ -86,10 +87,9 @@ std::vector<FootageMatch::Shown> shown_parts(const ProjectDocument& document,
     if (!clips) continue;
     for (const Clip& clip : *clips) {
       if (clip.asset_id != asset_id || is_disabled(clip)) continue;
-      const Ms from = std::max(source_in_ms, clip.source_in_ms);
-      const Ms to = std::min(source_out_ms, clip.source_out_ms);
-      if (from < to)
-        shown.push_back({track_id(track), timeline_at(clip, from), timeline_at(clip, to)});
+      if (const auto range = timeline_range(clip, source_in_ms, source_out_ms)) {
+        shown.push_back({track_id(track), range->first, range->second});
+      }
     }
   }
   return shown;

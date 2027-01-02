@@ -91,6 +91,9 @@ class Preview {
   /// next, and marks the frame if it isn't ready.
   std::optional<LayerPicture> picture_of(const VideoLayer& video, PreviewFrame& frame,
                                          std::set<std::string>& in_use);
+  /// Gets the pictures of a clip ready that it shows from `frame` on.
+  void prepare(const Clip& clip, std::int64_t frame, const std::filesystem::path& file,
+               const SourceFacts& facts, std::set<std::string>& in_use);
   void prepare_upcoming(std::int64_t now, std::set<std::string>& in_use);
 
   ProjectDocument document_;

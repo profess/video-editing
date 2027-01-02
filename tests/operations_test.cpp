@@ -201,8 +201,8 @@ TEST(ToolSchemas, AreExactlyTheWebApps) {
     EXPECT_EQ(actual[name], tool) << name << " differs: " << json::diff(tool, actual[name]);
   }
   EXPECT_EQ(actual.size(),
-            expected.size() + 20);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
-                                    // plan 24: 3
+            expected.size() + 21);  // plan 10: 4, plan 21: set_effects, plans 22 and 23: 6 each,
+                                    // plan 24: 3, plan 27: retime_clip
 }
 
 TEST(ReadTools, ReturnWhatTheWebAppReturns) {

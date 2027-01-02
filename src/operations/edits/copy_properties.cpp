@@ -3,6 +3,7 @@
 
 #include "document/animation.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -36,7 +37,10 @@ void copy_animation(const Clip& from, Clip& to) {
     for (Animation& animation : *animations) {
       clear_constant(to, animation.property.name());
       for (Keyframe& keyframe : animation.keyframes) {
-        keyframe.at_ms += to.source_in_ms - from.source_in_ms;
+        // They begin where the clip begins: backwards that is its out point.
+        keyframe.at_ms += direction(from) == Direction::backwards
+                              ? to.source_out_ms - from.source_out_ms
+                              : to.source_in_ms - from.source_in_ms;
       }
     }
   }
@@ -117,8 +121,19 @@ CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams
   const Clip from = *found;
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
   for (const Target& target : targets) check_kind(*target.track, target.clip->id, from, parts);
-  // First, because it decides which constant values are possible.
   const bool animate = std::ranges::find(parts, "animation") != parts.end();
+  if (animate && from.animations.value()) {
+    for (const Target& target : targets) {
+      if (direction(from) != Direction::mixed && direction(from) == direction(*target.clip)) {
+        continue;
+      }
+      throw OperationError(kOp, "keyframes_need_one_direction",
+                           "the animation can only be copied between clips that both run forwards "
+                           "or both run backwards, without a freeze or a loop",
+                           target.field);
+    }
+  }
+  // First, because it decides which constant values are possible.
   for (const Target& target : targets) {
     if (animate) copy_animation(from, *target.clip);
     for (const std::string& part : parts) copy_part(part, from, *target.clip);

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "document/time_map.hpp"
+
 namespace editor {
 namespace {
 
@@ -123,6 +125,20 @@ void shift_keyframes(Clip& clip, Ms by) {
     for (Keyframe& keyframe : animation.keyframes) keyframe.at_ms += by;
   }
   clip.animations = std::move(animations);
+}
+
+void refuse_time_map(const std::string& op, const Clip& clip, const std::string& field) {
+  throw OperationError(
+      op, "time_map_fixed",
+      "clip " + clip.id +
+          (is_freeze(clip) ? " is a still picture; only its length can be made shorter"
+                           : " has a changing speed; set it to normal first (retime_clip, mode "
+                             "normal)"),
+      field);
+}
+
+void check_no_time_map(const std::string& op, const Clip& clip, const std::string& field) {
+  if (has_time_map(clip)) refuse_time_map(op, clip, field);
 }
 
 void check_unlocked(const std::string& op, const Track& track) {

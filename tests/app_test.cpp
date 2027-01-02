@@ -303,6 +303,37 @@ TEST_F(Editor, KnowsHowLoudAClipIs) {
   EXPECT_LT(levels(100, 600, 1)[0], 0.1F);
 }
 
+TEST_F(Editor, ShowsTheLoudnessOfAClipThatRunsBackwards) {
+  session().addToTimeline(footage);
+  const std::string id = session().selected_id().toStdString();
+  session().trimClip("source_out_ms", 3000, true);
+  const auto levels = [&](int from, int to, int count) {
+    return session().levels_of(id, from, to, count);
+  };
+  ASSERT_TRUE(wait([&] { return !levels(0, 3000, 1).empty(); }));
+  const auto retime = [&](const nlohmann::json& params) {
+    nlohmann::json all = params;
+    all["clip_id"] = id;
+    session().edit({{"retime_clip", generic(all)}});
+  };
+  const std::vector<float> forwards = levels(0, 3000, 6);  // bars of 500 ms
+  const std::vector<float> small = levels(0, 3000, 60);
+  retime({{"mode", "reverse"}});
+  std::vector<float> mirrored = levels(0, 3000, 6);
+  std::ranges::reverse(mirrored);
+  for (std::size_t i = 0; i < 6; ++i) EXPECT_NEAR(mirrored[i], forwards[i], 0.05) << i;
+  mirrored = levels(0, 3000, 60);
+  // At the edges a bar may take the next window of 100 ms, so only in the middle of a part.
+  EXPECT_GT(mirrored[10], 0.5F);
+  EXPECT_LT(mirrored[30], 0.1F);  // 1.5 s: the silence
+  EXPECT_GT(small[10], 0.5F);
+  retime({{"mode", "reverse"}});
+  session().trimClip("source_out_ms", 1000, true);
+  retime({{"mode", "loop"}, {"times", 2}});
+  EXPECT_EQ(levels(0, 1000, 10), levels(1001, 2001, 10));
+  EXPECT_EQ(said, QStringList());
+}
+
 TEST_F(Editor, TrimsAboveTheMainTrackAlone) {
   session().addToTimeline(footage);
   drag(100, y(1), 140, 5);  // onto a new track

@@ -1,6 +1,7 @@
 #include "engine/sound/mixer.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <exception>
 #include <utility>
 
@@ -21,6 +22,35 @@ double heard_gain(const AudioPlanEntry& entry, std::int64_t at) {
                     static_cast<double>(after - before);
 }
 
+/// Reads the file a second at a time and keeps the last three: a reader has to seek for everything
+/// that isn't right after its last read, and a stretcher goes back again and again.
+SoundSource in_blocks(SoundReader& reader) {
+  struct Block {
+    std::int64_t number;
+    std::vector<float> samples;
+  };
+  constexpr std::int64_t kFrames = SoundReader::kRate;
+  return [&reader, blocks = std::deque<Block>()](std::int64_t from, float* out,
+                                                 std::int64_t frames) mutable {
+    for (std::int64_t at = from; at < from + frames;) {
+      const std::int64_t number = at / kFrames;
+      auto block = std::ranges::find(blocks, number, &Block::number);
+      if (block == blocks.end()) {
+        std::vector<float> samples(static_cast<std::size_t>(kFrames * kChannels));
+        reader.read(number * kFrames, samples.data(), kFrames);
+        if (blocks.size() == 3) blocks.pop_front();
+        blocks.push_back({number, std::move(samples)});
+        block = blocks.end() - 1;
+      }
+      const std::int64_t offset = at - number * kFrames;
+      const std::int64_t count = std::min(kFrames - offset, from + frames - at);
+      std::copy_n(block->samples.begin() + offset * kChannels, count * kChannels,
+                  out + (at - from) * kChannels);
+      at += count;
+    }
+  };
+}
+
 }  // namespace
 
 Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
@@ -29,7 +59,7 @@ Mixer::Mixer(AudioPlan plan, std::map<std::string, std::filesystem::path> files)
 Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
   const auto found = voices_.find(entry.clip_id);
   if (found != voices_.end()) return found->second;
-  Voice voice{.asset_id = entry.asset_id, .reader = nullptr};
+  Voice voice{.asset_id = entry.asset_id, .reader = nullptr, .stretch = nullptr};
   // Cuts often continue with the same file: then its reader only has to seek.
   if (const auto idle = idle_.find(entry.asset_id); idle != idle_.end()) {
     voice.reader = std::move(idle->second);
@@ -40,6 +70,9 @@ Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
       // Silent.
     }
+  }
+  if (voice.reader && !entry.lines.empty()) {
+    voice.stretch = std::make_unique<LineStretch>(entry.lines, in_blocks(*voice.reader));
   }
   return voices_.emplace(entry.clip_id, std::move(voice)).first->second;
 }
@@ -54,8 +87,12 @@ void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
     Voice& voice = voice_for(entry);
     if (voice.reader) {
       try {
-        voice.reader->read(entry.source_start_sample + first - entry.start_sample, block_.data(),
-                           last - first);
+        if (voice.stretch) {
+          voice.stretch->read(first - entry.start_sample, block_.data(), last - first);
+        } else {
+          voice.reader->read(entry.source_start_sample + first - entry.start_sample, block_.data(),
+                             last - first);
+        }
         float* to = out + (first - from) * kChannels;
         const bool unchanged = is_unchanged(entry);
         for (std::int64_t i = 0; i < last - first; ++i) {
@@ -67,6 +104,7 @@ void Mixer::render(std::int64_t from, float* out, std::int64_t frames) {
           }
         }
       } catch (const std::exception&) {
+        voice.stretch.reset();
         voice.reader.reset();  // damaged: silent from here on
       }
     }

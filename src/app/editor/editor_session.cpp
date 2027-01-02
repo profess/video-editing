@@ -14,6 +14,7 @@
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
 #include "document/text_style.hpp"
+#include "document/time_map.hpp"
 #include "document/transition_kinds.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
@@ -355,8 +356,10 @@ std::vector<float> EditorSession::levels_of(const std::string& clip_id, Ms from_
   std::vector<float> levels;
   levels.reserve(static_cast<std::size_t>(count));
   for (Ms part = 0; part < count; ++part) {
-    const auto first = loudness->windows.begin() + window(part);
-    const int loudest = *std::max_element(first, loudness->windows.begin() + window(part + 1) + 1);
+    // Backwards and over a jump the second one is the earlier.
+    const auto [first, second] = std::minmax({window(part), window(part + 1)});
+    const int loudest = *std::max_element(loudness->windows.begin() + first,
+                                          loudness->windows.begin() + second + 1);
     // From -60 LUFS, nothing, to -6, the full height.
     levels.push_back(std::clamp((static_cast<float>(loudest) / 10 + 60) / 54, 0.0F, 1.0F));
   }
@@ -832,8 +835,10 @@ void EditorSession::setKeyframe(const QString& property, int value) {
   if (const auto* keyframes = item->clip   ? keyframes_of(*item->clip, name)
                               : item->text ? keyframes_of(*item->text, name)
                                            : keyframes_of(*item->shape, name)) {
-    const auto same = std::ranges::find(*keyframes, stored, &Keyframe::at_ms);
-    if (same != keyframes->end()) easing = same->easing.value().name();
+    const bool backwards = item->clip && direction(*item->clip) == Direction::backwards;
+    const std::vector<Keyframe> present = backwards ? in_other_order(*keyframes) : *keyframes;
+    const auto same = std::ranges::find(present, stored, &Keyframe::at_ms);
+    if (same != present.end()) easing = same->easing.value().name();
   }
   edit({{"set_keyframes",
          object({{"item_id", last_selected()},

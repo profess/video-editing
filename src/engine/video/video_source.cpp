@@ -36,8 +36,29 @@ void VideoSource::want(std::int64_t us, std::int64_t ahead_us) {
     const std::scoped_lock lock(mutex_);
     want_us_ = us;
     ahead_us_ = ahead_us;
+    from_us_.reset();
   }
   wanted_changed_.notify_one();
+}
+
+void VideoSource::want_before(std::int64_t us, std::int64_t behind_us) {
+  {
+    const std::scoped_lock lock(mutex_);
+    if (!from_us_ || us > want_us_ || us < *from_us_) {
+      from_us_ = us - behind_us;
+    } else if (us - *from_us_ < behind_us) {
+      *from_us_ -= behind_us;
+    }
+    from_us_ = std::max<std::int64_t>(*from_us_, 0);
+    want_us_ = us;
+    ahead_us_ = 0;
+  }
+  wanted_changed_.notify_one();
+}
+
+void VideoSource::set_max_pictures(std::size_t max_pictures) {
+  const std::scoped_lock lock(mutex_);
+  store_.set_max(max_pictures);
 }
 
 VideoSource::Shown VideoSource::picture_at(std::int64_t us) const {
@@ -61,9 +82,14 @@ void VideoSource::work() {
         std::optional<std::int64_t> found;
         wanted_changed_.wait(lock, [&] {
           if (stop_) return true;
+          if (from_us_) {
+            found = store_.first_gap(*from_us_, want_us_);
+            return found.has_value();
+          }
           found = store_.first_gap(want_us_, want_us_ + ahead_us_);
           // Decoding more than fits would drop pictures just to decode them again.
-          if (found && *found > want_us_ && store_.is_full_after(want_us_)) found.reset();
+          if (found && *found > want_us_ && store_.is_full_between(want_us_, want_us_ + ahead_us_))
+            found.reset();
           return found.has_value();
         });
         if (stop_ || !found) return;
@@ -116,7 +142,12 @@ void VideoSource::decode_towards(std::int64_t us) {
   const std::int64_t time = picture->us;
   store_.add(std::move(*picture), position_);
   position_ = time;
-  store_.trim(want_us_, ahead_us_ > 0);
+  if (!from_us_) {
+    store_.trim(want_us_, ahead_us_ > 0);
+  } else if (!store_.trim_to_range(*from_us_, want_us_)) {
+    // More pictures than an even rate has. Without this they would be decoded again and again.
+    from_us_ = (*from_us_ + want_us_) / 2;
+  }
 }
 
 }  // namespace editor

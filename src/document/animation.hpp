@@ -35,6 +35,12 @@ Limits limits_of(ItemKind kind, const std::string& property);
 /// Whether an item of this kind on this track can have the animation.
 bool can_animate(const Track& track, ItemKind kind, const std::string& property);
 
+/// The keyframes of a clip that runs backwards, in order of time if they were in that of the
+/// source, and the other way round. Each curve stays with its stretch between two keyframes,
+/// mirrored; the last one means nothing and is linear. `hold` isn't mirrored: played backwards it
+/// jumps at once.
+std::vector<Keyframe> in_other_order(const std::vector<Keyframe>& keyframes);
+
 /// Replaces the animation of a property. Without keyframes it is removed.
 void set_keyframes(AnimationsField& field, const std::string& property,
                    std::vector<Keyframe> keyframes);

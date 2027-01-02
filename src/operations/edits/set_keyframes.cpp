@@ -5,6 +5,7 @@
 #include "document/animation.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
+#include "document/time_map.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -59,6 +60,7 @@ struct Item {
     return visit([](const auto& item) { return end_ms(item); });
   }
   Ms stored_time(Ms at) const { return clip ? source_at(*clip, at) : at - start(); }
+  Direction runs() const { return clip ? direction(*clip) : Direction::forwards; }
   AnimationsField& animations() const {
     return *visit([](auto& item) { return &item.animations; });
   }
@@ -88,9 +90,24 @@ Item find_item(ProjectDocument& document, const std::string& id) {
   throw OperationError(kOp, "item_not_found", "no clip, text or shape with id " + id, "item_id");
 }
 
-/// Checks the given keyframes and gives them their stored times.
+/// On a clip that runs backwards a hold doesn't hold, so only one that is there can be sent back.
+void check_easing(const std::vector<Keyframe>& present, const Keyframe& keyframe,
+                  const std::string& field) {
+  const std::string easing = keyframe.easing.value().name();
+  if (easing != "hold") return;
+  const auto same = std::ranges::find(present, keyframe.at_ms, &Keyframe::at_ms);
+  if (same != present.end() && same->easing.value().name() == easing) return;
+  throw OperationError(kOp, "easing_not_possible",
+                       "hold doesn't work on a clip that runs backwards; use two keyframes one "
+                       "frame apart",
+                       field + ".easing");
+}
+
+/// Checks the given keyframes and gives them their stored times, still in order of time. `present`
+/// are those the item has, in the same order.
 std::vector<Keyframe> converted(const Item& item, const std::string& property,
-                                const std::vector<NewKeyframe>& given) {
+                                const std::vector<NewKeyframe>& given,
+                                const std::vector<Keyframe>& present) {
   std::vector<Keyframe> result;
   const Limits limits = limits_of(item.kind(), property);
   for (std::size_t i = 0; i < given.size(); ++i) {
@@ -103,7 +120,9 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property,
                            field + ".at_ms");
     }
     const Ms stored = item.stored_time(at);
-    if (!result.empty() && stored <= result.back().at_ms) {
+    const bool backwards = item.runs() == Direction::backwards;
+    if (!result.empty() &&
+        (backwards ? stored >= result.back().at_ms : stored <= result.back().at_ms)) {
       throw OperationError(kOp, "keyframes_not_increasing",
                            "keyframes must be in order of time, each at a time of its own",
                            field + ".at_ms");
@@ -116,6 +135,7 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property,
                            field + ".value");
     }
     result.push_back({.at_ms = stored, .value = value, .easing = given[i].easing.value().value()});
+    if (backwards) check_easing(present, result.back(), field);
   }
   return result;
 }
@@ -131,8 +151,18 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
         property + " can't be animated for an item on this " + track_kind(*item.track) + " track",
         "property");
   }
-  std::vector<Keyframe> keyframes = converted(item, property, raw(p.keyframes));
+  if (item.runs() == Direction::mixed && !raw(p.keyframes).empty()) {
+    throw OperationError(kOp, "keyframes_need_one_direction",
+                         "clip " + item.clip->id +
+                             " stands still, turns around or repeats, so a moment of it can come "
+                             "more than once; it can't get keyframes",
+                         "item_id");
+  }
+  const bool backwards = item.runs() == Direction::backwards;
   const std::vector<Keyframe>* before = item.keyframes(property);
+  const std::vector<Keyframe> present =
+      before ? (backwards ? in_other_order(*before) : *before) : std::vector<Keyframe>();
+  std::vector<Keyframe> keyframes = converted(item, property, raw(p.keyframes), present);
   const bool add = p.mode.value().value().name() == "add";
   if (keyframes.empty() && (add || !before)) {
     throw OperationError(kOp, "nothing_to_change",
@@ -140,8 +170,9 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
                          "keyframes");
   }
   if (add && before) {
-    std::map<Ms, Keyframe> all;
-    for (const Keyframe& keyframe : *before) all.insert_or_assign(keyframe.at_ms, keyframe);
+    const auto earlier = [&](Ms a, Ms b) { return backwards ? a > b : a < b; };
+    std::map<Ms, Keyframe, decltype(earlier)> all(earlier);
+    for (const Keyframe& keyframe : present) all.insert_or_assign(keyframe.at_ms, keyframe);
     for (const Keyframe& keyframe : keyframes) all.insert_or_assign(keyframe.at_ms, keyframe);
     keyframes.clear();
     for (const auto& [at, keyframe] : all) keyframes.push_back(keyframe);
@@ -150,6 +181,7 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
                            "keyframes");
     }
   }
+  if (backwards) keyframes = in_other_order(keyframes);
   if (!keyframes.empty()) item.clear_constant(property);
   set_keyframes(item.animations(), property, std::move(keyframes));
   return {};
