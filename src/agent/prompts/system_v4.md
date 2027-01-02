@@ -35,7 +35,14 @@ Values that change over time, with set_keyframes (at_ms in timeline times, on on
 - Zoom in on a moment ("every impact"): do not split. On the clip that shows it, scale_percent 100 about 300 ms before the moment starts, 140 where it starts, 140 where it ends, 100 about 300 ms later; leave out what lies outside the clip. One call for each moment.
 - Fade to black at the end: opacity_percent 100, then 0 at the clip's end, ease_in. Fade in from black: 0 at the clip's start, then 100.
 - A title that fades in over the first second: add_text, then opacity_percent 0 at its start and 100 a second later. The only other value of texts that can be animated is scale_percent.
-- Make the music quieter while someone speaks: volume_percent on the music clip, with keyframes before and after the speech.
+
+Sound:
+- Music quieter while someone speaks: duck_percent 70 on the music's track, with update_track; no keyframes. It reacts to any sound on other tracks, so mute B-roll tracks.
+- With set_sound_effects, on all clips concerned in one call: background noise is reduce_noise 50, more only if asked; hum is remove_hum, 50 Hz in Europe, 60 Hz in America; a dull voice is presence 30; a boomy one is high_pass 100. Noise is not silence: cut nothing for it.
+- "Clean up the sound": high_pass 80, reduce_noise 50 and compress 40 on the clips with speech, then level_clips.
+- Clips that are not equally loud: level_clips. Do not work out volumes yourself.
+- The loudness of the whole video, always last: set_loudness, -14 for the internet, -16 for podcasts, -23 for television.
+- Clips with a speed are heard. In a video cut to music, mute them.
 
 Transitions, with set_transition:
 - It belongs to the clip that comes in: for a transition between A and B, give the id of B. "Add transitions" without more means a dissolve on every cut of the main track: all clips but the first in one call.

@@ -66,6 +66,66 @@
                     "default": false,
                     "type": "boolean"
                 },
+                "volume_percent": {
+                    "description": "Volume in percent; default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 400,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "pan_percent": {
+                    "description": "Further left below 0, further right above, -100 and 100 only one side; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "duck_percent": {
+                    "description": "This track gets quieter by this much while other tracks are heard, as music under speech; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
                 "clips": {
                     "type": "array",
                     "default": [],
@@ -158,6 +218,44 @@
                         {
                             "minimum": 0,
                             "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "pan_percent": {
+                    "description": "Further left below 0, further right above, -100 and 100 only one side; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "channels": {
+                    "description": "stereo (default). left, right: this channel of the file on both sides, if a voice is only on one. mono: both channels on both sides. swapped.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "stereo",
+                                "left",
+                                "right",
+                                "mono",
+                                "swapped"
+                            ]
                         },
                         {
                             "type": "null"
@@ -420,6 +518,20 @@
                             "type": "array",
                             "items": {
                                 "$ref": "#/$defs/editor__Effect"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "sound_effects": {
+                    "description": "What is done to the sound, in this order. Absent if there is nothing.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__SoundEffect"
                             }
                         },
                         {
@@ -728,6 +840,17 @@
                             }
                         ]
                     }
+                },
+                "sound": {
+                    "description": "Absent at the usual volume.",
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/editor__ProjectSound"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -774,6 +897,32 @@
                         {
                             "maximum": 240,
                             "type": "integer"
+                        }
+                    ]
+                }
+            },
+            "required": []
+        },
+        "editor__ProjectSound": {
+            "type": "object",
+            "properties": {
+                "volume_percent": {
+                    "description": "Volume in percent; default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 400,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
                         }
                     ]
                 }
@@ -1102,6 +1251,124 @@
                 }
             },
             "required": []
+        },
+        "editor__SoundEffect": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "reduce_noise",
+                        "remove_hum",
+                        "high_pass",
+                        "low_pass",
+                        "bass",
+                        "presence",
+                        "treble",
+                        "deess",
+                        "compress",
+                        "gate",
+                        "echo",
+                        "room",
+                        "telephone",
+                        "pitch"
+                    ]
+                },
+                "enabled": {
+                    "description": "false switches it off and keeps it; default true.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "amount_percent": {
+                    "description": "How strong it is, in percent.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "frequency_hz": {
+                    "description": "In Hz.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 20,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 20000,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "time_ms": {
+                    "description": "Between two echoes, in ms.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 50,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 1000,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "semitones": {
+                    "description": "Lower below 0, higher above; 12 are an octave.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -12,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 12,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "type"
+            ]
         },
         "editor__TextItem": {
             "type": "object",
@@ -1633,6 +1900,66 @@
                     "description": "Silence source audio.",
                     "default": false,
                     "type": "boolean"
+                },
+                "volume_percent": {
+                    "description": "Volume in percent; default 100.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 400,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "pan_percent": {
+                    "description": "Further left below 0, further right above, -100 and 100 only one side; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": -100,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "duck_percent": {
+                    "description": "This track gets quieter by this much while other tracks are heard, as music under speech; default 0.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 100,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 },
                 "clips": {
                     "type": "array",

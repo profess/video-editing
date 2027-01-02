@@ -17,8 +17,9 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `project_test.cpp`: the project file: reopening, undo across reopening, failed writes, a killed writer, locks, moved media, proposals.
 - `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags, and the commands of `quick_edits`.
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
+- `sound_test.cpp`: each sound effect on tones and bursts, jumps, speeds, and the mixer: pan, echo, ducking, limiter, loudness. The expected values are those of plan 25 §4.9. In this file a list of tracks or clips is a `Jsons`, because `{x}` alone would be a copy of `x`.
 - `drawing_test.cpp`: pictures, effects and texts (also outline, highlight, rotation) drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21, those of shapes from the table in plan 24 §4.9. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
-- `export_test.cpp`: exported frames match the preview, sound sits right, cancelling leaves nothing.
+- `export_test.cpp`: exported frames match the preview, sound sits right and is as loud as estimated, cancelling leaves nothing.
 - `export_formats_test.cpp`: every format, size, part and kind of captions, read back with FFmpeg. `caption_file_test.cpp`: SRT and WebVTT, and which options are refused.
 - `app_export_test.cpp`: exporting with options, another size for the project, and caption files, as the window calls them.
 - `app_test.cpp`: the classes behind the window: commands, lists, drags, messages.

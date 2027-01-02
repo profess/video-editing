@@ -23,14 +23,16 @@ struct SetClipPropertiesParams {
   Description<"Ids of the clips; all get the same values.", Ids> clip_ids =
       Ids(std::vector<std::string>(1));
   Description<
-      "Speed in percent: 50 is half speed, 200 is double speed, 100 is normal. A clip whose speed "
-      "isn't 100 is silent. Video tracks only.",
+      "Speed in percent: 50 is half speed, 200 is double speed, 100 is normal. From 25 to 400 the "
+      "sound keeps its pitch; outside it is silent. Video tracks only.",
       std::optional<SpeedPercent>>
       speed_percent;
   VolumePercent volume_percent;
   ClipMuted muted;
   FadeIn fade_in_ms;
   FadeOut fade_out_ms;
+  PanPercent pan_percent;
+  ClipChannels channels;
   OpacityPercent opacity_percent;
   ScalePercent scale_percent;
   XPercent x_percent;
@@ -205,7 +207,8 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
                                const EditContext& context) {
   const auto& speed = p.speed_percent.value();
   if (!speed && !p.volume_percent.value() && !p.muted.value() && !p.fade_in_ms.value() &&
-      !p.fade_out_ms.value() && !p.disabled.value() && picture_properties(p).empty()) {
+      !p.fade_out_ms.value() && !p.pan_percent.value() && !p.channels.value() &&
+      !p.disabled.value() && picture_properties(p).empty()) {
     throw OperationError(kOp, "nothing_to_change", "give at least one property to change");
   }
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
@@ -216,6 +219,10 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
     apply(p.volume_percent, 100, clip.volume_percent, clip, "volume_percent");
     apply(p.muted, false, clip.muted);
     set_fades(clip, duration_ms(clip), p);
+    apply(p.pan_percent, 0, clip.pan_percent);
+    if (const auto& channels = p.channels.value()) {
+      clip.channels = channels->name() == "stereo" ? ClipChannels{} : p.channels;
+    }
     apply(p.opacity_percent, 100, clip.opacity_percent, clip, "opacity_percent");
     apply(p.scale_percent, 100, clip.scale_percent, clip, "scale_percent");
     apply(p.x_percent, 0, clip.x_percent, clip, "x_percent");
@@ -239,11 +246,10 @@ CreatedIds set_clip_properties(ProjectDocument& document, const SetClipPropertie
 OperationSpec set_clip_properties_spec() {
   return edit_spec<SetClipPropertiesParams>(
       kOp,
-      "Change how clips play and look: speed, volume, fades of the sound, size, place, rotation, "
+      "Change how clips play and look: speed, volume, fades of the sound, left and right, size, "
+      "place, rotation, "
       "opacity, colours, shake, flip; or switch them off. Give every clip that should get the same "
-      "values in one call. A "
-      "clip whose speed "
-      "isn't 100 is silent. Changing the speed moves everything after the clip; for a clip on a "
+      "values in one call. Changing the speed moves everything after the clip; for a clip on a "
       "track above the main video use ripple=false, so that the video below stays. To change only "
       "a part of a clip, split it first.",
       set_clip_properties);

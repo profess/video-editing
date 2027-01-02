@@ -9,7 +9,7 @@ What belongs on the screen and in the sound at each moment. The playback rules, 
 - `shake.hpp/.cpp`: how far a shaking picture is from its place at a frame.
 - `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity. `contain_rect` is in `src/document/canvas`, because operations need it too.
 - `shape_place.hpp/.cpp`: where a shape lies on the canvas, in pixels, and how much of it has grown (`reveal`).
-- `audio_plan.hpp/.cpp`: which piece of which file sounds when, and how loud, with fades. Clips that are muted or have a speed are not in it.
+- `audio_plan.hpp/.cpp`: which piece of which file sounds when, how fast and how loud, with fades, pan, channels and effects, and how each track and the whole are mixed. Clips that are muted or have a speed outside 25 to 400 % are not in it.
 - `text_layout.hpp/.cpp`: where the lines of a text go, given their measures, and where long lines are broken.
 - `text_motion.hpp/.cpp`: how a text comes in and goes out, and which word is being said.
 
@@ -19,6 +19,7 @@ Pure functions over the document: no files, no Qt. `src/engine/` and `src/export
 ## Gotchas
 - A clip can be on the screen before its start and after its end, during a transition. Where its file ends, its first or last picture is held (D-031).
 - Sound crossfades only between clips of audio tracks. Under a transition of the picture it changes at the cut.
+- `source_from_sample` says from where on the file is heard without a break: clips that were only split go on. An echo may repeat sound from there on, never what was cut off or muted.
 - It only calculates. Playing, decoding and drawing is `src/engine/`; the playhead of the window is `src/app/editor/playback`.
 - Called `planner/` until D-026; older plans use that name.
 - Layers are called `SceneLayer`, because `Layer` is a part of the footage index.

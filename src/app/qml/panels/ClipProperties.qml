@@ -54,8 +54,8 @@ ColumnLayout {
 
         Caption {
             Layout.fillWidth: true
-            visible: (panel.item.speedPercent ?? 100) !== 100
-            text: qsTr("Silent at speeds other than 100 %")
+            visible: !(panel.item.speedHeard ?? true)
+            text: qsTr("Only heard from 25 to 400 %")
         }
 
         RowLayout {
@@ -74,81 +74,9 @@ ColumnLayout {
         }
     }
 
-    // --- sound ---
-    ColumnLayout {
-        spacing: 10
-
-        PropertyHeading {
-            readOnly: panel.readOnly
-            text: qsTr("Sound")
-            onReset: panel.change({
-                volume_percent: 100,
-                muted: false,
-                fade_in_ms: 0,
-                fade_out_ms: 0
-            })
-        }
-
-        ValueSlider {
-            Layout.fillWidth: true
-            label: qsTr("Volume")
-            session: panel.session
-            animates: "volume_percent"
-            to: 200
-            highest: 400
-            value: panel.item.volumePercent ?? 100
-            readOnly: panel.readOnly
-            onCommitted: value => panel.change({
-                    volume_percent: value
-                })
-        }
-
-        RowLayout {
-            Caption {
-                Layout.fillWidth: true
-                text: qsTr("Mute")
-                color: Theme.text
-            }
-
-            AppSwitch {
-                checked: panel.item.muted ?? false
-                enabled: !panel.readOnly
-                Accessible.name: qsTr("Mute")
-                onToggled: {
-                    panel.change({
-                        muted: checked
-                    });
-                    checked = Qt.binding(() => panel.item.muted ?? false);
-                }
-            }
-        }
-
-        RowLayout {
-            spacing: 12
-            uniformCellSizes: true
-
-            TimeField {
-                Layout.fillWidth: true
-                session: panel.session
-                label: qsTr("Fade in")
-                value: panel.item.fadeInMs ?? 0
-                readOnly: panel.readOnly
-                onCommitted: ms => panel.change({
-                        fade_in_ms: ms
-                    })
-            }
-
-            TimeField {
-                Layout.fillWidth: true
-                session: panel.session
-                label: qsTr("Fade out")
-                value: panel.item.fadeOutMs ?? 0
-                readOnly: panel.readOnly
-                onCommitted: ms => panel.change({
-                        fade_out_ms: ms
-                    })
-            }
-        }
+    ClipSound {
+        visible: panel.item.hasSound ?? true
+        session: panel.session
     }
 
     // --- picture ---
@@ -374,9 +302,13 @@ ColumnLayout {
         }
     }
 
-    ClipEffects {
+    EffectList {
         visible: panel.isVideo
         session: panel.session
+        title: qsTr("Effects")
+        effects: panel.item.effects ?? []
+        kinds: panel.session.effectKinds
+        onChanged: (effects, mode) => panel.session.changeEffects(effects, mode)
     }
 
     // --- transition ---

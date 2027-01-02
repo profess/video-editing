@@ -24,8 +24,9 @@ struct CopyPropertiesParams {
       rfl::Validator<std::vector<Part>, rfl::Size<rfl::AllOf<rfl::Minimum<1>, rfl::Maximum<5>>>>;
   Description<
       "What to copy, each as a whole: what the first clip doesn't have, the others lose. place: "
-      "opacity, size, position, rotation, fit, flips. look: colours and shake. effects. sound: "
-      "volume, mute, fades. animation: all keyframes.",
+      "opacity, size, position, rotation, fit, flips. look: colours and shake. effects: of the "
+      "picture. sound: "
+      "volume, mute, fades, pan, channels, sound effects. animation: all keyframes.",
       Parts>
       parts = Parts(std::vector<Part>(1));
 };
@@ -72,6 +73,9 @@ void copy_part(const std::string& part, const Clip& from, Clip& to) {
     to.muted = from.muted;
     to.fade_in_ms = from.fade_in_ms;
     to.fade_out_ms = from.fade_out_ms;
+    to.pan_percent = from.pan_percent;
+    to.channels = from.channels;
+    to.sound_effects = from.sound_effects;  // also without sound: then they do nothing
   }
 }
 

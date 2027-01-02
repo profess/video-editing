@@ -29,8 +29,15 @@ int speed_percent(const Clip& clip) {
 
 int volume_percent(const Clip& clip) { return or_default(clip.volume_percent, 100); }
 bool is_muted(const Clip& clip) { return or_default(clip.muted, false); }
+bool is_speed_heard(const Clip& clip) {
+  return speed_percent(clip) >= 25 && speed_percent(clip) <= 400;
+}
 bool is_silent(const Clip& clip) {
-  return is_muted(clip) || volume_percent(clip) == 0 || speed_percent(clip) != 100;
+  return is_muted(clip) || volume_percent(clip) == 0 || !is_speed_heard(clip);
+}
+int pan_percent(const Clip& clip) { return or_default(clip.pan_percent, 0); }
+Channels channels_of(const Clip& clip) {
+  return clip.channels.value().value_or(Channels::make<"stereo">());
 }
 int opacity_percent(const Clip& clip) { return or_default(clip.opacity_percent, 100); }
 int scale_percent(const Clip& clip) { return or_default(clip.scale_percent, 100); }
@@ -57,6 +64,22 @@ bool has_video_properties(const Clip& clip) {
          clip.saturation_percent.value() || clip.warmth_percent.value() ||
          clip.shake_percent.value() || clip.flip_x.value() || clip.flip_y.value() ||
          clip.effects.value() || is_picture_animated(clip);
+}
+
+TrackSound sound_of(const Track& track) {
+  return track.visit([](const auto& t) -> TrackSound {
+    if constexpr (requires { t.duck_percent; }) {
+      return {or_default(t.volume_percent, 100), or_default(t.pan_percent, 0),
+              or_default(t.duck_percent, 0)};
+    } else {
+      return {};
+    }
+  });
+}
+
+int master_volume_percent(const ProjectDocument& document) {
+  const std::optional<ProjectSound>& sound = document.sound.value();
+  return sound ? or_default(sound->volume_percent, 100) : 100;
 }
 
 Ms source_at(const Clip& clip, Ms t) {

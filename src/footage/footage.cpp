@@ -131,8 +131,8 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
       result.pending.emplace(filename, std::move(missing));  // the first file of a name wins
     }
     add_partly(filename, layers, result.partly);
-    // Nobody hears the sound of a clip with a speed. A muted clip's words may still be meant.
-    const bool heard = speed_percent(clip) == 100;
+    // Nobody hears a clip that is much too fast or slow. A muted clip's words may still be meant.
+    const bool heard = is_speed_heard(clip);
     if (const auto* data = layers.silences.available(); data && heard)
       add_silences(clip, *data, result.silences);
     if (const auto* data = layers.transcript.available(); data && heard) {

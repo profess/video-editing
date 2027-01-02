@@ -15,6 +15,7 @@ Item {
     readonly property alias timeline: timeline
     readonly property alias library: library
     readonly property alias exporter: exporter
+    readonly property alias loudness: loudness
 
     function showHistory() {
         history.open();
@@ -235,6 +236,12 @@ Item {
         text: qsTr("This replaces the present captions, also those you corrected.")
         action: qsTr("Replace")
         onAccepted: editor.session.addCaptionsFrom(file)
+    }
+
+    LoudnessDialog {
+        id: loudness
+
+        session: editor.session
     }
 
     Text {

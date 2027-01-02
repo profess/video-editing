@@ -70,6 +70,8 @@ std::string activity_of(const std::string& tool) {
       {"set_clip_properties", "Adjusting the sound and picture"},
       {"copy_properties", "Copying a look to other clips"},
       {"set_effects", "Changing the effects"},
+      {"set_sound_effects", "Changing the sound"},
+      {"set_master_volume", "Changing the volume"},
       {"set_transition", "Working on the transitions"},
       {"set_keyframes", "Animating clips, texts and shapes"},
       // Texts
@@ -82,6 +84,8 @@ std::string activity_of(const std::string& tool) {
       {"replace_in_texts", "Correcting the texts"},
       {"add_captions", "Writing captions"},
       {"make_captions", "Making captions"},
+      {"level_clips", "Matching the loudness"},
+      {"set_loudness", "Changing the loudness"},
       // Shapes
       {"add_shape", "Adding a shape"},
       {"update_shape", "Changing a shape"},

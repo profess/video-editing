@@ -1,0 +1,1720 @@
+{
+ "description": "set_sound_effects, pan and channels (plan 25 §4.4).",
+ "cases": [
+  {
+   "id": "add to clips on both kinds of track, with usual values",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "s1"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise"
+       },
+       {
+        "type": "high_pass"
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       },
+       {
+        "type": "high_pass",
+        "frequency_hz": 80
+       }
+      ]
+     },
+     "s1": {
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       },
+       {
+        "type": "high_pass",
+        "frequency_hz": 80
+       }
+      ]
+     },
+     "c2": {}
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "add one that is there keeps its place",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "high_pass"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 90
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 90
+       },
+       {
+        "type": "high_pass",
+        "frequency_hz": 80
+       }
+      ]
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "replace gives the order",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "high_pass"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "high_pass"
+       },
+       {
+        "type": "reduce_noise"
+       }
+      ],
+      "mode": "replace"
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "sound_effects": [
+       {
+        "type": "high_pass",
+        "frequency_hz": 80
+       },
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "replace with nothing removes all",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "high_pass"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [],
+      "mode": "replace"
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {}
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "remove by type",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "high_pass"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "c2"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise"
+       }
+      ],
+      "mode": "remove"
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "sound_effects": [
+       {
+        "type": "high_pass",
+        "frequency_hz": 80
+       }
+      ]
+     },
+     "c2": {}
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "one that is switched off stays",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "high_pass",
+        "enabled": false
+       }
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "sound_effects": [
+       {
+        "type": "high_pass",
+        "frequency_hz": 80,
+        "enabled": false
+       }
+      ]
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "a file without sound",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "quiet"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise"
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "no_sound",
+    "field": "clip_ids.1"
+   }
+  },
+  {
+   "id": "a setting of another type",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise",
+        "time_ms": 100
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "setting_not_available",
+    "field": "effects.0.time_ms"
+   }
+  },
+  {
+   "id": "a frequency that fits another type",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise"
+       },
+       {
+        "type": "high_pass",
+        "frequency_hz": 5000
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "value_out_of_range",
+    "field": "effects.1.frequency_hz"
+   }
+  },
+  {
+   "id": "no amount below 0 where there is only more",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "compress",
+        "amount_percent": -10
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "value_out_of_range",
+    "field": "effects.0.amount_percent"
+   }
+  },
+  {
+   "id": "a ninth",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         },
+         {
+          "type": "reduce_noise"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "bass"
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "too_many_effects",
+    "field": "effects"
+   }
+  },
+  {
+   "id": "the same again",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_sound_effects",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "nothing_to_change",
+    "field": "effects"
+   }
+  },
+  {
+   "id": "pan and channels of clips on both kinds of track",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_clip_properties",
+     "params": {
+      "clip_ids": [
+       "c1",
+       "s1"
+      ],
+      "pan_percent": -40,
+      "channels": "left"
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "pan_percent": -40,
+      "channels": "left"
+     },
+     "s1": {
+      "pan_percent": -40,
+      "channels": "left"
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "the usual pan and channels aren't stored",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "pan_percent": 30,
+        "channels": "mono"
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_clip_properties",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "pan_percent": 0,
+      "channels": "stereo"
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {}
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "pan beyond one side",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "set_clip_properties",
+     "params": {
+      "clip_ids": [
+       "c1"
+      ],
+      "pan_percent": 101
+     }
+    }
+   ],
+   "reject": {
+    "op_index": 0,
+    "rule": "params_invalid",
+    "field": "pan_percent"
+   }
+  },
+  {
+   "id": "copy the sound to clips on each kind of track",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "pan_percent": 20,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000,
+        "sound_effects": [
+         {
+          "type": "high_pass"
+         }
+        ]
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "channels": "mono"
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "copy_properties",
+     "params": {
+      "from_clip_id": "c1",
+      "clip_ids": [
+       "c2",
+       "s1"
+      ],
+      "parts": [
+       "sound"
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "pan_percent": 20,
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     },
+     "c2": {
+      "pan_percent": 20,
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     },
+     "s1": {
+      "pan_percent": 20,
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     }
+    },
+    "created_ids": []
+   }
+  },
+  {
+   "id": "effects go along with a split",
+   "document": {
+    "settings": {},
+    "tracks": [
+     {
+      "id": "main",
+      "kind": "video",
+      "name": "Main",
+      "clips": [
+       {
+        "id": "c1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000,
+        "pan_percent": 20,
+        "sound_effects": [
+         {
+          "type": "reduce_noise"
+         }
+        ]
+       },
+       {
+        "id": "c2",
+        "asset_id": "a1",
+        "timeline_start_ms": 5000,
+        "source_in_ms": 10000,
+        "source_out_ms": 15000
+       },
+       {
+        "id": "quiet",
+        "asset_id": "mute",
+        "timeline_start_ms": 10000,
+        "source_in_ms": 0,
+        "source_out_ms": 3000
+       }
+      ]
+     },
+     {
+      "id": "music",
+      "kind": "audio",
+      "name": "Music",
+      "clips": [
+       {
+        "id": "s1",
+        "asset_id": "a1",
+        "timeline_start_ms": 0,
+        "source_in_ms": 0,
+        "source_out_ms": 5000
+       }
+      ]
+     }
+    ]
+   },
+   "assets": {
+    "a1": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": true
+    },
+    "mute": {
+     "duration_ms": 30000,
+     "width": 1920,
+     "height": 1080,
+     "fps_num": 30,
+     "fps_den": 1,
+     "has_audio": false
+    }
+   },
+   "operations": [
+    {
+     "name": "split_clip",
+     "params": {
+      "clip_id": "c1",
+      "at_ms": 2000
+     }
+    }
+   ],
+   "expect": {
+    "tracks": {},
+    "properties": {
+     "c1": {
+      "pan_percent": 20,
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     },
+     "n1": {
+      "pan_percent": 20,
+      "sound_effects": [
+       {
+        "type": "reduce_noise",
+        "amount_percent": 50
+       }
+      ]
+     }
+    },
+    "created_ids": [
+     "n1"
+    ]
+   }
+  }
+ ]
+}

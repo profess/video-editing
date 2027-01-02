@@ -114,6 +114,8 @@ TurnRow AgentController::row(const Turn& turn) const {
       what = tr("%1 · %2 · %3").arg(text(change.text), what, text(format_short(change.start_ms)));
     } else if (change.item == DocumentChange::Item::captions) {
       what = change.count == 1 ? tr("1 caption") : tr("%1 captions").arg(change.count);
+    } else if (change.item == DocumentChange::Item::project) {
+      what = text(change.text);
     } else if (change.item == DocumentChange::Item::clip) {
       const MediaEntry* media = session_->project().find_media(change.asset_id);
       what = tr("clip %1 · %2 · %3")

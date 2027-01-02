@@ -522,6 +522,72 @@ TEST_F(Window, SelectsSeveralAndKnowsTheKeys) {
   EXPECT_EQ(session().history()->rowCount(), edits);
 }
 
+TEST_F(Window, ChangesTheSound) {
+  open_example();
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !app.indexer()->busy(); }, 20'000));
+  const auto click = [&](QQuickItem* item) {
+    ASSERT_TRUE(item);
+    QTest::mouseClick(window, Qt::LeftButton, {},
+                      scene(item, {item->width() / 2, item->height() / 2}));
+    QTest::qWait(300);
+  };
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  const auto& tracks = session().tracks()->rows();
+  session().select(
+      std::ranges::find(tracks, true, &editor::TrackRow::is_main)->items->rows()[0].id);
+  QTest::qWait(200);
+  auto* panel = window->findChild<QQuickItem*>("inspector");
+  auto* add = window->findChild<QQuickItem*>("addSoundEffect");
+  ASSERT_TRUE(panel && add);
+  panel->setProperty("contentY", add->mapToItem(panel, {0, 0}).y() +
+                                     panel->property("contentY").toDouble() - panel->height() + 60);
+  QTest::qWait(100);
+  click(add);
+  auto* menu = window->findChild<QObject*>("soundEffectMenu");
+  ASSERT_TRUE(menu);
+  EXPECT_EQ(menu->property("count"), 14);
+  QQuickItem* first = nullptr;
+  QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, first), Q_ARG(int, 0));
+  click(first);
+  QMetaObject::invokeMethod(add->parentItem(), "add", Q_ARG(QVariant, "compress"));
+  QMetaObject::invokeMethod(add->parentItem(), "change", Q_ARG(QVariant, 0),
+                            Q_ARG(QVariant, "amount_percent"), Q_ARG(QVariant, 70));
+  const auto effects = [&] { return session().selection()["soundEffects"].toList(); };
+  ASSERT_EQ(effects().size(), 2);
+  EXPECT_EQ(effects()[0].toMap()["type"], "reduce_noise");
+  EXPECT_EQ(effects()[0].toMap()["settings"].toList()[0].toMap()["value"], 70);
+  EXPECT_EQ(effects()[1].toMap()["type"], "compress");
+  EXPECT_TRUE(session().selection()["effects"].toList().isEmpty());  // those of the picture
+  QTest::qWait(100);
+  panel->setProperty("contentY", 560);
+  screenshot("clip-sound");
+
+  // The button of the main track; those of a Repeater aren't children of the window.
+  QQuickItem* button = nullptr;
+  std::function<void(QQuickItem*)> look = [&](QQuickItem* at) {
+    if (at->objectName() == "trackSound" && at->isVisible()) button = at;
+    for (QQuickItem* child : at->childItems()) look(child);
+  };
+  look(window->contentItem());
+  click(button);
+  auto* popup = button->findChild<QObject*>("trackSoundPopup");
+  ASSERT_TRUE(popup);
+  EXPECT_EQ(popup->property("opened"), true);
+  screenshot("track-sound");
+  QMetaObject::invokeMethod(popup, "close");
+
+  auto* dialog = window->findChild<QObject*>("loudnessDialog");
+  ASSERT_TRUE(dialog);
+  QMetaObject::invokeMethod(dialog, "open");
+  QTest::qWait(300);
+  screenshot("loudness");
+  ASSERT_EQ(dialog->property("now").toMap()["known"], true);
+  const int steps = session().history()->rowCount();
+  click(window->findChild<QQuickItem*>("applyLoudness"));
+  EXPECT_EQ(session().history()->rowCount(), steps + 1);
+  EXPECT_NEAR(session().loudness()["lufs"].toDouble(), -14, 0.11);
+}
+
 TEST_F(Window, MakesCaptionsWithTheDialog) {
   open_example();
   ASSERT_TRUE(QTest::qWaitFor([&] { return !app.indexer()->busy(); }, 20'000));

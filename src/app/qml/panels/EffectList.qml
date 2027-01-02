@@ -4,19 +4,27 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// The effects of the clip selected last, in the order in which they are applied. Every change is one
-// undo step. It sends the whole list; with several clips selected only the effect that changed, so
-// that the other effects of the other clips stay.
+// A list of effects of the clip selected last, of the picture or of the sound, in the order in which
+// they are applied. Every change is one undo step. It sends the whole list; with several clips
+// selected only the effect that changed, so that the other effects of the other clips stay.
 ColumnLayout {
     id: panel
 
     required property EditorSession session
     readonly property bool readOnly: session.proposed
-    readonly property var effects: session.selection.effects ?? []
+    required property string title
+    /// What the clip has, and what there is to add: as `selection` and `effectKinds` give them.
+    required property var effects
+    required property var kinds
+    /// For tests: "effect" or "soundEffect".
+    property string name: "effect"
     readonly property int most: 8
     readonly property bool several: (session.selection.clips ?? 0) > 1
 
-    /// The list as `set_effects` takes it.
+    /// `mode` is "add", "replace" or "remove".
+    signal changed(var effects, string mode)
+
+    /// The list as the operation takes it.
     function current() {
         return effects.map(effect => {
             const entry = {
@@ -33,48 +41,48 @@ ColumnLayout {
         const list = current();
         list[index][name] = value;
         if (several)
-            session.changeEffects([list[index]], "add");
+            changed([list[index]], "add");
         else
-            session.changeEffects(list);
+            changed(list, "replace");
     }
 
     function move(index, to) {
         const list = current();
         list.splice(to, 0, list.splice(index, 1)[0]);
-        session.changeEffects(list);
+        changed(list, "replace");
     }
 
     function remove(index) {
         const list = current();
         if (several) {
-            session.changeEffects([{
+            changed([{
                     type: list[index].type
                 }], "remove");
             return;
         }
         list.splice(index, 1);
-        session.changeEffects(list);
+        changed(list, "replace");
     }
 
     function add(type) {
         if (several) {
-            session.changeEffects([{
+            changed([{
                     type: type
                 }], "add");
             return;
         }
-        session.changeEffects(current().concat([{
+        changed(current().concat([{
                 type: type
-            }]));
+            }]), "replace");
     }
 
     spacing: 10
 
     PropertyHeading {
-        text: qsTr("Effects")
+        text: panel.title
         readOnly: panel.readOnly
         resettable: panel.effects.length > 0
-        onReset: panel.session.changeEffects([])
+        onReset: panel.changed([], "replace")
     }
 
     // The model is a number: a list would be a new one at every movement of the playhead if the
@@ -96,7 +104,7 @@ ColumnLayout {
             // Several clips are changed by type, which must say which effect is meant.
             readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1
 
-            objectName: "effect" + index
+            objectName: panel.name + index
             spacing: 6
 
             RowLayout {
@@ -182,7 +190,7 @@ ColumnLayout {
     AppButton {
         id: button
 
-        objectName: "addEffect"
+        objectName: "add" + panel.name[0].toUpperCase() + panel.name.slice(1)
         text: qsTr("Add effect")
         iconName: "plus"
         outlined: true
@@ -192,12 +200,12 @@ ColumnLayout {
         AppMenu {
             id: menu
 
-            objectName: "effectMenu"
+            objectName: panel.name + "Menu"
             // Longer than a small window: then its list scrolls.
             height: Math.min(implicitHeight, (Overlay.overlay?.height ?? implicitHeight) - 20)
 
             Instantiator {
-                model: panel.session.effectKinds
+                model: panel.kinds
                 onObjectAdded: (index, item) => menu.insertAction(index, item)
                 onObjectRemoved: (index, item) => menu.removeAction(item)
 

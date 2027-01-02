@@ -311,7 +311,7 @@ TEST(TimelineFootage, HasWhatThereIsOfEachLayer) {
             Lines{"a.mp4: 1 of 2 shots described, the rest not yet"});
 }
 
-TEST(TimelineFootage, MovesShotsWithTheSpeedAndLeavesOutSpeech) {
+TEST(TimelineFootage, MovesEverythingWithTheSpeed) {
   FootageLayers layers = filmed({"A dog", "A cat"});
   layers.transcript = ready(editor::TranscriptData{"en", {speech(1000, "Hello there")}});
   layers.silences = ready(editor::SilencesData{{{2000, 3000}}});
@@ -319,12 +319,32 @@ TEST(TimelineFootage, MovesShotsWithTheSpeedAndLeavesOutSpeech) {
   Clip slow = clip("c", "a", 1000, 2000, 6000);
   slow.retime = editor::Retime{editor::SpeedPercent(50), 8000};
   auto footage = editor::map_to_timeline(video("main", {slow}), indexes);
-  EXPECT_TRUE(footage.sentences.empty());
-  EXPECT_TRUE(footage.silences.empty());
+  EXPECT_TRUE(footage.sentences.empty());  // said before the in point
+  ASSERT_EQ(footage.silences.size(), 1U);  // from 0 to 1000 in the clip's source, at half speed
+  EXPECT_EQ(footage.silences[0].start_ms, 1000);
+  EXPECT_EQ(footage.silences[0].end_ms, 3000);
   ASSERT_EQ(footage.shots.size(), 2U);
   EXPECT_EQ(footage.shots[0].start_ms, 1000);
   EXPECT_EQ(footage.shots[0].end_ms, 5000);
   EXPECT_EQ(footage.shots[1].end_ms, 9000);
+
+  Clip fast = clip("c", "a", 0, 0, 8000);
+  fast.retime = editor::Retime{editor::SpeedPercent(200), 4000};
+  footage = editor::map_to_timeline(video("main", {fast}), indexes);
+  ASSERT_EQ(footage.sentences.size(), 1U);
+  const std::vector<editor::Word> usual =
+      editor::map_to_timeline(video("main", {clip("c", "a", 0, 0, 8000)}), indexes).words();
+  const std::vector<editor::Word> words = footage.words();
+  ASSERT_EQ(words.size(), usual.size());
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    EXPECT_NEAR(static_cast<double>(words[i].start_ms), usual[i].start_ms / 2.0, 1);
+    EXPECT_NEAR(static_cast<double>(words[i].end_ms), usual[i].end_ms / 2.0, 1);
+  }
+  // Nobody understands a word at five times the speed, so it has no sound.
+  fast.retime = editor::Retime{editor::SpeedPercent(500), 1600};
+  footage = editor::map_to_timeline(video("main", {fast}), indexes);
+  EXPECT_TRUE(footage.sentences.empty());
+  EXPECT_TRUE(footage.silences.empty());
 
   // What a muted clip says may still be what the user means.
   Clip muted = clip("c", "a", 0, 0, 8000);
@@ -456,13 +476,21 @@ TEST_F(Issues, AllowsCutsThatHurtNoWord) {
   muted.muted = editor::MutedVideo(true);
   EXPECT_EQ(issues({muted}), Lines{});
   EXPECT_EQ(issues({audio("sound", {clip("c", "a", 0, 5200, 6000)})}).size(), 1U);
-  // Nobody hears a clip that is muted, or played at another speed.
+  // Nobody hears a clip that is muted, or much too fast.
   Clip quiet = clip("c", "a", 0, 5200, 6000);
   quiet.muted = editor::ClipMuted(true);
   EXPECT_EQ(main({quiet}), Lines{});
   Clip fast = clip("c", "a", 0, 5200, 6000);
+  fast.retime = editor::Retime{editor::SpeedPercent(500), 160};
+  EXPECT_EQ(issues({video("main", {fast})}).size(), 1U);  // only that it is short
+  // At 200 % "trick" is at half its distance from the cut, and reaches past the clip.
+  fast = clip("c", "a", 1000, 5200, 6000);
   fast.retime = editor::Retime{editor::SpeedPercent(200), 400};
-  EXPECT_EQ(main({fast}), Lines{});
+  EXPECT_EQ(issues({video("main", {clip("x", "silent", 0, 0, 1000), fast})}),
+            Lines{"cut_in_word c 930-1130"});
+  fast = clip("c", "a", 0, 4300, 5300);
+  fast.retime = editor::Retime{editor::SpeedPercent(200), 500};
+  EXPECT_EQ(main({fast}), Lines{"cut_in_word c 380-580"});
   assets[0].duration_ms = 5300;  // the file itself ends in the word
   EXPECT_EQ(main({clip("c", "a", 0, 4000, 5300)}), Lines{});
 }

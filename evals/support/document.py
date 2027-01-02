@@ -119,6 +119,20 @@ class Effect(DocumentModel):
     hue_degrees: int | None = None
 
 
+class SoundEffect(DocumentModel):
+    """Something done to a clip's sound. Usual values are absent (document/sound_effects.cpp)."""
+
+    type: Literal[
+        "reduce_noise", "remove_hum", "high_pass", "low_pass", "bass", "presence", "treble",
+        "deess", "compress", "gate", "echo", "room", "telephone", "pitch",
+    ]  # fmt: skip
+    enabled: bool | None = None
+    amount_percent: int | None = None
+    frequency_hz: int | None = None
+    time_ms: Ms | None = None
+    semitones: int | None = None
+
+
 class MediaClip(DocumentModel):
     """A range of a source asset placed on a video or audio track (07 §3)."""
 
@@ -132,6 +146,8 @@ class MediaClip(DocumentModel):
     muted: bool | None = None
     fade_in_ms: Ms | None = None
     fade_out_ms: Ms | None = None
+    pan_percent: int | None = None
+    channels: Literal["stereo", "left", "right", "mono", "swapped"] | None = None
     opacity_percent: int | None = None
     scale_percent: int | None = None
     x_percent: int | None = None
@@ -147,6 +163,7 @@ class MediaClip(DocumentModel):
     flip_y: bool | None = None
     disabled: bool | None = None
     effects: list[Effect] | None = None
+    sound_effects: list[SoundEffect] | None = None
     transition_in: TransitionIn | None = None
     animations: list[Animation] | None = None
 
@@ -173,14 +190,22 @@ class AudioClip(MediaClip):
     """A clip on an audio track: only the asset's sound plays (plans/07-a2)."""
 
 
-class VideoTrack(TrackBase):
+class SoundTrackBase(TrackBase):
+    """What tracks with sound share. Absent at the usual value."""
+
+    volume_percent: int | None = None
+    pan_percent: int | None = None
+    duck_percent: int | None = None
+
+
+class VideoTrack(SoundTrackBase):
     kind: Literal["video"] = "video"
     hidden: bool = Field(default=False, description="Hide the picture.")
     muted: bool = Field(default=False, description="Silence source audio.")
     clips: list[VideoClip] = Field(default_factory=list)
 
 
-class AudioTrack(TrackBase):
+class AudioTrack(SoundTrackBase):
     """Mixed into the output; its position in the track list doesn't matter (plans/07-a2)."""
 
     kind: Literal["audio"] = "audio"
@@ -289,12 +314,17 @@ AnyClip = VideoClip | AudioClip
 AnyTrack = VideoTrack | AudioTrack | OverlayTrack
 
 
+class ProjectSound(DocumentModel):
+    volume_percent: int | None = None
+
+
 class ProjectDocument(DocumentModel):
     """Schema v2 (plans/07-a1). Older stored documents are upgraded by Alembic 0003."""
 
     schema_version: Literal[2] = 2
     settings: ProjectSettings
     tracks: list[Track]
+    sound: ProjectSound | None = None
 
     # --- accessors ---
 

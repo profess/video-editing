@@ -19,6 +19,9 @@ Rectangle {
     required property bool canMoveUp
     required property bool canMoveDown
     required property bool empty
+    required property int volumePercent
+    required property int panPercent
+    required property int duckPercent
     property EditorSession session
 
     color: Theme.card
@@ -84,6 +87,29 @@ Rectangle {
                 visible: header.isMain
                 text: qsTr("Main")
                 font.pixelSize: 9
+            }
+
+            AppButton {
+                objectName: "trackSound"
+                visible: header.kind !== "overlay"
+                implicitHeight: 20
+                implicitWidth: 22
+                iconName: "volume-2"
+                tip: qsTr("Sound of %1").arg(header.name)
+                // Bright if something differs from the usual.
+                tint: header.volumePercent !== 100 || header.panPercent !== 0 || header.duckPercent !== 0 ? Theme.text : Theme.faint
+                onClicked: sound.open()
+
+                TrackSoundPopup {
+                    id: sound
+
+                    y: parent.height
+                    session: header.session
+                    trackId: header.trackId
+                    volumePercent: header.volumePercent
+                    panPercent: header.panPercent
+                    duckPercent: header.duckPercent
+                }
             }
 
             AppButton {

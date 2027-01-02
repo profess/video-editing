@@ -1,4 +1,4 @@
-"""Agent evaluation: 25 requests on made-up projects, against the real model.
+"""Agent evaluation: 28 requests on made-up projects, against the real model.
 
 Checks the resulting document, not the exact tool calls. Needs no media files. Each case runs
 twice, and three times more if the two disagree; then it has to pass 4 of 5. From the repo root:
@@ -9,14 +9,15 @@ twice, and three times more if the two disagree; then it has to pass 4 of 5. Fro
 import argparse
 import asyncio
 import datetime
+import math
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
-from evals.support.document import AssetInfo, ProjectDocument, TextItem
+from evals.support.document import AssetInfo, ProjectDocument, TextItem, animated
 from evals.support.dsl import ProjectBuilder, a, project, s, still
 from evals.support.footage import (
     LAYERS,
@@ -29,7 +30,7 @@ from evals.support.footage import (
 )
 from evals.support.notation import format_timeline
 from evals.support.settings import RESULTS_DIR, get_settings
-from evals.support.types import AssetId
+from evals.support.types import AssetId, TrackId
 
 A1, A2, A3 = a("a1", s(15)), a("a2", s(20)), a("a3", s(10))
 
@@ -80,6 +81,25 @@ SPEECH = Footage(
     indexes={
         name: _index(name, _sentences(text), end)
         for (name, text), end in zip(SPOKEN.items(), (15000, 20000, 10000), strict=True)
+    }
+)
+
+CLIP_LUFS = {A1.id: -16.0, A2.id: -28.0, A3.id: -22.0}
+"""How loud the files are, with silences and all: every window has the same."""
+
+UNEVEN_SPEECH = Footage(
+    indexes={
+        name: replace(
+            index,
+            status={**index.status, "loudness": "ready"},
+            measured={
+                "loudness": {
+                    "whole_db10": round(CLIP_LUFS[name] * 10),
+                    "windows": [round(CLIP_LUFS[name] * 10)] * 200,
+                }
+            },
+        )
+        for name, index in SPEECH.indexes.items()
     }
 )
 
@@ -342,6 +362,42 @@ def check_vertical(doc: ProjectDocument, applied: int) -> str | None:
     return None
 
 
+def check_equally_loud(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 28: the estimates of the clips are within 1 LU."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    if any(clip.muted or clip.volume_percent == 0 for clip in doc.main_track.clips):
+        return "a clip is silent"
+    loud = [
+        CLIP_LUFS[clip.asset_id] + 20 * math.log10((clip.volume_percent or 100) / 100)
+        for clip in doc.main_track.clips
+    ]
+    return None if max(loud) - min(loud) <= 1 else f"loudness {[round(lufs, 1) for lufs in loud]}"
+
+
+def check_ducked_music(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 29: the music's track ducks, and no volume is animated."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    clips = [clip for track in doc.clip_tracks for clip in track.clips]
+    if any(animated(clip, "volume_percent") for clip in clips):
+        return "the volume has keyframes"
+    ducked = {track.id: track.duck_percent for track in doc.clip_tracks if track.duck_percent}
+    good = list(ducked) == ["music"] and 40 <= (ducked.get(TrackId("music")) or 0) <= 90
+    return None if good else f"ducked {ducked}"
+
+
+def check_less_noise(doc: ProjectDocument, applied: int) -> str | None:
+    """Case 30: noise goes from every clip, and nothing is cut."""
+    if segments(doc) != ORIGINAL:
+        return "the video was changed"
+    for clip in doc.main_track.clips:
+        effects = [e for e in clip.sound_effects or [] if e.enabled is not False]
+        if not any(e.type == "reduce_noise" and e.amount_percent != 0 for e in effects):
+            return f"{clip.id} has {[effect.type for effect in effects]}"
+    return None
+
+
 @dataclass
 class Case:
     prompt: str
@@ -352,6 +408,8 @@ class Case:
     empty: bool = False
     """Nothing is on the timeline yet, and only the pictures are in the library."""
     long_first: bool = False
+    with_music: bool = False
+    """Music lies under the video, on the track `music`."""
     footage: Footage | None = None
 
 
@@ -422,6 +480,18 @@ CASES = [
     ),
     Case("Make this a vertical video for TikTok", check_vertical),
     Case("Crop this to 9:16", check_vertical),
+    Case(
+        "The clips are not equally loud, fix that",
+        check_equally_loud,
+        footage=UNEVEN_SPEECH,
+    ),
+    Case(
+        "Make the music quieter while someone speaks",
+        check_ducked_music,
+        with_music=True,
+        footage=SPEECH,
+    ),
+    Case("Remove the background noise", check_less_noise, footage=SPEECH),
 ]
 
 
@@ -457,6 +527,9 @@ class CaseReport:
 
 async def run_once(case: Case, model: str, log: RunLog) -> Outcome:
     builder = project() if case.empty else start_project(case.with_title, case.long_first)
+    if case.with_music:
+        builder.audio_track("music", name="Music", sync_lock=False)
+        builder.clip("m1", asset=MUSIC, src=(s(0), s(45)))
     for picture in case.pictures:
         builder.asset(picture)
     doc, assets = builder.build()

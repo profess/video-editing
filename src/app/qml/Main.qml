@@ -93,6 +93,12 @@ ApplicationWindow {
             }
 
             Action {
+                text: qsTr("Loudness…")
+                enabled: window.canEdit
+                onTriggered: window.editor.loudness.open()
+            }
+
+            Action {
                 text: qsTr("Export…")
                 shortcut: "Ctrl+E"
                 enabled: window.session !== null
@@ -293,6 +299,12 @@ ApplicationWindow {
                 text: window.session?.selection.disabled ? qsTr("Switch On") : qsTr("Switch Off")
                 enabled: window.can.clip ?? false
                 onTriggered: window.session.toggleDisabled()
+            }
+
+            Action {
+                text: qsTr("Match Loudness")
+                enabled: window.canEdit
+                onTriggered: window.session.matchLoudness()
             }
 
             MenuSeparator {}

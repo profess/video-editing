@@ -63,6 +63,15 @@ using FadeIn = rfl::Description<"The sound rises over this time (ms) at the clip
                                 std::optional<rfl::Validator<Ms, rfl::Minimum<0>>>>;
 using FadeOut = rfl::Description<"The sound falls over this time (ms) at the clip's end.",
                                  std::optional<rfl::Validator<Ms, rfl::Minimum<0>>>>;
+using PanPercent = rfl::Description<
+    "Further left below 0, further right above, -100 and 100 only one side; "
+    "default 0.",
+    std::optional<IntBetween<-100, 100>>>;
+using Channels = rfl::Literal<"stereo", "left", "right", "mono", "swapped">;
+using ClipChannels = rfl::Description<
+    "stereo (default). left, right: this channel of the file on both sides, if a voice is only on "
+    "one. mono: both channels on both sides. swapped.",
+    std::optional<Channels>>;
 using OpacityPercent =
     rfl::Description<"Opacity of the picture in percent; default 100. Video tracks only.",
                      std::optional<IntBetween<0, 100>>>;
@@ -183,6 +192,27 @@ using EffectsField = rfl::Description<
     "Video tracks only.",
     std::optional<std::vector<Effect>>>;
 
+using SoundEffectType =
+    rfl::Literal<"reduce_noise", "remove_hum", "high_pass", "low_pass", "bass", "presence",
+                 "treble", "deess", "compress", "gate", "echo", "room", "telephone", "pitch">;
+using EffectFrequency = rfl::Description<"In Hz.", std::optional<IntBetween<20, 20000>>>;
+using EffectTime =
+    rfl::Description<"Between two echoes, in ms.", std::optional<IntBetween<50, 1000>>>;
+using EffectSemitones = rfl::Description<"Lower below 0, higher above; 12 are an octave.",
+                                         std::optional<IntBetween<-12, 12>>>;
+/// Something done to a clip's sound. `document/sound_effects.hpp` says which settings a type has.
+struct SoundEffect {
+  SoundEffectType type;
+  EffectEnabled enabled = {};
+  EffectAmount amount_percent = {};
+  EffectFrequency frequency_hz = {};
+  EffectTime time_ms = {};
+  EffectSemitones semitones = {};
+};
+using SoundEffectsField =
+    rfl::Description<"What is done to the sound, in this order. Absent if there is nothing.",
+                     std::optional<std::vector<SoundEffect>>>;
+
 /// A range of a source asset placed on a video or audio track.
 struct Clip {
   std::string id;
@@ -196,6 +226,8 @@ struct Clip {
   ClipMuted muted = {};
   FadeIn fade_in_ms = {};
   FadeOut fade_out_ms = {};
+  PanPercent pan_percent = {};
+  ClipChannels channels = {};
   OpacityPercent opacity_percent = {};
   ScalePercent scale_percent = {};
   XPercent x_percent = {};
@@ -211,11 +243,19 @@ struct Clip {
   FlipY flip_y = {};
   Disabled disabled = {};
   EffectsField effects = {};
+  SoundEffectsField sound_effects = {};
   rfl::Description<"How this clip follows the one before it. Absent for a hard cut.",
                    std::optional<TransitionIn>>
       transition_in = std::optional<TransitionIn>();
   AnimationsField animations = {};
 };
+
+// Of a whole track's sound. Absent at the usual value; `sound_of` in `document/properties.hpp`
+// reads them.
+using DuckPercent = rfl::Description<
+    "This track gets quieter by this much while other tracks are heard, as music under speech; "
+    "default 0.",
+    std::optional<IntBetween<0, 100>>>;
 
 struct VideoTrack {
   rfl::Literal<"video"> kind;
@@ -225,6 +265,9 @@ struct VideoTrack {
   rfl::DefaultVal<SyncLock> sync_lock = SyncLock(true);
   rfl::DefaultVal<HiddenVideo> hidden = HiddenVideo(false);
   rfl::DefaultVal<MutedVideo> muted = MutedVideo(false);
+  VolumePercent volume_percent = {};
+  PanPercent pan_percent = {};
+  DuckPercent duck_percent = {};
   rfl::DefaultVal<std::vector<Clip>> clips;
 };
 
@@ -236,6 +279,9 @@ struct AudioTrack {
   rfl::DefaultVal<Locked> locked = Locked(false);
   rfl::DefaultVal<SyncLock> sync_lock = SyncLock(true);
   rfl::DefaultVal<MutedAudio> muted = MutedAudio(false);
+  VolumePercent volume_percent = {};
+  PanPercent pan_percent = {};
+  DuckPercent duck_percent = {};
   rfl::DefaultVal<std::vector<Clip>> clips;
 };
 
@@ -413,11 +459,18 @@ struct OverlayTrack {
 using Track = rfl::TaggedUnion<"kind", VideoTrack, AudioTrack, OverlayTrack>;
 using SchemaVersion = rfl::Validator<int, rfl::EqualTo<kSchemaVersion>>;
 
+/// The sound of the whole video.
+struct ProjectSound {
+  VolumePercent volume_percent = {};
+};
+
 /// `tracks` order is the visual stacking order, bottom to top.
 struct ProjectDocument {
   rfl::DefaultVal<SchemaVersion> schema_version = SchemaVersion(kSchemaVersion);
   ProjectSettings settings;
   std::vector<Track> tracks;
+  rfl::Description<"Absent at the usual volume.", std::optional<ProjectSound>> sound =
+      std::optional<ProjectSound>();
 };
 
 }  // namespace editor

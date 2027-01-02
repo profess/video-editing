@@ -19,8 +19,10 @@ struct PlannedEdit {
   /// In the order in which they are applied. Cuts: the last ones first, so that times and ids of
   /// the later requests stay right.
   std::vector<OperationRequest> requests;
-  /// How many ranges, splits or captions.
-  std::int64_t count = 0;
+  /// Under this name the answer says what was made; `cut` if `removed_ms` is set.
+  std::string made = "captions";
+  /// How many ranges, splits, captions or clips. Empty if there is nothing to count.
+  std::optional<std::int64_t> count = 0;
   /// Only of cuts.
   std::optional<Ms> removed_ms;
   /// More about what was made. Stands next to the count.
@@ -38,7 +40,8 @@ struct PlannedEditTool {
       plan;
 };
 
-/// `cut_silences`, `cut_fillers`, `split_at_shots` and `make_captions`.
+/// `cut_silences`, `cut_fillers`, `split_at_shots`, `make_captions`, `level_clips` and
+/// `set_loudness`.
 const std::vector<PlannedEditTool>& planned_edit_tools();
 
 }  // namespace editor

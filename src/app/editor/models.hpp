@@ -63,6 +63,9 @@ struct TrackRow {
   bool can_move_up = false;
   bool can_move_down = false;
   bool empty = false;
+  int volume_percent = 100;
+  int pan_percent = 0;
+  int duck_percent = 0;
   ItemModel* items = nullptr;
   static const std::vector<Role<TrackRow>>& roles();
   bool operator==(const TrackRow&) const = default;

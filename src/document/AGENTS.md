@@ -10,6 +10,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `timeline.hpp/.cpp`: questions about a document: finding tracks and items, their times, `AssetInfo`, and what is different about stills.
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
+- `sound_effects.hpp/.cpp`: the same table for the effects of a clip's sound: types, settings, limits, usual values. The filters are in `src/engine/sound/sound_chain.cpp`.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `canvas.hpp/.cpp`: the size of the project: how a picture fits into it, and the largest size that is allowed at a frame rate.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
@@ -29,6 +30,7 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - A clip with a speed stores its length (`retime.duration_ms`). `source_out_ms - source_in_ms` isn't its length: use `duration_ms(clip)`, and `source_at` and `timeline_at` for positions (D-028).
 - An effect's setting is absent at its usual value. Read it with `values_of`, and store only what `normal` gives (D-037).
 - **Once released, an effect's usual values, formula and `code` don't change, and limits only get wider:** projects don't store usual values, so a new one would change them.
+- Ask `is_speed_heard` whether a speed has sound (25 to 400 %), and `sound_of(track)` for a track's volume, pan and ducking. Both are absent at their usual values.
 - A transition that doesn't fit stays in the document and has no effect. Ask `active_transition`, not `transition_in` (D-031).
 - A text's style field is absent at its usual value too. Read it through `text_style.hpp`, and store only what `normal` gives. Usual values don't change once released.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).

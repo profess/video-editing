@@ -393,6 +393,18 @@ TEST(Describe, SaysWhatAnOperationDid) {
             "A clip can have at most 8 effects.");
   EXPECT_EQ(editor::plain_message({"set_effects", "setting_not_available", ""}),
             "This effect doesn’t have that setting.");
+  EXPECT_EQ(describe("set_sound_effects",
+                     {{"clip_ids", {"a", "b"}}, {"effects", {{{"type", "reduce_noise"}}}}}),
+            "Added reduce noise to 2 clips");
+  EXPECT_EQ(describe("set_sound_effects",
+                     {{"clip_ids", {"a"}}, {"effects", json::array()}, {"mode", "replace"}}),
+            "Removed all sound effects of a clip");
+  EXPECT_EQ(describe("set_master_volume", {{"volume_percent", 140}}),
+            "Changed the volume of the video to 140 %");
+  EXPECT_EQ(describe("update_track", {{"track_id", "m"}, {"duck_percent", 70}}),
+            "Changed the sound of a track");
+  EXPECT_EQ(editor::plain_message({"set_sound_effects", "no_sound", ""}),
+            "This file has no sound.");
   EXPECT_EQ(describe("set_keyframes", {{"property", "scale_percent"},
                                        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}}),
             "Animated the scale of an item");

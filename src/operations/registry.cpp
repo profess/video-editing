@@ -60,6 +60,8 @@ const std::vector<OperationSpec>& operations() {
       update_shape_spec(),
       delete_shape_spec(),
       resize_project_spec(),
+      set_sound_effects_spec(),
+      set_master_volume_spec(),
   };
   return all;
 }
