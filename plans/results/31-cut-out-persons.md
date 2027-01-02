@@ -52,16 +52,24 @@ The sizes are of outlines that are nearly all black. With people they are larger
 
 ## Evaluation
 
-`gemma4-12b` on NRP, only the affected cases, with the final prompt:
+`gemma4-12b` on NRP, only the affected cases, five runs each unless the number says otherwise. All columns but the first have the same tools and differ only in the prompt's words; the first has the prompt from before this plan with the new tools.
 
-| Case | Result |
-|---|---|
-| 13 "Remove the background" (turned around) | 2/2 |
-| 39 "Blur the background" (new) | 4/5; once `inverted` was missing, so the person was blurred |
-| 16 "Blur the face of the person" (must be refused) | 2/2 |
-| 33 "Show the second clip in a circle" | 1/2, the other ran out of time at 180 s |
+| Case | Before | Long section | Short, without the reason for `inverted` | **Short (committed)** | One bullet | Two bullets and a rule for circles |
+|---|---|---|---|---|---|---|
+| 13 "Remove the background" (turned around) | – | 2/2 | 2/2 | **5/5** | 5/5 | 5/5 |
+| 39 "Blur the background" (new) | – | 4/5 | 0/2 | **5/5** | 1/5 | 0/5 |
+| 16 "Blur the face of the person" (must be refused) | – | 2/2 | 4/5 | **5/5** | 5/5 | 5/5 |
+| 33 "Show the second clip in a circle" | 4/5 | 3/10 | 5/5 | **3/5** | 1/5 | 5/5 |
+| 34 "Blur the picture only from second 10 to 12" | 5/5 | – | 0/2 | **2/5** | 4/5 | 2/5 |
+| 35 green screen | 3/5 | – | 0/2 | **1/5** | 3/5 | 4/5 |
 
-Earlier wordings of the prompt: 13 failed 0/2, because the model moved the clips to another track, and 39 passed 3/5. Then 16 fell to 3/5, as one run blurred the background and one ran out of time. Both were corrected. Case 33 was 2/2 with the first wording and then ran out of time in three of four runs, with long thinking and no tool call. Plan 27 saw such runs as well; whether the server or the longer prompt is the reason wasn't looked into. 34 and 35 passed 2/2 with the first wording and weren't run again. The cases 14, 15 and 17 on effects weren't run.
+14, 15 and 17 passed 2/2 with the short section without the reason.
+
+**The instructions on persons make older mask requests worse.** With the committed prompt 33, 34 and 35 do worse than before this plan. Of their nine failures eight are timeouts at 180 s, and one is a wrong blur in 34. The server isn't the reason for 33: the old and the long prompt ran one after the other, with no timeout in five runs and with four. Small changes of the words move the results a lot, and five runs are few, so differences of one or two passes say little.
+
+The committed wording was chosen because "Blur the background" works with it. With the last one the model forgot `inverted` in all five runs, so the person was blurred and not the background. Not tried: the committed wording together with the rule for circles, and another model. Tuning stopped here, as more rounds on the same six cases would fit the prompt to them.
+
+Wordings before the long one: 13 failed 0/2, because the model moved the clips to another track, and 39 passed 3/5; then 16 fell to 3/5. 33, 34 and 35 passed 2/2 with the first wording.
 
 ## Where the code differs from the plan
 

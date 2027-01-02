@@ -258,3 +258,4 @@ Proposed in [round 1](critiques/31-cut-out-persons-goldfish-round-1.md) and acce
 - **If persons and pictures of an export both could not be made, the persons are named first.** For them there is no way around it.
 - **From a person to another shape** begins with the usual area in the middle, and `inverted` stays.
 - **The playback test** got `--persons` and `--fps`, to measure §4.9.
+- **The part "Persons" of the prompt is shorter than §4.7 says,** because the long one made the model run out of time on other mask requests. Left out: looking with `view_frames` for a person, that `view_frames` shows the original, and that a person can't be within another area. Requests for a circle, a blur for two seconds and a green screen still do worse than before ([results](results/31-cut-out-persons.md#evaluation)).
