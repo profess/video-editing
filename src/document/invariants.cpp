@@ -38,6 +38,18 @@ void check_properties(const Track& track, const Clip& clip) {
   require(std::abs(off) <= 100 + speed, "clip " + clip.id + " has a length unlike its speed");
 }
 
+/// At least one, in order of time, all values possible.
+void check_keyframes(const std::string& name, const std::vector<Keyframe>& keyframes,
+                     Limits limits) {
+  require(!keyframes.empty(), name + " has an animation without keyframes");
+  for (std::size_t i = 0; i < keyframes.size(); ++i) {
+    require(i == 0 || keyframes[i].at_ms > keyframes[i - 1].at_ms,
+            name + " has keyframes out of order");
+    require(keyframes[i].value >= limits.least && keyframes[i].value <= limits.most,
+            name + " has a keyframe with an impossible value");
+  }
+}
+
 /// The animations of an item; `constant` says whether a property also has a constant value.
 void check_animations(const Track& track, ItemKind kind, const std::string& id,
                       const std::optional<std::vector<Animation>>& animations,
@@ -49,15 +61,7 @@ void check_animations(const Track& track, ItemKind kind, const std::string& id,
     require(properties.insert(property).second, id + " animates " + property + " twice");
     require(can_animate(track, kind, property), id + " can't animate " + property);
     require(!constant(property), id + " animates " + property + " and has a constant value");
-    require(!animation.keyframes.empty(), id + " has an animation without keyframes");
-    const Limits limits = limits_of(kind, property);
-    for (std::size_t i = 0; i < animation.keyframes.size(); ++i) {
-      const Keyframe& keyframe = animation.keyframes[i];
-      require(i == 0 || keyframe.at_ms > animation.keyframes[i - 1].at_ms,
-              id + " has keyframes out of order");
-      require(keyframe.value >= limits.least && keyframe.value <= limits.most,
-              id + " has a keyframe with an impossible value");
-    }
+    check_keyframes(id, animation.keyframes, limits_of(kind, property));
   }
 }
 
@@ -83,16 +87,13 @@ void check_effects(const Clip& clip) {
       require(*given >= range->least && *given <= range->most, name + " has an impossible value");
       require(*given != range->preset, name + " stores a usual value");
     }
+    if (const auto& keyframes = effect.amount_keyframes.value()) {
+      require(kind_of(effect).amount.has_value(), name + " has no amount to animate");
+      require(!effect.amount_percent.value(), name + " animates its amount and has a constant one");
+      check_keyframes(name, *keyframes, amount_limits(kind_of(effect)));
+    }
     check_mask(name, effect.mask.value(), true);
   }
-}
-
-bool has_constant(const Clip& clip, const std::string& property) {
-  if (property == "opacity_percent") return clip.opacity_percent.value().has_value();
-  if (property == "scale_percent") return clip.scale_percent.value().has_value();
-  if (property == "x_percent") return clip.x_percent.value().has_value();
-  if (property == "y_percent") return clip.y_percent.value().has_value();
-  return clip.volume_percent.value().has_value();
 }
 
 /// Video and audio tracks: the same rules, plus the asset must have what the track plays.
@@ -106,8 +107,9 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     check_properties(track, clip);
     check_effects(clip);
     check_mask("clip " + clip.id, clip.mask.value(), false);
-    check_animations(track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
-                     [&](const std::string& property) { return has_constant(clip, property); });
+    check_animations(
+        track, ItemKind::clip, "clip " + clip.id, clip.animations.value(),
+        [&](const std::string& property) { return clip_property(property).has_constant(clip); });
     require(duration_ms(clip) >= min_ms, "clip " + clip.id + " is shorter than one frame");
     require(clip.timeline_start_ms >= previous_start,
             "clips on track " + track_id(track) + " are not sorted by start");

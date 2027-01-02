@@ -40,7 +40,7 @@ struct Look {
   double saturation = 0;
   double warmth = 0;
 };
-Look look_of(const Clip& clip);
+Look look_of(const Clip& clip, double source_ms);
 
 /// An effect at a moment.
 struct LayerEffect {
@@ -49,8 +49,8 @@ struct LayerEffect {
   /// Where it works; null for the whole picture.
   std::optional<MaskNow> mask = {};
 };
-/// Without a mask.
-LayerEffect layer_effect(const Effect& effect);
+/// At a time of the source, without a mask.
+LayerEffect layer_effect(const Effect& effect, double source_ms);
 
 struct VideoLayer {
   std::string clip_id;
@@ -61,7 +61,7 @@ struct VideoLayer {
   Look look = {};
   /// What is shown of the picture; null for all of it. Comes before the effects.
   std::optional<MaskNow> mask = {};
-  /// Only those that do something, in order.
+  /// Only those that do something at this time, in order.
   std::vector<LayerEffect> effects = {};
   /// The exact time of the source, for effects that move.
   double source_ms = 0;

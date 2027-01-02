@@ -12,12 +12,12 @@ Stage H of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `ddd905e9890a3e7e25975c218d9e9d18875fcca1` (round 4: parts 1 and 4; before tracking update); parts 2 and 3 retain round 3 evidence |
 | review_evidence | [Round 1](critiques/28-masks-and-tracking-goldfish-round-1.md), 2027-01-01: part 3 passed, the others need changes. All findings are worked in; part 5 moved to [plan 31](31-cut-out-persons.md). [Round 2](critiques/28-masks-and-tracking-goldfish-round-2.md), 2027-01-01: part 3 passed, parts 1, 2 and 4 need changes. All findings are worked in. [Round 3](critiques/28-masks-and-tracking-goldfish-round-3.md), 2027-01-01: parts 2 and 3 passed, parts 1 and 4 need changes. All findings are worked in. [Round 4](critiques/28-masks-and-tracking-goldfish-round-4.md), 2027-01-01: part 1 passed; part 4 had three findings. R4-3 is decided by the user and worked in; R4-1 and R4-2 are open. |
 | blocked_by | none |
-| next_action | Build part 2, then 3. R4-1 and R4-2 must be settled before part 4 is built |
+| next_action | Build part 3. R4-1 and R4-2 must be settled before part 4 is built |
 
 | Part | Content | Needs | Status | Goldfish |
 |---|---|---|---|---|
 | 1 | Masks: crop, round corners, circle, effects on a part of the picture | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 4) |
-| 2 | Effects and looks that change over time | plan 21 (built) | ready | passed (round 3) |
+| 2 | Effects and looks that change over time | plan 21 (built) | built ([results](results/28-masks-and-tracking.md)) | passed (round 3) |
 | 3 | Green screen | plan 21 (built) | ready | passed (round 3) |
 | 4 | Faces: find, blur, follow | part 1; the sentence on vertical video also [plan 26](26-export-options.md) | draft | changes-needed |
 
@@ -215,6 +215,8 @@ Then `glow` with a clip mask shines outside; export against preview; cases for e
 - **Tests:** amount 0 to 100 between 0 and 1000 gives 50 at 500 and, with `overshoot`, 109 at 500, limited to 100; `bounce` at 0.5 gives 0.7656; the effect is missing from the layer at 0; splitting; `add` on an effect that has keyframes keeps them if no amount is given and is refused otherwise (§4.0); rotation keyframes on a clip with `rotation_degrees` 10 and `volume_percent` 50 are accepted and take the place of the 10; a constant afterwards ends them; slip, `replace_clip` and `copy_properties` move the keyframes of an amount.
 
 `overshoot` at 0.5: `1 − 0.3377 + 0.4254 = 1.0877`, so 108.8 before the limit.
+
+**Decided while building, not confirmed by the user:** see the [results](results/28-masks-and-tracking.md).
 
 ### 4.3 Part 3: green screen
 

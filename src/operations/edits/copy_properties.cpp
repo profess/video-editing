@@ -27,8 +27,8 @@ struct CopyPropertiesParams {
       "What to copy, each as a whole: what the first clip doesn't have, the others lose. place: "
       "opacity, size, position, rotation, fit, flips, and the mask that cuts out the clip. look: "
       "colours and shake. effects, with "
-      "their masks. sound: "
-      "volume, mute, fades. animation: all keyframes.",
+      "their masks and keyframes. sound: "
+      "volume, mute, fades. animation: all other keyframes.",
       Parts>
       parts = Parts(std::vector<Part>(1));
 };
@@ -37,7 +37,7 @@ void copy_animation(const Clip& from, Clip& to) {
   std::optional<Animations> animations = from.animations.value();
   if (animations) {
     for (Animation& animation : *animations) {
-      clear_constant(to, animation.property.name());
+      clip_property(animation.property.name()).clear_constant(to);
       for (Keyframe& keyframe : animation.keyframes) {
         keyframe.at_ms += to.source_in_ms - from.source_in_ms;
       }
@@ -46,35 +46,24 @@ void copy_animation(const Clip& from, Clip& to) {
   to.animations = std::move(animations);
 }
 
-/// A property that the target animates has no constant value.
-template <class Field>
-void copy_constant(const Field& from, Field& field, const Clip& to, const char* property) {
-  if (!keyframes_of(to, property)) field = from;
-}
-
 void copy_part(const std::string& part, const Clip& from, Clip& to) {
+  for (const ClipProperty& property : clip_properties()) {
+    // A property that the target animates has no constant value.
+    if (property.part == part && !keyframes_of(to, property.name)) property.copy_constant(from, to);
+  }
   if (part == "place") {
-    copy_constant(from.opacity_percent, to.opacity_percent, to, "opacity_percent");
-    copy_constant(from.scale_percent, to.scale_percent, to, "scale_percent");
-    copy_constant(from.x_percent, to.x_percent, to, "x_percent");
-    copy_constant(from.y_percent, to.y_percent, to, "y_percent");
-    to.rotation_degrees = from.rotation_degrees;
     to.fit = from.fit;
     to.flip_x = from.flip_x;
     to.flip_y = from.flip_y;
     to.mask = from.mask;
     if (to.asset_id != from.asset_id) forget_clip_mask_times(to, from.source_in_ms);
   } else if (part == "look") {
-    to.brightness_percent = from.brightness_percent;
-    to.contrast_percent = from.contrast_percent;
-    to.saturation_percent = from.saturation_percent;
-    to.warmth_percent = from.warmth_percent;
     to.shake_percent = from.shake_percent;
   } else if (part == "effects") {
     to.effects = from.effects;
+    shift_amount_keyframes(to, to.source_in_ms - from.source_in_ms);
     if (to.asset_id != from.asset_id) forget_effect_mask_times(to, from.source_in_ms);
   } else if (part == "sound") {
-    copy_constant(from.volume_percent, to.volume_percent, to, "volume_percent");
     to.muted = from.muted;
     to.fade_in_ms = from.fade_in_ms;
     to.fade_out_ms = from.fade_out_ms;

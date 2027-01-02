@@ -12,7 +12,12 @@
                         "scale_percent",
                         "x_percent",
                         "y_percent",
-                        "volume_percent"
+                        "volume_percent",
+                        "rotation_degrees",
+                        "brightness_percent",
+                        "contrast_percent",
+                        "saturation_percent",
+                        "warmth_percent"
                     ]
                 },
                 "keyframes": {
@@ -633,6 +638,20 @@
                             "type": "null"
                         }
                     ]
+                },
+                "amount_keyframes": {
+                    "description": "An amount that changes while the clip plays.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__Keyframe"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -656,7 +675,9 @@
                         "ease_in",
                         "ease_out",
                         "ease_in_out",
-                        "hold"
+                        "hold",
+                        "overshoot",
+                        "bounce"
                     ]
                 }
             },

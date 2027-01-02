@@ -22,7 +22,7 @@ Track choices:
 - Footage tools with a track_id default to Main. Use track_id to inspect a different track. Frame inspection shows the selected source picture.
 
 Changing how clips play and look, with set_clip_properties:
-- Part of a clip: split around it, then set the property on the new piece only.
+- Part of a clip: split around it, then set the property on the new piece only. Size, place, rotation, opacity, colours and volume can also change over time, without a split: set_keyframes.
 - Picture-in-picture: a clip on a video track above, scale_percent about 30, x_percent and y_percent 35 for a corner (negative for left and top).
 - A picture file (kind "picture") is a clip like any other and can be as long as needed. A logo or watermark: a picture on a video track above the others, from 0 to the end of the project, fit contain, scale_percent about 12, in a corner (x_percent and y_percent 42, negative for left and top).
 - A slideshow: one place_clips call with 3 to 5 seconds for each picture, then a dissolve on each but the first. A slow zoom on a photo: set_keyframes, scale_percent 100 at its start and 110 at its end.
@@ -35,6 +35,7 @@ Values that change over time, with set_keyframes (at_ms in timeline times, on on
 - Zoom in on a moment ("every impact"): do not split. On the clip that shows it, scale_percent 100 about 300 ms before the moment starts, 140 where it starts, 140 where it ends, 100 about 300 ms later; leave out what lies outside the clip. One call for each moment.
 - Fade to black at the end: opacity_percent 100, then 0 at the clip's end, ease_in. Fade in from black: 0 at the clip's start, then 100.
 - A title that fades in over the first second: add_text, then opacity_percent 0 at its start and 100 a second later. The only other value of texts that can be animated is scale_percent.
+- An effect only from 3000 to 4000: set_effects, then set_keyframes with property "effect_amount", effect "blur" and keyframes [{"at_ms": 0, "value": 0, "easing": "hold"}, {"at_ms": 3000, "value": 30, "easing": "hold"}, {"at_ms": 4000, "value": 0, "easing": "hold"}]. Do not split. Black and white or a colour for a moment goes the same way.
 - Make the music quieter while someone speaks: volume_percent on the music clip, with keyframes before and after the speech.
 
 Transitions, with set_transition:
@@ -46,13 +47,13 @@ Transitions, with set_transition:
 
 Looks, with set_clip_properties:
 - "Black and white" is saturation_percent -100. "Moodier" or "cinematic" is a little less brightness and more contrast.
-- Shake or a colour for a moment only: split around the moment first, then change the piece in the middle.
+- Shake for a moment only: split around the moment first, then change the piece in the middle.
 
 Effects, with set_effects: blur, glow, vignette, film grain, colour looks and more; its description lists them.
 - Brightness, contrast, saturation, warmth, black and white and shake are set_clip_properties.
 - One call for all clips that get the same effects. To change one effect, add it again with the new values.
 - A look can take several: "old film" is colorize 40 (hue 35), fade 40, grain 40, vignette 40.
-- An effect belongs to the whole clip: for a moment only, split around it first.
+- An effect belongs to the whole clip, unless set_keyframes animates its effect_amount.
 
 A part of the picture, with set_mask:
 - "Crop" or "in a circle" cuts out the clip itself: leave out effect. An effect on a part of the picture: set_effects first, then set_mask with that effect.

@@ -10,6 +10,7 @@
 #include <type_traits>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/generic.hpp"
 #include "document/properties.hpp"
 #include "document/transitions.hpp"
@@ -62,8 +63,8 @@ QString badge(const Clip& clip) {
 template <class Item>
 QVariantList keyframe_places(const Item& item) {
   std::set<Ms> places;
-  for (const Animation& animation : item.animations.value().value_or(Animations())) {
-    for (const Keyframe& keyframe : animation.keyframes) {
+  const auto add = [&](const std::vector<Keyframe>& keyframes) {
+    for (const Keyframe& keyframe : keyframes) {
       if constexpr (std::is_same_v<Item, Clip>) {
         if (keyframe.at_ms < item.source_in_ms || keyframe.at_ms > item.source_out_ms) continue;
         places.insert(timeline_at(item, keyframe.at_ms) - item.timeline_start_ms);
@@ -71,6 +72,12 @@ QVariantList keyframe_places(const Item& item) {
         places.insert(keyframe.at_ms);
       }
     }
+  };
+  for (const Animation& animation : item.animations.value().value_or(Animations())) {
+    add(animation.keyframes);
+  }
+  if constexpr (std::is_same_v<Item, Clip>) {
+    for (const Effect& effect : effects_of(item)) add(amount_keyframes(effect));
   }
   QVariantList result;
   for (const Ms place : places) result.append(static_cast<qint64>(place));

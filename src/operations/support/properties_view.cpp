@@ -16,30 +16,46 @@ namespace {
 
 rfl::Generic rounded(double value) { return rfl::Generic(std::round(value * 10) / 10); }
 
-/// Every animation with its keyframes inside the item, at timeline times. `stored` and `shown`
-/// convert between those and the times that are stored.
-void add_animations(const std::optional<Animations>& animations, Ms start, Ms end,
-                    const std::function<Ms(Ms)>& stored, const std::function<Ms(Ms)>& shown,
+/// Where an item is, and how to convert between its stored times and those of the timeline.
+struct Span {
+  Ms start = 0;
+  Ms end = 0;
+  std::function<Ms(Ms)> stored;
+  std::function<Ms(Ms)> shown;
+};
+Span span_of(const Clip& clip) {
+  return {clip.timeline_start_ms, end_ms(clip), [&](Ms at) { return source_at(clip, at); },
+          [&](Ms at) { return timeline_at(clip, at); }};
+}
+
+/// The keyframes inside the item, at timeline times, and the values at its edges.
+rfl::Generic animation_view(const std::vector<Keyframe>& keyframes, Limits limits,
+                            const Span& span) {
+  const Ms first = span.stored(span.start);
+  const Ms last = span.stored(span.end);
+  rfl::Generic::Array inside;
+  for (const Keyframe& keyframe : keyframes) {
+    if (keyframe.at_ms < first || keyframe.at_ms > last) continue;
+    rfl::Generic::Object one;
+    one["at_ms"] = rfl::Generic(span.shown(keyframe.at_ms));
+    one["value"] = rfl::Generic(keyframe.value);
+    one["easing"] = rfl::Generic(keyframe.easing.value().name());
+    inside.emplace_back(one);
+  }
+  rfl::Generic::Object entry;
+  entry["keyframes"] = rfl::Generic(inside);
+  entry["value_at_start"] = rounded(value_at(keyframes, static_cast<double>(first), limits));
+  entry["value_at_end"] = rounded(value_at(keyframes, static_cast<double>(last), limits));
+  return rfl::Generic(entry);
+}
+
+void add_animations(const std::optional<Animations>& animations, ItemKind kind, const Span& span,
                     rfl::Generic::Object& view) {
   if (!animations) return;
   rfl::Generic::Object all;
   for (const Animation& animation : *animations) {
-    rfl::Generic::Array inside;
-    for (const Keyframe& keyframe : animation.keyframes) {
-      if (keyframe.at_ms < stored(start) || keyframe.at_ms > stored(end)) continue;
-      rfl::Generic::Object one;
-      one["at_ms"] = rfl::Generic(shown(keyframe.at_ms));
-      one["value"] = rfl::Generic(keyframe.value);
-      one["easing"] = rfl::Generic(keyframe.easing.value().name());
-      inside.emplace_back(one);
-    }
-    rfl::Generic::Object entry;
-    entry["keyframes"] = rfl::Generic(inside);
-    entry["value_at_start"] =
-        rounded(value_at(animation.keyframes, static_cast<double>(stored(start))));
-    entry["value_at_end"] =
-        rounded(value_at(animation.keyframes, static_cast<double>(stored(end))));
-    all[animation.property.name()] = rfl::Generic(entry);
+    const std::string property = animation.property.name();
+    all[property] = animation_view(animation.keyframes, limits_of(kind, property), span);
   }
   view["keyframes"] = rfl::Generic(all);
 }
@@ -104,9 +120,13 @@ rfl::Generic effects_view(const Clip& clip) {
     rfl::Generic::Object one;
     one["type"] = rfl::Generic(effect.type.name());
     const EffectKind& kind = kind_of(effect);
-    const EffectValues values = values_of(effect);
     for (const EffectSetting& setting : effect_settings()) {
-      if (kind.*setting.range) one[setting.name] = rfl::Generic(values.*setting.value);
+      const std::optional<SettingRange>& range = kind.*setting.range;
+      if (range) one[setting.name] = rfl::Generic(setting.given(effect).value_or(range->preset));
+    }
+    if (is_amount_animated(effect)) {
+      one["amount_percent"] =
+          animation_view(amount_keyframes(effect), amount_limits(kind), span_of(clip));
     }
     if (!is_enabled(effect)) one["enabled"] = rfl::Generic(false);
     if (const auto& mask = effect.mask.value()) one["mask"] = mask_view(*mask, clip);
@@ -117,12 +137,13 @@ rfl::Generic effects_view(const Clip& clip) {
 }
 
 /// Of a text or shape.
-std::optional<rfl::Generic::Object> animations_view(const auto& item) {
+std::optional<rfl::Generic::Object> animations_view(const auto& item, ItemKind kind) {
   rfl::Generic::Object view;
   const Ms start = item.timeline_start_ms;
   add_animations(
-      item.animations.value(), start, end_ms(item), [&](Ms at) { return at - start; },
-      [&](Ms at) { return at + start; }, view);
+      item.animations.value(), kind,
+      {start, end_ms(item), [&](Ms at) { return at - start; }, [&](Ms at) { return at + start; }},
+      view);
   if (view.empty()) return std::nullopt;
   return view;
 }
@@ -130,11 +151,11 @@ std::optional<rfl::Generic::Object> animations_view(const auto& item) {
 }  // namespace
 
 std::optional<rfl::Generic::Object> properties_view(const TextItem& item) {
-  return animations_view(item);
+  return animations_view(item, ItemKind::text);
 }
 
 std::optional<rfl::Generic::Object> properties_view(const ShapeItem& item) {
-  return animations_view(item);
+  return animations_view(item, ItemKind::shape);
 }
 
 std::optional<rfl::Generic::Object> properties_view(
@@ -173,10 +194,7 @@ std::optional<rfl::Generic::Object> properties_view(
     shown["duration_ms"] = rfl::Generic(transition->duration_ms);
     view["transition_in"] = rfl::Generic(shown);
   }
-  add_animations(
-      clip.animations.value(), clip.timeline_start_ms, end_ms(clip),
-      [&](Ms at) { return source_at(clip, at); }, [&](Ms at) { return timeline_at(clip, at); },
-      view);
+  add_animations(clip.animations.value(), ItemKind::clip, span_of(clip), view);
   if (view.empty()) return std::nullopt;
   return view;
 }

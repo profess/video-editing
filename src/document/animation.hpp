@@ -18,15 +18,35 @@ const std::vector<Keyframe>* keyframes_of(const Clip& clip, const std::string& p
 const std::vector<Keyframe>* keyframes_of(const TextItem& item, const std::string& property);
 const std::vector<Keyframe>* keyframes_of(const ShapeItem& item, const std::string& property);
 
-/// Before the first keyframe and after the last one: their value.
-double value_at(const std::vector<Keyframe>& keyframes, double at_ms);
-/// The animated value, or `constant`.
-double value_at(const Clip& clip, const std::string& property, double source_ms, int constant);
+bool same_keyframes(const std::vector<Keyframe>& a, const std::vector<Keyframe>& b);
 
 struct Limits {
   int least = 0;
   int most = 0;
 };
+/// Before the first keyframe and after the last one: their value. Some easings go beyond the
+/// values of the keyframes, but never beyond the limits.
+double value_at(const std::vector<Keyframe>& keyframes, double at_ms, Limits limits);
+/// The animated value, or `constant`.
+double value_at(const Clip& clip, const std::string& property, double source_ms, int constant);
+
+/// A property of clips that can be animated.
+struct ClipProperty {
+  std::string name;
+  /// The same as those of the constant field.
+  Limits limits;
+  /// To which part of a clip it belongs: "place", "look" or "sound". Sound can be animated on audio
+  /// tracks too, and nothing else there.
+  std::string part;
+  bool (*has_constant)(const Clip& clip);
+  void (*clear_constant)(Clip& clip);
+  void (*copy_constant)(const Clip& from, Clip& to);
+};
+/// Everything that goes through these properties reads this table, so a new one is a row here and a
+/// name in `AnimatedProperty`.
+const std::vector<ClipProperty>& clip_properties();
+const ClipProperty& clip_property(const std::string& name);
+
 /// The same as those of the constant fields.
 Limits limits_of(ItemKind kind, const std::string& property);
 /// Whether an item of this kind on this track can have the animation.

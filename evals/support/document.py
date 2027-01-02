@@ -70,6 +70,13 @@ class Keyframe(DocumentModel):
     easing: Literal["linear", "ease_in", "ease_out", "ease_in_out", "hold"] = "linear"
 
 
+def _bounced(t: float) -> float:
+    for end, middle, lowest in ((1, 0, 0), (2, 1.5, 0.75), (2.5, 2.25, 0.9375)):
+        if t < end / 2.75:
+            return 7.5625 * (t - middle / 2.75) ** 2 + lowest
+    return 7.5625 * (t - 2.625 / 2.75) ** 2 + 0.984375
+
+
 class Animation(DocumentModel):
     property: str
     keyframes: list[Keyframe]
@@ -82,7 +89,10 @@ class Animation(DocumentModel):
             return after.value
         before = self.keyframes[self.keyframes.index(after) - 1]
         t = (at_ms - before.at_ms) / (after.at_ms - before.at_ms)
+        left = t - 1
         eased = {
+            "overshoot": 1 + 2.70158 * left**3 + 1.70158 * left**2,
+            "bounce": _bounced(t),
             "linear": t,
             "ease_in": t * t,
             "ease_out": 1 - (1 - t) ** 2,
@@ -149,6 +159,7 @@ class Effect(DocumentModel):
     angle_degrees: int | None = None
     hue_degrees: int | None = None
     mask: Mask | None = None
+    amount_keyframes: list[Keyframe] | None = None
 
 
 class MediaClip(DocumentModel):

@@ -221,6 +221,9 @@ std::string describe_operation(const std::string& op, const Generic& params) {
     const auto keyframes = p.get("keyframes");
     const bool none = !keyframes || keyframes->to_array().value_or(Generic::Array()).empty();
     if (none) return "Removed an animation";
+    if (const std::string effect = p.text("effect"); !effect.empty()) {
+      return "Animated the " + effect_name(effect) + " of a clip";
+    }
     return "Animated the " + property_name(p.text("property")) + " of an item";
   }
   if (op == "roll_slip_slide") return describe_roll_slip_slide(p);
@@ -314,6 +317,8 @@ std::string plain_message(const OperationError& error) {
       {"value_out_of_range", "This value isn’t possible here."},
       {"too_many_keyframes", "An animation can have at most 64 keyframes."},
       {"setting_not_available", "This effect doesn’t have that setting."},
+      {"amount_is_animated",
+       "The strength of this effect changes over time. Remove its keyframes first."},
       {"too_many_effects", "A clip can have at most 8 effects."},
       {"effect_not_found", "A clip doesn’t have this effect."},
       {"effect_ambiguous", "A clip has this effect twice. Change one clip at a time."},

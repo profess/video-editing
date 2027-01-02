@@ -437,6 +437,11 @@ TEST(Describe, SaysWhatAQuickEditDid) {
       {"set_clip_properties",
        {{"clip_ids", {"a"}}, {"flip_x", true}},
        "Changed horizontal flip of a clip"},
+      {"set_keyframes",
+       {{"property", "effect_amount"},
+        {"effect", "blur"},
+        {"keyframes", {{{"at_ms", 0}, {"value", 100}}}}},
+       "Animated the blur of a clip"},
       {"set_mask", {{"clip_ids", {"a"}}, {"mask", json::object()}}, "Cropped a clip"},
       {"set_mask", {{"clip_ids", {"a", "b"}}, {"remove", true}}, "Removed the crop of 2 clips"},
       {"set_mask",
@@ -451,8 +456,8 @@ TEST(Describe, SaysWhatAQuickEditDid) {
   }
   for (const char* rule :
        {"no_neighbours", "cannot_join", "words_mismatch", "words_invalid", "cannot_split_text",
-        "no_captions", "caption_track", "texts_between", "effect_not_found", "effect_ambiguous",
-        "mask_is_searched", "places_not_increasing"}) {
+        "no_captions", "caption_track", "texts_between", "amount_is_animated", "effect_not_found",
+        "effect_ambiguous", "mask_is_searched", "places_not_increasing"}) {
     const std::string message = editor::plain_message({"join_clips", rule, "the internal words"});
     EXPECT_FALSE(message.empty());
     EXPECT_EQ(message.find("internal"), std::string::npos) << rule;

@@ -19,7 +19,7 @@ using rfl::Description;
 constexpr const char* kOp = "set_effects";
 
 /// The fields of the document's `Effect` that this operation changes. Its mask belongs to
-/// `set_mask`.
+/// `set_mask`, the keyframes of its amount to `set_keyframes`.
 struct EffectParams {
   EffectType type;
   EffectEnabled enabled;
@@ -29,7 +29,7 @@ struct EffectParams {
   EffectHue hue_degrees;
   Description<
       "For replace: the present place of this effect in the list, from 0. Then it keeps "
-      "its mask. Only for one clip.",
+      "its mask and keyframes. Only for one clip.",
       std::optional<IntBetween<0, kMaxEffects - 1>>>
       was;
 };
@@ -54,7 +54,8 @@ struct SetEffectsParams {
       effects;
   using Mode = Description<
       "add: an effect that the clip has already gets these settings as a whole and keeps its "
-      "mask, others go to the end. replace: these are all effects of the clips; an empty list "
+      "mask and keyframes, others go to the end. replace: these are all effects of the clips; an "
+      "empty list "
       "removes all. remove: takes away the effects of these types.",
       rfl::Literal<"add", "replace", "remove">>;
   DefaultVal<Mode> mode = Mode(rfl::Literal<"add", "replace", "remove">::make<"add">());
@@ -121,14 +122,25 @@ void check_places(const std::vector<EffectParams>& given, const std::string& mod
 }
 
 /// The new settings on what was there, which keeps everything that isn't a setting.
-Effect with_settings(const Effect& before, const EffectParams& given) {
+Effect with_settings(const Effect& before, const std::vector<EffectParams>& all,
+                     const EffectParams& given) {
   Effect effect = effect_from(given);
   effect.mask = before.mask;
+  if (is_amount_animated(before)) {
+    if (given.amount_percent.value()) {
+      throw OperationError(
+          kOp, "amount_is_animated",
+          "the amount of " + given.type.name() +
+              " changes over time; leave it out, or remove its keyframes with set_keyframes first",
+          "effects." + std::to_string(&given - all.data()) + ".amount_percent");
+    }
+    effect.amount_keyframes = before.amount_keyframes;
+  }
   return effect;
 }
 
-/// Every entry takes over the mask of an effect of its type: of the one that `was` names, or else
-/// of the first that is left, those of `blur_faces` last.
+/// Every entry takes over the mask and keyframes of an effect of its type: of the one that `was`
+/// names, or else of the first that is left, those of `blur_faces` last.
 std::vector<Effect> replaced(const std::vector<Effect>& before,
                              const std::vector<EffectParams>& given) {
   std::vector<const Effect*> left;
@@ -150,7 +162,7 @@ std::vector<Effect> replaced(const std::vector<Effect>& before,
   std::vector<Effect> effects;
   for (const EffectParams& entry : given) {
     const Effect* from = take(entry);
-    effects.push_back(from ? with_settings(*from, entry) : effect_from(entry));
+    effects.push_back(from ? with_settings(*from, given, entry) : effect_from(entry));
   }
   return effects;
 }
@@ -171,7 +183,7 @@ std::vector<Effect> changed(std::vector<Effect> effects, const std::vector<Effec
     if (there == effects.end()) {
       effects.push_back(effect_from(entry));
     } else {
-      *there = with_settings(*there, entry);
+      *there = with_settings(*there, given, entry);
     }
   }
   return effects;
@@ -231,7 +243,8 @@ CreatedIds set_effects(ProjectDocument& document, const SetEffectsParams& p, con
 std::string description() {
   std::string text =
       "Add, change, reorder or remove effects of clips: things done to the whole picture for the "
-      "whole clip, unless set_mask limits them, one after another, at most 8. Settings that are "
+      "whole clip, unless set_mask or set_keyframes limits them, one after another, at most 8. "
+      "Settings that are "
       "left out get their usual value, "
       "given in brackets below; they go from 0 to 100, or to 360 for degrees, unless it says "
       "otherwise. To have one type twice, or to change the order, use mode "

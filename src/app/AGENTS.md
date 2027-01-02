@@ -45,6 +45,7 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - After an edit select with `select_first`: with `overwrite` the last new id can be the rest of the clip that was cut.
 - `WaveformItem` covers only the visible part of a clip, or an hour at a large zoom would be a texture of 100,000 pixels.
 - `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
+- The amount of an effect is animated under the name `effect_amount:<place in the list>` in `selection.animated` and `setKeyframe`. While the clips selected together have such keyframes, the slider is `frozen`.
 - In `ClipEffects` the model of each `Repeater` is a number. A list would be a new one at every movement of the playhead if the clip has keyframes, and a slider being dragged would be lost.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
 - `EditorSession` declares `library_` and `playback_` after `project_`, because `library_` points to it.

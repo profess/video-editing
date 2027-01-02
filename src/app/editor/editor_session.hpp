@@ -127,6 +127,8 @@ class EditorSession : public QObject {
   /// `set_transition`.
   Q_INVOKABLE void changeTransition(const QString& type, qint64 ms);
   /// Gives a property of the selected item a keyframe at the playhead.
+  /// `property` is a name from `selection.animated`: one of `AnimatedProperty`, or
+  /// "effect_amount:2" for the amount of the clip's third effect.
   Q_INVOKABLE void setKeyframe(const QString& property, int value);
   Q_INVOKABLE void removeAnimation(const QString& property);
   /// Changes the selected text. `changes` has params of `update_text`; `style` can have all fields

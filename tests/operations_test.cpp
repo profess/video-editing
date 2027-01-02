@@ -332,6 +332,15 @@ TEST(Effects, MustBeValidInADocument) {
       {{{"type", "blur"}, {"amount_percent", -5}}},
       {{{"type", "blur"}, {"amount_percent", 30}}},
       {{{"type", "blur"}, {"enabled", true}}},
+      {{{"type", "blur"}, {"amount_keyframes", json::array()}}},
+      {{{"type", "blur"}, {"amount_keyframes", {{{"at_ms", 0}, {"value", 101}}}}}},
+      {{{"type", "blur"},
+        {"amount_keyframes", {{{"at_ms", 5}, {"value", 1}}, {{"at_ms", 5}, {"value", 2}}}}}},
+      {{{"type", "blur"},
+        {"amount_percent", 5},
+        {"amount_keyframes", {{{"at_ms", 5}, {"value", 1}}, {{"at_ms", 6}, {"value", 2}}}}}},
+      {{{"type", "mirror"},
+        {"amount_keyframes", {{{"at_ms", 5}, {"value", 1}}, {{"at_ms", 6}, {"value", 2}}}}}},
   };
   const auto context = make_context(kAssets);
   for (const json& effects : wrong) {

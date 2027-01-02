@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from evals.desktop_agent import AgentFailed, Footage, RunLog, run_agent
-from evals.support.document import AssetInfo, ProjectDocument, TextItem
+from evals.support.document import Animation, AssetInfo, ProjectDocument, TextItem
 from evals.support.dsl import ProjectBuilder, a, project, s, still
 from evals.support.footage import (
     LAYERS,
@@ -194,22 +194,38 @@ def check_vignette_and_grain(doc: ProjectDocument, applied: int) -> str | None:
     return None if types == [["grain", "vignette"]] * 3 else f"effects {types}"
 
 
-def check_blurred_end(doc: ProjectDocument, applied: int) -> str | None:
-    """Case 15: everything from 40 to 45 s is blurred, and nothing before it has effects."""
-    clips = doc.main_track.clips
-    if clips[-1].timeline_end_ms != 45000:
-        return "the video has another length"
-    for clip in clips:
-        # An absent amount is the usual one.
-        blurred = any(
-            effect.type == "blur" and effect.amount_percent != 0 and effect.enabled is not False
-            for effect in clip.effects or []
-        )
-        if clip.timeline_start_ms >= 40000 and not blurred:
-            return f"no blur at {clip.timeline_start_ms}"
-        if clip.timeline_start_ms < 40000 and (clip.effects or clip.timeline_end_ms > 40000):
-            return f"wrong effects or cut at {clip.timeline_start_ms}"
-    return None
+def effect_at(doc: ProjectDocument, at_ms: int, kind: str) -> bool:
+    """Whether an effect of this type can be seen on the main track. At normal speed."""
+    for clip in doc.main_track.clips:
+        if not clip.timeline_start_ms <= at_ms < clip.timeline_end_ms:
+            continue
+        for effect in clip.effects or []:
+            if effect.type != kind or effect.enabled is False:
+                continue
+            if effect.amount_keyframes:
+                animation = Animation(property="amount", keyframes=effect.amount_keyframes)
+                if animation.value_at(clip.source_in_ms + at_ms - clip.timeline_start_ms) > 0:
+                    return True
+            elif effect.amount_percent != 0:  # an absent amount is the usual one
+                return True
+    return False
+
+
+def blurred_between(start_ms: int, end_ms: int) -> Callable[[ProjectDocument, int], str | None]:
+    """Cases 15 and 27: the blur is there in this range and nowhere else, with cuts or with
+    keyframes. Up to 200 ms around its edges don't matter, for a soft beginning."""
+
+    def check(doc: ProjectDocument, applied: int) -> str | None:
+        if doc.main_track.clips[-1].timeline_end_ms != 45000:
+            return "the video has another length"
+        for at_ms in range(0, 45000, 100):
+            if min(abs(at_ms - start_ms), abs(at_ms - end_ms)) <= 200:
+                continue
+            if effect_at(doc, at_ms, "blur") != (start_ms <= at_ms < end_ms):
+                return f"wrong at {at_ms} ms"
+        return None
+
+    return check
 
 
 def check_flip(doc: ProjectDocument, applied: int) -> str | None:
@@ -389,7 +405,7 @@ CASES = [
     Case("Add music underneath", check_music, extra_media=True),
     Case("Remove the background", check_unsupported),
     Case("Give the whole video a vignette and some film grain", check_vignette_and_grain),
-    Case("Blur the last 5 seconds", check_blurred_end),
+    Case("Blur the last 5 seconds", blurred_between(40000, 45000)),
     Case("Blur the face of the person", check_unsupported),
     Case("Mirror the second clip", check_flip),
     Case(
@@ -422,6 +438,7 @@ CASES = [
         empty=True,
     ),
     Case("Show the second clip in a circle", check_circle),
+    Case("Blur the picture only from second 10 to 12", blurred_between(10000, 12000)),
 ]
 
 

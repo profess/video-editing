@@ -19,6 +19,7 @@ Pure functions over the document: no files, no Qt. `src/engine/` and `src/export
 
 ## Gotchas
 - A clip can be on the screen before its start and after its end, during a transition. Where its file ends, its first or last picture is held (D-031).
+- Look, rotation and effects are asked at the source time of the frame. An effect whose amount is 0 at that time isn't in the layer, so it costs nothing.
 - Masks are asked at times limited to the file, because its first or last picture is held outside of it.
 - A clip with a mask never hides what is below: ask `covers` with the layer, not with its placement.
 - Sound crossfades only between clips of audio tracks. Under a transition of the picture it changes at the cut.

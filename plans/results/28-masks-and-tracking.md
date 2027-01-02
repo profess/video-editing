@@ -37,3 +37,36 @@ All 261 tests pass with the preset `app`. New: every row of the plan's table, dr
 
 - The row "Blurred faces" for several clips, whose x calls `blur_faces`: that tool comes with part 4.
 - Trying masks by hand in the real window.
+
+## Part 2: effects and looks that change (2027-01-02)
+
+### Tests
+
+All 262 tests pass with the preset `app`. New: 42 cases (`tests/cases/operations/changing_effects.json`) for keyframes of amounts, rotation and look, and for what split, slip, `replace_clip` and `copy_properties` do with them; the values of `overshoot` and `bounce` from the plan; the strength of an effect animated in the window.
+
+### Evaluation
+
+`gemma4-12b` on NRP, only the affected cases, no full run.
+
+| Case | Result |
+|---|---|
+| 27 "Blur the picture only from second 10 to 12" (new), first wording | 0/2: linear keyframes, so the blur grew over the whole clip |
+| the same, rule with a description of `hold` | 2/5: one more linear, two stopped after 180 s |
+| the same, rule with the keyframes written out (committed) | 2/2, in 111 and 126 s |
+| 15 blur at the end, 7 | 2/2 each, before the last wording |
+
+The wording was changed twice after looking at failures of this same case, and the last one has only two runs. So 2/2 doesn't say how reliable it is.
+
+### Where the code differs from the plan
+
+- The table of animated properties covers clips. Texts and shapes have few properties and no constant fields to clear.
+- Case 27 also accepts a split.
+
+### Decided while building, not confirmed by the user
+
+- With several clips selected, the strength of an effect that has keyframes can't be changed in the window.
+- "Only on a part" now also works with one clip that has the same effect twice.
+
+### Not done
+
+- Trying it by hand in the real window.

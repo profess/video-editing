@@ -273,7 +273,7 @@ TEST(Still, GetsItsEffectsInTheFirstFrame) {
   editor::Effect blur{.type = editor::EffectType::make<"blur">()};
   const LayerPicture layer{.place = placed({16, 16, 32, 32}),
                            .picture = still(512, 512, 255, 255, 255, 255),
-                           .effects = {editor::layer_effect(blur)}};
+                           .effects = {editor::layer_effect(blur, 0)}};
   const auto draw = [&] { return target.draw({.width = 64, .height = 64, .layers = {layer}}); };
   const QByteArray first = draw();
   const Pixels pixels(first, 64);
@@ -483,7 +483,7 @@ Pixels draw_layers(int width, int height, std::vector<LayerPicture> layers) {
 
 std::vector<editor::LayerEffect> now(const std::vector<editor::Effect>& effects) {
   std::vector<editor::LayerEffect> result;
-  for (const editor::Effect& one : effects) result.push_back(editor::layer_effect(one));
+  for (const editor::Effect& one : effects) result.push_back(editor::layer_effect(one, 0));
   return result;
 }
 

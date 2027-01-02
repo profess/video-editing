@@ -1,6 +1,7 @@
 #include "document/effects.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "document/generic.hpp"
 #include "document/masks.hpp"
@@ -180,15 +181,33 @@ const std::array<EffectSetting, 4>& effect_settings() {
   return settings;
 }
 
-EffectValues values_of(const Effect& effect) {
+EffectValues values_of(const Effect& effect, double source_ms) {
   EffectValues values;
   const EffectKind& kind = kind_of(effect);
   for (const EffectSetting& setting : effect_settings()) {
     const std::optional<SettingRange>& range = kind.*setting.range;
     if (range) values.*setting.value = setting.given(effect).value_or(range->preset);
   }
+  if (is_amount_animated(effect)) {
+    values.amount = value_at(amount_keyframes(effect), source_ms, amount_limits(kind));
+  }
   return values;
 }
+
+const std::vector<Keyframe>& amount_keyframes(const Effect& effect) {
+  static const std::vector<Keyframe> none;
+  const std::optional<std::vector<Keyframe>>& keyframes = effect.amount_keyframes.value();
+  return keyframes ? *keyframes : none;
+}
+
+bool is_amount_animated(const Effect& effect) { return !amount_keyframes(effect).empty(); }
+
+void set_amount_keyframes(Effect& effect, std::vector<Keyframe> keyframes) {
+  effect.amount_percent = EffectAmount{};
+  effect.amount_keyframes = keyframes.empty() ? std::nullopt : std::optional(std::move(keyframes));
+}
+
+Limits amount_limits(const EffectKind& kind) { return {kind.amount->least, kind.amount->most}; }
 
 bool is_enabled(const Effect& effect) { return effect.enabled.value().value_or(true); }
 
@@ -216,12 +235,15 @@ bool same_effects(const EffectsField& a, const EffectsField& b) {
   const std::vector<Effect>& second = b.value() ? *b.value() : none;
   return std::ranges::equal(first, second, [](const Effect& x, const Effect& y) {
     return x.type.value() == y.type.value() && is_enabled(x) == is_enabled(y) &&
-           values_of(x) == values_of(y) && same_masks(x.mask.value(), y.mask.value());
+           values_of(x, 0) == values_of(y, 0) &&
+           same_keyframes(amount_keyframes(x), amount_keyframes(y)) &&
+           same_masks(x.mask.value(), y.mask.value());
   });
 }
 
-bool does_nothing(const Effect& effect) {
-  return !is_enabled(effect) || (kind_of(effect).amount && values_of(effect).amount == 0);
+bool does_nothing(const Effect& effect, double source_ms) {
+  return !is_enabled(effect) ||
+         (kind_of(effect).amount && values_of(effect, source_ms).amount == 0);
 }
 
 const std::vector<Effect>& effects_of(const Clip& clip) {

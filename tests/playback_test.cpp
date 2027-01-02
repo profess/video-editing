@@ -247,12 +247,59 @@ TEST(ValueAt, FollowsTheEasing) {
                                                    {"ease_in_out", 15.625},
                                                    {"hold", 0}}) {
     const std::vector<editor::Keyframe> keyframes = {key(1000, 0, easing), key(2000, 100)};
-    EXPECT_NEAR(editor::value_at(keyframes, 1250), quarter, 1e-9) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 0), 0) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 1000), 0) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 2000), 100) << easing;
-    EXPECT_EQ(editor::value_at(keyframes, 9000), 100) << easing;
+    const auto value = [&](double at) { return editor::value_at(keyframes, at, {0, 100}); };
+    EXPECT_NEAR(value(1250), quarter, 1e-9) << easing;
+    EXPECT_EQ(value(0), 0) << easing;
+    EXPECT_EQ(value(1000), 0) << easing;
+    EXPECT_EQ(value(2000), 100) << easing;
+    EXPECT_EQ(value(9000), 100) << easing;
   }
+}
+
+/// Worked out from the formulas in plan 28 §4.2.
+TEST(ValueAt, GoesBeyondTheKeyframesButNotTheLimits) {
+  const auto half = [](const std::string& easing, int from, int to, editor::Limits limits) {
+    return editor::value_at({key(0, from, easing), key(1000, to)}, 500, limits);
+  };
+  EXPECT_NEAR(half("overshoot", 0, 100, {-200, 200}), 108.77, 0.01);
+  EXPECT_EQ(half("overshoot", 0, 100, {0, 100}), 100);
+  EXPECT_EQ(half("overshoot", 100, 0, {0, 400}), 0);  // a volume never goes below 0
+  EXPECT_NEAR(half("bounce", 0, 100, {0, 100}), 76.5625, 1e-9);
+  // The middle of each of its four parts touches or falls short of the end.
+  for (const auto& [at, part] :
+       {std::pair(1500 / 2.75, 0.75), {2250 / 2.75, 0.9375}, {2625 / 2.75, 0.984375}}) {
+    EXPECT_NEAR(editor::value_at({key(0, 0, "bounce"), key(1000, 100)}, at, {0, 100}), 100 * part,
+                1e-9);
+  }
+  for (const char* easing : {"overshoot", "bounce"}) {
+    EXPECT_NEAR(editor::value_at({key(0, 0, easing), key(1000, 100)}, 999.999, {0, 100}), 100,
+                0.01);
+  }
+}
+
+TEST(SceneAt, ChangesAmountsRotationAndColours) {
+  auto document = two_clips("video", "dissolve");
+  editor::Clip& clip = editor::clips_of(document.tracks[0])->at(0);
+  editor::Effect blur{.type = editor::EffectType::make<"blur">()};
+  editor::set_amount_keyframes(blur, {key(0, 0), key(1000, 100)});
+  clip.effects = std::optional(std::vector{blur});
+  for (const char* property : {"rotation_degrees", "brightness_percent", "contrast_percent",
+                               "saturation_percent", "warmth_percent"}) {
+    editor::set_keyframes(clip.animations, property, {key(0, 0), key(1000, 100)});
+  }
+  const auto layer = [&](std::int64_t frame) {
+    return std::get<editor::VideoLayer>(editor::scene_at(document, frame, kFacts).at(0));
+  };
+  EXPECT_TRUE(layer(0).effects.empty());  // an amount of 0 costs nothing
+  const editor::VideoLayer half = layer(15);
+  ASSERT_EQ(half.effects.size(), 1U);
+  EXPECT_NEAR(half.effects[0].values.amount, 50, 1e-9);
+  EXPECT_NEAR(half.place.rotation, 50, 1e-9);
+  for (const double value :
+       {half.look.brightness, half.look.contrast, half.look.saturation, half.look.warmth}) {
+    EXPECT_NEAR(value, 0.5, 1e-9);
+  }
+  EXPECT_NEAR(layer(1).effects.at(0).values.amount, 100 / 30.0, 1e-9);  // with decimals
 }
 
 TEST(SceneAt, GivesEachClipItsEffects) {

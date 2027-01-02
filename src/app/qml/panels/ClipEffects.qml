@@ -23,11 +23,13 @@ ColumnLayout {
                 type: effect.type,
                 enabled: effect.enabled
             };
-            // Where it is now, so that it keeps its mask.
+            // Where it is now, so that it keeps its mask and keyframes.
             if (!several)
                 entry.was = place;
             for (const setting of effect.settings)
-                entry[setting.name] = setting.value;
+                // An amount that changes over time keeps its keyframes if it is left out.
+                if (!(effect.animated && setting.name === "amount_percent"))
+                    entry[setting.name] = setting.value;
             return entry;
         });
     }
@@ -96,12 +98,15 @@ ColumnLayout {
                     label: "",
                     enabled: false,
                     searched: false,
+                    animated: false,
                     mask: ({}),
                     settings: []
                 })
 
             // Several clips are changed by type, which must say which effect is meant.
             readonly property bool unclear: panel.several && panel.effects.filter(other => other.type === effect.type).length > 1 || panel.several && effect.searched
+            // The strength changes over time in one of several clips, so they can't all get the same.
+            readonly property bool frozen: panel.several && (panel.session.selection.animatedEffects ?? []).includes(effect.type)
             readonly property bool limited: (effect.mask ?? ({})).shape !== undefined
 
             objectName: "effect" + index
@@ -111,10 +116,11 @@ ColumnLayout {
                 spacing: 2
 
                 AppSwitch {
+                    objectName: "switch"
                     Layout.rightMargin: 6
                     visible: !row.unclear
                     checked: row.effect.enabled
-                    enabled: !panel.readOnly
+                    enabled: !panel.readOnly && !row.frozen
                     Accessible.name: row.effect.label
                     onToggled: {
                         panel.change(row.index, "enabled", checked);
@@ -175,12 +181,14 @@ ColumnLayout {
                         })
 
                     Layout.fillWidth: true
+                    session: panel.session
+                    animates: setting.name === "amount_percent" ? "effect_amount:" + row.index : ""
                     label: setting.label
                     unit: setting.unit
                     from: setting.from
                     to: setting.to
                     value: setting.value
-                    readOnly: panel.readOnly
+                    readOnly: panel.readOnly || row.frozen
                     onCommitted: value => panel.change(row.index, setting.name, value)
                 }
             }
@@ -192,7 +200,7 @@ ColumnLayout {
                 outlined: true
                 visible: row.effect.enabled && !row.unclear
                 checked: panel.session.shownMask === row.index
-                enabled: !panel.readOnly && !(panel.session.selection.twice ?? []).includes(row.effect.type)
+                enabled: !panel.readOnly && !(panel.several && (panel.session.selection.twice ?? []).includes(row.effect.type))
                 onClicked: {
                     if (panel.session.shownMask === row.index) {
                         panel.session.shownMask = -1;

@@ -16,7 +16,8 @@ double gain_at(const AudioPlanEntry& entry, std::int64_t at) {
       entry.volume.empty()
           ? 1
           : value_at(entry.volume,
-                     static_cast<double>(entry.source_start_sample + at) / (kSampleRate / 1000)) /
+                     static_cast<double>(entry.source_start_sample + at) / (kSampleRate / 1000),
+                     clip_property("volume_percent").limits) /
                 100;
   return entry.gain * volume * part(at, entry.fade_in_samples) *
          part(entry.length_samples - at, entry.fade_out_samples) *

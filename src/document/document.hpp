@@ -118,9 +118,11 @@ struct TransitionIn {
   rfl::Validator<Ms, rfl::Minimum<1>> duration_ms = 500;
 };
 
-using AnimatedProperty =
-    rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent", "volume_percent">;
-using Easing = rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out", "hold">;
+using AnimatedProperty = rfl::Literal<"opacity_percent", "scale_percent", "x_percent", "y_percent",
+                                      "volume_percent", "rotation_degrees", "brightness_percent",
+                                      "contrast_percent", "saturation_percent", "warmth_percent">;
+using Easing =
+    rfl::Literal<"linear", "ease_in", "ease_out", "ease_in_out", "hold", "overshoot", "bounce">;
 struct Keyframe {
   /// Clips: a time of the source. Texts and shapes: from the item's start.
   Ms at_ms = 0;
@@ -223,6 +225,10 @@ struct Effect {
   EffectHue hue_degrees = {};
   rfl::Description<"Where it works. Absent for the whole picture.", std::optional<Mask>> mask =
       std::optional<Mask>();
+  /// At times of the source. While there are some, `amount_percent` is absent.
+  rfl::Description<"An amount that changes while the clip plays.",
+                   std::optional<std::vector<Keyframe>>>
+      amount_keyframes = std::optional<std::vector<Keyframe>>();
 };
 using EffectsField = rfl::Description<
     "What is done to the picture, in this order. Absent if there is nothing. "
