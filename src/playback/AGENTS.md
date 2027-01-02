@@ -7,7 +7,7 @@ What belongs on the screen and in the sound at each moment. The playback rules, 
 - `frames.hpp`: project times and frame numbers (halves go up).
 - `scene.hpp/.cpp`: `scene_at`: the layers of one frame, bottom to top, which source frame each clip shows, its look, the effects that do something, and both clips during a transition.
 - `shake.hpp/.cpp`: how far a shaking picture is from its place at a frame.
-- `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity.
+- `placement.hpp/.cpp`: where a clip's picture lies on the canvas: fit, scale, position, rotation, opacity. `contain_rect` is in `src/document/canvas`, because operations need it too.
 - `shape_place.hpp/.cpp`: where a shape lies on the canvas, in pixels, and how much of it has grown (`reveal`).
 - `audio_plan.hpp/.cpp`: which piece of which file sounds when, and how loud, with fades. Clips that are muted or have a speed are not in it.
 - `text_layout.hpp/.cpp`: where the lines of a text go, given their measures, and where long lines are broken.

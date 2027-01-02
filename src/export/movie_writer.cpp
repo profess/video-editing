@@ -4,7 +4,7 @@
 #include <array>
 #include <deque>
 #include <limits>
-#include <optional>
+#include <memory>
 
 #include "export/encoded_file.hpp"
 
@@ -22,19 +22,18 @@ using Codec = ExportOptions::Codec;
 using Quality = ExportOptions::Quality;
 using Scaler = std::unique_ptr<SwsContext, decltype(&sws_freeContext)>;
 
-/// 1 to 100, for the encoder; measured in plans/results/26-export-options.md. H.264 at 70 looks
-/// like x264 at CRF 18.
-int quality_of(Codec codec, Quality quality) {
-  const bool h264 = codec == Codec::h264;
+/// 1 to 100, for the encoder. At 70 H.264 looks like x264 at CRF 18, and HEVC looks the same as
+/// H.264 (measured in plans/results/26-export-options.md).
+int quality_of(Quality quality) {
   switch (quality) {
     case Quality::small:
-      return h264 ? 50 : 45;
+      return 50;
     case Quality::high:
-      return h264 ? 85 : 80;
+      return 85;
     case Quality::normal:
       break;
   }
-  return h264 ? 70 : 65;
+  return 70;
 }
 
 const char* encoder_of(Codec codec) {
@@ -78,7 +77,7 @@ constexpr std::array<std::uint8_t, 48> kCaptionLook = {
 
 struct MovieWriter::State {
   EncodedFile file;
-  std::optional<SoundStream> sound;
+  std::unique_ptr<SoundStream> sound;
   Decoder video;  // FFmpeg has one type for both
   AVStream* video_stream = nullptr;
   Scaler to_yuv{nullptr, sws_freeContext};
@@ -113,7 +112,7 @@ void MovieWriter::State::open_video(const Format& format) {
     video->profile = format.codec == Codec::h264 ? AV_PROFILE_H264_HIGH : AV_PROFILE_HEVC_MAIN;
     video->gop_size = 2 * format.fps;
     video->flags |= AV_CODEC_FLAG_QSCALE;
-    video->global_quality = quality_of(format.codec, format.quality) * FF_QP2LAMBDA;
+    video->global_quality = quality_of(format.quality) * FF_QP2LAMBDA;
   }
   av_opt_set_int(video->priv_data, "allow_sw", 1, 0);
   check(avcodec_open2(video.get(), codec, nullptr), refusal_of(format.codec));
@@ -179,7 +178,7 @@ MovieWriter::MovieWriter(const std::filesystem::path& path, const Format& format
     : state_(new State{.file = {path, format.codec == Codec::prores ? "mov" : "mp4"}}) {
   State& s = *state_;
   s.open_video(format);
-  s.sound.emplace(
+  s.sound = std::make_unique<SoundStream>(
       s.file, format.codec == Codec::prores ? SoundStream::Format::pcm : SoundStream::Format::aac);
   if (!captions.empty()) s.open_captions(captions);
   // The index goes to the front, so that the file can play while it loads.

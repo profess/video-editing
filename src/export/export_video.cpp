@@ -234,7 +234,7 @@ bool write_output(const ExportRequest& request, const std::filesystem::path& pat
   if (options.kind == ExportOptions::Kind::picture) {
     if (!on_progress(0)) return false;
     Frames frames(request, facts, size);
-    const QImage image(frames.draw(range.first), size.width, size.height, size.width * 4,
+    const QImage image(frames.draw(range.first), size.width, size.height, qsizetype{size.width} * 4,
                        QImage::Format_RGBX8888);
     if (!image.save(QString::fromStdString(path.string()), "PNG")) {
       throw std::runtime_error("the picture could not be saved there");

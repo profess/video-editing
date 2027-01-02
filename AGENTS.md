@@ -73,7 +73,7 @@ The agent never runs FFmpeg, writes files, or edits the document directly. It ge
   - `media/`: reading media files with FFmpeg's libraries. `analysis/`: makes the footage index: silences, transcript, shots, captions.
   - `project/`: the open project and its file: history, media, saving.
   - `playback/`: works out what is on the screen and in the sound at each moment. `timeline/`: snapping and drags.
-  - `engine/`: plays it: decoding, sound, drawing. `export/`: the MP4.
+  - `engine/`: plays it: decoding, sound, drawing. `export/`: videos, sound, GIFs, pictures, caption files.
   - `app/`: the window, agent panel, indexing, settings. `cli/`: `editor-cli`, the agent and analyzers as a command.
 - `tests/`: GoogleTest. `cases/` holds the case tables, `fixtures/` what the web app produced.
 - `evals/`: judges the agent with real models; Python, run by hand.

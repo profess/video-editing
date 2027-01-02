@@ -12,7 +12,8 @@ Stage F of the [editing catalog](editing-catalog.md#stages).
 | reviewed_revision | git blob `a78ac09631790b1ebbd43083a5b131547375feae` (before the changes from the review) |
 | review_evidence | [Round 1](critiques/26-export-options-goldfish-round-1.md), 2026-12-30: changes needed. All findings are worked in; [round 2](critiques/26-export-options-goldfish-round-2.md), 2027-01-01: changes needed, nothing blocking. All 13 findings are worked in, with the resolutions it recommends; not reviewed again. |
 | blocked_by | Nothing. The user asked to build the plan on 2027-01-01 without confirming the proposals of §6 one by one. |
-| next_action | Build steps 1 to 5 |
+| validation | Built 2027-01-02; [results](results/26-export-options.md). Checks by hand in QuickTime, a browser and another editor are open. |
+| next_action | The user confirms §6 and §7 and plays one file of each format; then move to `completed/` |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/engine`, `src/export`, `src/media`, `src/app`, `tests` and `tests/cases`; also [the measurements of export quality](results/13-stage5-export.md). All paths are from the repo root.
 
@@ -102,11 +103,11 @@ The defaults are exactly today's export. `output_size` rounds each side to the n
 | Codec | Encoder | Quality small / normal / high | Container | Sound |
 |---|---|---|---|---|
 | H.264 | `h264_videotoolbox` | 50 / 70 / 85 | mp4 | AAC, 192 kb/s |
-| HEVC | `hevc_videotoolbox`, tag `hvc1` (QuickTime needs it) | 45 / 65 / 80 | mp4 | the same |
+| HEVC | `hevc_videotoolbox`, tag `hvc1` (QuickTime needs it) | 50 / 70 / 85 | mp4 | the same |
 | ProRes 422 HQ | `prores_videotoolbox`, profile `hq`, pictures as `p210le` | no choice | mov | `pcm_s24le` |
 
 - Colours stay tagged as BT.709. The conversion from RGBA to `p210le` goes through the same swscale step as NV12 today, with the same matrix and range.
-- The six quality numbers for HEVC and H.264 other than 70 are guesses. Measure them as in [the results of plan 13](results/13-stage5-export.md) and set HEVC so that "normal" is as good as H.264 at 70. Write the file sizes down.
+- The quality numbers are [measured](results/26-export-options.md): HEVC at 70 is as good as H.264 at 70.
 - Everything still goes to `<name>.part` first.
 
 ### 4.3 Sound, picture, GIF
@@ -246,3 +247,14 @@ The user asked to build the plan on 2027-01-01 without confirming them one by on
 2. **Changing the size crops** (`fill`) rather than adding bars.
 3. **The agent can't export.**
 4. **No MP3 and no AV1.**
+
+## 7. Decided while building, not confirmed by the user
+
+1. HEVC uses the same quality numbers as H.264 (50, 70, 85) instead of 45, 65, 80, after measuring.
+2. Formats other than H.264 are limited to 8192 pixels on the longer side; larger sizes aren't offered.
+3. "Keep the length of the shorter side" is in the agent's prompt, because it made 608 × 1080 of "Crop this to 9:16". That wording is a second evaluation case.
+4. After "Save picture…" there is a message, not the dialog's "Saved as", and its options aren't remembered as the last ones.
+5. If the remembered size isn't possible in the present project, the dialog takes the project's size, or else the largest one it can offer, without a message.
+6. `FrameDrawer` now knows pictures with 10 bits and more colour than 4:2:0. Without it an exported ProRes file had wrong colours when it was opened in this app.
+7. `length_of` in `export_options` gives the dialog the length of the output, because `src/app/` may not include `src/playback/`.
+8. The README's screenshot of the dialog is not renewed: that needs the app on a real screen.

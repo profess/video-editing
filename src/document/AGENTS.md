@@ -11,6 +11,7 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `properties.hpp/.cpp`: how a clip plays and looks: its speed, sound and picture with defaults filled in, time in the file against time on the timeline, and cutting a piece out of a clip.
 - `effects.hpp/.cpp`: the table of effects: one row per type with its label, settings, limits, usual values and shader code; and reading an effect with its usual values.
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
+- `canvas.hpp/.cpp`: the size of the project: how a picture fits into it, and the largest size that is allowed at a frame rate.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
 - `shapes.hpp/.cpp`: the same for the shapes of overlay tracks.
 - `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
