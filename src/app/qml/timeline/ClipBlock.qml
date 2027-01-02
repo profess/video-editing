@@ -23,6 +23,14 @@ Rectangle {
 
     property double pxPerSecond: 40
     property EditorSession session: null
+    property MadeFilesMaker maker: null
+    /// Of the file that is being made for it, see `MadeFilesMaker.stateOf`.
+    readonly property var work: {
+        if (!maker || kind !== "clip")
+            return {};
+        maker.revision;
+        return maker.stateOf(itemId);
+    }
     property bool onAudioTrack: false
     property bool selected: false
     property bool dragged: false
@@ -93,6 +101,21 @@ Rectangle {
             height: 6
             rotation: 45
             color: "white"
+        }
+    }
+
+    // How far its file is, or that it failed.
+    Rectangle {
+        objectName: "makingBar"
+        visible: block.work.text !== undefined
+        width: parent.width
+        height: 3
+        color: block.work.failed ? Theme.destructive : "#66000000"
+
+        Rectangle {
+            width: parent.width * (block.work.progress ?? 0)
+            height: parent.height
+            color: Theme.primary
         }
     }
 

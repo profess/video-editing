@@ -3,9 +3,12 @@
 //   editor-cli agent < request.json    runs the agent on a project
 //   editor-cli analyze <media file>    builds a media file's footage index
 //   editor-cli retakes < index.json    finds repeated lines in what `analyze` printed
+//   editor-cli make <media file> <recipe> <start ms> <end ms> <folder>
+//                                      makes a file from an original, as the app does
 //
 // Each writes one JSON object to standard output. Configuration comes from the environment, with
 // the names in .env.example. Formats: src/cli/AGENTS.md.
+#include <chrono>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -25,6 +28,8 @@
 #include "media/frames.hpp"
 #include "model/claude_client.hpp"
 #include "operations/ids.hpp"
+#include "processing/made_files.hpp"
+#include "processing/smooth_motion.hpp"
 
 extern "C" {
 #include <libavutil/log.h>
@@ -125,15 +130,17 @@ std::string run_agent_command(const std::string& input) {
   const std::string prompt = request.revise ? build_revise_prompt(*request.revise) : request.prompt;
   AgentAnswer result;
   try {
-    result = answer(
-        true, run_agent(prompt, document, {.assets = std::move(request.assets), .new_id = new_uuid},
-                        *llm, perception,
-                        {.mode = request.mode,
-                         .max_llm_calls = request.max_llm_calls,
-                         .timeout = std::chrono::milliseconds(
-                             static_cast<std::int64_t>(request.timeout_s * 1000)),
-                         .brief = request.brief,
-                         .review = request.review}));
+    result = answer(true, run_agent(prompt, document,
+                                    {.assets = std::move(request.assets),
+                                     .new_id = new_uuid,
+                                     .can_smooth_motion = can_smooth_motion()},
+                                    *llm, perception,
+                                    {.mode = request.mode,
+                                     .max_llm_calls = request.max_llm_calls,
+                                     .timeout = std::chrono::milliseconds(
+                                         static_cast<std::int64_t>(request.timeout_s * 1000)),
+                                     .brief = request.brief,
+                                     .review = request.review}));
   } catch (const AgentFailed& failed) {
     result = answer(false, failed.so_far);
     result.error = AgentError{rfl::enum_to_string(failed.code), failed.what(), failed.last_message};
@@ -176,6 +183,30 @@ std::string run_retakes_command(const std::string& input) {
   return rfl::json::write(answer);
 }
 
+struct MakeAnswer {
+  std::string path;
+  Ms starts_at_ms = 0;
+  double seconds = 0;
+  std::uintmax_t bytes = 0;
+};
+
+std::string run_make_command(const std::vector<std::string>& arguments) {
+  const MadeRequest request{
+      .original = arguments[1],
+      .recipe = arguments[2],
+      .kind = arguments[2].starts_with("voice=") ? MadeKind::sound : MadeKind::picture,
+      .range = {std::stoll(arguments[3]), std::stoll(arguments[4])}};
+  MadeCache cache(arguments[5]);
+  const auto start = std::chrono::steady_clock::now();
+  cache.make(request, [](double) { return true; });
+  const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
+  const MadeFile made = cache.find(request).value();
+  return rfl::json::write(MakeAnswer{.path = made.path.string(),
+                                     .starts_at_ms = made.starts_at_ms,
+                                     .seconds = took.count(),
+                                     .bytes = std::filesystem::file_size(made.path)});
+}
+
 int run(const std::vector<std::string>& arguments) {
   av_log_set_level(AV_LOG_QUIET);
   whisper_log_set([](ggml_log_level, const char*, void*) {}, nullptr);
@@ -193,9 +224,14 @@ int run(const std::vector<std::string>& arguments) {
     std::cout << run_retakes_command(input) << "\n";
     return 0;
   }
+  if (arguments.size() == 6 && arguments[0] == "make") {
+    std::cout << run_make_command(arguments) << "\n";
+    return 0;
+  }
   std::cerr << "usage: editor-cli agent < request.json\n"
                "       editor-cli analyze <media file>\n"
-               "       editor-cli retakes < index.json\n";
+               "       editor-cli retakes < index.json\n"
+               "       editor-cli make <media file> <recipe> <start ms> <end ms> <folder>\n";
   return 2;
 }
 

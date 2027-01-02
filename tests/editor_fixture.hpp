@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
@@ -62,7 +63,10 @@ class Application : public testing::Environment {
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QStandardPaths::setTestModeEnabled(true);
   }
-  void TearDown() override { QFile::remove(QSettings().fileName()); }
+  void TearDown() override {
+    QFile::remove(QSettings().fileName());
+    QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).removeRecursively();
+  }
 };
 const auto* const kApplication = testing::AddGlobalTestEnvironment(new Application);
 

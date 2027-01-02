@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 
+#include <QDir>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -50,7 +51,10 @@ class Application : public testing::Environment {
     }
     QQuickStyle::setStyle(QStringLiteral("Basic"));
   }
-  void TearDown() override { QFile::remove(QSettings().fileName()); }
+  void TearDown() override {
+    QFile::remove(QSettings().fileName());
+    QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).removeRecursively();
+  }
 };
 const auto* const kApplication = testing::AddGlobalTestEnvironment(new Application);
 
@@ -262,6 +266,9 @@ TEST_F(Window, HasSettings) {
   QTest::keyClick(window, Qt::Key_Comma, Qt::ControlModifier);
   QTest::qWait(300);
   screenshot("settings");
+  auto* limit = window->findChild<QObject*>("madeLimit");
+  ASSERT_TRUE(limit);
+  EXPECT_EQ(limit->property("displayText"), "20 GB");
 }
 
 TEST_F(Window, EditsWithTheMouseAndKeys) {
@@ -357,6 +364,29 @@ TEST_F(Window, EditsWithTheMouseAndKeys) {
   EXPECT_EQ(session().history()->rowCount(), 4);
   QTest::keyClick(window, Qt::Key_Left);
   EXPECT_EQ(session().playback()->playhead_ms(), 1967);
+}
+
+TEST_F(Window, ImprovesAClip) {
+  open_example();
+  QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);  // the inspector
+  QTest::mouseClick(window, Qt::LeftButton, {}, tracks() + QPoint(100, 28 + 64 + 32));
+  auto* panel = window->findChild<QQuickItem*>("inspector");
+  auto* slider = window->findChild<QQuickItem*>("stabilise");
+  auto* smooth = window->findChild<QQuickItem*>("smoothMotion");
+  auto* state = window->findChild<QQuickItem*>("improveState");
+  ASSERT_TRUE(panel && slider && smooth && state);
+  EXPECT_FALSE(smooth->isVisible());  // at full speed there is nothing to do
+  QTest::qWait(100);
+  panel->setProperty("contentY", slider->mapToItem(panel, {0, 0}).y() - 100);
+  QMetaObject::invokeMethod(slider, "commit", Q_ARG(QVariant, 50));
+  EXPECT_EQ(session().selection()["stabilisePercent"], 50);
+  EXPECT_TRUE(state->isVisible());
+  screenshot("improving");
+  // The bar on the clip goes when the file is there.
+  EXPECT_TRUE(QTest::qWaitFor([&] { return !state->isVisible(); }, 30'000));
+  session().changeClip({{"speed_percent", 25}});
+  EXPECT_TRUE(smooth->isVisible());
+  EXPECT_EQ(smooth->property("possible"), session().can_smooth_motion());
 }
 
 TEST_F(Window, AddsAPictureAndAShape) {

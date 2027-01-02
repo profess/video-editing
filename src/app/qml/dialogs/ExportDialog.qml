@@ -9,13 +9,15 @@ AppDialog {
     id: dialog
 
     property alias session: exporter.session
+    property alias maker: exporter.maker
     property bool reviewing: false
     readonly property bool running: exporter.state === "running"
+    readonly property bool waiting: exporter.state === "waiting"
     readonly property alias progress: exporter.progress
 
     function begin() {
         open();
-        if (!running && exporter.blocker === "")
+        if (!running && !waiting && exporter.blocker === "")
             chooser.open();
     }
 
@@ -42,12 +44,16 @@ AppDialog {
             Layout.fillWidth: true
             visible: text !== ""
             text: {
+                if (dialog.waiting)
+                    return qsTr("%1 The export starts by itself, with the project as it was when you clicked.").arg(exporter.preparing);
                 if (exporter.state === "failed")
-                    return qsTr("Export failed: %1").arg(exporter.error);
+                    return exporter.canUseOriginal ? exporter.error : qsTr("Export failed: %1").arg(exporter.error);
                 if (exporter.blocker !== "" && !dialog.running)
                     return exporter.blocker;
                 if (exporter.state === "done")
                     return qsTr("Saved as %1").arg(decodeURIComponent(exporter.file.toString().split("/").pop()));
+                if (exporter.preparing !== "")
+                    return exporter.preparing;
                 return dialog.reviewing ? qsTr("Exports the saved project, not the agent's proposal.") : "";
             }
             color: exporter.state === "failed" ? Theme.destructive : exporter.state === "done" ? Theme.ready : Theme.warning
@@ -70,10 +76,27 @@ AppDialog {
             spacing: 8
 
             AppButton {
-                text: qsTr("Cancel export")
+                text: dialog.waiting ? qsTr("Cancel") : qsTr("Cancel export")
                 outlined: true
-                visible: dialog.running
+                visible: dialog.running || dialog.waiting
                 onClicked: exporter.cancel()
+            }
+
+            AppButton {
+                text: qsTr("Select these clips")
+                outlined: true
+                visible: exporter.canSelectBlocking && !dialog.running && !dialog.waiting
+                onClicked: {
+                    exporter.selectBlocking();
+                    dialog.close();
+                }
+            }
+
+            AppButton {
+                text: qsTr("Export with the original")
+                outlined: true
+                visible: exporter.canUseOriginal
+                onClicked: exporter.exportWithOriginal()
             }
 
             AppButton {
@@ -84,7 +107,7 @@ AppDialog {
             }
 
             AppButton {
-                text: dialog.running ? qsTr("Hide") : qsTr("Close")
+                text: dialog.running || dialog.waiting ? qsTr("Hide") : qsTr("Close")
                 outlined: true
                 onClicked: dialog.close()
             }
@@ -92,7 +115,7 @@ AppDialog {
             AppButton {
                 text: qsTr("Export…")
                 primary: true
-                visible: !dialog.running
+                visible: !dialog.running && !dialog.waiting
                 enabled: exporter.blocker === ""
                 onClicked: chooser.open()
             }

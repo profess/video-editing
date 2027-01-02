@@ -11,6 +11,7 @@ Item {
     required property EditorSession session
     required property AgentController agent
     required property Indexer indexer
+    required property MadeFilesMaker maker
     required property SpeechModel speech
     readonly property alias timeline: timeline
     readonly property alias library: library
@@ -99,10 +100,10 @@ Item {
 
             AppButton {
                 Layout.leftMargin: 6
-                text: exporter.running ? qsTr("Exporting %1 %").arg(Math.floor(exporter.progress * 100)) : qsTr("Export")
+                text: exporter.running ? qsTr("Exporting %1 %").arg(Math.floor(exporter.progress * 100)) : exporter.waiting ? qsTr("Export waits…") : qsTr("Export")
                 iconName: "download"
                 primary: true
-                onClicked: exporter.running ? exporter.open() : exporter.begin()
+                onClicked: exporter.running || exporter.waiting ? exporter.open() : exporter.begin()
             }
         }
 
@@ -185,6 +186,7 @@ Item {
                             InspectorPanel {
                                 objectName: "inspector"
                                 session: editor.session
+                                maker: editor.maker
                             }
 
                             AgentPanel {
@@ -204,6 +206,7 @@ Item {
                 SplitView.minimumHeight: 150
                 agentEditing: editor.agent.editing
                 session: editor.session
+                maker: editor.maker
             }
         }
     }
@@ -212,6 +215,7 @@ Item {
         id: exporter
 
         session: editor.session
+        maker: editor.maker
         reviewing: editor.session.proposed
     }
 

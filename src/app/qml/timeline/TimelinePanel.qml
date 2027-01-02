@@ -9,6 +9,7 @@ Item {
     id: panel
 
     required property EditorSession session
+    required property MadeFilesMaker maker
     property bool agentEditing: false
     readonly property alias controller: controller
     readonly property var selectedIds: session.selectedIds
@@ -421,6 +422,7 @@ Item {
                                         pxPerSecond: controller.pxPerSecond
                                         selected: panel.selectedIds.includes(itemId)
                                         session: panel.session
+                                        maker: panel.maker
                                         onAudioTrack: track.kind === "audio"
                                         dragged: itemId === controller.draggedId
                                         viewLeft: area.scrollX

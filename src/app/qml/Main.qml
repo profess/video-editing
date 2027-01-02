@@ -536,6 +536,7 @@ ApplicationWindow {
             session: window.session
             agent: window.app.agent
             indexer: window.app.indexer
+            maker: window.app.maker
             speech: window.app.speech
             onSettingsRequested: settings.open()
             onCloseRequested: window.leave(() => window.app.closeProject())
@@ -618,6 +619,7 @@ ApplicationWindow {
 
         settings: window.app.settings
         speech: window.app.speech
+        madeFiles: window.app.madeFiles
     }
 
     NewProjectDialog {

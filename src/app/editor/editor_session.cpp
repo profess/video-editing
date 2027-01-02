@@ -484,6 +484,7 @@ QVariantMap EditorSession::selection() const {
       result["name"] = row->name;
       result["facts"] = row->detail;
       result["still"] = row->is_still;
+      result["hasSound"] = !row->silent;
     }
     return result;
   }

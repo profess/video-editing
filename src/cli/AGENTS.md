@@ -30,6 +30,9 @@ Prints `{facts, layers}`. `layers` has `silences`, `transcript`, `shots` and `ca
 ## `editor-cli retakes < index.json`
 Takes what `analyze` printed, puts the whole file on an empty timeline, and prints `{groups: [{takes: [{start_ms, end_ms, text, cut_start_ms, cut_end_ms}]}], total}`. For testing on real recordings (plan 14 §4.6).
 
+## `editor-cli make <media file> <recipe> <start ms> <end ms> <folder>`
+Makes a file from a part of an original as the app does in the background ([src/processing](../processing/AGENTS.md)), for measuring and for looking at the result. The recipe is that of `recipe_of`, such as `"noise=30;stabilise=50"` or `"voice=100"`. Prints `{path, starts_at_ms, seconds, bytes}`. A file that is in the folder already isn't made again.
+
 ## Exit codes
 0: an answer was printed, also for a failed run (`ok: false`). 1: the request or the file can't be read; the reason is on standard error. 2: wrong usage.
 
