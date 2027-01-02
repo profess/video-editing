@@ -8,6 +8,7 @@
 #include "document/document.hpp"
 #include "document/rate.hpp"
 #include "media/made_file.hpp"
+#include "playback/scene.hpp"
 
 namespace editor {
 
@@ -22,5 +23,7 @@ std::set<std::string> smooth_clips(const ProjectDocument& document);
 /// frames.
 std::int64_t picture_time_us(std::int64_t source_frame, double source_ms, Rate rate,
                              const MadeFile* made, bool smooth);
+/// Of a layer. Backwards the exact time counts one picture earlier, as `source_frame` does.
+std::int64_t picture_time_us(const VideoLayer& layer, Rate rate, const MadeFile* made, bool smooth);
 
 }  // namespace editor

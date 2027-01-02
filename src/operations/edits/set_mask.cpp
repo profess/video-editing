@@ -7,6 +7,7 @@
 #include "document/effects.hpp"
 #include "document/masks.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/effect_choice.hpp"
@@ -103,6 +104,15 @@ int thousandths(double percent) { return static_cast<int>(std::lround(percent * 
 std::vector<AreaPlace> converted(const std::vector<NewPlace>& given, const Clip& clip,
                                  bool in_source_time, const std::string& field) {
   std::vector<AreaPlace> places;
+  const Direction runs = in_source_time ? Direction::forwards : direction(clip);
+  if (runs == Direction::mixed) {
+    fail("keyframes_need_one_direction",
+         "clip " + clip.id +
+             " stands still, turns around or repeats, so a moment of it can come "
+             "more than once; its mask can't move",
+         field);
+  }
+  const bool backwards = runs == Direction::backwards;
   for (std::size_t i = 0; i < given.size(); ++i) {
     const std::string at_field = field + "." + std::to_string(i) + ".at_ms";
     Ms at = given[i].at_ms.value();
@@ -115,7 +125,7 @@ std::vector<AreaPlace> converted(const std::vector<NewPlace>& given, const Clip&
       }
       at = source_at(clip, at);
     }
-    if (!places.empty() && at <= places.back().at_ms) {
+    if (!places.empty() && (backwards ? at >= places.back().at_ms : at <= places.back().at_ms)) {
       fail("places_not_increasing", "places must be in order of time, each at a time of its own",
            at_field);
     }
@@ -125,6 +135,7 @@ std::vector<AreaPlace> converted(const std::vector<NewPlace>& given, const Clip&
                       .width = thousandths(raw(given[i].width_percent)),
                       .height = thousandths(given[i].height_percent.value())});
   }
+  if (backwards) std::ranges::reverse(places);  // stored in the order of the source
   return places;
 }
 

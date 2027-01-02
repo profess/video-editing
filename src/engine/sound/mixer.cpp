@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <exception>
 #include <utility>
 
@@ -51,6 +52,35 @@ void read_from(SoundReader& reader, std::int64_t starts_at, const Channels& chan
   if (silent == frames) return;
   reader.read(from + silent - starts_at, out + silent * kChannels, frames - silent);
   route(channels, out + silent * kChannels, frames - silent);
+}
+
+/// Reads the source a second at a time and keeps the last three: a reader has to seek for
+/// everything that isn't right after its last read, and a stretcher goes back again and again.
+SoundSource in_blocks(SoundSource source) {
+  struct Block {
+    std::int64_t number;
+    std::vector<float> samples;
+  };
+  constexpr std::int64_t kFrames = SoundReader::kRate;
+  return [source = std::move(source), blocks = std::deque<Block>()](std::int64_t from, float* out,
+                                                                    std::int64_t frames) mutable {
+    for (std::int64_t at = from; at < from + frames;) {
+      const std::int64_t number = at / kFrames;
+      auto block = std::ranges::find(blocks, number, &Block::number);
+      if (block == blocks.end()) {
+        std::vector<float> samples(static_cast<std::size_t>(kFrames * kChannels));
+        source(number * kFrames, samples.data(), kFrames);
+        if (blocks.size() == 3) blocks.pop_front();
+        blocks.push_back({number, std::move(samples)});
+        block = blocks.end() - 1;
+      }
+      const std::int64_t offset = at - number * kFrames;
+      const std::int64_t count = std::min(kFrames - offset, from + frames - at);
+      std::copy_n(block->samples.begin() + offset * kChannels, count * kChannels,
+                  out + (at - from) * kChannels);
+      at += count;
+    }
+  };
 }
 
 // Ducking (plan 25 §4.5), in steps of 10 ms.
@@ -107,18 +137,33 @@ Mixer::Voice& Mixer::voice_for(const AudioPlanEntry& entry) {
   if (const auto file = files_.find(entry.asset_id); !opened && file != files_.end()) {
     open(voice, file->second, 0);  // silent if that fails
   }
-  if (const SoundChain chain = chain_of(entry); voice.reader && !chain.filters.empty()) {
-    const std::int64_t least =
-        repeats_sound(entry.effects) ? std::max<std::int64_t>(entry.source_from_sample, 0) : 0;
+  if (voice.reader) {
+    // With points the source begins anywhere; the stretcher is silent before the clip.
+    const bool limited = repeats_sound(entry.effects) && entry.lines.empty();
+    const std::int64_t least = limited ? std::max<std::int64_t>(entry.source_from_sample, 0) : 0;
+    SoundSource source = [reader = voice.reader.get(), least, starts_at = voice.starts_at,
+                          channels = entry.channels](std::int64_t from, float* out,
+                                                     std::int64_t frames) {
+      read_from(*reader, starts_at, channels, least, from, out, frames);
+    };
+    if (!entry.lines.empty()) {
+      voice.stretch = std::make_unique<LineStretch>(entry.lines, in_blocks(std::move(source)));
+      source = [stretch = voice.stretch.get()](std::int64_t from, float* out, std::int64_t frames) {
+        stretch->read(from, out, frames);
+      };
+    } else {
+      source = [source = std::move(source), start = entry.source_start_sample](
+                   std::int64_t from, float* out, std::int64_t frames) {
+        source(start + from, out, frames);
+      };
+    }
     try {
-      voice.filter = std::make_unique<SoundFilter>(
-          chain, entry.rate,
-          [reader = voice.reader.get(), start = entry.source_start_sample, least,
-           starts_at = voice.starts_at,
-           channels = entry.channels](std::int64_t from, float* out, std::int64_t frames) {
-            read_from(*reader, starts_at, channels, least, start + from, out, frames);
-          });
+      if (SoundChain chain = chain_of(entry); !chain.filters.empty()) {
+        voice.filter =
+            std::make_unique<SoundFilter>(std::move(chain), entry.rate, std::move(source));
+      }
     } catch (const std::exception&) {
+      voice.stretch.reset();
       voice.reader.reset();  // silent
     }
   }
@@ -145,6 +190,8 @@ void Mixer::add_tracks(bool ducked, std::int64_t from, float* out, std::int64_t 
         const std::int64_t at = first - entry.start_sample;
         if (voice.filter) {
           voice.filter->read(at, block_.data(), last - first);
+        } else if (voice.stretch) {
+          voice.stretch->read(at, block_.data(), last - first);
         } else {
           read_from(*voice.reader, voice.starts_at, entry.channels, 0,
                     entry.source_start_sample + at, block_.data(), last - first);
@@ -164,11 +211,13 @@ void Mixer::add_tracks(bool ducked, std::int64_t from, float* out, std::int64_t 
         }
       } catch (const std::exception&) {
         voice.filter.reset();
+        voice.stretch.reset();
         voice.reader.reset();  // damaged: silent from here on
       }
     }
     if (last == entry.start_sample + entry.length_samples) {
       voice.filter.reset();
+      voice.stretch.reset();
       if (voice.reader) idle_.emplace(voice.file, std::move(voice.reader));
       voices_.erase(entry.clip_id);
     }

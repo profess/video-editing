@@ -2,9 +2,11 @@
 #include <algorithm>
 
 #include "document/animation.hpp"
+#include "document/effects.hpp"
 #include "document/masks.hpp"
 #include "document/processing.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/make_spec.hpp"
@@ -35,13 +37,20 @@ struct CopyPropertiesParams {
       parts = Parts(std::vector<Part>(1));
 };
 
+/// From the source times of one clip to those of another. Keyframes begin where the clip begins:
+/// backwards that is its out point.
+Ms shift_between(const Clip& from, const Clip& to) {
+  return direction(from) == Direction::backwards ? to.source_out_ms - from.source_out_ms
+                                                 : to.source_in_ms - from.source_in_ms;
+}
+
 void copy_animation(const Clip& from, Clip& to) {
   std::optional<Animations> animations = from.animations.value();
   if (animations) {
     for (Animation& animation : *animations) {
       clip_property(animation.property.name()).clear_constant(to);
       for (Keyframe& keyframe : animation.keyframes) {
-        keyframe.at_ms += to.source_in_ms - from.source_in_ms;
+        keyframe.at_ms += shift_between(from, to);
       }
     }
   }
@@ -63,7 +72,7 @@ void copy_part(const std::string& part, const Clip& from, Clip& to) {
     to.shake_percent = from.shake_percent;
   } else if (part == "effects") {
     to.effects = from.effects;
-    shift_amount_keyframes(to, to.source_in_ms - from.source_in_ms);
+    shift_amount_keyframes(to, shift_between(from, to));
     if (to.asset_id != from.asset_id) forget_effect_mask_times(to, from.source_in_ms);
   } else if (part == "sound") {
     to.muted = from.muted;
@@ -134,8 +143,24 @@ CreatedIds copy_properties(ProjectDocument& document, const CopyPropertiesParams
   const Clip from = *found;
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
   for (const Target& target : targets) check_kind(*target.track, target.clip->id, from, parts);
+  const auto copies = [&](const char* part) {
+    return std::ranges::find(parts, part) != parts.end();
+  };
+  const bool animate = copies("animation");
+  const bool moving_effects =
+      copies("effects") && std::ranges::any_of(effects_of(from), is_amount_animated);
+  if ((animate && from.animations.value()) || moving_effects) {
+    for (const Target& target : targets) {
+      if (direction(from) != Direction::mixed && direction(from) == direction(*target.clip)) {
+        continue;
+      }
+      throw OperationError(kOp, "keyframes_need_one_direction",
+                           "keyframes can only be copied between clips that both run forwards "
+                           "or both run backwards, without a freeze or a loop",
+                           target.field);
+    }
+  }
   // First, because it decides which constant values are possible.
-  const bool animate = std::ranges::find(parts, "animation") != parts.end();
   for (const Target& target : targets) {
     if (animate) copy_animation(from, *target.clip);
     for (const std::string& part : parts) copy_part(part, from, *target.clip);

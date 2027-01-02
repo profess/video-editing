@@ -1235,6 +1235,20 @@
                 },
                 "duration_ms": {
                     "type": "integer"
+                },
+                "points": {
+                    "description": "For a speed that changes, or time that doesn't run forwards. Then speed_percent is 100, or the speed of a clip that was turned around as a whole.",
+                    "anyOf": [
+                        {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/editor__TimePoint"
+                            }
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [
@@ -2139,6 +2153,32 @@
             },
             "required": []
         },
+        "editor__TimePoint": {
+            "type": "object",
+            "properties": {
+                "at_ms": {
+                    "type": "integer"
+                },
+                "source_ms": {
+                    "type": "integer"
+                },
+                "jump": {
+                    "description": "From here to the next point a loop starts again. Absent if not.",
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "at_ms",
+                "source_ms"
+            ]
+        },
         "editor__TransitionIn": {
             "type": "object",
             "properties": {
@@ -2148,12 +2188,78 @@
                         "dissolve",
                         "dip_to_black",
                         "dip_to_white",
-                        "crossfade"
+                        "crossfade",
+                        "wipe",
+                        "clock_wipe",
+                        "barn_doors",
+                        "iris",
+                        "blinds",
+                        "noise_wipe",
+                        "push",
+                        "slide",
+                        "whip",
+                        "zoom_in",
+                        "zoom_out",
+                        "spin",
+                        "dip_to_color",
+                        "film_dissolve",
+                        "flash",
+                        "blur_dissolve",
+                        "glitch_cut"
                     ]
                 },
                 "duration_ms": {
                     "minimum": 1,
                     "type": "integer"
+                },
+                "angle_degrees": {
+                    "description": "Direction in which it moves: 0 to the right, 90 down, 180 to the left.",
+                    "anyOf": [
+                        {
+                            "allOf": [
+                                {
+                                    "minimum": 0,
+                                    "type": "integer"
+                                },
+                                {
+                                    "maximum": 360,
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "color": {
+                    "description": "#RRGGBB",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "pattern": "^#[0-9A-Fa-f]{6}$"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "easing": {
+                    "description": "How its speed changes.",
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "linear",
+                                "ease_in",
+                                "ease_out",
+                                "ease_in_out"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
                 }
             },
             "required": [

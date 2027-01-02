@@ -5,6 +5,7 @@
 
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "engine/sound/mixer.hpp"
 #include "engine/video/frame_times.hpp"
 #include "engine/video/made_picture.hpp"
@@ -22,6 +23,12 @@ constexpr double kBehind = 0.5;
 
 /// The file of a clip with a speed runs faster or slower than the clock.
 constexpr std::int64_t ahead(int speed_percent) { return kAheadUs * speed_percent / 100; }
+
+/// How many pictures a clip may keep.
+std::size_t room_for(bool backwards, const SourceFacts& facts) {
+  return backwards ? pictures_backwards(facts.width, facts.height)
+                   : pictures_for(facts.width, facts.height);
+}
 
 }  // namespace
 
@@ -82,6 +89,25 @@ const MadeFile* Preview::made_for(const std::string& clip_id) const {
   return made && !unreadable_.contains(made->path) ? made : nullptr;
 }
 
+void Preview::prepare(const Clip& clip, std::int64_t frame, const std::filesystem::path& file,
+                      const SourceFacts& facts, std::set<std::string>& in_use) {
+  const int fps = fps_of(document_);
+  const Motion motion = motion_at(clip, frame, fps);
+  const std::string id = decoder_id(clip.id, motion.round);
+  in_use.insert(id);
+  const std::size_t room = room_for(runs_backwards(clip), facts);
+  const MadeFile* made = made_for(clip.id);
+  const auto entry = pool_.get(id, made ? made->path : file, room);
+  if (!entry.source) return;
+  const std::int64_t us =
+      picture_time_us(source_frame(clip, frame, fps, facts), 0, facts.rate, made, false);
+  if (motion.backwards) {
+    entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
+  } else {
+    entry.source->want(us, ahead(motion.speed_percent));
+  }
+}
+
 /// Opens the files of clips that begin soon and decodes their first pictures. Reads their stills.
 void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) {
   const int fps = fps_of(document_);
@@ -92,7 +118,11 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
     for (std::size_t i = 0; i < clips->size(); ++i) {
       const Clip& clip = (*clips)[i];
       if (is_disabled(clip)) continue;
-      const std::int64_t start = first_frame(*clips, i, fps, min_ms);
+      std::int64_t start = first_frame(*clips, i, fps, min_ms);
+      // While it plays, the next round of a loop is what begins soon.
+      if (start * kSecond / fps <= now) {
+        start = next_round(clip, now * fps / kSecond, fps).value_or(start);
+      }
       const std::int64_t wait = start * kSecond / fps - now;
       if (wait <= 0 || wait > kOpenAheadUs) continue;
       const auto file = files_.find(clip.asset_id);
@@ -102,16 +132,70 @@ void Preview::prepare_upcoming(std::int64_t now, std::set<std::string>& in_use) 
         stills_.get(clip.asset_id, file->second);
         continue;
       }
-      in_use.insert(clip.id);
-      const MadeFile* made = made_for(clip.id);
-      const auto entry = pool_.get(clip.id, made ? made->path : file->second,
-                                   pictures_for(facts.width, facts.height));
-      if (!entry.source) continue;
-      const std::int64_t first = source_frame(clip, start, fps, facts);
-      entry.source->want(picture_time_us(first, 0, facts.rate, made, false),
-                         ahead(speed_percent(clip)));
+      prepare(clip, start, file->second, facts, in_use);
     }
   }
+}
+
+std::optional<LayerPicture> Preview::picture_of(const VideoLayer& video, PreviewFrame& frame,
+                                                std::set<std::string>& in_use) {
+  const auto file = files_.find(video.asset_id);
+  if (file == files_.end()) return std::nullopt;  // missing
+  const SourceFacts& facts = facts_.at(video.asset_id);
+  const auto with = [&](Picture picture, int rotation) {
+    return LayerPicture{.place = video.place,
+                        .rotation = rotation,
+                        .picture = std::move(picture),
+                        .look = video.look,
+                        .mask = video.mask,
+                        .effects = video.effects,
+                        .source_ms = video.source_ms};
+  };
+  if (facts.is_still) {
+    std::optional<Picture> picture = stills_.get(video.asset_id, file->second);
+    if (const std::string error = stills_.error(video.asset_id); !error.empty()) {
+      errors_[video.asset_id] = error;
+      return std::nullopt;
+    }
+    if (picture) return with(std::move(*picture), 0);
+    frame.exact = frame.complete = false;
+    return std::nullopt;
+  }
+  for (const int round : {0, 1}) in_use.insert(decoder_id(video.clip_id, round));
+  const std::size_t room = room_for(video.ever_backwards, facts);
+  const auto open = [&](const MadeFile* made) {
+    return pool_.get(decoder_id(video.clip_id, video.round), made ? made->path : file->second,
+                     room);
+  };
+  const auto error_of = [](const SourcePool::Entry& entry) {
+    return entry.source ? entry.source->error() : entry.error;
+  };
+  const MadeFile* made = made_for(video.clip_id);
+  SourcePool::Entry entry = open(made);
+  if (made && !error_of(entry).empty()) {  // then the original, from now on
+    unreadable_.insert(made->path);
+    made = nullptr;
+    entry = open(made);
+  }
+  const std::string error = error_of(entry);
+  if (!error.empty()) {
+    errors_[video.asset_id] = error;
+    return std::nullopt;
+  }
+  if (entry.source) {
+    const std::int64_t us =
+        picture_time_us(video, facts.rate, made, smooth_.contains(video.clip_id));
+    if (playing_ && video.backwards) {
+      entry.source->want_before(us, frame_time_us(step_backwards(room), facts.rate));
+    } else {
+      entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
+    }
+    VideoSource::Shown shown = entry.source->picture_at(us);
+    frame.exact = frame.exact && shown.exact;
+    if (shown.picture) return with(std::move(*shown.picture), entry.source->rotation());
+  }
+  frame.exact = frame.complete = false;
+  return std::nullopt;
 }
 
 PreviewFrame Preview::current() {
@@ -146,69 +230,23 @@ PreviewFrame Preview::current() {
       frame.layers.emplace_back(*solid);
       continue;
     }
+    if (const auto* transition = std::get_if<TransitionLayer>(&*layer)) {
+      // Never stops here: what lies below may be seen in the middle of it.
+      frame.layers.emplace_back(
+          TransitionPicture{.before = picture_of(transition->before, frame, in_use),
+                            .after = picture_of(transition->after, frame, in_use),
+                            .code = transition->code,
+                            .progress = transition->progress,
+                            .angle = transition->angle});
+      continue;
+    }
     const auto& video = std::get<VideoLayer>(*layer);
-    const auto file = files_.find(video.asset_id);
-    if (file == files_.end()) continue;  // missing: nothing is drawn
-    const SourceFacts& facts = facts_.at(video.asset_id);
-    const bool hides = video.transparent_permille == 0 && covers(video, frame.width, frame.height);
-    const auto show = [&](Picture picture, int rotation) {
-      frame.layers.emplace_back(LayerPicture{.place = video.place,
-                                             .rotation = rotation,
-                                             .picture = std::move(picture),
-                                             .look = video.look,
-                                             .mask = video.mask,
-                                             .effects = video.effects,
-                                             .source_ms = video.source_ms});
-    };
-    if (facts.is_still) {
-      std::optional<Picture> picture = stills_.get(video.asset_id, file->second);
-      if (const std::string error = stills_.error(video.asset_id); !error.empty()) {
-        errors_[video.asset_id] = error;
-        continue;
-      }
-      if (picture) {
-        show(std::move(*picture), 0);
-      } else {
-        frame.exact = frame.complete = false;
-      }
-      if (hides) break;
-      continue;
+    if (auto picture = picture_of(video, frame, in_use)) {
+      frame.layers.emplace_back(std::move(*picture));
+    } else if (!files_.contains(video.asset_id) || errors_.contains(video.asset_id)) {
+      continue;  // nothing is drawn, so what lies below is seen
     }
-    in_use.insert(video.clip_id);
-    const auto open = [&](const MadeFile* made) {
-      return pool_.get(video.clip_id, made ? made->path : file->second,
-                       pictures_for(facts.width, facts.height));
-    };
-    const auto error_of = [](const SourcePool::Entry& entry) {
-      return entry.source ? entry.source->error() : entry.error;
-    };
-    const MadeFile* made = made_for(video.clip_id);
-    SourcePool::Entry entry = open(made);
-    if (made && !error_of(entry).empty()) {  // then the original, from now on
-      unreadable_.insert(made->path);
-      made = nullptr;
-      entry = open(made);
-    }
-    const std::string error = error_of(entry);
-    if (!error.empty()) {
-      errors_[video.asset_id] = error;
-      continue;
-    }
-    if (entry.source) {
-      const std::int64_t us = picture_time_us(video.source_frame, video.source_ms, facts.rate, made,
-                                              smooth_.contains(video.clip_id));
-      entry.source->want(us, playing_ ? ahead(video.speed_percent) : 0);
-      VideoSource::Shown shown = entry.source->picture_at(us);
-      frame.exact = frame.exact && shown.exact;
-      if (shown.picture) {
-        show(std::move(*shown.picture), entry.source->rotation());
-        if (hides) break;
-        continue;
-      }
-    }
-    frame.exact = false;
-    frame.complete = false;
-    if (hides) break;
+    if (video.transparent_permille == 0 && covers(video, frame.width, frame.height)) break;
   }
   std::ranges::reverse(frame.layers);
   if (playing_) prepare_upcoming(now, in_use);

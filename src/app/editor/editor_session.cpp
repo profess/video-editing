@@ -22,6 +22,8 @@
 #include "document/shapes.hpp"
 #include "document/sound_effects.hpp"
 #include "document/text_style.hpp"
+#include "document/time_map.hpp"
+#include "document/transition_kinds.hpp"
 #include "document/transitions.hpp"
 #include "operations/describe.hpp"
 #include "operations/ids.hpp"
@@ -191,6 +193,18 @@ QVariantList kinds_for_window(const std::vector<Kind>& kinds, const auto& settin
   return result;
 }
 
+/// The speeds of a clip with points, one after the other; empty for every other clip.
+QVariantList speeds_for_window(const Clip& clip) {
+  QVariantList result;
+  if (!has_time_map(clip)) return result;
+  for (const TimeLine& line : lines_of(clip)) {
+    if (line.jump) continue;
+    result.append(
+        QVariantMap{{"atMs", line.at_ms}, {"endMs", line.end_ms}, {"percent", line_speed(line)}});
+  }
+  return result;
+}
+
 /// Every property of a clip, also those that are as usual.
 QVariantMap properties_of(const ProjectDocument& document, const Clip& clip, Ms source_ms) {
   const auto holds = [&](const Track& track) {
@@ -203,12 +217,18 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip, Ms 
   const auto i =
       static_cast<std::size_t>(std::ranges::find(clips, clip.id, &Clip::id) - clips.begin());
   const Ms min_ms = min_duration_ms(document);
+  static const std::map<Direction, const char*> directions = {{Direction::forwards, "forwards"},
+                                                              {Direction::backwards, "backwards"},
+                                                              {Direction::mixed, "mixed"}};
   const Clip* before = clip_before(clips, i, min_ms);
   const auto transition = active_transition(clips, i, min_ms);
   return {
       {"trackKind", text(track_kind(track))},
       {"onMainTrack", &track == &main_track(document)},
-      {"speedPercent", speed_percent(clip)},
+      {"speedPercent", constant_speed(clip).value_or(100)},
+      {"changing", !constant_speed(clip)},
+      {"direction", QLatin1String(directions.at(direction(clip)))},
+      {"speeds", speeds_for_window(clip)},
       {"volumePercent", volume_percent(clip)},
       {"muted", is_muted(clip)},
       {"fadeInMs", static_cast<qint64>(fades.in)},
@@ -239,8 +259,11 @@ QVariantMap properties_of(const ProjectDocument& document, const Clip& clip, Ms 
       {"isolateVoicePercent", isolate_voice_percent(clip)},
       {"effects", effects_for_window(effects_of(clip), effect_settings(), source_ms)},
       {"mask", mask_for_window(clip.mask.value(), source_ms)},
-      {"transition", transition ? text(transition->type.name()) : QStringLiteral("none")},
+      {"transition", transition ? text(transition->asked->type.name()) : QStringLiteral("none")},
       {"transitionMs", static_cast<qint64>(transition ? transition->duration_ms : 0)},
+      {"transitionAngle", transition ? values_of(*transition->asked).angle : 0},
+      {"transitionColor", transition ? text(values_of(*transition->asked).color) : QString()},
+      {"transitionEasing", transition ? text(values_of(*transition->asked).easing) : QString()},
       // 0 if there is no clip to come from.
       {"longestTransitionMs", static_cast<qint64>(before ? longest_transition(*before, clip) : 0)}};
 }
@@ -398,6 +421,21 @@ QVariantList EditorSession::sound_effect_kinds() const {
   return kinds_for_window<SoundEffect>(::editor::sound_effect_kinds(), sound_effect_settings());
 }
 
+QVariantList EditorSession::transition_kinds() const {
+  static const std::map<Angles, QString> angles = {
+      {Angles::none, "none"}, {Angles::any, "any"}, {Angles::quarter, "quarter"}};
+  QVariantList result;
+  for (const TransitionKind& kind : ::editor::transition_kinds()) {
+    result.append(QVariantMap{{"type", text(kind.type)},
+                              {"label", text(kind.label)},
+                              {"group", text(kind.group)},
+                              {"angles", angles.at(kind.angles)},
+                              {"hasColor", kind.has_color},
+                              {"easing", text(kind.easing)}});
+  }
+  return result;
+}
+
 EditContext EditorSession::context() const {
   return {.assets = project_.assets(),
           .new_id = new_uuid,
@@ -466,8 +504,10 @@ std::vector<float> EditorSession::levels_of(const std::string& clip_id, Ms from_
   std::vector<float> levels;
   levels.reserve(static_cast<std::size_t>(count));
   for (Ms part = 0; part < count; ++part) {
-    const auto first = loudness->windows.begin() + window(part);
-    const int loudest = *std::max_element(first, loudness->windows.begin() + window(part + 1) + 1);
+    // Backwards and over a jump the second one is the earlier.
+    const auto [first, second] = std::minmax({window(part), window(part + 1)});
+    const int loudest = *std::max_element(loudness->windows.begin() + first,
+                                          loudness->windows.begin() + second + 1);
     // From -60 LUFS, nothing, to -6, the full height.
     levels.push_back(std::clamp((static_cast<float>(loudest) / 10 + 60) / 54, 0.0F, 1.0F));
   }
@@ -965,6 +1005,12 @@ void EditorSession::changeProcessing(const QVariantMap& changes) {
   edit({{"set_processing", rfl::Generic(std::move(params))}});
 }
 
+void EditorSession::retime(const QVariantMap& params) {
+  auto given = generic(QVariant(params)).to_object().value();
+  given["clip_id"] = last_selected();
+  edit({{"retime_clip", rfl::Generic(std::move(given))}});
+}
+
 void EditorSession::changeEffects(const QVariantList& effects, const QString& mode) {
   edit({{"set_effects", object({{"clip_ids", id_list(ids_of(alike()))},
                                 {"effects", generic(QVariant(effects))},
@@ -1066,12 +1112,13 @@ QPointF EditorSession::fromPicture(const QString& clip_id, const QPointF& percen
   return {at[0], at[1]};
 }
 
-void EditorSession::changeTransition(const QString& type, qint64 ms) {
+void EditorSession::changeTransition(const QVariantMap& transition) {
   const std::vector<PlacedItem> clips = alike();
   std::vector<std::string> ids = with_clip_before(document(), clips);
   if (ids.empty()) ids = ids_of(clips);  // the refusal says why
-  edit({{"set_transition",
-         object({{"clip_ids", id_list(ids)}, {"type", type.toStdString()}, {"duration_ms", ms}})}});
+  auto params = generic(QVariant(transition)).to_object().value();
+  params["clip_ids"] = id_list(ids);
+  edit({{"set_transition", rfl::Generic(std::move(params))}});
 }
 
 void EditorSession::setKeyframe(const QString& property, int value) {
@@ -1092,8 +1139,10 @@ void EditorSession::setKeyframe(const QString& property, int value) {
   std::string easing = "linear";
   const Ms stored = item->clip ? source_at(*item->clip, at) : at - item->start();
   if (keyframes) {
-    const auto same = std::ranges::find(*keyframes, stored, &Keyframe::at_ms);
-    if (same != keyframes->end()) easing = same->easing.value().name();
+    const bool backwards = item->clip && direction(*item->clip) == Direction::backwards;
+    const std::vector<Keyframe> present = backwards ? in_other_order(*keyframes) : *keyframes;
+    const auto same = std::ranges::find(present, stored, &Keyframe::at_ms);
+    if (same != present.end()) easing = same->easing.value().name();
   }
   auto params = keyframe_params(last_selected(), value_of, selected_clip());
   params["keyframes"] = rfl::Generic(

@@ -1,16 +1,34 @@
 #include "document/made_needs.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+
 #include "document/generic.hpp"
 #include "document/properties.hpp"
+#include "document/time_map.hpp"
 #include "document/transitions.hpp"
 
 namespace editor {
 namespace {
 
-/// The source time that clips[i] shows beyond one of its edges while clips[at] comes in.
-Ms beyond(const std::vector<Clip>& clips, std::size_t i, std::size_t at, Ms min_ms) {
-  const auto transition = active_transition(clips, at, min_ms);
-  return transition ? transition->duration_ms * speed_percent(clips[i]) / 200 + 1 : 0;
+struct Beyond {
+  Ms before = 0;
+  Ms after = 0;
+};
+/// The source time that clips[i] shows outside of its range while it and the next clip come in.
+Beyond beyond(const std::vector<Clip>& clips, std::size_t i, Ms min_ms) {
+  Ms speed = 1;  // the fastest
+  for (const TimeLine& line : lines_of(clips[i])) {
+    if (!line.jump) speed = std::max<Ms>(speed, std::abs(line_speed(line)));
+  }
+  const auto shown = [&](std::size_t at) -> Ms {
+    const auto transition = active_transition(clips, at, min_ms);
+    return transition ? transition->duration_ms * speed / 200 + 1 : 0;
+  };
+  const Beyond result{shown(i), shown(i + 1)};
+  // With points either edge can show either side of the file.
+  const Ms most = std::max(result.before, result.after);
+  return has_time_map(clips[i]) ? Beyond{most, most} : result;
 }
 
 }  // namespace
@@ -37,8 +55,8 @@ std::vector<MadeNeed> made_needs(const ProjectDocument& document,
       const auto add = [&](MadeKind kind) {
         std::string recipe = recipe_of(clip, kind, facts);
         if (recipe.empty()) return;
-        const MadeRange range = made_range(clip, beyond(*clips, i, i, min_ms),
-                                           beyond(*clips, i, i + 1, min_ms), asset->duration_ms);
+        const Beyond more = beyond(*clips, i, min_ms);
+        const MadeRange range = made_range(clip, more.before, more.after, asset->duration_ms);
         needs.push_back({&clip, kind, std::move(recipe), range});
       };
       if (seen && is_video(track)) add(MadeKind::picture);

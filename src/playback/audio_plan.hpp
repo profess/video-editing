@@ -10,6 +10,16 @@ namespace editor {
 
 inline constexpr int kSampleRate = 48'000;
 
+/// A part of a clip whose speed changes, in ms: from the clip's start, and in the file.
+struct SoundLine {
+  Ms at_ms = 0;
+  Ms end_ms = 0;
+  Ms source_ms = 0;
+  Ms source_end_ms = 0;
+  /// False for a freeze, and where it is too slow or too fast to be heard.
+  bool heard = false;
+};
+
 /// One clip's sound. All positions are in samples at `kSampleRate`.
 struct AudioPlanEntry {
   std::string clip_id;
@@ -27,7 +37,10 @@ struct AudioPlanEntry {
   std::int64_t crossfade_out_samples = 0;
   /// Of the animated volume, in percent at times of the file. `gain` is 1 then.
   std::vector<Keyframe> volume = {};
-  /// Samples of the file for each one that is heard: 2 at 200 % speed.
+  /// Of a clip with points, without gaps; `source_start_sample` is where the first one begins.
+  /// Empty for every other clip.
+  std::vector<SoundLine> lines = {};
+  /// Samples of the file for each one that is heard: 2 at 200 % speed. 1 with `lines`.
   double rate = 1;
   std::vector<SoundEffect> effects = {};
   /// Nothing earlier in the file may come back in an echo: where the unbroken row of clips that

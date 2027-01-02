@@ -1,7 +1,6 @@
 #include "document/invariants.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <string>
 #include <unordered_set>
 
@@ -14,6 +13,8 @@
 #include "document/properties.hpp"
 #include "document/sound_effects.hpp"
 #include "document/text.hpp"
+#include "document/time_map.hpp"
+#include "document/transition_kinds.hpp"
 
 namespace editor {
 namespace {
@@ -24,7 +25,49 @@ void require(bool condition, const std::string& message) {
   if (!condition) throw InvariantViolation(message);
 }
 
-/// The length must fit the speed, up to the rounding of the source times (plan 10 §4.1).
+void check_transition(const std::string& clip_id, const TransitionIn& transition) {
+  const TransitionKind& kind = kind_of(transition);
+  const std::string name = "clip " + clip_id + ": " + kind.type;
+  const auto& angle = transition.angle_degrees.value();
+  const auto& color = transition.color.value();
+  const auto& easing = transition.easing.value();
+  require(!angle || allows_angle(kind, angle->value()), name + " has an impossible angle");
+  require(!color || kind.has_color, name + " has no colour");
+  require(!easing || !kind.easing.empty(), name + " has no curve");
+  const TransitionIn plain = normal(transition);
+  require(angle.has_value() == plain.angle_degrees.value().has_value() &&
+              color.has_value() == plain.color.value().has_value() &&
+              easing.has_value() == plain.easing.value().has_value(),
+          name + " stores a usual value");
+}
+
+void check_points(const Clip& clip, const std::vector<TimePoint>& points) {
+  const std::string name = "clip " + clip.id + " has points ";
+  require(points.size() >= 2 && points.size() <= kMaxTimePoints, name + "in an impossible number");
+  require(points.front().at_ms == 0 && points.back().at_ms == duration_ms(clip),
+          name + "that don't cover it");
+  Ms least = points.front().source_ms;
+  Ms most = least;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    least = std::min(least, points[i].source_ms);
+    most = std::max(most, points[i].source_ms);
+    const std::optional<bool>& jump = points[i].jump.value();
+    require(!jump || *jump, name + "that store that there is no jump");
+    if (i + 1 == points.size()) {
+      require(!jump, name + "that end with a jump");
+      break;
+    }
+    const Ms length = points[i + 1].at_ms - points[i].at_ms;
+    require(length > 0, name + "out of order");
+    require(!jump || length == 1, name + "with a long jump");
+  }
+  const bool still = least == most;
+  require(still ? least >= clip.source_in_ms && most <= clip.source_out_ms &&
+                      clip.source_out_ms - clip.source_in_ms == 1
+                : least == clip.source_in_ms && most == clip.source_out_ms,
+          name + "unlike its source range");
+}
+
 void check_properties(const Track& track, const Clip& clip) {
   if (is_audio(track)) {
     require(!has_video_properties(clip),
@@ -33,13 +76,22 @@ void check_properties(const Track& track, const Clip& clip) {
   if (const auto& transition = clip.transition_in.value()) {
     require((transition->type.name() == "crossfade") == is_audio(track),
             "clip " + clip.id + " has a transition of the wrong kind");
+    check_transition(clip.id, *transition);
   }
   const std::optional<Retime>& retime = clip.retime.value();
   if (!retime) return;
-  const Ms speed = retime->speed_percent.value();
+  const int speed = retime->speed_percent.value();
+  const Ms source = clip.source_out_ms - clip.source_in_ms;
+  if (retime->points.value()) {
+    check_points(clip, *retime->points.value());
+    const bool turned = direction(clip) == Direction::backwards && lines_of(clip).size() == 1;
+    require(speed == 100 || (turned && fits_speed(source, retime->duration_ms, speed)),
+            "clip " + clip.id + " has points unlike its speed");
+    return;
+  }
   require(speed != 100, "clip " + clip.id + " stores the usual speed");
-  const Ms off = retime->duration_ms * speed - (clip.source_out_ms - clip.source_in_ms) * 100;
-  require(std::abs(off) <= 100 + speed, "clip " + clip.id + " has a length unlike its speed");
+  require(fits_speed(source, retime->duration_ms, speed),
+          "clip " + clip.id + " has a length unlike its speed");
 }
 
 /// At least one, in order of time, all values possible.
@@ -142,6 +194,7 @@ void check_clips(const Track& track, Ms min_ms, Ids& ids, const std::vector<Asse
     const SourceLimits limits = source_limits(*asset);
     require(clip.source_in_ms >= limits.least && clip.source_out_ms <= limits.most,
             "clip " + clip.id + " source range exceeds asset duration");
+    require(!asset->is_still || !has_time_map(clip), "clip " + clip.id + " is a still with points");
     if (is_audio(track)) {
       require(asset->has_audio, "clip " + clip.id + " on an audio track has no audio");
     } else {

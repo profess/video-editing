@@ -1,6 +1,7 @@
 // How clips follow the ones before them.
 #include <algorithm>
 
+#include "document/transition_kinds.hpp"
 #include "document/transitions.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
@@ -22,10 +23,14 @@ struct SetTransitionParams {
       "Several clips change several cuts at once.",
       Ids>
       clip_ids = Ids(std::vector<std::string>(1));
-  using Type = rfl::Literal<"none", "dissolve", "dip_to_black", "dip_to_white", "crossfade">;
+  /// `TransitionType` and "none".
+  using Type = rfl::Literal<"none", "dissolve", "dip_to_black", "dip_to_white", "crossfade", "wipe",
+                            "clock_wipe", "barn_doors", "iris", "blinds", "noise_wipe", "push",
+                            "slide", "whip", "zoom_in", "zoom_out", "spin", "dip_to_color",
+                            "film_dissolve", "flash", "blur_dissolve", "glitch_cut">;
   Description<
-      "dissolve, dip_to_black and dip_to_white are for video tracks, crossfade (of the "
-      "sound) for audio tracks. none removes the transition.",
+      "crossfade (of the sound) is for audio tracks, all others for video tracks. none removes the "
+      "transition.",
       Type>
       type;
   using Duration = Description<
@@ -33,6 +38,9 @@ struct SetTransitionParams {
       "side of the cut.",
       rfl::Validator<Ms, rfl::Minimum<1>>>;
   DefaultVal<Duration> duration_ms = Duration(rfl::Validator<Ms, rfl::Minimum<1>>(500));
+  TransitionAngle angle_degrees;
+  TransitionColor color;
+  TransitionEasing easing;
 };
 
 void remove_transitions(const std::vector<Target>& targets) {
@@ -54,6 +62,29 @@ void check_kind(const Track& track, const std::string& type) {
                        "type");
 }
 
+/// What is asked for, in its normal form.
+TransitionIn given(const std::string& type, const SetTransitionParams& p) {
+  const TransitionIn result{.type = TransitionType::from_string(type).value(),
+                            .duration_ms = raw(p.duration_ms),
+                            .angle_degrees = p.angle_degrees,
+                            .color = p.color,
+                            .easing = p.easing};
+  const TransitionKind& kind = kind_of(result);
+  const auto refuse = [&](const char* setting) {
+    throw OperationError(kOp, "setting_not_available", type + " has no " + setting, setting);
+  };
+  const auto& angle = p.angle_degrees.value();
+  if (angle && kind.angles == Angles::none) refuse("angle_degrees");
+  if (p.color.value() && !kind.has_color) refuse("color");
+  if (p.easing.value() && kind.easing.empty()) refuse("easing");
+  if (angle && !allows_angle(kind, angle->value())) {
+    throw OperationError(kOp, "value_out_of_range",
+                         "angle_degrees of " + type + " must be 0, 90, 180 or 270",
+                         "angle_degrees");
+  }
+  return normal(result);
+}
+
 CreatedIds set_transition(ProjectDocument& document, const SetTransitionParams& p,
                           const EditContext&) {
   const std::vector<Target> targets = find_clips(document, kOp, raw(p.clip_ids));
@@ -62,6 +93,7 @@ CreatedIds set_transition(ProjectDocument& document, const SetTransitionParams& 
     remove_transitions(targets);
     return {};
   }
+  const TransitionIn transition = given(type, p);
   const Ms length = raw(p.duration_ms);
   const Ms min_ms = min_duration_ms(document);
   std::optional<Ms> longest;  // that fits all these cuts
@@ -92,20 +124,36 @@ CreatedIds set_transition(ProjectDocument& document, const SetTransitionParams& 
                          "duration_ms");
   }
   for (const Target& target : targets) {
-    target.clip->transition_in = std::optional(
-        TransitionIn{.type = TransitionType::from_string(type).value(), .duration_ms = length});
+    target.clip->transition_in = std::optional(transition);
   }
   return {};
+}
+
+/// Made from the table, so that it can't get out of date.
+std::string description() {
+  std::string text =
+      "Add, change or remove the transition with which clips follow the one right before them on "
+      "their track. The clips stay where they are. A crossfade between video clips is a dissolve. "
+      "Settings that are left out get the usual value, in brackets below. quarter: only 0, 90, 180 "
+      "or 270. easing is linear unless it says otherwise.\n";
+  for (const TransitionKind& kind : transition_kinds()) {
+    text += kind.type + ": " + kind.about + ".";
+    if (kind.angles != Angles::none) {
+      text += std::string(" angle_degrees") + (kind.angles == Angles::quarter ? " quarter" : "") +
+              " (" + std::to_string(kind.angle) + ")";
+    }
+    if (kind.has_color) text += " color (" + kind.color + ")";
+    if (!kind.easing.empty() && kind.easing != "linear") text += " easing (" + kind.easing + ")";
+    text += "\n";
+  }
+  text.pop_back();
+  return text;
 }
 
 }  // namespace
 
 OperationSpec set_transition_spec() {
-  return edit_spec<SetTransitionParams>(
-      kOp,
-      "Add, change or remove the transition with which clips follow the one right before them on "
-      "their track. The clips stay where they are. A crossfade between video clips is a dissolve.",
-      set_transition);
+  return edit_spec<SetTransitionParams>(kOp, description(), set_transition);
 }
 
 }  // namespace editor

@@ -6,6 +6,7 @@
 
 #include "document/properties.hpp"
 #include "document/text.hpp"
+#include "document/time_map.hpp"
 #include "document/timeline.hpp"
 #include "footage/layer_state.hpp"
 #include "footage/tokens.hpp"
@@ -84,12 +85,15 @@ void add_sentences(const Clip& clip, const TranscriptData& data,
 
 void add_shots(const Clip& clip, const ShotsData& data, const CaptionsData* captions,
                std::vector<Shot>& out) {
+  const auto own = static_cast<std::ptrdiff_t>(out.size());
   for (std::size_t i = 0; i < data.items.size(); ++i) {
-    const auto range = clip_range(clip, data.items[i].start_ms, data.items[i].end_ms);
-    if (!range) continue;
+    const auto range = timeline_range(clip, data.items[i].start_ms, data.items[i].end_ms);
+    if (!range || range->first == range->second) continue;  // not seen, or too short
     const bool captioned = captions && i < captions->captions.size();
     out.push_back({range->first, range->second, captioned ? captions->captions[i] : std::nullopt});
   }
+  // A clip can show them in another order.
+  std::ranges::stable_sort(out.begin() + own, out.end(), {}, &Shot::start_ms);
 }
 
 }  // namespace
@@ -131,8 +135,9 @@ TimelineFootage map_to_timeline(const Track& track, const FootageIndexes& indexe
       result.pending.emplace(filename, std::move(missing));  // the first file of a name wins
     }
     add_partly(filename, layers, result.partly);
-    // Nobody hears a clip that is much too fast or slow. A muted clip's words may still be meant.
-    const bool heard = is_speed_heard(clip);
+    // Nobody hears what is much too fast or slow, or understands what runs backwards. A muted
+    // clip's words may still be meant.
+    const bool heard = words_are_heard(clip);
     if (const auto* data = layers.silences.available(); data && heard)
       add_silences(clip, *data, result.silences);
     if (const auto* data = layers.transcript.available(); data && heard) {

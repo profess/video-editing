@@ -6,6 +6,7 @@
 #include "document/effects.hpp"
 #include "document/properties.hpp"
 #include "document/shapes.hpp"
+#include "document/time_map.hpp"
 #include "operations/specs.hpp"
 #include "operations/support/common.hpp"
 #include "operations/support/effect_choice.hpp"
@@ -91,6 +92,7 @@ struct Item {
     return visit([](const auto& item) { return end_ms(item); });
   }
   Ms stored_time(Ms at) const { return clip ? source_at(*clip, at) : at - start(); }
+  Direction runs() const { return clip ? direction(*clip) : Direction::forwards; }
   AnimationsField& animations() const {
     return *visit([](auto& item) { return &item.animations; });
   }
@@ -124,9 +126,25 @@ Item find_item(ProjectDocument& document, const std::string& id) {
   throw OperationError(kOp, "item_not_found", "no clip, text or shape with id " + id, "item_id");
 }
 
-/// Checks the given keyframes and gives them their stored times.
+/// On a clip that runs backwards these would play backwards, so only one that is there can be sent
+/// back.
+void check_easing(const std::vector<Keyframe>& present, const Keyframe& keyframe,
+                  const std::string& field) {
+  const Easing easing = keyframe.easing.value();
+  if (has_mirror_image(easing)) return;
+  const auto same = std::ranges::find(present, keyframe.at_ms, &Keyframe::at_ms);
+  if (same != present.end() && same->easing.value() == easing) return;
+  throw OperationError(kOp, "easing_not_possible",
+                       easing.name() + " doesn't work on a clip that runs backwards" +
+                           (easing.name() == "hold" ? "; use two keyframes one frame apart" : ""),
+                       field + ".easing");
+}
+
+/// Checks the given keyframes and gives them their stored times, still in order of time. `present`
+/// are those the item has, in the same order.
 std::vector<Keyframe> converted(const Item& item, const std::string& property, Limits limits,
-                                const std::vector<NewKeyframe>& given) {
+                                const std::vector<NewKeyframe>& given,
+                                const std::vector<Keyframe>& present) {
   std::vector<Keyframe> result;
   for (std::size_t i = 0; i < given.size(); ++i) {
     const std::string field = "keyframes." + std::to_string(i);
@@ -138,7 +156,9 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property, L
                            field + ".at_ms");
     }
     const Ms stored = item.stored_time(at);
-    if (!result.empty() && stored <= result.back().at_ms) {
+    const bool backwards = item.runs() == Direction::backwards;
+    if (!result.empty() &&
+        (backwards ? stored >= result.back().at_ms : stored <= result.back().at_ms)) {
       throw OperationError(kOp, "keyframes_not_increasing",
                            "keyframes must be in order of time, each at a time of its own",
                            field + ".at_ms");
@@ -151,31 +171,36 @@ std::vector<Keyframe> converted(const Item& item, const std::string& property, L
                            field + ".value");
     }
     result.push_back({.at_ms = stored, .value = value, .easing = given[i].easing.value().value()});
+    if (backwards) check_easing(present, result.back(), field);
   }
   return result;
 }
 
-/// The whole animation after the edit.
+/// The whole animation after the edit, in order of the stored times.
 std::vector<Keyframe> changed(const Item& item, const std::string& property, Limits limits,
                               const std::vector<Keyframe>& before, const SetKeyframesParams& p) {
-  std::vector<Keyframe> keyframes = converted(item, property, limits, raw(p.keyframes));
+  const bool backwards = item.runs() == Direction::backwards;
+  const std::vector<Keyframe> present = backwards ? in_other_order(before) : before;
+  std::vector<Keyframe> keyframes = converted(item, property, limits, raw(p.keyframes), present);
   const bool add = p.mode.value().value().name() == "add";
   if (keyframes.empty() && (add || before.empty())) {
     throw OperationError(kOp, "nothing_to_change",
                          add ? "give at least one keyframe" : property + " isn't animated",
                          "keyframes");
   }
-  if (!add || before.empty()) return keyframes;
-  std::map<Ms, Keyframe> all;
-  for (const Keyframe& keyframe : before) all.insert_or_assign(keyframe.at_ms, keyframe);
-  for (const Keyframe& keyframe : keyframes) all.insert_or_assign(keyframe.at_ms, keyframe);
-  keyframes.clear();
-  for (const auto& [at, keyframe] : all) keyframes.push_back(keyframe);
-  if (keyframes.size() > kMost) {
-    throw OperationError(kOp, "too_many_keyframes", "an animation can have at most 64 keyframes",
-                         "keyframes");
+  if (add) {
+    const auto earlier = [&](Ms a, Ms b) { return backwards ? a > b : a < b; };
+    std::map<Ms, Keyframe, decltype(earlier)> all(earlier);
+    for (const Keyframe& keyframe : present) all.insert_or_assign(keyframe.at_ms, keyframe);
+    for (const Keyframe& keyframe : keyframes) all.insert_or_assign(keyframe.at_ms, keyframe);
+    keyframes.clear();
+    for (const auto& [at, keyframe] : all) keyframes.push_back(keyframe);
+    if (keyframes.size() > kMost) {
+      throw OperationError(kOp, "too_many_keyframes", "an animation can have at most 64 keyframes",
+                           "keyframes");
+    }
   }
-  return keyframes;
+  return backwards ? in_other_order(keyframes) : keyframes;
 }
 
 void set_effect_amount(const Item& item, const SetKeyframesParams& p) {
@@ -207,6 +232,13 @@ CreatedIds set_item_keyframes(ProjectDocument& document, const SetKeyframesParam
         kOp, "property_not_applicable",
         property + " can't be animated for an item on this " + track_kind(*item.track) + " track",
         "property");
+  }
+  if (item.runs() == Direction::mixed && !raw(p.keyframes).empty()) {
+    throw OperationError(kOp, "keyframes_need_one_direction",
+                         "clip " + item.clip->id +
+                             " stands still, turns around or repeats, so a moment of it can come "
+                             "more than once; it can't get keyframes",
+                         "item_id");
   }
   if (of_effect) {
     set_effect_amount(item, p);

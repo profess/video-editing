@@ -101,6 +101,105 @@ double difference(const QByteArray& a, const QByteArray& b) {
   return sum / (static_cast<double>(a.size()) * 3 / 4);
 }
 
+/// A push, in whose middle both pictures are seen.
+TEST_F(Export, ShowsATransitionLikeThePreview) {
+  editor::Clip& clip = editor::clips_of(request.document.tracks.at(0))->at(1);
+  clip.transition_in = std::optional(
+      editor::TransitionIn{.type = editor::TransitionType::make<"push">(), .duration_ms = 600});
+  request.document.tracks.resize(1);
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::Offscreen screen(kWidth, kHeight);
+  editor::Preview preview([] {});
+  preview.set_project(request.document, request.assets, request.files);
+  editor::VideoDecoder film(request.output);
+  for (int number = 0; number < 42; ++number) {
+    const auto picture = film.next();
+    ASSERT_TRUE(picture);
+    if (number < 18) continue;
+    preview.show((number * 1000 + 15) / 30);
+    editor::PreviewFrame shown = preview.current();
+    while (!shown.exact) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      shown = preview.current();
+    }
+    const bool mixes = std::holds_alternative<editor::TransitionPicture>(shown.layers.at(0));
+    EXPECT_EQ(mixes, number >= 21 && number < 39) << number;
+    const QByteArray written = screen.draw(
+        {.width = kWidth,
+         .height = kHeight,
+         .layers = {editor::LayerPicture{editor::placed({0, 0, kWidth, kHeight}), 0, *picture}}});
+    EXPECT_LT(difference(screen.draw(shown), written), 5) << "frame " << number;
+  }
+}
+
+/// The file shows three still pictures, with cuts at 2 s and 4 s. The clip begins on the first cut
+/// and has the second inside.
+TEST_F(Export, RunsBackwards) {
+  request.document.tracks.resize(1);
+  auto* clips = editor::clips_of(request.document.tracks.at(0));
+  clips->resize(1);
+  clips->at(0).source_in_ms = 2000;
+  clips->at(0).source_out_ms = 5000;
+  const fs::path forwards = folder / "forwards.mp4";
+  const fs::path backwards = request.output;
+  request.output = forwards;
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::Retime turned{.duration_ms = 3000};
+  turned.points = std::optional(std::vector<editor::TimePoint>{{.at_ms = 0, .source_ms = 5000},
+                                                               {.at_ms = 3000, .source_ms = 2000}});
+  clips->at(0).retime = turned;
+  request.output = backwards;
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  // Compared as drawn, since frames may be reused by the decoder.
+  const auto pictures = [](const fs::path& file) {
+    editor::Offscreen screen(kWidth, kHeight);
+    editor::VideoDecoder film(file);
+    std::vector<QByteArray> all;
+    while (const auto picture = film.next()) {
+      all.push_back(screen.draw({.width = kWidth,
+                                 .height = kHeight,
+                                 .layers = {editor::LayerPicture{
+                                     editor::placed({0, 0, kWidth, kHeight}), 0, *picture}}}));
+    }
+    return all;
+  };
+  const auto first = pictures(forwards);
+  const auto second = pictures(backwards);
+  ASSERT_EQ(first.size(), 90U);
+  ASSERT_EQ(second.size(), 90U);
+  EXPECT_GT(difference(first[59], first[60]), 50);
+  for (std::size_t i = 0; i < 90; ++i) {
+    const double own = difference(second[i], first[89 - i]);
+    EXPECT_LT(own, 5) << i;
+  }
+}
+
+/// The file is silent from 1 s to 2.2 s.
+TEST_F(Export, PlaysSoundBackwards) {
+  request.document.tracks.resize(1);
+  auto& track = request.document.tracks.at(0);
+  track.visit([](auto& t) {
+    if constexpr (requires { t.muted; }) t.muted = false;
+  });
+  auto* clips = editor::clips_of(track);
+  clips->resize(1);
+  clips->at(0).source_in_ms = 200;
+  clips->at(0).source_out_ms = 2000;
+  editor::Retime turned{.duration_ms = 1800};
+  turned.points = std::optional(std::vector<editor::TimePoint>{{.at_ms = 0, .source_ms = 2000},
+                                                               {.at_ms = 1800, .source_ms = 200}});
+  clips->at(0).retime = turned;
+  ASSERT_TRUE(editor::export_video(request, [](double) { return true; }));
+  editor::SoundReader reader(request.output);
+  std::vector<float> samples(1800 * 48 * 2);
+  reader.read(0, samples.data(), 1800 * 48);
+  const auto loud = [](float sample) { return std::abs(sample) > 0.02F; };
+  const auto first = std::ranges::find_if(samples, loud) - samples.begin();
+  EXPECT_NEAR(static_cast<double>(first) / 96, 1000, 30);
+  const auto last = samples.rend() - std::find_if(samples.rbegin(), samples.rend(), loud);
+  EXPECT_NEAR(static_cast<double>(last) / 96, 1800, 30);
+}
+
 TEST_F(Export, MatchesThePreview) {
   // An export without the effects would differ far more than an encoder does.
   auto& tracks = request.document.tracks;

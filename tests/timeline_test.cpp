@@ -364,6 +364,15 @@ TEST(Describe, SaysWhatAnOperationDid) {
       "Moved a clip to 0:01.5 on a new video track");
   EXPECT_EQ(describe("trim_clip", {{"source_in_ms", 5000}, {"ripple", true}}),
             "Trimmed a clip (in 0:05), ripple");
+  EXPECT_EQ(describe("trim_clip", {{"new_start_ms", 2000}, {"new_end_ms", 4000}}),
+            "Trimmed a clip (from 0:02 to 0:04)");
+  EXPECT_EQ(describe("retime_clip", {{"mode", "ramp"}}), "Changed the speed of a clip over time");
+  EXPECT_EQ(describe("retime_clip", {{"mode", "reverse"}}), "Turned a clip around");
+  EXPECT_EQ(describe("retime_clip", {{"mode", "freeze"}, {"at_ms", 4000}, {"hold_ms", 1500}}),
+            "Froze a picture at 0:04 for 0:01.5");
+  EXPECT_EQ(describe("retime_clip", {{"mode", "loop"}, {"times", 3}}), "Repeated a clip 3 times");
+  EXPECT_EQ(describe("retime_clip", {{"mode", "fit"}, {"duration_ms", 2500}}),
+            "Fitted a clip to 0:02.5");
   EXPECT_EQ(describe("remove_ranges", {{"ranges", {json::object()}}}), "Cut out 1 range");
   EXPECT_EQ(describe("set_clip_properties",
                      {{"clip_ids", {"a"}}, {"speed_percent", 50}, {"ripple", true}}),
@@ -392,7 +401,7 @@ TEST(Describe, SaysWhatAnOperationDid) {
   EXPECT_EQ(editor::plain_message({"set_effects", "too_many_effects", ""}),
             "A clip can have at most 8 effects.");
   EXPECT_EQ(editor::plain_message({"set_effects", "setting_not_available", ""}),
-            "This effect doesn’t have that setting.");
+            "This type doesn’t have that setting.");
   EXPECT_EQ(describe("set_sound_effects",
                      {{"clip_ids", {"a", "b"}}, {"effects", {{{"type", "reduce_noise"}}}}}),
             "Added reduce noise to 2 clips");

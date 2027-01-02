@@ -4,6 +4,7 @@
 
 #include "document/generic.hpp"
 #include "document/processing.hpp"
+#include "document/time_map.hpp"
 
 namespace editor {
 namespace {
@@ -34,7 +35,10 @@ bool is_speed_heard(const Clip& clip) {
   return speed_percent(clip) >= 25 && speed_percent(clip) <= 400;
 }
 bool is_silent(const Clip& clip) {
-  return is_muted(clip) || volume_percent(clip) == 0 || !is_speed_heard(clip);
+  if (is_muted(clip) || volume_percent(clip) == 0) return true;
+  if (!has_time_map(clip)) return !is_speed_heard(clip);
+  return std::ranges::none_of(lines_of(clip),
+                              [&](const TimeLine& line) { return is_line_heard(clip, line); });
 }
 int pan_percent(const Clip& clip) { return or_default(clip.pan_percent, 0); }
 Channels channels_of(const Clip& clip) {
@@ -85,6 +89,7 @@ int master_volume_percent(const ProjectDocument& document) {
 }
 
 Ms source_at(const Clip& clip, Ms t) {
+  if (has_time_map(clip)) return source_on_lines(clip, t - clip.timeline_start_ms);
   const Ms in = clip.source_in_ms;
   const Ms out = clip.source_out_ms;
   const Ms from_middle = 2 * (t - clip.timeline_start_ms) - duration_ms(clip);
@@ -94,6 +99,7 @@ Ms source_at(const Clip& clip, Ms t) {
 }
 
 Ms timeline_at(const Clip& clip, Ms s) {
+  if (has_time_map(clip)) return clip.timeline_start_ms + first_time_of(clip, s);
   const Ms speed = speed_percent(clip);
   const Ms length = duration_ms(clip);
   const Ms from_middle = (2 * s - clip.source_in_ms - clip.source_out_ms) * 100;
@@ -102,6 +108,7 @@ Ms timeline_at(const Clip& clip, Ms s) {
 }
 
 Clip piece(const Clip& clip, Ms from, Ms to) {
+  if (has_time_map(clip)) return piece_of_lines(clip, from, to);
   Clip result = clip;
   result.timeline_start_ms = from;
   // An edge that doesn't change keeps its exact source time.
@@ -112,7 +119,7 @@ Clip piece(const Clip& clip, Ms from, Ms to) {
     result.source_in_ms = result.source_out_ms - 1;
   }
   if (clip.retime.value()) {
-    result.retime = std::optional(Retime{SpeedPercent(speed_percent(clip)), to - from});
+    result.retime = std::optional(Retime{SpeedPercent(speed_percent(clip)), to - from, {}});
   }
   return result;
 }
@@ -135,7 +142,7 @@ void set_speed(Clip& clip, int percent) {
     return;
   }
   const Ms length = timeline_length(clip.source_out_ms - clip.source_in_ms, percent);
-  clip.retime = std::optional(Retime{SpeedPercent(percent), length});
+  clip.retime = std::optional(Retime{SpeedPercent(percent), length, {}});
 }
 
 Fades fades_of(const Clip& clip) {

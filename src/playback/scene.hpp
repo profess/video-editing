@@ -57,6 +57,7 @@ struct VideoLayer {
   std::string asset_id;
   std::int64_t source_frame = 0;
   Placement place;
+  /// At this moment, never below 0. While the picture stands still, that of what follows.
   int speed_percent = 100;
   Look look = {};
   /// What is shown of the picture; null for all of it. Comes before the effects.
@@ -67,14 +68,31 @@ struct VideoLayer {
   double source_ms = 0;
   /// How much of a still isn't opaque.
   int transparent_permille = 0;
+  /// Whether earlier pictures of the file come next.
+  bool backwards = false;
+  /// How often a loop has started again before this frame.
+  int round = 0;
+  /// Whether the clip runs backwards anywhere. Then its decoder keeps more pictures.
+  bool ever_backwards = false;
 };
 /// Hides everything below it, but for a still that isn't opaque.
 bool covers(const VideoLayer& layer, int canvas_width, int canvas_height);
 
 /// One colour over the whole canvas.
 struct SolidLayer {
-  bool white = false;
+  std::string color = "#000000";
   double opacity = 1;
+};
+/// Both clips of a transition that a shader mixes into one picture.
+struct TransitionLayer {
+  /// With their own place, opacity, look and effects.
+  VideoLayer before, after;
+  /// The case in transition.frag.
+  int code = 0;
+  /// After the curve.
+  double progress = 0;
+  /// Degrees, 0 to the right, 90 down.
+  double angle = 0;
 };
 struct TextLayer {
   std::string item_id;
@@ -88,11 +106,22 @@ struct TextLayer {
   /// Index of the word being said, if it looks different.
   std::optional<int> word = {};
 };
-using SceneLayer = std::variant<VideoLayer, SolidLayer, ShapeLayer, TextLayer>;
+using SceneLayer = std::variant<VideoLayer, TransitionLayer, SolidLayer, ShapeLayer, TextLayer>;
 
 /// The file's frame shown at project frame `frame`. The clip's first frame shows its in point,
 /// and before and after the clip its file goes on, as transitions need it.
 std::int64_t source_frame(const Clip& clip, std::int64_t frame, int fps, const SourceFacts& facts);
+
+/// How a clip plays at a frame, for getting its pictures ready.
+struct Motion {
+  int speed_percent = 100;
+  bool backwards = false;
+  int round = 0;
+};
+Motion motion_at(const Clip& clip, std::int64_t frame, int fps);
+
+/// The frame at which the next round of a loop begins; null if there is none.
+std::optional<std::int64_t> next_round(const Clip& clip, std::int64_t frame, int fps);
 
 /// The frames during which a transition plays: from `first` up to, but not including, `end`.
 struct TransitionWindow {
