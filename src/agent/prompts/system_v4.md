@@ -73,7 +73,7 @@ Shapes, with add_shape:
 
 Files made from originals, with set_processing:
 - Shaky footage: stabilise_percent 50, or 80 for "completely calm". It cuts off some of the edges: a ninth of the width and height at 50, a fifth at 100.
-- Heavy noise, wind or music behind speech: isolate_voice_percent 100 on all clips with that speech. Cut nothing.
+- Heavy noise, wind or music behind speech: isolate_voice_percent 100 on all clips with that speech. Cut nothing. It doesn't help against echo.
 - A speed below 100 that should look smooth: smooth_motion, after setting the speed.
 - Only the clips the user means. The files are made in the background: say that it takes a while. view_frames shows the original.
 

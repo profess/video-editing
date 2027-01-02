@@ -7,12 +7,12 @@ Stage I of the [editing catalog](editing-catalog.md#stages).
 | Field | Value |
 |---|---|
 | kind | spec |
-| status | draft |
+| status | implementing |
 | goldfish | changes-needed |
 | reviewed_revision | git blob `180323b0f49a3c519ad0b934bcba98159880724d` (round 2; before tracking update) |
-| review_evidence | [Round 1](critiques/29-files-from-originals-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md), 2027-01-01: changes needed; four findings. R2-2 is decided by the user and worked in; R2-1, R2-3 and R2-4 are open. §4.8a came from plan 31 afterwards and passed its own review there ([round 2](critiques/31-cut-out-persons-goldfish-round-2.md), blob `26be4e0854f58457771908101a21bb165e0ec299`). |
-| blocked_by | none |
-| next_action | The user wants no further review round now; R2-1, R2-3 and R2-4 must be settled before the steps they touch are built |
+| review_evidence | [Round 1](critiques/29-files-from-originals-goldfish-round-1.md), 2027-01-01: changes needed. All findings are worked in. [Round 2](critiques/29-files-from-originals-goldfish-round-2.md), 2027-01-01: changes needed; four findings. R2-2 is decided by the user and worked in; R2-1, R2-3 and R2-4 were settled with its recommendations while building (end of this plan). §4.8a came from plan 31 afterwards and passed its own review there ([round 2](critiques/31-cut-out-persons-goldfish-round-2.md), blob `26be4e0854f58457771908101a21bb165e0ec299`). |
+| blocked_by | §4.8a: plan 28 |
+| next_action | Build §4.8a once plan 28 is merged. Everything else is built: [results](results/29-files-from-originals.md) |
 
 **Read first:** the root [AGENTS.md](../AGENTS.md) and the AGENTS.md of `src/document`, `src/operations`, `src/playback`, `src/media`, `src/engine`, `src/export`, `src/project`, `src/agent`, `src/app`, `tests` and `tests/cases`. All paths are from the repo root.
 
@@ -164,7 +164,7 @@ Reading with `SoundReader`, the mean of both channels in, the result on both cha
 5. **Drawing:** Core Image with Metal, `CIAffineTransform`, Lanczos not needed, `workingColorSpace` null so that no colours are converted; from and to `CVPixelBuffer` (§4.2).
 6. **Two runs:** the calm path needs all movements first. So the range is read twice, both times with the filters that come before (deinterlace, noise): once to measure, once to draw. Each is half of the progress.
 
-Compare once with `deshake` on the same clips. Expected speed about 25 ms per picture; if over 60 ms at 4K, measure the movement on every second picture.
+Compare once with `deshake` on the same clips. Expected speed about 25 ms per picture; if over 60 ms at 4K, measure the movement on every second picture. **Measured:** 26 ms at 1080p, 77 to 80 ms at 4K, and still every picture is measured: at 4K the time goes into reading and encoding.
 
 ### 4.7 Noise and slow motion
 
@@ -287,3 +287,5 @@ Masks and faces (plan 28) are measured in the original, and stabilising moves th
 - **R2-1: the project knows what the Mac can** and refuses to switch smooth slow motion on where it can't be made; repeating an accepted proposal doesn't ask (§4.8).
 - **R2-3: a setting for smooth slow motion can always be seen and taken away.** It blocks an export only where it would change the picture (§4.4, §4.8).
 - **R2-4: copying leaves out what the other clip can't have** and doesn't refuse the rest (§4.8, D-P29-3).
+- **Stabilising measures every picture at 4K too**, although it takes longer than the limit of §4.6, because leaving out measurements would save little ([results](results/29-files-from-originals.md)).
+- **The scale for picture noise stays as planned**, without a check on real dark footage.
