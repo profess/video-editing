@@ -17,6 +17,7 @@ Every edit as a pure function over the project document, registered by name with
   - `place_clips`: many clips at once, for an edit to music. It never moves anything.
   - `set_transition`, `set_keyframes`: how clips come in, and values that change over time.
   - `set_effects`: the list of effects of many clips: add, replace, remove. Its description is made from the table in `src/document/effects.cpp`.
+  - `set_processing`: what should be done to the files of clips, such as stabilising (plan 29).
   - `roll_slip_slide`: three corrections of a cut that keep the length of the edit, as one operation with a mode (D-039).
   - `copy_items`: copies clips, texts and shapes by id, for duplicate, paste and the agent (D-038).
   - `replace_clip`, `close_gaps`, `join_clips` (undoes a split), `copy_properties`: one file each.
@@ -34,6 +35,7 @@ Every edit as a pure function over the project document, registered by name with
   - `placement.hpp/.cpp`: `make_room`, the rule for placing a clip without overlap, and what `add_clip` and `place_clips` check about a new clip.
   - `cut_range.hpp/.cpp`: takes a range of time out of one track without moving anything, for `overwrite` in `add_clip` and `move_clip`.
   - `properties_view.hpp/.cpp`: a clip's properties that aren't at their default, as the agent sees them.
+  - `processing_common.hpp/.cpp`: which processing fits which clip. `copy_properties` and `replace_clip` leave out what doesn't fit, and `set_processing` refuses it.
   - `text_common.hpp/.cpp`: the two style patches, checks of a text, and `fit_words`, which keeps word times right when a text changes.
 
 ## How it fits in
@@ -47,6 +49,7 @@ Write one module in `edits/` with a params struct, a function and `<name>_spec()
 - **Two style patches:** `add_text` and `update_text` have the short one. Only `set_text_style` and `add_captions` have the one with all fields, because every tool's schema is sent with each request. The model sees its fields only in `set_text_style` (D-052).
 - In the full patch an `outline_color` alone also makes an outline of 8 percent, if there is none. Models often forget the width.
 - The same with shapes: `outline_color` or `filled: false` alone makes an outline of 1 percent, or nothing would be seen of it.
+- `EditContext.can_smooth_motion` says what this Mac can. Only switching smooth slow motion **on** is refused; `replay_group` sets it to true, because what it repeats was checked before.
 - A text or shape without a track goes to `usual_overlay_track`: the topmost one above the main track. Without one `add_shape` makes one, and `add_text` refuses.
 - A still has no speed, and nothing that reads its file's length as a limit: `check_kind` in `set_clip_properties`, `source_limits` everywhere else.
 - Texts don't move on or off the caption track (`caption_track`), and a new text without a track never lands there: the next `add_captions` empties it.

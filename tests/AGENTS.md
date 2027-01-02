@@ -17,6 +17,9 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `project_test.cpp`: the project file: reopening, undo across reopening, failed writes, a killed writer, locks, moved media, proposals.
 - `playback_test.cpp`, `timeline_test.cpp`: the web app's case tables for scene, sound, text layout, snapping and drags, and the commands of `quick_edits`.
 - `preview_test.cpp`: the right picture and sound across cuts and layers.
+- `processing_test.cpp`: files made from originals (plan 29): recipes and ranges, the calm path, and small files of each kind made for real. What a machine lacks (the voice unit, macOS 15.4) is skipped.
+- `app_made_test.cpp`: making them in the background, their cache, and an export that waits for them.
+- `made_video.hpp`: writes small videos of gray pictures for tests.
 - `drawing_test.cpp`: pictures, effects and texts (also outline, highlight, rotation) drawn by the GPU, without a window. The expected colours of effects were worked out from the formulas in plan 21, those of shapes from the table in plan 24 §4.9. `EFFECT_PICTURES=<folder>` saves a picture of each effect, of the first frame of `EFFECT_SOURCE` if given.
 - `export_test.cpp`: exported frames match the preview, sound sits right, cancelling leaves nothing.
 - `app_test.cpp`: the classes behind the window: commands, lists, drags, messages.
@@ -27,7 +30,7 @@ GoogleTest suites for the desktop app. Case tables are value-parameterized over 
 - `support.hpp`: JSON and fixture helpers.
 - `fixtures/tools.json`, `fixtures/read_tools.json`: the web app's agent tool schemas and read-tool results.
 - `fixtures/agent_tools.json`, `agent_views.json`, `agent_revisions.json`: the web app's tool definitions, perception answers and logs, prompts that revise a proposal, and a project to start tests from.
-- `fixtures/media/`: small generated files. `expected.json` is what the web app finds in three of them. `beeps_44.mkv` and `beeps_48.mkv` beep every second and have a hole in the sound; `cuts.mkv` has cuts at 4, 7.5 and 11 s and a keyframe every second. Made by `ffmpeg` for plan 10: `clicks.m4a` clicks at 120 BPM, louder in the second half; `tone.m4a` is a tone of 1 s in quiet; `steady.m4a` is a tone of 2.25 s; `moving.mp4` moves between two still parts, with a hard cut. How the pictures of plan 24 were made is in a comment of `analysis_test.cpp`.
+- `fixtures/media/`: small generated files. `expected.json` is what the web app finds in three of them. `beeps_44.mkv` and `beeps_48.mkv` beep every second and have a hole in the sound; `cuts.mkv` has cuts at 4, 7.5 and 11 s and a keyframe every second. Made by `ffmpeg` for plan 10: `clicks.m4a` clicks at 120 BPM, louder in the second half; `tone.m4a` is a tone of 1 s in quiet; `steady.m4a` is a tone of 2.25 s; `moving.mp4` moves between two still parts, with a hard cut. `interlaced.mp4` is `testsrc2` at 50 pictures a second, moved by 5 pixels a picture and woven to 25 with `tinterlace=interleave_top`; `progressive.mp4` is every second of these pictures. `spoken.m4a` is a sentence of macOS's voice Samantha (`say`). How the pictures of plan 24 were made is in a comment of `analysis_test.cpp`.
 - `fixtures/web_projects/`: the six projects in the web app's development database. `stored` is the JSON as saved, `loaded` is what the Pydantic model makes of it.
 - `fixtures/constructed.json`: the same pairs for what those projects lack (audio tracks, flags, omitted defaults, non-ASCII text).
 - `fixtures/rejected.json`: documents the Pydantic model rejects.

@@ -143,11 +143,11 @@ New `src/app/background/maker.hpp/.cpp`, `MadeFilesMaker`, built like `Indexer`:
 - A failure is remembered per name until the app is started again; the clip shows why.
 - **Export:** `ExportController::blocker` says "Still preparing 2 clips…"; if Export is pressed, it starts by itself when they are ready. After a failure: "One clip could not be stabilised: …", with "Export with the original", which puts the clip into `use_original`.
 - **A waiting export exports the project as it was at the click** (decided by the user). The click captures the whole `ExportRequest`: document, destination and `use_original`. Later edits and undo change neither the export nor what it waits for. Until it ends, the clips of the captured document count as needed: `MadeFilesMaker` makes their files even if the open project no longer needs them, and the cache doesn't delete them. Its map is made from the captured document when it starts. While it waits, the button is "Cancel", so there is never a second one; cancelling, opening another project or quitting drops it, and it never starts later.
-- **Smooth slow motion on a Mac that can't make it** (a project from another Mac; decided by the user): the export does **not** go ahead with ordinary slow motion. `blocker` says "Smooth slow motion needs macOS 15.4. Switch it off for 2 clips to export", without "Export with the original", and a click selects these clips. Nothing waits. The preview shows the ordinary pictures with everything else from the recipe, such as stabilising, and the clip has a note.
+- **Smooth slow motion on a Mac that can't make it** (a project from another Mac; decided by the user): the export does **not** go ahead with ordinary slow motion. `blocker` says "Smooth slow motion needs macOS 15.4. Switch it off for 2 clips to export", without "Export with the original", and a click selects these clips. Nothing waits. Only clips whose recipe would have a `smooth=` count: a setting that changes nothing, such as at full speed, blocks nothing (R2-3). The preview shows the ordinary pictures with everything else from the recipe, such as stabilising, and the clip has a note.
 
 ### 4.5 Voice
 
-`src/processing/voice.hpp/.mm`: `AVAudioEngine` in manual offline mode with the Audio Unit `kAudioUnitSubType_AUSoundIsolation` (macOS 13). Parameters: `kAUSoundIsolationParam_SoundToIsolate` = voice, `kAUSoundIsolationParam_WetDryMixPercent` = the percent.
+`src/processing/voice.hpp/.cpp`: the Audio Unit `kAudioUnitSubType_AUSoundIsolation` (macOS 13), called directly with a render callback; `AVAudioEngine`, as first planned, isn't needed for one unit. Parameters: `kAUSoundIsolationParam_SoundToIsolate` = voice, `kAUSoundIsolationParam_WetDryMixPercent` = the percent.
 
 Tried on 2026-12-30 with a spoken sentence, a hum of 220 Hz and white noise: 5.9 s took 0.09 s; the mean level in the pauses fell from 1493 to 16 (of 32768); speech stayed. **The result is late** by the unit's `latency`, 56.4 ms here. Read `latency` each time, throw away that much at the start and feed as much silence at the end; the length must stay the same to the sample.
 
@@ -180,14 +180,14 @@ Compare once with `deshake` on the same clips. Expected speed about 25 ms per pi
 | Rule | When |
 |---|---|
 | `property_not_applicable` | a field for pictures on an audio track or a still; `isolate_voice_percent` on a file without sound |
-| `not_on_this_mac` (new) | `smooth_motion` where it isn't available. The operation can't ask the system: `EditContext` gets `bool can_smooth_motion`. Only switching it on is refused. `replay_group` (`apply_group.cpp`) and `Project::commit` (`project.cpp`) make contexts of their own; they set it to true, because what they repeat was checked before. |
+| `not_on_this_mac` (new) | `smooth_motion` where it isn't available. The operation can't ask the system: `EditContext` gets `bool can_smooth_motion`. Only switching it on is refused, and only for clips that don't have it. **Who sets it** (R2-1): `Project::set_can_smooth_motion`, false until `EditorSession` says what the Mac can; `Project::commit` and `EditorSession::context()`, which also reaches the agent, pass it on, and `editor-cli` asks the system. `replay_group` (`apply_group.cpp`) sets it to true, because what it repeats was checked before. |
 | `nothing_to_change` | no field, or no difference |
 
-A split, a copy and a trim keep the field. `properties_view.cpp` shows it. **Other places:** `copy_properties.cpp` copies named fields: the voice goes with `sound`, the picture fields with `look`. `has_video_properties` counts the four picture fields, not the voice. `describe.cpp` gets a sentence; the tests that count operations and tools, and the schema snapshot, change.
+A split, a copy and a trim keep the field. `properties_view.cpp` shows it. Taking away (0 or `false`) is never refused, whatever the clip is. **Other places:** `copy_properties.cpp` copies named fields: the voice goes with `sound`, the picture fields with `look`. What the other clip can't have is left out and the rest is copied (R2-4): picture fields on stills and audio tracks, the voice of a file without sound, and smooth motion that would be new to the clip where the Mac can't make it. `replace_clip` does the same for the new file. One function says what fits: `fitting_processing` in `src/operations/support/processing_common`. `has_video_properties` counts the four picture fields, not the voice. `describe.cpp` gets a sentence; the tests that count operations and tools, and the schema snapshot, change.
 
 **Agent:** the prompt gets "Files made from originals": stabilising for shaky footage (50; 80 if asked for "completely calm"; at 50 it cuts off a ninth of the width and height, at 100 a fifth); `isolate_voice_percent` 100 for heavy noise, wind or music behind speech, but, only if plan 25 is built, its `reduce_noise` ([there](25-sound.md)) for a little noise; `smooth_motion` with slow motion. "They are made in the background; say that it takes a while." `view_frames` shows the original. The answer of the tool is that of every operation. `evals/support/document.py`: `Processing`. New cases, next free numbers: "The first clip is shaky, fix that" (only `stabilise_percent` on the first clip); "One can hardly hear the speaker over the wind" (`isolate_voice_percent` or, with plan 25, `reduce_noise` on all speech clips; nothing cut).
 
-**Window:** in `ClipProperties.qml` a block "Improve": Stabilise, Reduce picture noise, Isolate the voice (slider each, 0 = off), Deinterlace, Smooth slow motion (switches; the last only under 100 %). While it is being made: a thin progress bar on the clip block and "Preparing, 40 %" in the panel. Settings: how much the cache holds, its limit (5, 10, 20, 50 or 100 GB; usually 20) and "Empty now", which leaves the files of the open project and of a running export, and says so.
+**Window:** in `ClipProperties.qml` a block "Improve": Stabilise, Reduce picture noise, Isolate the voice (slider each, 0 = off), Deinterlace, Smooth slow motion (switches). The last is shown under 100 %, and always if it is set, so that it can be taken away at any speed and on any Mac (R2-3); it can be switched on only where the Mac can make it. While it is being made: a thin progress bar on the clip block and "Preparing, 40 %" in the panel. Settings: how much the cache holds, its limit (5, 10, 20, 50 or 100 GB; usually 20) and "Empty now", which leaves the files of the open project and of a running export, and says so.
 
 ### 4.8a Masks on a stabilised clip
 
@@ -249,6 +249,15 @@ Masks and faces (plan 28) are measured in the original, and stabilising moves th
 
 `plans/results/29-files-from-originals.md`; `DECISIONS.md`, next free numbers: "Made files are a cache, the document holds the recipe", "A folder `processing/`" (D-021 asks for this); `AGENTS.md` and `CLAUDE.md` of the new folder, the AGENTS.md of the changed ones, and the list of folders in the root's; the catalog's "Now" column and stage table; [README.md](README.md). Then this file moves to `plans/completed/`.
 
+### 4.11 Where the code differs from the plan
+
+- `made_needs` in `src/document/` says which clips need a file. The export asks it, because it may not include `processing/`.
+- `MadeCache` also has `learn` (reads an original's ends, on the maker's thread), `name` and `size`.
+- The colours of every picture are tagged before it is encoded, not only for Core Image: HLG at 10 bits failed to encode without.
+- At both ends of a part the calm path meets the real one (the mirroring of §4.6 does that), so the first and last second are calmed less. Mostly it lies in the 2 s that the file has more than the clip.
+- `editor-cli make` makes one file by hand, for measuring.
+- The agent's prompt doesn't name `reduce_noise`, because plan 25 isn't built here.
+
 ## 5. Risks
 
 | Risk | What to do |
@@ -272,3 +281,9 @@ Masks and faces (plan 28) are measured in the original, and stabilising moves th
 - **Stabilising and masks that move, so also blurred faces, exclude each other** in the first version. `blur_faces` leaves stabilised clips out and names them; following a face only gets a note (§4.8a). From [round 1 of plan 31](critiques/31-cut-out-persons-goldfish-round-1.md), accepted by the user.
 - **The export waits** for files that aren't ready.
 - **Changing people's voices or faces isn't part of this.** The catalog asks for a rule about consent first.
+
+**Decided while building, not confirmed by the user** (2027-01-02; the recommendations of [round 2](critiques/29-files-from-originals-goldfish-round-2.md)):
+
+- **R2-1: the project knows what the Mac can** and refuses to switch smooth slow motion on where it can't be made; repeating an accepted proposal doesn't ask (§4.8).
+- **R2-3: a setting for smooth slow motion can always be seen and taken away.** It blocks an export only where it would change the picture (§4.4, §4.8).
+- **R2-4: copying leaves out what the other clip can't have** and doesn't refuse the rest (§4.8, D-P29-3).

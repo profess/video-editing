@@ -21,12 +21,14 @@ The app: its window, and the classes the window binds to (plan 13 §2.5, §2.6 a
 - **`background/`**: long jobs with progress.
   - `indexer`: makes footage indexes in the background, one file at a time, saving parts as they come. Its threads have a low priority, so that playback goes first.
   - `speech_model`: downloads the speech recognizer, with checksums.
-  - `export_controller`: exports on a thread.
+  - `maker`: makes the files that clips need from their originals, one at a time, also for a proposal and for an export that waits (plan 29 §4.4).
+  - `made_storage`: the cache of these files for all projects: its limit, its size, and why some could not be made.
+  - `export_controller`: exports on a thread. If files are still being made it waits for them, with the project as it was at the click.
 - **`settings/`**: settings, key, environment.
   - `model_settings`: server, models and key. The only place that knows them. `environment`: variables, and in development builds the repo's `.env`. `key_store`: the macOS Keychain.
 - **`playback_test/`**: only for the playback test.
   - `player_controller`, `measure`: its player and its measurements. `measure_project`: the same for a project with many cuts.
-- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector (`ClipProperties` has a clip's sound, picture, look and transition, `ClipEffects` its effects, `TextProperties` the look of one or more texts, `ShapeProperties` that of shapes), preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
+- `qml/`: the window. `Main` has menus and shortcuts, `EditorView` the panels (it opens on the Agent tab; selecting a clip doesn't change the tab). `controls/`: building blocks that know no project, and `Theme`, the web app's colours and sizes. `panels/`: library, inspector (`ClipProperties` has a clip's sound, picture, look and transition, `ClipImprove` what is done to its file, `ClipEffects` its effects, `TextProperties` the look of one or more texts, `ShapeProperties` that of shapes), preview, history. `timeline/`, `conversation/`, `dialogs/`: these parts of the window. All files are one QML module, so none needs an import.
 - `icons/`: lucide icons (ISC license, included).
 
 ## How it fits in
@@ -44,6 +46,9 @@ Built only with the CMake option `EDITOR_APP`. Everything but `main.cpp`, `measu
 - `ValueSlider` sets a value, or a keyframe at the playhead if the property has some. It saves when it is let go, not while it moves.
 - In `ClipEffects` the model of each `Repeater` is a number. A list would be a new one at every movement of the playhead if the clip has keyframes, and a slider being dragged would be lost.
 - `Playback` gives the document with only the solo tracks to the preview, but takes length and notes from the whole one. Otherwise soloing a short track would move the playhead.
+- `show_made` shows the document again with the made files that are there now. The maker calls it when one is ready, but not while playing, or the picture would jump.
+- `MadeFilesMaker.revision` is what QML bindings on `stateOf` depend on.
+- The maker leaves a file alone while `Indexer::wants` it, because the agent waits for the index.
 - `EditorSession` declares `library_` and `playback_` after `project_`, because `library_` points to it.
 - Name no subfolder like a folder of `src/`: `src/app` comes before `src` on the include path, so `app/agent/x.hpp` would hide `agent/x.hpp`.
 - A new subfolder with a `QML_ELEMENT` class goes into the include paths of `editor_ui` in `CMakeLists.txt`, because Qt's generated code includes headers by their bare name.

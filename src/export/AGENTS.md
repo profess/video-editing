@@ -13,6 +13,7 @@ Uses the same playback rules (`src/playback/`), decoders, mixer and `FrameDrawer
 ## Gotchas
 - It waits for stills as for videos, and fails with their name if one can't be read.
 - `kQuality` 70 matches the web app's x264 at CRF 18; measured in [the results](../../plans/results/13-stage5-export.md).
+- Every clip that needs a file made from its original must have it in `made`, or the export fails and names the clip; `use_original` makes exceptions. Smooth slow motion that this Mac can't make is always refused (plan 29 §4.4).
 - It writes `<name>.part` and renames it at the end, so a cancelled export leaves nothing and an existing file survives.
 - macOS's AAC encoder takes only 16-bit samples.
 - Each frame is drawn in an autorelease pool; without it Metal's memory grows until the end.

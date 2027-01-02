@@ -13,6 +13,9 @@ The project document (schema v2) as C++ structs, and its JSON. The structs are t
 - `transitions.hpp/.cpp`: the clip before a clip, how long a transition between them may be, and whether it has an effect now.
 - `text_style.hpp/.cpp`: how a text looks, with usual values filled in, and `normal`, which leaves those out.
 - `shapes.hpp/.cpp`: the same for the shapes of overlay tracks.
+- `processing.hpp/.cpp`: what should be done to a clip's file before it is used: its fields, the text of the recipe, and which part of the file is needed (plan 29).
+- `made_needs.hpp/.cpp`: which clips need such a file now.
+- `rate.hpp`: a frame rate as a fraction.
 - `animation.hpp/.cpp`: keyframes: which properties can have them, their limits, and the value at a time.
 - `text.hpp/.cpp`: UTF-8 to code points and back, `strip` and words, with Python's idea of white space.
 - `notation.hpp/.cpp`: the readable timeline text that the agent reads and the cases expect.
@@ -33,6 +36,7 @@ Everything else in the app depends on this; it depends on nothing in the app.
 - `TextItem.words` has one time for each word of `text`, from the start of the text. Whoever changes a text calls `fit_words` (`src/operations/support/text_common`), or the document becomes invalid. At most one track has `captions` (D-041).
 - **Overlay tracks have two lists,** `items` (texts) and `shapes` (D-054). Code that goes through an overlay track needs `items_of` and `shapes_of`. `shapes` is absent if it is empty, so that projects without shapes stay as they are. Sizes and places of shapes are decimals, stored with two places.
 - **A clip of a still has no edges** (D-053): its source range can begin below 0 and go past `duration_ms`, which is only its natural length of 5 s. Ask `source_limits(asset)`, never 0 and `duration_ms`.
+- `Clip.processing` is absent if nothing is asked for: change it only with `set_processing`. It may ask for smooth slow motion that matters only below 100 %, or that this Mac can't make; `recipe_of` and `clips_with_smooth_motion` say what counts.
 - Keyframes hold **source** ms on clips, and ms from the start on texts and shapes. A trim or split leaves a clip's keyframes alone, also those outside of it. A clip's property has a value or keyframes, never both; a text has only keyframes (D-033), and so has the scale of a shape.
 - `kind` is an ordinary field on each track, not a `Tag`; with a `Tag`, generating the schema crashes.
 - `Characters<Min, Max>` counts characters like Pydantic. `rfl::Size` on a string counts bytes and would reject valid emoji names.
